@@ -155,7 +155,7 @@ describe("buildLessonQuestions — the JCE-090 readings", () => {
     expect(close.some((x) => x.kind === "segment-top")).toBe(false);
   });
 
-  it("no longer asks which row of the table a stage is — row-finding is retired (JCE-144)", () => {
+  it("no longer asks which row of the table a stage is — row-finding is retired (JCE-145)", () => {
     // The course's goal is reading what the figures say, not locating a row's position; the generator
     // emits no row-finding question, and the two-period readings below take its place.
     const kinds = new Set(buildLessonQuestions([company("fr", [prev(), rec()])]).map((x) => x.kind as string));
@@ -407,7 +407,7 @@ describe("buildLessonQuestions — the JCE-092 detail readings (Phase B)", () =>
   });
 
   it("binds each detail reading into the lesson the design assigns it to", () => {
-    // Two statement companies: since JCE-144 more lessons draw on each detail pool (flow-and-stock
+    // Two statement companies: since JCE-145 more lessons draw on each detail pool (flow-and-stock
     // also reads the working-capital breakdown, current-or-fixed the borrowings), so a single
     // company's questions no longer reach every designated lesson.
     const units = buildMicroCourse([], buildLessonQuestions([stmtCompany("bind"), stmtCompany("bind2")]));
@@ -425,7 +425,7 @@ describe("buildLessonQuestions — the JCE-092 detail readings (Phase B)", () =>
   });
 });
 
-describe("buildLessonQuestions — the JCE-144 analysis readings", () => {
+describe("buildLessonQuestions — the JCE-145 analysis readings", () => {
   const line = (role: string, label: string, amount: number) => ({ role, label, amount });
 
   it("asks how the margin moved between the two printed periods, as a computed value", () => {
@@ -638,7 +638,7 @@ const lessonQ = (id: string, kind: LessonQuestion["kind"]): LessonQuestion => ({
   period: "2026年3月期",
 });
 
-describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-144", () => {
+describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-145", () => {
   const pool: QuizQuestion[] = [poolQ("dsc-1", "describe"), poolQ("dsc-2", "describe"), poolQ("dec-1", "decompose"), poolQ("dec-2", "decompose")];
   const lessonPool: LessonQuestion[] = [
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => lessonQ(`rs-${n}`, "relation-stages")),
@@ -676,7 +676,7 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     for (const unit of units) expect(unit.plannedLessons).toHaveLength(0);
   });
 
-  it("grades the units into four levels, the way bookkeeping study climbs its grades (JCE-144)", () => {
+  it("grades the units into four levels, the way bookkeeping study climbs its grades (JCE-145)", () => {
     expect(units.map((u) => u.level)).toEqual(["入門級", "入門級", "基礎級", "基礎級", "基礎級", "実践級", "分析級", "分析級"]);
   });
 
@@ -711,7 +711,7 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     }
   });
 
-  it("binds no ordering question — the course reads and analyses, it does not memorise arrangement (JCE-144)", () => {
+  it("binds no ordering question — the course reads and analyses, it does not memorise arrangement (JCE-145)", () => {
     expect(allQuestions.some((q) => q.format === "order")).toBe(false);
     const ids = allQuestions.map((q) => q.id);
     for (const orderId of ["order-pl-stages", "order-bs-sections", "order-tax-steps"]) expect(ids).not.toContain(orderId);
@@ -719,7 +719,7 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     expect(STRUCTURE_QUESTIONS.map((q) => q.id)).toEqual(expect.arrayContaining(["order-pl-stages", "order-bs-sections", "order-tax-steps"]));
   });
 
-  it("binds the analysis readings into the two new units (JCE-144)", () => {
+  it("binds the analysis readings into the two new units (JCE-145)", () => {
     const byId = new Map(units.flatMap((u) => u.lessons).map((l) => [l.id, l]));
     expect(byId.get("reading-margin-shift")?.questions.map((q) => q.kind)).toEqual(["margin-shift", "margin-shift"]);
     expect(byId.get("which-stage-moved")?.questions.map((q) => q.kind)).toEqual(["stage-driver", "stage-driver"]);

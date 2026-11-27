@@ -29,7 +29,7 @@ import { STRUCTURE_QUESTION_BY_ID } from "@/lib/structure-questions";
  * for every reader. Lesson prose teaches how a filing is read in general; it states no company fact.
  * Every figure a reader meets arrives inside a generated question, from the entries, with its source.
  *
- * JCE-144 rebuilds the course's climb on the operator's direction: progression modelled on how
+ * JCE-145 rebuilds the course's climb on the operator's direction: progression modelled on how
  * bookkeeping is learned — graded levels, each level's units building on the last — and more content,
  * under one premise: the goal is to read and analyse a filing, not to memorise the arrangement of its
  * rows. The units are grouped into four levels （入門級 the P/L's shape and meaning, 基礎級 the
@@ -91,7 +91,7 @@ export type MicroLesson = {
 export type MicroUnit = {
   id: string;
   title: string;
-  /** The graded level the unit belongs to (JCE-144): the course climbs 入門級 → 基礎級 → 実践級 → 分析級， the way bookkeeping study climbs its grades. */
+  /** The graded level the unit belongs to (JCE-145): the course climbs 入門級 → 基礎級 → 実践級 → 分析級， the way bookkeeping study climbs its grades. */
   level: string;
   intro: string;
   lessons: MicroLesson[];
@@ -717,7 +717,7 @@ const fromAuthored = (questionId: string): MicroQuestion | undefined => {
 
 /**
  * The course: eight units bound to questions (the JCE-090 rebuild, graded into four levels and
- * extended with the two analysis units in JCE-144; the `plannedLessons` form remains for
+ * extended with the two analysis units in JCE-145; the `plannedLessons` form remains for
  * any future unit whose structure is fixed before its lessons are written). Within a generated slot,
  * questions are taken in pool order, preferring an industry the lesson has not used yet, and no question
  * is bound to two lessons. A slot the pools cannot fill leaves the lesson shorter — never padded with a

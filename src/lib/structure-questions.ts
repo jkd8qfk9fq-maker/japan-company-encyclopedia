@@ -11,7 +11,7 @@
  * binding in src/lib/micro-lessons.ts gives it no company and no period. Company figures only ever
  * arrive through the generated questions in src/lib/lesson-questions.ts, with their citations.
  *
- * JCE-144: the three "order" questions below are kept as data but are no longer bound into any
+ * JCE-145: the three "order" questions below are kept as data but are no longer bound into any
  * lesson. The course's goal is reading and analysing a filing, not memorising the arrangement of
  * its rows; the readings those lessons practise now come from the generated analysis questions.
  * The entries stay in the pool — the pool is the record of the authored readings, and the binding

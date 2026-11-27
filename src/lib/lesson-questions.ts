@@ -29,14 +29,14 @@ import type { Company, FinancialRecord, FinancialStatements, StatementLine, Stat
  * traced back to the document. Anything derived from two printed figures is a computed value: the
  * explanation carries the label 計算値 and the formula, as everywhere else on the site.
  *
- * JCE-144 adds the analysis kinds the 分析級 units practise: the margin's move over two periods
+ * JCE-145 adds the analysis kinds the 分析級 units practise: the margin's move over two periods
  * (margin-shift), which stage's change is the largest against the last line's move (stage-driver, over
  * the full statements), which business drove the segment table's change (segment-driver, on the A3
  * decomposition's own values), and the relation among operating cash flow, capital expenditure and
  * depreciation (cf-investment, over the cash-flow rows the meaning layer reads). The course's goal is
  * reading and analysing, not recall: the row-finding kind (find-row), whose answer was a row's place,
  * is retired with this change — its tables' readings live on in the kinds above, which ask what the
- * figures say. One limit of the registered data is recorded in docs/decisions.md (JCE-144): segment
+ * figures say. One limit of the registered data is recorded in docs/decisions.md (JCE-145): segment
  * profit is held for one year only, so segment-driver reads the segment *revenue* change — the two-year
  * comparison the entries do hold, and the one A3 already computes.
  */
@@ -250,11 +250,11 @@ export function buildLessonQuestions(companies: Company[]): LessonQuestion[] {
       }
     }
 
-    // 事業別の増減 (JCE-144): the segment note's own two years — which business drove the table's total
+    // 事業別の増減 (JCE-145): the segment note's own two years — which business drove the table's total
     // change. The changes are the A3 decomposition's own rows (src/lib/analysis-decomposition.ts), so
     // the comparability guards of the analysis layer (same standard, same revenue scope, a full-length
     // period) decide whether the question exists at all. Segment profit is held for one year only in
-    // the entries, so the change read here is the segment revenue change (docs/decisions.md, JCE-144).
+    // the entries, so the change read here is the segment revenue change (docs/decisions.md, JCE-145).
     // The answer must be unambiguous: one business's change, in the total's direction, at least half
     // the total's size and half again the runner-up's.
     if (seg && seg.previous) {
@@ -407,7 +407,7 @@ export function buildLessonQuestions(companies: Company[]): LessonQuestion[] {
         });
       }
 
-      // 利益率の変化 (JCE-144): the middle line's margin on revenue, two periods — the reader compares
+      // 利益率の変化 (JCE-145): the middle line's margin on revenue, two periods — the reader compares
       // the two ratios the printed figures make, not the amounts themselves. A move under a point is
       // not asked: at that size the reading would be a coin toss between "moved" and "barely moved".
       if (prevRec.revenue !== null && curRec.revenue !== null && prevRec.revenue > 0 && curRec.revenue > 0 && prevRec.profit !== null && curRec.profit !== null && curRec.profitLabel) {
@@ -703,7 +703,7 @@ export function buildLessonQuestions(companies: Company[]): LessonQuestion[] {
           });
         }
 
-        // 投資とお金の流れ (JCE-144): the cash-flow rows the meaning layer reads (JCE-102/JCE-110) —
+        // 投資とお金の流れ (JCE-145): the cash-flow rows the meaning layer reads (JCE-102/JCE-110) —
         // operating cash flow, the filer's own fixed-asset acquisition outflow, and depreciation. The
         // question is the relation between the three printed figures: whether the year's outlay ran
         // above or below the year's wear, and whether the operating inflow covered the outlay. Both
@@ -742,7 +742,7 @@ export function buildLessonQuestions(companies: Company[]): LessonQuestion[] {
       }
     }
 
-    // どの段が動かしたか (JCE-144): two years of the full income statement — the reader compares each
+    // どの段が動かしたか (JCE-145): two years of the full income statement — the reader compares each
     // stage's own change against the last line's move and names the stage that moved most. The stages
     // are nested, so the question asks for the largest change among them, and it is asked only when
     // one stage's change is unambiguous: half again the runner-up's, in the last line's direction,
