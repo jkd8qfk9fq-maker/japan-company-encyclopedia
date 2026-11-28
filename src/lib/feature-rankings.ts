@@ -19,6 +19,7 @@ const times2 = (v: number) => `${v.toFixed(2)}倍`;
 const manYen = (v: number) =>
   `${(v / 10000).toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}万円`;
 const manYen0 = (v: number) => `${Math.round(v / 10000).toLocaleString("ja-JP")}万円`;
+const years1 = (v: number) => `${v.toFixed(1)}年`;
 const people = (n: number) => `${n.toLocaleString("ja-JP", { maximumFractionDigits: 1 })}人`;
 const yen = (v: number) => `${Number.isInteger(v) ? v.toLocaleString("ja-JP") : v.toFixed(1)}円`;
 
@@ -145,6 +146,74 @@ export const FEATURE_RANKING_DEFS: Record<string, FeatureRankingDef> = {
       return latest && latest.revenue !== null && latest.employees !== null && latest.employees > 0
         ? { value: latest.revenue / latest.employees, detail: latest.fiscalYear }
         : null;
+    },
+  },
+  "equity-ratio-by-industry": {
+    metric: "自己資本比率",
+    valueLabel: "自己資本比率（計算値）",
+    detailLabel: "対象期",
+    formula: "最新期の純資産額 ÷ 総資産額（会社ごと）。純資産額と総資産額は有価証券報告書の印字値です",
+    basis:
+      "最新期に純資産額と総資産額の両方を印字した会社だけを対象にします。連結・単体の区分は会社によって異なります。",
+    caution:
+      "比率の高さは財務の良し悪しの順位ではありません。借入や預金で事業を回す業界と、資産の軽い業界では、成り立つ水準が違います。",
+    format: pct1,
+    extract: (company) => {
+      const latest = latestRecord(company);
+      return latest && latest.netAssets !== null && latest.totalAssets !== null && latest.totalAssets > 0
+        ? { value: latest.netAssets / latest.totalAssets, detail: latest.fiscalYear }
+        : null;
+    },
+  },
+  "net-margin-and-loss-making": {
+    metric: "純利益率",
+    valueLabel: "純利益率（計算値）",
+    detailLabel: "対象期",
+    formula: "最新期の純利益 ÷ 売上高（会社ごと）。純利益と売上高は有価証券報告書の印字値です",
+    basis:
+      "特集の項目は「赤字の割合」ですが、割合は業界の集計で会社には帰属しません。そのためこのページでは、各社の純利益率を並べます。最新期に純利益と売上高の両方がそろい、売上高が0でない会社だけを対象にします。",
+    caution:
+      "純利益には特別利益・特別損失や税金費用の影響が入るため、1期の率だけで事業の姿は決まりません。赤字の会社はマイナスの率で並べています。",
+    format: pct1,
+    extract: (company) => {
+      const latest = latestRecord(company);
+      return latest && latest.netIncome !== null && latest.revenue !== null && latest.revenue > 0
+        ? { value: latest.netIncome / latest.revenue, detail: latest.fiscalYear }
+        : null;
+    },
+  },
+  "average-tenure-by-industry": {
+    metric: "平均勤続年数",
+    valueLabel: "平均勤続年数",
+    detailLabel: "対象期",
+    formula: "有価証券報告書「従業員の状況」の平均勤続年数（提出会社）の印字どおり。計算値は並びと中央値だけです",
+    basis:
+      "平均勤続年数を印字した会社だけを対象にします。連結グループ全体ではなく、報告書を提出した会社単体の平均です。",
+    format: years1,
+    extract: (company) => {
+      const workforce = company.workforce;
+      return workforce && workforce.averageTenureYears !== null
+        ? { value: workforce.averageTenureYears, detail: workforce.fiscalYear }
+        : null;
+    },
+  },
+  "segment-concentration": {
+    metric: "最大の事業の売上割合",
+    valueLabel: "最大の事業の割合（計算値）",
+    detailLabel: "対象期",
+    formula: "事業別の売上高のうち最大のもの ÷ 事業別の売上高の合計（会社ごと）。金額は有価証券報告書「セグメント情報」の印字値です",
+    basis:
+      "事業別の売上高を印字した会社だけを対象にします。載せていない会社は除き、事業が1つとは扱いません。",
+    caution:
+      "割合の高さは集中の良し悪しを意味しません。1つの事業に寄る会社と、複数の事業を組み合わせる会社では、事業の形そのものが違います。",
+    format: pct1,
+    extract: (company) => {
+      const segmentRevenue = company.segmentRevenue;
+      if (!segmentRevenue || segmentRevenue.items.length < 2) return null;
+      const total = segmentRevenue.items.reduce((sum, i) => sum + i.amount, 0);
+      if (total <= 0) return null;
+      const max = Math.max(...segmentRevenue.items.map((i) => i.amount));
+      return { value: max / total, detail: segmentRevenue.fiscalYear };
     },
   },
 };
