@@ -47,8 +47,6 @@ export function BetaOffer() {
       </p>
       <p className="mt-4 text-xs leading-6 text-muted-foreground">
         ※βは開発中のサービスです。機能の追加・変更があります。
-        <br />
-        ※本サービスは投資助言ではありません。個別銘柄の売買判断はご自身の責任でお願いします。
       </p>
     </section>
   );

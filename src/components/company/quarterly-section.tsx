@@ -15,7 +15,8 @@ const SOURCE_NOTE = { "edinet-db": "決算短信（EDINET DB）", hanki: "半期
  * lengths, and the number says the same. Server-rendered, no script.
  *
  * EDINET DB's terms ask a public service to show its attribution and its disclaimer wherever its data is shown; both
- * are printed under the table whenever a figure here came from it.
+ * are printed under the table whenever a figure here came from it. The disclaimer is kept compact (JCE-156: the
+ * site's notes are collected in one place) and the full text lives in /about#notes, linked from here.
  */
 export function QuarterlySection({ view, sources }: { view: QuarterlyView; sources: Source[] }) {
   const max = Math.max(1, ...view.points.flatMap((p) => [p.revenue ?? 0, p.priorRevenue ?? 0]));
@@ -61,7 +62,10 @@ export function QuarterlySection({ view, sources }: { view: QuarterlyView; sourc
               Powered by EDINET DB
             </a> from the earnings releases published by each company (amounts under ¥1 million are rounded down). Interim figures come from semiannual reports, and full-year figures from annual securities reports (both on EDINET).</span></p>
           <p className="mt-1">
-            <T m={{ ja: "EDINET DB のデータは公開資料を機械的に処理した情報で、投資助言ではありません。解析の過程で誤差が生じることがあるため、重要な判断には会社の決算短信の原本をご確認ください。当サイトは EDINET DB の数値を、同じ会社の半期報告書・有価証券報告書の数値と照合してから掲載しています。", en: "EDINET DB data is information machine-processed from public documents and is not investment advice. Errors may arise during analysis, so for important decisions please check the company's original earnings release. This site publishes EDINET DB figures only after checking them against the figures in the same company's semiannual and annual securities reports." }} />
+            <span data-l="ja">EDINET DB のデータは公開資料を機械的に処理した情報で、投資助言ではありません。誤差が生じることがあるため、重要な判断には決算短信の原本をご確認ください。詳しくは
+            <a href="/about#notes" className="mx-0.5 font-medium text-foreground underline underline-offset-2">「データと表示についての注意」</a>
+            にまとめています。</span><span data-l="en">EDINET DB data is machine-processed from public documents and is not investment advice. Errors may arise, so for important decisions please check the original earnings release. The full notes are collected in
+            <a href="/about#notes" className="mx-0.5 font-medium text-foreground underline underline-offset-2">“Notes on data and presentation”</a>.</span>
           </p>
         </div>
       )}

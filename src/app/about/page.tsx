@@ -94,6 +94,29 @@ export default function AboutPage() {
         </div>
       </section>
 
+      {/* 注意書きの集約先（JCE-156）。各ページに散らばっていた免責・注記はここにまとめ、
+          ページ側には出典表示と、数値そのものの性質を示す表示（計算値・会社予想など）だけを残す。 */}
+      <section id="notes" aria-labelledby="notes-heading" className="mt-16 scroll-mt-28">
+        <h2 id="notes-heading" className="font-serif text-xl font-semibold">データと表示についての注意</h2>
+        <div className="prose-ja mt-4 space-y-4">
+          <p>
+            このサイトは、企業が「何をしている会社か」を理解するための百科事典です。投資の勧誘や助言を目的としたものではなく、株価・投資指標・推奨は扱いません。個別銘柄の売買の判断は、ご自身の責任でお願いします。
+          </p>
+          <p>
+            掲載内容は公開資料をもとに運営者が編集・加工して作成しています。正確であるよう努めていますが、誤りや古い情報が含まれることがあり、内容の正確性・完全性・最新性を保証するものではありません。重要な判断の前には、各社が公開している原資料をご確認ください。責任の範囲などの条件は<Link href="/terms-of-use" className="link-ink">利用規約</Link>に定めています。
+          </p>
+          <p>
+            第1・第3四半期の数値には、会社が発表した決算短信を <a href="https://edinetdb.jp/" className="link-ink" rel="noopener">EDINET DB</a> が構造化したデータを使っています。これは公開資料を機械的に処理した情報で、解析の過程で誤差が生じることがあるため、重要な判断には会社の決算短信の原本をご確認ください。当サイトは EDINET DB の数値を、同じ会社の半期報告書・有価証券報告書の数値と照合してから掲載しています。
+          </p>
+          <p>
+            「計算値」と示した数値は、有価証券報告書などに印字された数値から計算したもので、計算の定義は各ページの出典欄に書いています。会社が公表した業績見通しは「会社予想」と示しており、当サイトの見通しではありません。
+          </p>
+          <p>
+            分析訓練（β）は開発中のサービスです。機能の追加・変更があります。
+          </p>
+        </div>
+      </section>
+
       <p className="mt-16 text-muted-foreground">
         誤りを見つけた場合は、<Link href="/contact" className="link-ink">お問い合わせ・誤りの報告</Link>からお知らせください。
         個人情報の扱いは<Link href="/privacy" className="link-ink">プライバシーポリシー</Link>をご覧ください。

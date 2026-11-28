@@ -328,9 +328,6 @@ function IntroCard({
         <Link href="/quiz" className="rounded-full border border-white/20 px-3 py-2 hover:bg-white/10 [@media(max-width:380px)]:px-2.5">今日の1問</Link>
         <Link href="/explore" className="rounded-full border border-white/20 px-3 py-2 hover:bg-white/10 [@media(max-width:380px)]:px-2.5">つながり</Link>
       </div>
-      <p className="mt-6 max-w-sm text-[0.6875rem] leading-relaxed text-white/45 [@media(max-height:700px)]:hidden">
-        カードの内容は各社の有価証券報告書をもとにした百科事典の記載です。良い会社のおすすめや投資の判断材料ではありません。
-      </p>
       <ArrowDown className="absolute bottom-3 left-1/2 size-5 -translate-x-1/2 animate-bounce text-white/60 [@media(max-height:700px)]:hidden" aria-hidden />
     </Screen>
   );

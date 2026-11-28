@@ -83,7 +83,6 @@ export const UI_DICTIONARY_EN: Record<string, string> = {
   "5観点の業界内の位置": "Position within the industry on five perspectives",
   "B/Sは一時点の写真：左右と流動／固定": "The balance sheet is a snapshot: left and right, current and non-current",
   "CSVでダウンロード": "Download as CSV",
-  "EDINET DB のデータは公開資料を機械的に処理した情報で、投資助言ではありません。解析の過程で誤差が生じることがあるため、重要な判断には会社の決算短信の原本をご確認ください。当サイトは EDINET DB の数値を、同じ会社の半期報告書・有価証券報告書の数値と照合してから掲載しています。": "EDINET DB data is information machine-processed from public documents and is not investment advice. Errors may arise during analysis, so for important decisions please check the company's original earnings release. This site publishes EDINET DB figures only after checking them against the figures in the same company's semiannual and annual securities reports.",
   "EDINET（有価証券報告書等の開示書類に関する電子開示システム）": "EDINET (Electronic Disclosure for Investors' NETwork, for annual securities reports and other disclosure documents)",
   "FFレート（米国・実効）": "Federal Funds Rate (United States, effective)",
   "IFRSでは段階ごとの利益の表示が決まっておらず、特別損益の区分も認められていないから": "Under IFRS, the presentation of profit by stage is not prescribed, and a separate category for extraordinary gains and losses is not permitted",
