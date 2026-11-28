@@ -309,7 +309,7 @@ export default async function HomePage() {
 
       {/* WHERE: head offices on the map. Every prefecture is a link; the list beside it is the same data in words. */}
       <section aria-labelledby="home-map" className="border-b border-border">
-        <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 md:px-8 md:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:gap-16">
+        <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-10 md:px-8 md:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:gap-16">
           <div>
             <SectionTitle id="home-map"><T m={{ ja: "本社所在地から探す", en: "Browse by head office" }} /></SectionTitle>
             <p className="mt-4 max-w-md text-sm leading-7 text-muted-foreground">
@@ -344,7 +344,7 @@ export default async function HomePage() {
       </section>
 
       {/* WHAT: industries, each with its photograph. Ordered by how many companies the encyclopedia has in them. */}
-      <section aria-labelledby="home-industries" className="mx-auto max-w-7xl px-4 pt-8 md:px-8 md:pt-14">
+      <section aria-labelledby="home-industries" className="mx-auto max-w-7xl px-4 pt-10 md:px-8 md:pt-20">
         <div className="flex items-baseline justify-between gap-4">
           <SectionTitle id="home-industries"><T m={{ ja: "業界から探す", en: "Browse by industry" }} /></SectionTitle>
           <Link href="/industries" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm text-ink">
@@ -379,7 +379,7 @@ export default async function HomePage() {
       </section>
 
       {/* WHO: companies with their numbers, and what to read next. */}
-      <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-8 md:px-8 md:py-14 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-12">
+      <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-10 px-4 py-10 md:px-8 md:py-20 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-12">
         {/* COMPANIES */}
         <section aria-labelledby="home-featured" className="min-w-0">
           <div className="flex items-baseline justify-between gap-4">

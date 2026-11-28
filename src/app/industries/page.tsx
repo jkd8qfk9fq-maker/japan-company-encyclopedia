@@ -47,7 +47,7 @@ export default async function IndustriesPage() {
       <header className="relative overflow-hidden border-b border-border">
         <Image src={HUB_IMAGES.header} alt="" fill priority placeholder="blur" sizes="100vw" className="object-cover opacity-40" />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/70 to-background" />
-        <div className="relative mx-auto max-w-6xl px-5 pt-6 pb-5 md:px-8 md:pt-12 md:pb-8">
+        <div className="relative mx-auto max-w-6xl px-5 pt-8 pb-6 md:px-8 md:pt-16 md:pb-10">
           <p className="eyebrow" aria-hidden>Industries</p>
           <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]"><T m={{ ja: "業界から、日本の産業を見る", en: "Japan's Economy, Seen Through Industries" }} /></h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/80">
@@ -66,7 +66,7 @@ export default async function IndustriesPage() {
             across on a phone, three to four on a wide screen, all the same size: the order is the taxonomy's and
             nothing here ranks industries. Now that most industries are researched, the exception is what gets a mark.
           */}
-          <ul className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {industries.map((industry, i) => {
               const members = membersOf(industry.id);
               const lines = linesOf(industry.id);

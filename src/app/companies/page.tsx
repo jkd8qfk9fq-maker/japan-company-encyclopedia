@@ -24,7 +24,7 @@ export default async function CompaniesPage() {
   })).filter((i) => i.count > 0);
 
   return (
-    <div className="mx-auto max-w-6xl px-5 pt-5 pb-8 md:px-8 md:pt-10">
+    <div className="mx-auto max-w-6xl px-5 pt-8 pb-12 md:px-8 md:pt-14">
       <p className="eyebrow" aria-hidden>Companies</p>
       <h1 className="mt-1 flex items-baseline gap-3 font-serif text-[1.75rem] font-semibold md:text-[2.5rem]">
         <span data-l="ja">企業
