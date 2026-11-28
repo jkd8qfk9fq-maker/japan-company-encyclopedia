@@ -246,7 +246,7 @@ export async function CompanyView({ company }: { company: Company }) {
           tone="paper"
         >
           <BusinessStructure company={company} />
-          <div className="mt-12">
+          <div className="mt-14">
             <BusinessList businesses={company.businesses} sources={company.sources} />
           </div>
         </CompanySection>
@@ -269,9 +269,9 @@ export async function CompanyView({ company }: { company: Company }) {
             </>
           )}
           {company.businessModel && (
-            <div className={chain ? "mt-12" : undefined}>
+            <div className={chain ? "mt-14" : undefined}>
               <h3 className="font-serif text-lg font-semibold"><T m={{ ja: "つくって、届けて、売上になるまで", en: "From making and delivering to revenue" }} /></h3>
-              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+              <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
                 <T m={{ ja: "会社から利益まで、事業の流れを順に並べています。有価証券報告書で確かめられた段階だけを描いています。", en: "Lays out the business flow in order, from the company to profit. Only stages confirmed in the annual securities report are shown." }} />
               </p>
               <div className="mt-6">
@@ -308,7 +308,7 @@ export async function CompanyView({ company }: { company: Company }) {
         {summary && <FinancialSummaryRow summary={summary} />}
         <FinancialSection company={company} />
         {quarterly && (
-          <details className="group mb-12">
+          <details className="group mb-14">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
               <span data-l="ja"><span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
               四半期の動きを見る
@@ -319,7 +319,7 @@ export async function CompanyView({ company }: { company: Company }) {
           </details>
         )}
         {comparison ? (
-          <div className="mb-12">
+          <div className="mb-14">
             <PremiumGate
               title={<T m={{ ja: "業界比較", en: "Industry comparison" }} />}
               teaser={`${comparison.industryName}業界の掲載企業${comparison.members}社の中での位置（売上高・純利益率・5期の伸び・海外売上高比率・平均年間給与の順位と中央値との差）に加え、5期の利益率・自己資本比率・従業員1人あたりの売上と利益・資産と人員の推移を、業界の中央値と重ねて読めます。`}
@@ -327,7 +327,7 @@ export async function CompanyView({ company }: { company: Company }) {
               <IndustryComparisonBlock comparison={comparison} />
               {deepDive && <FinancialDeepDiveBlock deepDive={deepDive} />}
               {metrics && (
-                <div className="mt-12">
+                <div className="mt-14">
                   <CompanyMetrics metrics={metrics} sources={company.sources} />
                 </div>
               )}
