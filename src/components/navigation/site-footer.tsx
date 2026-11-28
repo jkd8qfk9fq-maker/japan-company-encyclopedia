@@ -13,15 +13,8 @@ export async function SiteFooter() {
         <div>
           <p className="font-serif text-lg font-semibold tracking-[0.06em]"><T m={{ ja: SITE_NAME, en: SITE_NAME_EN }} /></p>
           <p className="eyebrow mt-1"><T m={{ ja: SITE_NAME_EN, en: SITE_NAME }} /></p>
-          <p className="mt-5 max-w-sm text-sm leading-7 text-muted-foreground">
-            <T
-              m={{
-                ja: "掲載情報は有価証券報告書などの公開資料に基づいています。投資の勧誘や助言を目的としたものではありません。",
-                en: "Entries are based on public documents such as annual securities reports. Nothing here is an offer or advice to invest.",
-              }}
-            />
-          </p>
-          {/* 公共データ利用規約（PDL 1.0）の出典・加工の表示。全文は /about の「データの出典と加工について」（docs/source-terms.md）。 */}
+          {/* 投資勧誘でない旨などの注意書きは /about の「データと表示についての注意」に集約した（JCE-156）。
+              ここに残すのは公共データ利用規約（PDL 1.0）が求める出典・加工の表示だけ。全文は /about の「データの出典と加工について」（docs/source-terms.md）。 */}
           <p className="mt-3 max-w-sm text-xs leading-6 text-muted-foreground">
             <T m={{ ja: "データの出典：金融庁 EDINET（YUGENQ が編集・加工して作成）。詳しくは", en: "Data source: EDINET, Financial Services Agency of Japan (edited and processed by YUGENQ). See " }} />
             <Link href="/about#data" className="underline underline-offset-2 hover:text-foreground">
