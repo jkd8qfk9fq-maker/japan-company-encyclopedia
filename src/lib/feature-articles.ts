@@ -25,6 +25,9 @@ const EDINET: Source = {
 
 const PUBLISHED_AT = "2026-11-20";
 
+/** The four features added by JCE-159 carry their own publication date; the original six keep theirs. */
+const PUBLISHED_AT_JCE159 = "2026-11-29";
+
 const pct1 = (v: number) => `${(v * 100).toFixed(1)}%`;
 const times2 = (v: number) => `${v.toFixed(2)}倍`;
 const manYen = (v: number) =>
@@ -647,6 +650,450 @@ function revenuePerEmployeeArticle(companies: Company[]): Feature {
   };
 }
 
+function equityRatioArticle(companies: Company[]): Feature {
+  const data = buildIndustryFigures(companies);
+  const withEq = companies
+    .map((c) => ({ company: c, latest: latestRecord(c) }))
+    .filter(
+      (x): x is { company: Company; latest: NonNullable<ReturnType<typeof latestRecord>> } =>
+        x.latest !== undefined && x.latest.netAssets !== null && x.latest.totalAssets !== null && x.latest.totalAssets > 0,
+    )
+    .map((x) => ({ ...x, ratio: x.latest.netAssets! / x.latest.totalAssets! }));
+  const overallMedian = median(withEq.map((x) => x.ratio))!;
+  const weighted = data.reference.equityRatio!;
+  const over70 = withEq.filter((x) => x.ratio >= 0.7).length;
+  const under30 = withEq.filter((x) => x.ratio >= 0 && x.ratio < 0.3).length;
+  const negative = withEq.filter((x) => x.ratio < 0).sort((a, b) => a.ratio - b.ratio);
+
+  const industryRows = data.industries
+    .map((i) => {
+      const values = withEq.filter((x) => primaryIndustryId(x.company) === i.id).map((x) => x.ratio);
+      return { industry: i, median: median(values), n: values.length };
+    })
+    .filter(
+      (x): x is { industry: (typeof data.industries)[number]; median: number; n: number } =>
+        x.median !== null && x.n >= 10,
+    )
+    .sort((a, b) => b.median - a.median);
+  const topRow = industryRows[0]!;
+  const bottomRow = industryRows.at(-1)!;
+
+  const bands: { label: string; test: (v: number) => boolean }[] = [
+    { label: "マイナス", test: (v) => v < 0 },
+    { label: "0%以上30%未満", test: (v) => v >= 0 && v < 0.3 },
+    { label: "30%以上50%未満", test: (v) => v >= 0.3 && v < 0.5 },
+    { label: "50%以上70%未満", test: (v) => v >= 0.5 && v < 0.7 },
+    { label: "70%以上", test: (v) => v >= 0.7 },
+  ];
+  const bandRows = bands.map((b) => {
+    const n = withEq.filter((x) => b.test(x.ratio)).length;
+    return { label: b.label, n, share: n / withEq.length };
+  });
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書の「主要な経営指標等の推移」には、総資産額と純資産額が印字されています。最新期に両方がそろったのは掲載企業${count(companies.length)}のうち${count(withEq.length)}で、各社について「純資産額 ÷ 総資産額」（計算値、このサイトで自己資本比率と呼ぶ割合）を求めると、中央値は${pct1(overallMedian)}でした。全社の純資産の合計を総資産の合計で割ると${pct1(weighted)}になります。大きな会社の資産に引っ張られる合計ベースと、典型的な会社を見る中央値とで、姿が変わります。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：自己資本比率の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の自己資本比率（中央値）",
+      columns: ["自己資本比率の中央値（計算値）", "対象"],
+      rows: industryRows.map((x) => ({
+        label: INDUSTRY_LABELS[x.industry.id].name,
+        href: `/features/equity-ratio-by-industry/rankings/${x.industry.id}`,
+        values: [pct1(x.median), count(x.n)],
+        bar: x.median,
+      })),
+      note: "計算値：最新期の純資産額 ÷ 総資産額を会社ごとに求め、業界の中央値を取ったもの。純資産額と総資産額は有価証券報告書の印字値です。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `中央値がもっとも高いのは[[industry:${topRow.industry.id}|${INDUSTRY_LABELS[topRow.industry.id].name}]]（${pct1(topRow.median)}）で、もっとも低いのは[[industry:${bottomRow.industry.id}|${INDUSTRY_LABELS[bottomRow.industry.id].name}]]（${pct1(bottomRow.median)}）でした。預金や借入金で大きな資産を回す事業では、資産に対する純資産の割合は低くなります。反対に、大きな設備や借入を持たずに事業を回す会社では高くなります。水準の違いは、まず事業の形の違いとして表れます。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "分布で見る：厚い会社と薄い会社" },
+    {
+      type: "data-table",
+      title: "自己資本比率の分布",
+      columns: ["割合（計算値）", "会社数"],
+      rows: bandRows.map((b) => ({ label: b.label, values: [pct1(b.share), count(b.n)], bar: b.share })),
+      note: "比率そのものは各社の印字値から求めた計算値です。会社数と割合は、その幅に入る会社を数えた計算値です。",
+    },
+    {
+      type: "paragraph",
+      text: `70%以上が${count(over70)}（${pct1(over70 / withEq.length)}）ある一方で、30%未満も${count(under30)}あります。同じ「上場企業」という枠の中でも、資産の持ち方と、その裏付けになる純資産の厚みは、会社ごとに大きく違います。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: `自己資本比率がマイナスだった${count(negative.length)}` },
+    {
+      type: "data-table",
+      title: "自己資本比率がマイナスの会社",
+      columns: ["自己資本比率（計算値）", "対象期"],
+      rows: negative.map((x) => ({
+        label: x.company.name,
+        href: `/companies/${x.company.id}`,
+        values: [pct1(x.ratio), x.latest.fiscalYear],
+      })),
+      note: "計算値：最新期の純資産額 ÷ 総資産額。純資産額と総資産額は各社の有価証券報告書の印字値です。",
+    },
+    {
+      type: "paragraph",
+      text: "自己資本比率がマイナスということは、純資産がマイナス、つまり負債が資産を上回る状態（債務超過）を、その期の報告書が印字しているということです。理由は会社ごとに違うため、この特集では並べるだけにします。各社の企業ページに5期分の総資産と純資産が印字どおりに載っているので、1期だけの姿か、続いている状態かは、そこで確かめられます。",
+    },
+    {
+      type: "paragraph",
+      text: "この比率は財務の良し悪しの順位ではありません。借入を使って事業を回す会社では低い水準が通常の姿であり、高いことがそのまま安全を意味するわけでもありません。業界ページでも自己資本比率を表示していますが、あちらは合計ベース（純資産の合計 ÷ 総資産の合計）です。この特集の中央値と並べて読むと、大きな会社の影響を除いた姿が見えます。",
+    },
+  ];
+
+  return {
+    id: "equity-ratio-by-industry",
+    topic: "自己資本",
+    keyFigures: [
+      { value: pct1(overallMedian), label: `自己資本比率の中央値（対象${count(withEq.length)}）` },
+      { value: count(over70), label: "自己資本比率が70%以上の会社" },
+      { value: count(negative.length), label: "自己資本比率がマイナスの会社" },
+    ],
+    takeaways: [
+      `自己資本比率の中央値は${pct1(overallMedian)}、全社の合計ベースでは${pct1(weighted)}。`,
+      `業界の中央値で最も高いのは[[industry:${topRow.industry.id}|${INDUSTRY_LABELS[topRow.industry.id].name}]]の${pct1(topRow.median)}、最も低いのは[[industry:${bottomRow.industry.id}|${INDUSTRY_LABELS[bottomRow.industry.id].name}]]の${pct1(bottomRow.median)}。`,
+      `マイナス（純資産がマイナス）の会社は${count(negative.length)}だけでした。`,
+    ],
+    title: "自己資本比率から見る財務の厚み",
+    subtitle: "最新期の純資産と総資産から計算した自己資本比率を、業界の中央値と分布で並べます。水準は財務の順位ではなく、事業の形の違いとして読みます。",
+    body,
+    relatedCompanies: negative.map((x) => x.company.id),
+    relatedIndustries: [topRow.industry.id, bottomRow.industry.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE159,
+  };
+}
+
+function netMarginArticle(companies: Company[]): Feature {
+  const data = buildIndustryFigures(companies);
+  const withNI = companies
+    .map((c) => ({ company: c, latest: latestRecord(c) }))
+    .filter(
+      (x): x is { company: Company; latest: NonNullable<ReturnType<typeof latestRecord>> } =>
+        x.latest !== undefined && x.latest.netIncome !== null,
+    );
+  const loss = withNI.filter((x) => x.latest.netIncome! < 0);
+  const lossShare = loss.length / withNI.length;
+  const withMargin = withNI
+    .filter((x) => x.latest.revenue !== null && x.latest.revenue > 0)
+    .map((x) => ({ ...x, margin: x.latest.netIncome! / x.latest.revenue! }));
+  const overallMedianMargin = median(withMargin.map((x) => x.margin))!;
+
+  const lossRows = data.industries
+    .map((i) => {
+      const cs = withNI.filter((x) => primaryIndustryId(x.company) === i.id);
+      const l = cs.filter((x) => x.latest.netIncome! < 0).length;
+      return { industry: i, n: cs.length, loss: l, share: cs.length > 0 ? l / cs.length : 0 };
+    })
+    .filter((x) => x.n >= 10)
+    .sort((a, b) => b.share - a.share || b.n - a.n);
+  const topLoss = lossRows[0]!;
+  const bottomLoss = lossRows.at(-1)!;
+
+  const marginRows = data.industries
+    .map((i) => {
+      const values = withMargin.filter((x) => primaryIndustryId(x.company) === i.id).map((x) => x.margin);
+      return { industry: i, median: median(values), n: values.length };
+    })
+    .filter(
+      (x): x is { industry: (typeof data.industries)[number]; median: number; n: number } =>
+        x.median !== null && x.n >= 10,
+    )
+    .sort((a, b) => b.median - a.median);
+  const topMargin = marginRows[0]!;
+  const bottomMargin = marginRows.at(-1)!;
+
+  const bands: { label: string; test: (v: number) => boolean }[] = [
+    { label: "マイナス（赤字）", test: (v) => v < 0 },
+    { label: "0%以上5%未満", test: (v) => v >= 0 && v < 0.05 },
+    { label: "5%以上10%未満", test: (v) => v >= 0.05 && v < 0.1 },
+    { label: "10%以上", test: (v) => v >= 0.1 },
+  ];
+  const bandRows = bands.map((b) => {
+    const n = withMargin.filter((x) => b.test(x.margin)).length;
+    return { label: b.label, n, share: n / withMargin.length };
+  });
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書の「主要な経営指標等の推移」には、各期の純利益が印字されています。最新期の純利益が読み取れたのは掲載企業${count(companies.length)}のうち${count(withNI.length)}で、そのうち純利益がマイナス（最終赤字）だったのは${count(loss.length)}、割合は${pct1(lossShare)}でした。売上高もそろった${count(withMargin.length)}について「純利益 ÷ 売上高」（計算値、純利益率）を求めると、中央値は${pct1(overallMedianMargin)}です。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：赤字の割合" },
+    {
+      type: "data-table",
+      title: "業界別の赤字の割合",
+      columns: ["赤字の割合（計算値）", "赤字の会社", "対象"],
+      rows: lossRows.map((x) => ({
+        label: INDUSTRY_LABELS[x.industry.id].name,
+        href: `/features/net-margin-and-loss-making/rankings/${x.industry.id}`,
+        values: [pct1(x.share), count(x.loss), count(x.n)],
+        bar: x.share,
+      })),
+      note: "割合は計算値：最新期の純利益がマイナスの会社 ÷ 純利益が印字された会社。純利益は各社の有価証券報告書の印字どおりです。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `もっとも高いのは[[industry:${topLoss.industry.id}|${INDUSTRY_LABELS[topLoss.industry.id].name}]]（${pct1(topLoss.share)}）で、もっとも低い[[industry:${bottomLoss.industry.id}|${INDUSTRY_LABELS[bottomLoss.industry.id].name}]]（${pct1(bottomLoss.share)}）とは大きな開きがあります。開発に費用が先行する事業や、1件の成否で利益が振れる事業では、赤字の会社が出やすくなります。反対に、積み上げ型の売上が利益を安定させる事業では、赤字は例外に近くなります。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "純利益率の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の純利益率（中央値）",
+      columns: ["純利益率の中央値（計算値）", "対象"],
+      rows: marginRows.map((x) => ({
+        label: INDUSTRY_LABELS[x.industry.id].name,
+        href: `/features/net-margin-and-loss-making/rankings/${x.industry.id}`,
+        values: [pct1(x.median), count(x.n)],
+        bar: x.median,
+      })),
+      note: "計算値：最新期の純利益 ÷ 売上高を会社ごとに求め、業界の中央値を取ったもの。純利益と売上高は有価証券報告書の印字値です。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `中央値がもっとも高いのは[[industry:${topMargin.industry.id}|${INDUSTRY_LABELS[topMargin.industry.id].name}]]（${pct1(topMargin.median)}）で、もっとも低いのは[[industry:${bottomMargin.industry.id}|${INDUSTRY_LABELS[bottomMargin.industry.id].name}]]（${pct1(bottomMargin.median)}）でした。赤字の割合と純利益率の中央値は、同じ業界でも違う顔を見せます。赤字の会社が混ざっても中央値が保たれる業界と、全体が薄く広がる業界とでは、利益の出方が違います。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "分布で見る：利益の厚み" },
+    {
+      type: "data-table",
+      title: "純利益率の分布",
+      columns: ["割合（計算値）", "会社数"],
+      rows: bandRows.map((b) => ({ label: b.label, values: [pct1(b.share), count(b.n)], bar: b.share })),
+      note: "純利益率は各社の印字値から求めた計算値です。会社数と割合は、その幅に入る会社を数えた計算値です。",
+    },
+    {
+      type: "paragraph",
+      text: "純利益は、本業の利益に特別利益・特別損失と税金費用を加えた後の数字です。資産の売却や減損、税効果のような、その期だけの出来事で大きく振れることがあります。この特集が見ているのは最新1期の姿で、赤字かどうかは、その年の出来事の結果でもあります。黒字・赤字は会社の良し悪しの判定ではありません。5期分の純利益は各社の企業ページに印字どおりに載っています。",
+    },
+  ];
+
+  return {
+    id: "net-margin-and-loss-making",
+    topic: "利益",
+    keyFigures: [
+      { value: pct1(lossShare), label: `最終赤字の会社の割合（対象${count(withNI.length)}）` },
+      { value: count(loss.length), label: "最終赤字の会社" },
+      { value: pct1(overallMedianMargin), label: "純利益率の中央値" },
+    ],
+    takeaways: [
+      `最新期が最終赤字の会社は${count(withNI.length)}のうち${count(loss.length)}（${pct1(lossShare)}）。`,
+      `赤字の割合が最も高い業界は[[industry:${topLoss.industry.id}|${INDUSTRY_LABELS[topLoss.industry.id].name}]]の${pct1(topLoss.share)}、最も低いのは[[industry:${bottomLoss.industry.id}|${INDUSTRY_LABELS[bottomLoss.industry.id].name}]]の${pct1(bottomLoss.share)}。`,
+      `純利益率の中央値は${pct1(overallMedianMargin)}。純利益はその期だけの出来事でも振れるため、1期の姿として読む数字です。`,
+    ],
+    title: "赤字の会社はどれくらいあるか",
+    subtitle: "最新期の純利益を数えると、赤字は1割ほどでした。業界ごとの赤字の割合と、純利益率の中央値を並べます。",
+    body,
+    relatedCompanies: [],
+    relatedIndustries: [...new Set([topLoss.industry.id, bottomLoss.industry.id, topMargin.industry.id])],
+    relatedTerms: ["annual-securities-report", "net-income-attributable-to-owners-of-parent"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE159,
+  };
+}
+
+function tenureArticle(companies: Company[]): Feature {
+  const data = buildIndustryFigures(companies);
+  const tenures = companies.map((c) => c.workforce?.averageTenureYears ?? null).filter((v): v is number => v !== null);
+  const overall = median(tenures)!;
+  const years1 = (v: number) => `${v.toFixed(1)}年`;
+
+  const rows = data.industries
+    .map((i) => {
+      const values = companies
+        .filter((c) => primaryIndustryId(c) === i.id)
+        .map((c) => c.workforce?.averageTenureYears ?? null)
+        .filter((v): v is number => v !== null);
+      return { industry: i, median: median(values), n: values.length };
+    })
+    .filter(
+      (x): x is { industry: (typeof data.industries)[number]; median: number; n: number } =>
+        x.median !== null && x.n >= 10,
+    )
+    .sort((a, b) => b.median - a.median);
+  const topRow = rows[0]!;
+  const bottomRow = rows.at(-1)!;
+  const gap = topRow.median / bottomRow.median;
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書の「従業員の状況」には、提出会社（単体）の平均勤続年数が印字されています。掲載企業${count(companies.length)}のうち${count(tenures.length)}がこの年数を載せており、全体の中央値は${years1(overall)}でした。この特集では、対象が10社以上ある業界について、業界ごとの中央値を並べます。年数はすべて報告書の印字どおりで、計算値は中央値と倍率だけです。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：勤続の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の平均勤続年数（中央値）",
+      columns: ["平均勤続年数の中央値", "対象"],
+      rows: rows.map((x) => ({
+        label: INDUSTRY_LABELS[x.industry.id].name,
+        href: `/features/average-tenure-by-industry/rankings/${x.industry.id}`,
+        values: [years1(x.median), count(x.n)],
+        bar: x.median,
+      })),
+      note: "各社の年数は有価証券報告書「従業員の状況」の平均勤続年数（提出会社）の印字どおり。中央値とその算出は計算値です。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `上位は[[industry:${topRow.industry.id}|${INDUSTRY_LABELS[topRow.industry.id].name}]]（${years1(topRow.median)}）、下位は[[industry:${bottomRow.industry.id}|${INDUSTRY_LABELS[bottomRow.industry.id].name}]]（${years1(bottomRow.median)}）で、差は${times2(gap)}でした。平均勤続年数は、会社の年齢、採用の仕方（新卒中心か中途中心か）、人の入れ替わりの多さで決まります。長く同じ事業を続けてきた会社が多い業界が上に来て、若い会社や採用の流動が大きい業界が下に来る並びです。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "読むときの注意：長さそのものは良し悪しではありません" },
+    {
+      type: "paragraph",
+      text: "この年数は連結グループ全体ではなく、報告書を提出した会社単体の平均です。持株会社では、単体の従業員が経営層や専門職に限られるため、グループの姿とは違う平均になることがあります。また、勤続の長さは、長ければ良い・短ければ悪いという数字ではありません。成長して採用を増やしている会社では、若い年次の従業員が増えて平均は短くなります。",
+    },
+    {
+      type: "paragraph",
+      text: "各社の企業ページでは、平均勤続年数と並んで平均年間給与も印字どおりに載せています。給与の特集と並べて読むと、どんな人が、どれくらい長く働く会社なのかが見えてきます。",
+    },
+  ];
+
+  return {
+    id: "average-tenure-by-industry",
+    topic: "勤続",
+    keyFigures: [
+      { value: years1(overall), label: `平均勤続年数の中央値（対象${count(tenures.length)}）` },
+      { value: years1(topRow.median), label: `最も長い業界の中央値（${INDUSTRY_LABELS[topRow.industry.id].name}）` },
+      { value: times2(gap), label: "最も長い業界と最も短い業界の差" },
+    ],
+    takeaways: [
+      `平均勤続年数の中央値は${years1(overall)}。`,
+      `業界の中央値で最も長いのは[[industry:${topRow.industry.id}|${INDUSTRY_LABELS[topRow.industry.id].name}]]の${years1(topRow.median)}、最も短いのは[[industry:${bottomRow.industry.id}|${INDUSTRY_LABELS[bottomRow.industry.id].name}]]の${years1(bottomRow.median)}で、差は${times2(gap)}。`,
+      "勤続年数は提出会社の印字値で、長さそのものは良し悪しを示しません。",
+    ],
+    title: "平均勤続年数の業界地図",
+    subtitle: "有価証券報告書に印字された提出会社の平均勤続年数を、業界ごとに中央値で並べた地図です。会社の年齢や採用の仕方と合わせて読みます。",
+    body,
+    relatedCompanies: [],
+    relatedIndustries: [topRow.industry.id, bottomRow.industry.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE159,
+  };
+}
+
+function segmentConcentrationArticle(companies: Company[]): Feature {
+  const data = buildIndustryFigures(companies);
+  const withSeg = companies
+    .map((c) => ({ company: c, segmentRevenue: c.segmentRevenue }))
+    .filter(
+      (x): x is { company: Company; segmentRevenue: NonNullable<Company["segmentRevenue"]> } =>
+        x.segmentRevenue !== undefined && x.segmentRevenue.items.length >= 2,
+    )
+    .map((x) => {
+      const total = x.segmentRevenue.items.reduce((acc, i) => acc + i.amount, 0);
+      const max = Math.max(...x.segmentRevenue.items.map((i) => i.amount));
+      return { company: x.company, total, share: total > 0 ? max / total : null, segments: x.segmentRevenue.items.length, fiscalYear: x.segmentRevenue.fiscalYear };
+    })
+    .filter((x): x is { company: Company; total: number; share: number; segments: number; fiscalYear: string } => x.share !== null);
+  const overallMedian = median(withSeg.map((x) => x.share))!;
+  const over90 = withSeg.filter((x) => x.share >= 0.9).length;
+  const over50 = withSeg.filter((x) => x.share >= 0.5).length;
+
+  const industryRows = data.industries
+    .map((i) => {
+      const values = withSeg.filter((x) => primaryIndustryId(x.company) === i.id).map((x) => x.share);
+      return { industry: i, median: median(values), n: values.length };
+    })
+    .filter(
+      (x): x is { industry: (typeof data.industries)[number]; median: number; n: number } =>
+        x.median !== null && x.n >= 10,
+    )
+    .sort((a, b) => b.median - a.median);
+  const topRow = industryRows[0]!;
+  const bottomRow = industryRows.at(-1)!;
+
+  const byName = (a: (typeof withSeg)[number], b: (typeof withSeg)[number]) => a.company.name.localeCompare(b.company.name, "ja");
+  const concentrated = [...withSeg].sort((a, b) => b.share - a.share || byName(a, b)).slice(0, 10);
+  const diversified = [...withSeg].sort((a, b) => a.share - b.share || byName(a, b)).slice(0, 10);
+
+  const companyTable = (title: string, rows: typeof withSeg): FeatureBlock => ({
+    type: "data-table",
+    title,
+    columns: ["最大の事業の割合（計算値）", "事業の数", "対象期"],
+    rows: rows.map((x) => ({
+      label: x.company.name,
+      href: `/companies/${x.company.id}`,
+      values: [pct1(x.share), `${x.segments}事業`, x.fiscalYear],
+      bar: x.share,
+    })),
+    note: "計算値：事業別の売上高のうち最大のもの ÷ 事業別の売上高の合計。金額は各社の有価証券報告書「セグメント情報」の印字値（外部顧客への売上高）です。対象期はセグメント情報の対象となった事業年度です。",
+  });
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書の「セグメント情報」には、事業ごとの売上高が印字されています。事業別の売上高が読み取れたのは掲載企業${count(companies.length)}のうち${count(withSeg.length)}で、各社について「最も大きな事業の売上高 ÷ 事業別の売上高の合計」（計算値）を求めると、中央値は${pct1(overallMedian)}でした。売上の9割以上が1つの事業という会社が${count(over90)}、半分以上が${count(over50)}あります。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：集中の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の最大の事業の割合（中央値）",
+      columns: ["最大の事業の割合の中央値（計算値）", "対象"],
+      rows: industryRows.map((x) => ({
+        label: INDUSTRY_LABELS[x.industry.id].name,
+        href: `/features/segment-concentration/rankings/${x.industry.id}`,
+        values: [pct1(x.median), count(x.n)],
+        bar: x.median,
+      })),
+      note: "計算値：事業別の売上高のうち最大のもの ÷ 合計を会社ごとに求め、業界の中央値を取ったもの。金額は有価証券報告書「セグメント情報」の印字値（外部顧客への売上高）です。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `中央値がもっとも高いのは[[industry:${topRow.industry.id}|${INDUSTRY_LABELS[topRow.industry.id].name}]]（${pct1(topRow.median)}）で、もっとも低いのは[[industry:${bottomRow.industry.id}|${INDUSTRY_LABELS[bottomRow.industry.id].name}]]（${pct1(bottomRow.median)}）でした。割合が高い業界は、事業の柱が1本に定まった会社が多い顔ぶれです。低い業界では、複数の事業を組み合わせて売上を作る会社が多くなります。ただし、事業の分け方は各社の報告の単位で、似た事業でも会社によって分け方が違う点には注意が必要です。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "会社で見る：1つの事業に寄る会社、広げる会社" },
+    companyTable("最も大きな事業の割合が高い会社", concentrated),
+    companyTable("最も大きな事業の割合が低い会社", diversified),
+    {
+      type: "paragraph",
+      text: "セグメント情報を載せていない会社は、この特集の対象ではありません。載せていないことは、事業が1つであることも、複数であることも意味しません（事業が1つの会社では、セグメント情報の記載自体が省略されることがあります）。割合は事業の集中の良し悪しではなく、会社の形を示す数字です。各社の企業ページでは、事業ごとの売上高とその割合を計算値として表示しています。",
+    },
+  ];
+
+  return {
+    id: "segment-concentration",
+    topic: "事業構成",
+    keyFigures: [
+      { value: pct1(overallMedian), label: `最大の事業の売上割合の中央値（対象${count(withSeg.length)}）` },
+      { value: count(over90), label: "売上の9割以上が1つの事業の会社" },
+      { value: count(withSeg.length), label: "事業別の売上高を印字した会社" },
+    ],
+    takeaways: [
+      `最大の事業の売上割合の中央値は${pct1(overallMedian)}。`,
+      `業界の中央値で最も高いのは[[industry:${topRow.industry.id}|${INDUSTRY_LABELS[topRow.industry.id].name}]]の${pct1(topRow.median)}、最も低いのは[[industry:${bottomRow.industry.id}|${INDUSTRY_LABELS[bottomRow.industry.id].name}]]の${pct1(bottomRow.median)}。`,
+      "セグメント情報を載せていない会社は対象に含めていません。載せていないことは事業の数を示しません。",
+    ],
+    title: "事業の集中と分散：最大の事業は売上のどれくらいか",
+    subtitle: "事業別の売上高を印字した会社について、最も大きな事業が売上全体に占める割合を計算し、業界と会社で並べます。",
+    body,
+    relatedCompanies: [...concentrated.slice(0, 3).map((x) => x.company.id), ...diversified.slice(0, 3).map((x) => x.company.id)],
+    relatedIndustries: [topRow.industry.id, bottomRow.industry.id],
+    relatedTerms: ["segment", "annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE159,
+  };
+}
+
 /** The features, newest data first: a pure function of the released companies, rebuilt with the site. */
 export function buildFeatures(companies: Company[]): Feature[] {
   return [
@@ -656,5 +1103,9 @@ export function buildFeatures(companies: Company[]): Feature[] {
     employeesArticle(companies),
     dividendsArticle(companies),
     revenuePerEmployeeArticle(companies),
+    equityRatioArticle(companies),
+    netMarginArticle(companies),
+    tenureArticle(companies),
+    segmentConcentrationArticle(companies),
   ];
 }
