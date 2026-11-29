@@ -50,6 +50,14 @@ const draft = (years: number[], over: Record<string, unknown> = {}) => {
 const plan = (e: ReturnType<typeof entry>, d: ReturnType<typeof draft>, pack: object = {}) =>
   planFinancialsRefresh({ entry: e, draft: d, pack, today: "2027-07-01" });
 
+/** The standalone scope note a filer with no consolidated statements carries on every year. */
+const setBasis = (rows: unknown[]) => {
+  for (const r of rows as Record<string, unknown>[]) {
+    r.revenueBasis = "提出会社単体（連結財務諸表を作成していないため）";
+    r.netIncomeBasis = "提出会社単体（連結財務諸表を作成していないため）";
+  }
+};
+
 describe("planFinancialsRefresh", () => {
   it("adds the new year, keeps registered rows untouched, and lets the oldest year leave the five-year window", () => {
     const result = plan(entry([2022, 2023, 2024, 2025, 2026]), draft([2023, 2024, 2025, 2026, 2027]));
@@ -109,6 +117,60 @@ describe("planFinancialsRefresh", () => {
     e.sources.push({ id: "yuho-2027", title: "有価証券報告書－第2027期", publisher: "x", url: "https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/DOC2027.pdf", accessedAt: "2027-01-01" });
     const result = plan(e, draft([2023, 2024, 2025, 2026, 2027]));
     expect(result.kind === "update" && result.source).toBeNull();
+  });
+
+  it("keeps every registered year when the new filing's table shares no year with the entry (the first year of consolidation prints only itself)", () => {
+    const result = plan(entry([2022, 2023, 2024, 2025, 2026]), draft([2027]));
+    expect(result.kind).toBe("update");
+    if (result.kind !== "update") return;
+    expect(result.financials.map((r: { periodEnd: string }) => r.periodEnd)).toEqual(["2022-03-31", "2023-03-31", "2024-03-31", "2025-03-31", "2026-03-31", "2027-03-31"]);
+    // nothing is retired: the filing prints nothing about the registered years, so it cannot retire them
+    expect(result.dropped).toEqual([]);
+    expect(result.added.map((r: { fiscalYear: string }) => r.fiscalYear)).toEqual(["2027年3月期"]);
+    // the kept rows are the registered ones, untouched
+    expect(result.financials[0]).toMatchObject({ note: "2022の注記", sourceIds: ["yuho-2022"] });
+  });
+
+  it("holds when the merge would leave the scope note on only some years, naming each range (start of consolidation)", () => {
+    const e = entry([2022, 2023, 2024, 2025, 2026]);
+    setBasis(e.financials);
+    const result = plan(e, draft([2027]));
+    expect(result.kind).toBe("hold");
+    if (result.kind !== "hold") return;
+    expect(result.reasons.join()).toContain("集計範囲");
+    expect(result.reasons.join()).toContain("2022年3月期〜2026年3月期");
+    expect(result.reasons.join()).toContain("2027年3月期");
+  });
+
+  it("holds when the new year alone would lack the scope note every registered year carries (slide across a basis change)", () => {
+    const e = entry([2022, 2023, 2024, 2025, 2026]);
+    setBasis(e.financials);
+    const result = plan(e, draft([2023, 2024, 2025, 2026, 2027]));
+    expect(result.kind).toBe("hold");
+    if (result.kind === "hold") expect(result.reasons.join()).toContain("集計範囲");
+  });
+
+  it("updates as usual when the new filing's rows carry the same scope note as the registered years", () => {
+    const e = entry([2022, 2023, 2024, 2025, 2026]);
+    setBasis(e.financials);
+    const d = draft([2023, 2024, 2025, 2026, 2027]);
+    setBasis(d.financials);
+    expect(plan(e, d).kind).toBe("update");
+  });
+
+  it("keeps R&D only while its year is still in the table (JCE-110 names a registered year)", () => {
+    const rd = (year: number) => ({ fiscalYear: `${year}年3月期`, periodEnd: `${year}-03-31`, label: "研究開発費", amount: 1000, sourceIds: [`yuho-${year}`], locator: "【研究開発活動】" });
+    const staying = entry([2022, 2023, 2024, 2025, 2026]) as ReturnType<typeof entry> & { researchAndDevelopment?: unknown };
+    staying.researchAndDevelopment = rd(2026);
+    const kept = plan(staying as ReturnType<typeof entry>, draft([2023, 2024, 2025, 2026, 2027]));
+    expect(kept.kind).toBe("update");
+    if (kept.kind === "update") expect(kept.researchAndDevelopment).toMatchObject({ fiscalYear: "2026年3月期" });
+
+    const leaving = entry([2022, 2023, 2024, 2025, 2026]) as ReturnType<typeof entry> & { researchAndDevelopment?: unknown };
+    leaving.researchAndDevelopment = rd(2022);
+    const gone = plan(leaving as ReturnType<typeof entry>, draft([2023, 2024, 2025, 2026, 2027]));
+    expect(gone.kind).toBe("update");
+    if (gone.kind === "update") expect(gone.researchAndDevelopment).toBeNull();
   });
 });
 
