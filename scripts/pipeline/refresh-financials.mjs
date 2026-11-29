@@ -26,6 +26,12 @@
  *  - The new year's row is read from the new filing's XBRL (draft-entry.mjs) and the filing is added to
  *    `sources` under its own id. Rows for years already in the entry are KEPT as they are, with their notes,
  *    bases and source ids; the oldest year falls out so the entry keeps the filing's five-year window.
+ *    The slide retires only years the filing itself re-prints: when its table shares no year with the
+ *    entry — the first year of consolidation, whose indicators begin with the new basis and print
+ *    nothing the entry holds — every registered year is kept and the new year appended, because the
+ *    filing gives no ground to retire verified history. A merge that would leave the consolidation-
+ *    scope note (revenueBasis) on only some years holds instead, naming each range with its note, so
+ *    a person writes the note for the year the scope changes (JCE-166).
  *  - Prose, status and every other field are untouched. A published page stays published: its explanation
  *    describes the filing it was written from, and `queue.mjs check` keeps reporting that a newer 有報
  *    exists for a person to re-research it.
@@ -113,7 +119,7 @@ const strip = (/** @type {string} */ s) => s.replace(/\s*\(docID [^)]+\)/, "");
 /**
  * What adding the new filing's year would change. Pure: no file, no process state.
  * @param {{ entry: any, draft: any, pack: any, today: string }} input
- * @returns {{ kind: "hold", reasons: string[] } | { kind: "current" } | { kind: "update", financials: any[], source: any | null, added: any[], dropped: any[], workforce: any | null, shareFacts: any | null, segmentRevenue: any | null, regionalRevenue: any | null }}
+ * @returns {{ kind: "hold", reasons: string[] } | { kind: "current" } | { kind: "update", financials: any[], source: any | null, added: any[], dropped: any[], workforce: any | null, shareFacts: any | null, segmentRevenue: any | null, regionalRevenue: any | null, researchAndDevelopment: any | null }}
  */
 export function planFinancialsRefresh({ entry, draft, pack, today }) {
   const reasons = [];
@@ -139,12 +145,41 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   const droppedInside = dropped.filter((/** @type {any} */ r) => r.periodEnd >= oldest);
   if (droppedInside.length > 0) reasons.push(`新しい有報に無い年度が登録値の途中にある: ${droppedInside.map((/** @type {any} */ r) => r.fiscalYear).join("、")}`);
 
-  if (reasons.length > 0) return { kind: "hold", reasons };
-
   const added = draft.financials.filter((/** @type {any} */ r) => !registered.has(r.periodEnd));
-  if (added.length === 0) return { kind: "current" };
+  // The window slide retires only years the new filing itself re-prints: a registered year leaves the
+  // table because the filing's five-year table has moved past it. When the filing's table shares NO
+  // year with the entry — the first year of consolidation is the standing case, where the indicators
+  // begin with the new basis and print nothing the entry holds — the filing says nothing about the
+  // registered years, so retiring them would erase verified history on no evidence. Keep every
+  // registered year and append the new one; the slide resumes once the filing's own window grows
+  // back over the kept years.
+  const sharesYear = entry.financials.some((/** @type {any} */ r) => drafted.has(r.periodEnd));
+  const retired = sharesYear ? dropped : [];
+  const financials = [
+    ...(sharesYear ? [] : entry.financials),
+    ...draft.financials.map((/** @type {any} */ r) => registered.get(r.periodEnd) ?? r),
+  ].sort((/** @type {any} */ a, /** @type {any} */ b) => a.periodEnd.localeCompare(b.periodEnd));
 
-  const financials = draft.financials.map((/** @type {any} */ r) => registered.get(r.periodEnd) ?? r);
+  // The scope note (revenueBasis) stands on every year or on none (the integrity rules), and a merge
+  // can break that without changing any figure: a company that starts consolidating adds a year with
+  // no note beside noted years, and one that stops does the reverse. Such a merge cannot be written
+  // as it stands — hold, naming each range with its note, so a person writes the note for the year
+  // the scope changes.
+  /** @type {{ basis: string | null, from: string, to: string }[]} */
+  const ranges = [];
+  for (const r of financials) {
+    const basis = r.revenueBasis ?? null;
+    const last = ranges.at(-1);
+    if (last && last.basis === basis) last.to = r.fiscalYear;
+    else ranges.push({ basis, from: r.fiscalYear, to: r.fiscalYear });
+  }
+  const noted = ranges.filter((g) => g.basis !== null).length;
+  if (noted > 0 && noted < ranges.length) {
+    reasons.push(`集計範囲の注記が年度の途中でそろわない: ${ranges.map((g) => `${g.from}${g.to !== g.from ? `〜${g.to}` : ""} ${g.basis === null ? "（注記なし）" : `「${g.basis}」`}`).join(" ／ ")} — 範囲が変わる年度の注記を人が判断する`);
+  }
+
+  if (reasons.length > 0) return { kind: "hold", reasons };
+  if (added.length === 0) return { kind: "current" };
   const source = existingSource
     ? null
     : {
@@ -174,7 +209,11 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   }
   const segmentRevenue = builtSegment ?? stillInTable(entry.segmentRevenue);
   const regionalRevenue = draft.regionalRevenue ?? stillInTable(entry.regionalRevenue);
-  return { kind: "update", financials, source, added, dropped, workforce, shareFacts, segmentRevenue, regionalRevenue };
+  // R&D (JCE-110) names one of the entry's own years, like the workforce and share blocks: it is kept
+  // only while that year is still in the table. Carrying it over unconditionally left it pointing at a
+  // year the refresh had retired, and the integrity rules failed the whole run (JCE-166).
+  const researchAndDevelopment = stillInTable(entry.researchAndDevelopment);
+  return { kind: "update", financials, source, added, dropped: retired, workforce, shareFacts, segmentRevenue, regionalRevenue, researchAndDevelopment };
 }
 
 /** `before`/`after` for a Revision: the figures of the years that left and the years that arrived. */
@@ -401,11 +440,13 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
     shareFacts: undefined,
     segmentRevenue: undefined,
     regionalRevenue: undefined,
+    researchAndDevelopment: undefined,
     financials: plan.financials,
     ...(plan.workforce ? { workforce: plan.workforce } : {}),
     ...(plan.shareFacts ? { shareFacts: plan.shareFacts } : {}),
     ...(plan.segmentRevenue ? { segmentRevenue: plan.segmentRevenue } : {}),
     ...(plan.regionalRevenue ? { regionalRevenue: plan.regionalRevenue } : {}),
+    ...(plan.researchAndDevelopment ? { researchAndDevelopment: plan.researchAndDevelopment } : {}),
     sources: plan.source ? [...entry.sources, plan.source] : entry.sources,
     updatedAt: today,
   };
