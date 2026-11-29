@@ -331,6 +331,9 @@ describe.each(industries.map((i) => [i.id, i] as const))("industry %s", (_, indu
       expectRichTextValid(category.description, `${industry.id}.${category.id}.description`);
       if (category.role === "input") expect(industry.structure, "input categories only exist beside a chain").toBe("chain");
       expectSourced(category.sourceIds, industry.sources, `${industry.id}.${category.id}`);
+      // A stage that places no company renders as an empty frame and reads as missing data
+      // (operator report, 2026-11-29). Fill it from the registered data or leave the stage out.
+      expect(category.companyIds.length, `${industry.id}.${category.id} places no companies`).toBeGreaterThan(0);
       for (const companyId of category.companyIds) {
         const company = companies.find((c) => c.id === companyId);
         expect(company, `${industry.id}.${category.id}: "${companyId}" is not published`).toBeDefined();

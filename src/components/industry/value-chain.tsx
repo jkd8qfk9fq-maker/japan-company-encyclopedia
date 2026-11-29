@@ -64,7 +64,7 @@ function StageCard({
           </p>
           <SourceList sources={industry.sources} sourceIds={category.sourceIds} />
         </details>
-        <div className="mt-auto pt-3">
+        <div className="pt-3">
           {placed.length > 0 ? (
             <ul className="flex flex-wrap gap-1.5">
               {placed.map((company) => (
@@ -110,6 +110,11 @@ function Zone({ label, sub, tone }: { label: React.ReactNode; sub: React.ReactNo
  * The bands follow the data, not a template. `stage` categories are the steps, drawn in order and joined by a line;
  * `input` categories (equipment, materials) are what the steps depend on and sit in their own band beside them, joined
  * by a dashed line — not placed before the first step, which would teach an order the sources do not state.
+ *
+ * The companies sit directly under the stage's text, not pinned to the card's foot. In a row of equal-height cards
+ * the foot sits as low as the tallest card runs (the automotive parts card carries seventeen companies), so the
+ * tyre / finished-vehicle / sales cards read as empty until the reader scrolled to the very bottom — the operator
+ * reported them as holding no companies at all (2026-11-29).
  */
 export function ValueChain({ industry, companies }: { industry: Industry; companies: Company[] }) {
   const byId = new Map(companies.map((c) => [c.id, c]));
