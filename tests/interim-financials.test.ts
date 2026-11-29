@@ -108,17 +108,43 @@ describe("planInterim", () => {
     const plan = planInterim(held, x, filing, source);
     expect(plan.added.map((h: InterimRecord) => h.periodEnd)).toEqual(["2025-09-30"]);
     const amended = { ...filing, docID: "S100AMND", docTypeCode: "170" };
-    const amendedSource = { ...sourceFor(amended, "2025-12-01"), id: "hanki-202509-2" };
+    const amendedSource = sourceFor(amended, "2025-12-01");
     const y = extract(rows, { docID: "S100AMND", sourceId: amendedSource.id })!;
     const plan2 = planInterim({ sources: [source], interimFinancials: plan.next }, y, amended, amendedSource);
     expect(plan2.added).toHaveLength(0);
     expect(plan2.replaced).toHaveLength(2);
-    expect(plan2.next.every((h: InterimRecord) => h.sourceIds[0] === "hanki-202509-2")).toBe(true);
+    expect(plan2.next.every((h: InterimRecord) => h.sourceIds[0] === amendedSource.id)).toBe(true);
+    expect(plan2.sources.map((s: { id: string }) => s.id)).toEqual(["hanki-202509", amendedSource.id]);
+  });
+
+  it("leaves a half untouched when the same filing is read again", () => {
+    const again = planInterim({ sources: [source], interimFinancials: [x.prior!, x.current] }, x, filing, source);
+    expect(again.added).toHaveLength(0);
+    expect(again.replaced).toHaveLength(0);
+  });
+
+  it("replaces a held half whose figures changed, even when the source is the one already cited (JCE-160)", () => {
+    const amended = { ...filing, docID: "S100AMND", docTypeCode: "170" };
+    const amendedSource = sourceFor(amended, "2025-12-01");
+    const heldNow = extract(rows, { docID: "S100AMND", sourceId: amendedSource.id })!;
+    const changedRows = rows.map((r) => (r.要素ID.endsWith("NetSalesSummaryOfBusinessResults") && r.コンテキストID === "CurrentYTDDuration" ? { ...r, 値: "5100000000" } : r));
+    const y = extract(changedRows, { docID: "S100AMND", sourceId: amendedSource.id })!;
+    const plan = planInterim({ sources: [amendedSource], interimFinancials: [heldNow.prior!, heldNow.current] }, y, amended, amendedSource);
+    expect(plan.added).toHaveLength(0);
+    expect(plan.replaced).toHaveLength(1);
+    expect(plan.next.find((h: InterimRecord) => h.periodEnd === "2025-09-30")?.revenue).toBe(5_100_000_000);
   });
 
   it("names the source after the half's own end, not the index's period end", () => {
     const fyEnd = { ...filing, periodEnd: "2026-03-31" };
     expect(sourceFor(fyEnd, "2025-11-15", "2025-09-30")).toMatchObject({ id: "hanki-202509", title: "半期報告書（2025年9月中間期）", asOf: "2025-09-30" });
+  });
+
+  it("gives a 訂正 a source id of its own, carrying its docID, so it cannot collide with the filing it corrects (JCE-160)", () => {
+    const amended = { ...filing, docID: "S100AMND", docTypeCode: "170", periodEnd: "2026-03-31" };
+    expect(sourceFor(amended, "2025-12-01", "2025-09-30")).toMatchObject({ id: "hanki-202509-teisei-s100amnd", title: "半期報告書（2025年9月中間期）（訂正）", docId: "S100AMND", asOf: "2025-09-30" });
+    const second = { ...amended, docID: "S100SECND" };
+    expect(sourceFor(second, "2025-12-20", "2025-09-30").id).toBe("hanki-202509-teisei-s100secnd");
   });
 
   it("knows the newest half an entry holds", () => {

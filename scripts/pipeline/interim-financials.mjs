@@ -179,9 +179,17 @@ export const allTargets = (/** @type {{ id: string, tier: string }[]} */ entries
 /** The newest half the entry already holds ("" if none). */
 export const latestHalf = (/** @type {any} */ entry) => (entry.interimFinancials ?? []).reduce((/** @type {string} */ m, /** @type {any} */ r) => (r.periodEnd > m ? r.periodEnd : m), "");
 
+/** The fields a half's figures consist of (its citation, `sourceIds`, is not one of them). */
+const HALF_FIGURE_FIELDS = ["fiscalYear", "period", "periodStart", "periodEnd", "revenue", "revenueLabel", "profit", "profitLabel", "netIncome", "netIncomeLabel", "currency", "accountingStandard", "note"];
+
+/** Two readings of the same half agree exactly when every figure field does. */
+const sameHalf = (/** @type {any} */ a, /** @type {any} */ b) => HALF_FIGURE_FIELDS.every((f) => (a[f] ?? null) === (b[f] ?? null));
+
 /**
  * Merge the extracted halves into the entry's `interimFinancials`: a half already present (same period end) is
- * replaced only by a 訂正 (170) of the same filing, otherwise kept; the list stays oldest first.
+ * replaced by a 訂正 (170) of the same filing — the correction cites a different source — or whenever the
+ * extracted figures differ from the ones held, even if the source is the one already cited; the list stays
+ * oldest first. A re-reading that agrees with what is held changes nothing.
  */
 export function planInterim(entry, extracted, filing, source) {
   const existing = entry.interimFinancials ?? [];
@@ -194,7 +202,7 @@ export function planInterim(entry, extracted, filing, source) {
     if (i === -1) {
       next.push(half);
       added.push(half);
-    } else if (filing.docTypeCode === "170" && next[i].sourceIds[0] !== source.id) {
+    } else if ((filing.docTypeCode === "170" && next[i].sourceIds[0] !== source.id) || !sameHalf(next[i], half)) {
       replaced.push(next[i]);
       next[i] = half;
     }
@@ -208,12 +216,15 @@ export function planInterim(entry, extracted, filing, source) {
  * The filing as a source, named after the half it covers. `halfEnd` is the half's own end as the filing's XBRL
  * states it: the day index's periodEnd is the fiscal year end for some filers and the half's end for others
  * (2026-11-14: hanki-202703 beside hanki-202609 for halves that both end in September), so it is not used for the name.
+ * A 訂正 (170) is a source of its own, carrying its docID: naming it after the half alone made its id collide
+ * with the filing it corrects, so planInterim's replacement never fired and no entry ever cited a correction
+ * (JCE-160). The docID keeps a second correction of the same half distinct from the first, too.
  */
 export function sourceFor(filing, today, halfEnd = filing.periodEnd) {
   const end = halfEnd || filing.submitted;
   const half = `${end.slice(0, 4)}年${Number(end.slice(5, 7))}月`;
   return {
-    id: `hanki-${end.slice(0, 7).replace("-", "")}`,
+    id: `hanki-${end.slice(0, 7).replace("-", "")}${filing.docTypeCode === "170" ? `-teisei-${filing.docID.toLowerCase()}` : ""}`,
     title: `半期報告書（${half}中間期）${filing.docTypeCode === "170" ? "（訂正）" : ""}`,
     publisher: "EDINET（金融庁）",
     url: `https://disclosure2.edinet-fsa.go.jp/WZEK0040.aspx?S100=${filing.docID}`,
@@ -258,10 +269,14 @@ export async function refreshInterim(id, { apply, newest, today, root = process.
   for (const half of [extracted.current, extracted.prior]) if (half) half.sourceIds = [source.id];
   const plan = planInterim(entry, extracted, filing, source);
   if (plan.added.length + plan.replaced.length === 0) return { ...base, result: "current", detail: "新しい半期はない" };
-  const halves = plan.added.map((h) => `${h.fiscalYear} ${h.period}`).join("・");
+  // The halves this run changes, in their new form: the added ones, plus the new readings that replaced held ones.
+  const replacedEnds = new Set(plan.replaced.map((h) => h.periodEnd));
+  const changed = plan.next.filter((h) => plan.added.includes(h) || replacedEnds.has(h.periodEnd));
+  const halves = changed.map((h) => `${h.fiscalYear} ${h.period}`).join("・");
+  const verb = plan.added.length > 0 ? "追加" : "差し替え";
   // Without the previous year's half there is no 前年同期比; say which contexts the filing's summary rows did carry.
   const priorNote = extracted.prior ? "" : `（前年の半期なし。要素@文脈: ${summaryContexts(rows).join(", ")}）`;
-  if (!apply) return { ...base, result: "would-update", detail: `${halves} を追加（出典 ${source.id}、docID ${filing.docID}）${priorNote}`, added: plan.added };
+  if (!apply) return { ...base, result: "would-update", detail: `${halves} を${verb}（出典 ${source.id}、docID ${filing.docID}）${priorNote}`, added: plan.added };
 
   const next = { ...entry, interimFinancials: plan.next, sources: plan.sources, updatedAt: today };
   assertMachineWrite(entry, next, "interim-financials");
@@ -284,14 +299,18 @@ export async function refreshInterim(id, { apply, newest, today, root = process.
     targetType: "company",
     targetId: id,
     changedAt: today,
-    reason: "半期報告書が提出されたため、半期の財務データを追加した（五年の年次データと解説は変更していない）",
-    summary: `半期報告書（docID ${filing.docID}、提出 ${filing.submitted}）から ${halves} を追加`,
+    reason: plan.added.length > 0
+      ? "半期報告書が提出されたため、半期の財務データを追加した（五年の年次データと解説は変更していない）"
+      : "訂正半期報告書が提出されたため、半期の財務データを訂正の値に差し替えた（五年の年次データと解説は変更していない）",
+    summary: plan.added.length > 0
+      ? `半期報告書（docID ${filing.docID}、提出 ${filing.submitted}）から ${halves} を追加`
+      : `訂正半期報告書（docID ${filing.docID}、提出 ${filing.submitted}）により ${halves} を差し替え`,
     before: plan.replaced.length ? plan.replaced : undefined,
-    after: plan.added,
+    after: changed,
   };
   writeFileSync(entryPath, `${JSON.stringify(next, null, 2)}\n`);
   writeFileSync(join(root, "src/data/revisions", `${revisionId}.json`), `${JSON.stringify(revision, null, 2)}\n`);
-  return { ...base, result: "updated", detail: `${halves} を追加（改訂記録 ${revisionId}）`, added: plan.added };
+  return { ...base, result: "updated", detail: `${halves} を${verb}（改訂記録 ${revisionId}）`, added: plan.added };
 }
 
 if (process.argv[1]?.endsWith("interim-financials.mjs")) {
