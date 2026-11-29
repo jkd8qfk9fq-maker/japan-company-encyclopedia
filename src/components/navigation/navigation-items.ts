@@ -40,6 +40,7 @@ export const MENU_ITEMS: { href: string; label: Message; note: Message }[] = [
   { href: "/companies", label: { ja: "企業一覧", en: "All companies" }, note: { ja: "掲載企業をすべて", en: "Every listed company" } },
   { href: "/discover", label: { ja: "発見", en: "Discover" }, note: { ja: "今日の3社・スワイプで出会う", en: "Today's three, by swipe" } },
   { href: "/learn", label: { ja: "分析訓練", en: "Training" }, note: { ja: "レッスン・今日の1問・決算定期便・復習（専用アプリ）", en: "Lessons, daily question, digest (app)" } },
+  { href: "/premium", label: { ja: "プレミアム", en: "Premium" }, note: { ja: "有料βで開くもの", en: "What the paid beta opens" } },
   { href: "/analysis", label: { ja: "分析", en: "Analysis" }, note: { ja: "5観点で読む企業分析", en: "Companies in five perspectives" } },
   { href: "/network", label: { ja: "企業ネットワーク", en: "Network" }, note: { ja: "つながりを立体でたどる", en: "Follow the ties in 3D" } },
   { href: "/rankings", label: { ja: "ランキング", en: "Rankings" }, note: { ja: "業界ごとの規模の順", en: "By size within each industry" } },
