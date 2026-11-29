@@ -53,7 +53,11 @@ export const metadata: Metadata = {
   applicationName: SITE_NAME,
   appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "default" },
   icons: {
-    icon: [{ url: `${BASE_PATH}/icons/icon.svg`, type: "image/svg+xml" }],
+    // JCE-168: the mark is the operator's gradient artwork (raster), so the favicon is the PNG set, not an SVG.
+    icon: [
+      { url: `${BASE_PATH}/icons/icon-192.png`, sizes: "192x192", type: "image/png" },
+      { url: `${BASE_PATH}/icons/icon-512.png`, sizes: "512x512", type: "image/png" },
+    ],
     apple: `${BASE_PATH}/icons/apple-touch-icon.png`,
   },
   openGraph: {
