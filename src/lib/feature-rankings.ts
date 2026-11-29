@@ -197,6 +197,64 @@ export const FEATURE_RANKING_DEFS: Record<string, FeatureRankingDef> = {
         : null;
     },
   },
+  "capital-investment-and-depreciation": {
+    metric: "設備投資 ÷ 減価償却費",
+    valueLabel: "倍率（計算値）",
+    detailLabel: "対象期",
+    formula: "最新期の固定資産の取得による支出の金額（流出額の絶対値）÷ 減価償却費（会社ごと）。金額は有価証券報告書キャッシュ・フロー計算書の印字値です",
+    basis:
+      "最新期のキャッシュ・フロー計算書に、固定資産の取得による支出・減価償却費・営業キャッシュ・フローの3つがそろい、減価償却費が正の会社だけを対象にします。",
+    caution:
+      "取得支出の行の範囲は会社により異なり、有形固定資産のみの会社と無形資産を含む会社があります。倍率は最新1期の姿で、高いことが投資の良し悪しを意味するものではありません。",
+    format: times2,
+    extract: (company) => {
+      const blocks = (company.financialStatements ?? []).filter((b) => b.cashFlowStatement);
+      if (blocks.length === 0) return null;
+      const latest = [...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1)!;
+      const lines = latest.cashFlowStatement!;
+      const capex = lines.find((l) => l.role === "capital-expenditure");
+      const depreciation = lines.find((l) => l.role === "depreciation");
+      const operating = lines.find((l) => l.role === "operating-cash-flow");
+      if (!capex || !depreciation || !operating || depreciation.amount <= 0) return null;
+      return { value: Math.abs(capex.amount) / depreciation.amount, detail: latest.fiscalYear };
+    },
+  },
+  "research-and-development-intensity": {
+    metric: "研究開発費 ÷ 売上高",
+    valueLabel: "割合（計算値）",
+    detailLabel: "対象期",
+    formula: "研究開発費 ÷ 同じ期の売上高（会社ごと）。研究開発費と売上高は有価証券報告書の印字値です",
+    basis:
+      "研究開発費を印字し、同じ期（決算日が一致する期）の売上高がそろった会社だけを対象にします。印字していない会社は除き、0%とは扱いません。",
+    caution:
+      "研究開発費の範囲は、会社が報告書のどこに金額を載せたかで少しずつ異なります。割合は研究の成果や効率を測る数字ではありません。",
+    format: pct1,
+    extract: (company) => {
+      const rd = company.researchAndDevelopment;
+      if (!rd) return null;
+      const record = company.financials.find((f) => f.periodEnd === rd.periodEnd && f.revenue !== null && f.revenue > 0);
+      if (!record) return null;
+      return { value: rd.amount / record.revenue!, detail: rd.fiscalYear };
+    },
+  },
+  "five-year-employee-growth": {
+    metric: "5期の従業員数の変化",
+    valueLabel: "変化（計算値）",
+    detailLabel: "期間",
+    formula: "最新期の従業員数 ÷ 最初の期の従業員数（会社ごと）。従業員数は有価証券報告書の印字値です",
+    basis: "5期分の従業員数がそろった会社だけを対象にします。最初の期の従業員数が0の会社は除きます。",
+    caution:
+      "人数の増減には、採用だけでなく買収や子会社化、事業の譲渡による範囲の変化も混ざります。倍率だけで増減の理由は区別できません。",
+    format: times2,
+    extract: (company) => {
+      const records = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+      if (records.length < 5) return null;
+      const first = records[0]!;
+      const last = records.at(-1)!;
+      if (first.employees === null || last.employees === null || first.employees <= 0) return null;
+      return { value: last.employees / first.employees, detail: `${first.fiscalYear}→${last.fiscalYear}` };
+    },
+  },
   "segment-concentration": {
     metric: "最大の事業の売上割合",
     valueLabel: "最大の事業の割合（計算値）",
