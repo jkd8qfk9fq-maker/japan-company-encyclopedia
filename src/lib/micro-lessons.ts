@@ -665,6 +665,68 @@ const UNITS = [UNIT_ONE, UNIT_TWO, UNIT_THREE, UNIT_FOUR, UNIT_FIVE, UNIT_SIX, U
  */
 export const MICRO_LESSON_IDS: string[] = UNITS.flatMap((unit) => unit.lessons.map((lesson) => lesson.id));
 
+/**
+ * The public reading catalogue: everything of a lesson that is prose, derived from the same unit specs
+ * and learn-block guides the player binds — never from the question pools. A lesson's questions, the
+ * excerpt a bound question lifts into its walkthrough and every company figure stay out of it on
+ * purpose: the reading pages (/learn/lesson/<id>, server-rendered and listed in the sitemap) publish
+ * the theme, the unit's introduction, the stumbling point, the concept prose, the authored diagram of
+ * the statement's form and the guided reading's method text, and nothing that needs the app — or an
+ * entitlement — to mean anything. The authored guideTable is structure only (items and sections, no
+ * figures), like the diagrams.
+ */
+export type PublicLesson = {
+  id: string;
+  title: string;
+  minutes: number;
+  stumble?: string;
+  body: string[];
+  diagram?: QuestionTable;
+  guide: string[];
+  guideTable?: QuestionTable;
+};
+
+export type PublicUnit = {
+  id: string;
+  title: string;
+  level: string;
+  intro: string;
+  lessons: PublicLesson[];
+};
+
+export const LESSON_CATALOG: PublicUnit[] = UNITS.map((unit) => ({
+  id: unit.id,
+  title: unit.title,
+  level: unit.level,
+  intro: unit.intro,
+  lessons: unit.lessons.map((spec) => {
+    const guide = LESSON_GUIDES[spec.id];
+    return {
+      id: spec.id,
+      title: spec.title,
+      minutes: guide?.minutes ?? spec.minutes,
+      stumble: guide?.stumble,
+      body: spec.body,
+      diagram: guide?.diagram,
+      guide: guide?.guide ?? [],
+      guideTable: guide?.guideTable,
+    };
+  }),
+}));
+
+/** One lesson of the public catalogue with its unit and its neighbours in course order. */
+export function findPublicLesson(id: string): { unit: PublicUnit; lesson: PublicLesson; prev: PublicLesson | null; next: PublicLesson | null } | null {
+  const flat = LESSON_CATALOG.flatMap((unit) => unit.lessons.map((lesson) => ({ unit, lesson })));
+  const at = flat.findIndex((x) => x.lesson.id === id);
+  if (at < 0) return null;
+  return {
+    unit: flat[at]!.unit,
+    lesson: flat[at]!.lesson,
+    prev: at > 0 ? flat[at - 1]!.lesson : null,
+    next: at < flat.length - 1 ? flat[at + 1]!.lesson : null,
+  };
+}
+
 const fromPool = (q: QuizQuestion): MicroQuestion => ({
   id: q.id,
   kind: q.kind,
