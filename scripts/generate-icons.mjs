@@ -1,9 +1,12 @@
 /**
  * Generates the PWA icons from one SVG.
  *
- * The mark is the product's core idea drawn as geometry: one node branching
- * into three — a business structure. No lettering, so it needs no font and
- * reads at 48px on a home screen.
+ * The mark (JCE-168): a building rising out of an open book — a company read
+ * from its encyclopedia. One bold paper-white glyph on deep navy, with the
+ * site's seal colour only in the bookmark. No lettering, so it needs no font
+ * and reads at 48px on a home screen. Drawn as geometry on a 100-unit grid,
+ * following the app-icon style the operator chose (one thick symbol, solid
+ * ground, high contrast).
  *
  * `sharp` arrives with Next.js; this script adds no dependency. Run it only
  * when the mark changes: `node scripts/generate-icons.mjs`. The PNGs are
@@ -12,8 +15,9 @@
 import sharp from "sharp";
 import { mkdir, writeFile } from "node:fs/promises";
 
-const INK = "#161616";
+const NAVY = "#0E2A52";
 const PAPER = "#FAF8F4";
+const SEAL = "#C64824";
 
 /** `safe` shrinks the mark into the maskable safe zone (inner 80% circle). */
 function markSvg({ size, safe }) {
@@ -22,20 +26,28 @@ function markSvg({ size, safe }) {
   const ox = (size - s) / 2;
   const oy = (size - s) / 2;
   const u = s / 100; // design on a 100-unit grid
-  const node = (cx, cy, r) => `<circle cx="${ox + cx * u}" cy="${oy + cy * u}" r="${r * u}" fill="${PAPER}"/>`;
-  const line = (x1, y1, x2, y2) =>
-    `<path d="M${ox + x1 * u} ${oy + y1 * u} L${ox + x2 * u} ${oy + y2 * u}" stroke="${PAPER}" stroke-width="${3.2 * u}" stroke-linecap="round" fill="none"/>`;
+  const px = (v) => ox + v * u;
+  const py = (v) => oy + v * u;
+  const rect = (x, y, w, h, fill) =>
+    `<rect x="${px(x)}" y="${py(y)}" width="${w * u}" height="${h * u}" fill="${fill}"/>`;
+  // Open book: two pages meeting at the spine (50, 64) → (50, 92).
+  const page =
+    "M50 64 C41 53 24 48 6 52 L6 84 C24 80 41 84 50 92 Z " +
+    "M50 64 C59 53 76 48 94 52 L94 84 C76 80 59 84 50 92 Z";
+  const bookTop = "M6 52 C24 48 41 53 50 64 C59 53 76 48 94 52";
+  const windows = [39.5, 54.5]
+    .flatMap((x) => [14, 24, 34].map((y) => rect(x, y, 6, 6, NAVY)))
+    .join("\n  ");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-  <rect width="${size}" height="${size}" rx="${safe ? 0 : size * 0.22}" fill="${INK}"/>
-  ${line(50, 30, 50, 52)}
-  ${line(18, 52, 82, 52)}
-  ${line(18, 52, 18, 72)}
-  ${line(50, 52, 50, 72)}
-  ${line(82, 52, 82, 72)}
-  ${node(50, 24, 11)}
-  ${node(18, 78, 8)}
-  ${node(50, 78, 8)}
-  ${node(82, 78, 8)}
+  <rect width="${size}" height="${size}" rx="${safe ? 0 : size * 0.22}" fill="${NAVY}"/>
+  <g transform="translate(${ox} ${oy}) scale(${u})">
+    <rect x="34" y="8" width="32" height="54" fill="${PAPER}"/>
+    <path d="${page}" fill="${PAPER}"/>
+    <polygon points="17,51.6 23,52.4 23,68 20,65.2 17,68" fill="${SEAL}"/>
+    <path d="${bookTop}" stroke="${NAVY}" stroke-width="2.2" fill="none"/>
+    <path d="M50 64 L50 92" stroke="${NAVY}" stroke-width="2.2" fill="none"/>
+  </g>
+  ${windows}
 </svg>`;
 }
 
