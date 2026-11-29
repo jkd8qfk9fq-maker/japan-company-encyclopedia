@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "今日の1問",
   description: "日本の上場企業について、毎日1問。答えは各社の有価証券報告書の数値と百科事典の解説から。",
   alternates: { canonical: "/quiz" },
+  robots: { index: false, follow: true },
 };
 
 export default function QuizPage() {

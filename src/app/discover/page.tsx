@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "DISCOVER｜今日、出会う日本の会社",
   description: "スワイプするたびに、知らなかった日本の上場企業に出会うフィード。有価証券報告書が書く強みや、取引先・競合へのつながりをたどれます。",
   alternates: { canonical: "/discover" },
+  robots: { index: false, follow: true },
 };
 
 /**

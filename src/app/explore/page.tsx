@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "つながりをたどる",
   description: "競合・取引先・顧客・親会社や子会社。日本の上場企業のつながりを、1社ずつたどって知らない会社に出会う。",
   alternates: { canonical: "/explore" },
+  robots: { index: false, follow: true },
 };
 
 export default function ExplorePage() {

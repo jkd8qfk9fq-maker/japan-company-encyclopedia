@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "財務で探す",
   description: "業界・本社の都道府県・売上高の規模・5期の伸び・純利益率・海外売上高比率・従業員数で、掲載企業を絞り込めます。",
   alternates: { canonical: "/screening" },
+  robots: { index: false, follow: true },
 };
 
 /** Financial screening (JCE-060): the page is static; the conditions run in the browser on /screening.json. */
