@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "企業ネットワーク",
   description: "仕入先・顧客・親会社と子会社・競合。日本の上場企業のつながりを、回して、近づいて、たどれる立体の地図で見る。",
   alternates: { canonical: "/network" },
+  robots: { index: false, follow: true },
 };
 
 export default function NetworkPage() {

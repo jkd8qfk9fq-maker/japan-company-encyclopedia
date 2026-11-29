@@ -20,25 +20,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]);
   const industryUpdated = new Map(industries.map((i) => [i.id, i.updatedAt]));
   const url = siteUrl;
+  // App shells (JCE-162): /discover, /quiz, /explore, /network, /compare and /screening are interactive
+  // tools whose rendered HTML is navigation around a client app, not indexable content. They stay live
+  // and usable, carry `robots: { index: false, follow: true }` in their own metadata, and are not listed
+  // here. Their query variants inherit the noindex from the page, and their canonical stays the bare URL.
 
   return [
     { url: url("/") },
     { url: url("/companies/") },
-    { url: url("/discover/") },
-    { url: url("/quiz/") },
     { url: url("/learn/") },
     { url: url("/digest/") },
     { url: url("/analysis/") },
     ...indicators.map((i) => ({ url: url(`/indicators/${i.id}/`), lastModified: i.updatedAt })),
-    { url: url("/explore/") },
-    { url: url("/network/") },
     { url: url("/help/") },
     { url: url("/contact/") },
     { url: url("/terms-of-use/") },
     { url: url("/tokushoho/") },
     { url: url("/industries/") },
-    { url: url("/screening/") },
-    { url: url("/compare/") },
     { url: url("/rankings/") },
     ...RANKING_IDS.map((id) => ({ url: url(`/rankings/${id}/`) })),
     { url: url("/prefectures/") },

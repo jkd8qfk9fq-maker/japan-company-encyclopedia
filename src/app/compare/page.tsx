@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "企業を見比べる",
   description: "2〜3社の売上高・純利益・純利益率・5期の売上高の伸び・従業員数・海外売上高比率を、有価証券報告書の数値で横に並べて見比べられます。",
   alternates: { canonical: "/compare" },
+  robots: { index: false, follow: true },
 };
 
 /** 見比べ (JCE-061): the page is static; the companies come from ?ids=… and are drawn in the browser from /compare.json. */
