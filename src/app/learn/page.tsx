@@ -4,6 +4,7 @@ import { TRAINING_APP_METADATA } from "@/lib/site";
 import Link from "next/link";
 import { BetaOffer } from "@/components/engagement/beta-offer";
 import { LearnCourse } from "@/components/engagement/learn-course";
+import { LessonIndex } from "@/components/engagement/lesson-reading";
 import { MicroLessons } from "@/components/engagement/micro-lessons";
 import { TrainingHistory } from "@/components/engagement/training-history";
 import { TrainingInstall } from "@/components/engagement/training-install";
@@ -52,6 +53,17 @@ export default function LearnPage() {
       <div className="mt-8 rounded-3xl border-2 bg-white p-5 sm:p-7" style={{ borderColor: LEARN.line, color: LEARN.ink }}>
         <MicroLessons />
       </div>
+
+      <section aria-label="レッスン一覧（読み物）" className="mt-16 border-t border-border pt-10">
+        <p className="eyebrow" aria-hidden>Reading</p>
+        <h2 className="mt-2 font-serif text-[1.375rem] font-semibold">レッスンを読む</h2>
+        <p className="prose-ja mt-1 text-sm text-muted-foreground">
+          全35レッスンの読み物（テーマ・つまずく場所・本文）は、各レッスンページでそのまま読めます。問題と答え合わせはレッスン（アプリ）の中で進めます。
+        </p>
+        <div className="mt-6">
+          <LessonIndex />
+        </div>
+      </section>
 
       <div className="mt-16 border-t border-border pt-10">
         <TrainingHistory />
