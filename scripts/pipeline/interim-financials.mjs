@@ -273,7 +273,7 @@ export async function refreshInterim(id, { apply, newest, today, root = process.
   const replacedEnds = new Set(plan.replaced.map((h) => h.periodEnd));
   const changed = plan.next.filter((h) => plan.added.includes(h) || replacedEnds.has(h.periodEnd));
   const halves = changed.map((h) => `${h.fiscalYear} ${h.period}`).join("・");
-  const verb = plan.added.length > 0 ? "追加" : "差し替え";
+  const verb = plan.added.length > 0 && plan.replaced.length > 0 ? "追加・差し替え" : plan.added.length > 0 ? "追加" : "差し替え";
   // Without the previous year's half there is no 前年同期比; say which contexts the filing's summary rows did carry.
   const priorNote = extracted.prior ? "" : `（前年の半期なし。要素@文脈: ${summaryContexts(rows).join(", ")}）`;
   if (!apply) return { ...base, result: "would-update", detail: `${halves} を${verb}（出典 ${source.id}、docID ${filing.docID}）${priorNote}`, added: plan.added };
@@ -294,17 +294,22 @@ export async function refreshInterim(id, { apply, newest, today, root = process.
   const revisionBase = `${today}-company-${id}-interim-added`;
   let revisionId = revisionBase;
   for (let n = 2; existsSync(join(root, "src/data/revisions", `${revisionId}.json`)); n++) revisionId = `${revisionBase}-${n}`;
+  const docLabel = filing.docTypeCode === "170" ? "訂正半期報告書" : "半期報告書";
   const revision = {
     id: revisionId,
     targetType: "company",
     targetId: id,
     changedAt: today,
-    reason: plan.added.length > 0
-      ? "半期報告書が提出されたため、半期の財務データを追加した（五年の年次データと解説は変更していない）"
-      : "訂正半期報告書が提出されたため、半期の財務データを訂正の値に差し替えた（五年の年次データと解説は変更していない）",
-    summary: plan.added.length > 0
-      ? `半期報告書（docID ${filing.docID}、提出 ${filing.submitted}）から ${halves} を追加`
-      : `訂正半期報告書（docID ${filing.docID}、提出 ${filing.submitted}）により ${halves} を差し替え`,
+    reason: plan.added.length > 0 && plan.replaced.length > 0
+      ? `${docLabel}が提出されたため、半期の財務データを追加し、既存の半期を新しい値に差し替えた（五年の年次データと解説は変更していない）`
+      : plan.added.length > 0
+        ? `${docLabel}が提出されたため、半期の財務データを追加した（五年の年次データと解説は変更していない）`
+        : "訂正半期報告書が提出されたため、半期の財務データを訂正の値に差し替えた（五年の年次データと解説は変更していない）",
+    summary: plan.added.length > 0 && plan.replaced.length > 0
+      ? `${docLabel}（docID ${filing.docID}、提出 ${filing.submitted}）により ${halves} を追加・差し替え`
+      : plan.added.length > 0
+        ? `${docLabel}（docID ${filing.docID}、提出 ${filing.submitted}）から ${halves} を追加`
+        : `訂正半期報告書（docID ${filing.docID}、提出 ${filing.submitted}）により ${halves} を差し替え`,
     before: plan.replaced.length ? plan.replaced : undefined,
     after: changed,
   };
