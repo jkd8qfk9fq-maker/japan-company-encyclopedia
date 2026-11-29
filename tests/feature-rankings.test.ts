@@ -35,7 +35,7 @@ describe("feature rankings (JCE-119)", () => {
       }
     }
     expect(industryRows).toBeGreaterThan(0);
-    // The linked pairs cover all ten features; the employees feature's two tables share one ranking set.
+    // The linked pairs cover all thirteen features; the employees feature's two tables share one ranking set.
     expect(new Set(links.map((l) => l.featureId))).toEqual(
       new Set([
         "overseas-sales-geography",
@@ -48,6 +48,9 @@ describe("feature rankings (JCE-119)", () => {
         "net-margin-and-loss-making",
         "average-tenure-by-industry",
         "segment-concentration",
+        "capital-investment-and-depreciation",
+        "research-and-development-intensity",
+        "five-year-employee-growth",
       ]),
     );
   });

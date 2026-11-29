@@ -28,6 +28,30 @@ const PUBLISHED_AT = "2026-11-20";
 /** The four features added by JCE-159 carry their own publication date; the original six keep theirs. */
 const PUBLISHED_AT_JCE159 = "2026-11-29";
 
+/** The three features added for the AdSense re-review (features expansion) carry this date. */
+const PUBLISHED_AT_FEATURES_EXPANSION = "2026-11-29";
+
+const oku = (v: number) =>
+  `${(v / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}億円`;
+
+/**
+ * The cash-flow rows of a company's latest statement block (JCE-102's rows, read the same way the
+ * analysis layer's C2 module reads them): the acquisition-of-fixed-assets outflow (filed negative,
+ * taken here as an outlay amount), the depreciation line of the operating section, and the operating
+ * total. Null unless all three are printed in that block — a partial set is never compared.
+ */
+function latestCashFlow(company: Company): { fiscalYear: string; capex: number; depreciation: number; operatingCashFlow: number } | null {
+  const blocks = (company.financialStatements ?? []).filter((b) => b.cashFlowStatement);
+  if (blocks.length === 0) return null;
+  const latest = [...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1)!;
+  const lines = latest.cashFlowStatement!;
+  const capex = lines.find((l) => l.role === "capital-expenditure");
+  const depreciation = lines.find((l) => l.role === "depreciation");
+  const operating = lines.find((l) => l.role === "operating-cash-flow");
+  if (!capex || !depreciation || !operating) return null;
+  return { fiscalYear: latest.fiscalYear, capex: Math.abs(capex.amount), depreciation: depreciation.amount, operatingCashFlow: operating.amount };
+}
+
 const pct1 = (v: number) => `${(v * 100).toFixed(1)}%`;
 const times2 = (v: number) => `${v.toFixed(2)}倍`;
 const manYen = (v: number) =>
@@ -1094,6 +1118,382 @@ function segmentConcentrationArticle(companies: Company[]): Feature {
   };
 }
 
+function capexDepreciationArticle(companies: Company[]): Feature {
+  const withCf = companies
+    .map((c) => ({ company: c, cf: latestCashFlow(c) }))
+    .filter((x): x is { company: Company; cf: NonNullable<ReturnType<typeof latestCashFlow>> } => x.cf !== null)
+    .filter((x) => x.cf.depreciation > 0)
+    .map((x) => ({ ...x, ratio: x.cf.capex / x.cf.depreciation }));
+  const overallMedian = median(withCf.map((x) => x.ratio))!;
+  const over1 = withCf.filter((x) => x.ratio >= 1).length;
+  const weighted = withCf.reduce((acc, x) => acc + x.cf.capex, 0) / withCf.reduce((acc, x) => acc + x.cf.depreciation, 0);
+  const ocfNegative = withCf.filter((x) => x.cf.operatingCashFlow < 0).length;
+  const ocfPositive = withCf.filter((x) => x.cf.operatingCashFlow > 0);
+  const capexOverOcf = ocfPositive.filter((x) => x.cf.capex > x.cf.operatingCashFlow).length;
+
+  const industryRows = [...new Set(withCf.map((x) => primaryIndustryId(x.company)).filter((v): v is NonNullable<typeof v> => v !== null))]
+    .map((id) => {
+      const values = withCf.filter((x) => primaryIndustryId(x.company) === id).map((x) => x.ratio);
+      return { id, median: median(values), n: values.length };
+    })
+    .filter((x): x is { id: NonNullable<ReturnType<typeof primaryIndustryId>>; median: number; n: number } => x.median !== null && x.n >= 10)
+    .sort((a, b) => b.median - a.median);
+  const topRow = industryRows[0]!;
+  const bottomRow = industryRows.at(-1)!;
+
+  const bands: { label: string; test: (v: number) => boolean }[] = [
+    { label: "0.5倍未満", test: (v) => v < 0.5 },
+    { label: "0.5倍以上1.0倍未満", test: (v) => v >= 0.5 && v < 1 },
+    { label: "1.0倍以上2.0倍未満", test: (v) => v >= 1 && v < 2 },
+    { label: "2.0倍以上", test: (v) => v >= 2 },
+  ];
+  const bandRows = bands.map((b) => {
+    const n = withCf.filter((x) => b.test(x.ratio)).length;
+    return { label: b.label, n, share: n / withCf.length };
+  });
+
+  const topCapex = [...withCf].sort((a, b) => b.cf.capex - a.cf.capex).slice(0, 10);
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書のキャッシュ・フロー計算書には、設備への支出（有形固定資産の取得による支出など）と、営業活動の内訳としての減価償却費が印字されています。最新期の計算書でこの2つと営業キャッシュ・フローの3つがそろったのは、掲載企業${count(companies.length)}のうち${count(withCf.length)}でした。各社について「固定資産の取得による支出の金額 ÷ 減価償却費」（計算値）を求めると、中央値は${times2(overallMedian)}で、1.00倍以上、つまりその期の設備への支出が減価償却費を上回った会社が${count(over1)}（${pct1(over1 / withCf.length)}）ありました。`,
+      sourceIds: ["edinet"],
+    },
+    {
+      type: "paragraph",
+      text: "この2つの数字を並べる意味は、支出と費用のずれにあります。設備への支出は、出した年にそのまま費用になるのではなく、減価償却を通じて複数の年に分かれて費用になります。そのため、大きく投資をしている会社は、支出の大きさのわりにその期の費用（減価償却費）が小さく、利益が少なく見えることがあります。逆に、支出が減価償却費を下回る年が続けば、設備は少しずつ古くなっていきます。倍率は、その会社が「設備を増やしている局面か、維持の局面か」を読むための目安です。",
+    },
+    { type: "heading", text: "業界で見る：支出と償却の倍率の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の設備投資 ÷ 減価償却費（中央値）",
+      columns: ["倍率の中央値（計算値）", "対象"],
+      rows: industryRows.map((x) => ({
+        label: INDUSTRY_LABELS[x.id].name,
+        href: `/features/capital-investment-and-depreciation/rankings/${x.id}`,
+        values: [times2(x.median), count(x.n)],
+        bar: x.median,
+      })),
+      note: "計算値：最新期の固定資産の取得による支出の金額（流出額の絶対値）÷ 減価償却費を会社ごとに求め、業界の中央値を取ったもの。金額は各社の有価証券報告書キャッシュ・フロー計算書の印字値です。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `中央値がもっとも高いのは[[industry:${topRow.id}|${INDUSTRY_LABELS[topRow.id].name}]]（${times2(topRow.median)}）で、[[industry:transportation|運輸]]、[[industry:food|食品]]、[[industry:semiconductors|半導体]]が続きます。大きな建物や車両、工場を持つ事業が上に来ます。もっとも低いのは[[industry:${bottomRow.id}|${INDUSTRY_LABELS[bottomRow.id].name}]]（${times2(bottomRow.median)}）で、設備そのものを持たずに人の働きで事業を回す業界では、支出も償却も小さくなります。全社の支出の合計を償却の合計で割ると${times2(weighted)}になり、中央値より高くなります。大きな設備投資をする少数の会社が、合計を引き上げています。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "分布で見る：増やす会社と維持の会社" },
+    {
+      type: "data-table",
+      title: "設備投資 ÷ 減価償却費の分布",
+      columns: ["割合（計算値）", "会社数"],
+      rows: bandRows.map((b) => ({ label: b.label, values: [pct1(b.share), count(b.n)], bar: b.share })),
+      note: "倍率そのものは各社の印字値から求めた計算値です。会社数と割合は、その幅に入る会社を数えた計算値です。",
+    },
+    {
+      type: "paragraph",
+      text: `営業キャッシュ・フローとの関係も見ておきます。営業キャッシュ・フローがマイナスだった会社は${count(ocfNegative)}ありました。プラスだった${count(ocfPositive.length)}のうち、設備への支出が営業キャッシュ・フローを上回った会社は${count(capexOverOcf)}（${pct1(capexOverOcf / ocfPositive.length)}）です。その差は、借入や手元の現金、資産の売却などでまかなわれます。支出が本業の稼ぎを超えること自体は、投資の局面では珍しいことではありません。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "会社で見る：設備への支出が大きい会社" },
+    {
+      type: "data-table",
+      title: "固定資産の取得による支出が大きい会社",
+      columns: ["支出額", "減価償却費", "対象期"],
+      rows: topCapex.map((x) => ({
+        label: x.company.name,
+        href: `/companies/${x.company.id}`,
+        values: [oku(x.cf.capex), oku(x.cf.depreciation), x.cf.fiscalYear],
+        bar: x.cf.capex,
+      })),
+      note: "支出額と減価償却費は各社の有価証券報告書キャッシュ・フロー計算書の印字値（支出は流出額の絶対値）で、計算値ではありません。取得支出の行の範囲は会社により異なり、有形固定資産のみの会社と、無形資産を含む会社があります。",
+    },
+    {
+      type: "paragraph",
+      text: "読むときの注意が2つあります。1つは、取得支出の行の範囲が会社によって違うことです。有形固定資産だけを数える会社と、有形・無形を合わせて数える会社があり、減価償却費の行にも無形資産の償却を含む会社があります。もう1つは、これは最新1期の姿だということです。大きな工場や建物への支出は数年に一度に偏るため、1期の倍率だけで会社の姿勢は決まりません。各社の企業ページと分析では、キャッシュ・フローの明細を印字どおりに確かめられます。",
+    },
+  ];
+
+  return {
+    id: "capital-investment-and-depreciation",
+    topic: "設備投資",
+    keyFigures: [
+      { value: times2(overallMedian), label: `設備投資 ÷ 減価償却費の中央値（対象${count(withCf.length)}）` },
+      { value: count(over1), label: "設備への支出が減価償却費を上回った会社" },
+      { value: times2(weighted), label: "全社の合計ベースの倍率" },
+    ],
+    takeaways: [
+      `設備投資 ÷ 減価償却費の中央値は${times2(overallMedian)}。1.00倍以上の会社が${count(over1)}（${pct1(over1 / withCf.length)}）ありました。`,
+      `業界の中央値で最も高いのは[[industry:${topRow.id}|${INDUSTRY_LABELS[topRow.id].name}]]の${times2(topRow.median)}、最も低いのは[[industry:${bottomRow.id}|${INDUSTRY_LABELS[bottomRow.id].name}]]の${times2(bottomRow.median)}。`,
+      "取得支出の行の範囲は会社により異なり、倍率は最新1期の姿です。",
+    ],
+    title: "設備投資と減価償却：投資と利益の関係",
+    subtitle: "最新期のキャッシュ・フロー計算書から、固定資産への支出と減価償却費の倍率を計算しました。支出が償却を上回る会社は、設備を増やしている局面にあります。",
+    body,
+    relatedCompanies: topCapex.slice(0, 6).map((x) => x.company.id),
+    relatedIndustries: [topRow.id, "transportation", "semiconductors", bottomRow.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_FEATURES_EXPANSION,
+  };
+}
+
+function researchAndDevelopmentArticle(companies: Company[]): Feature {
+  const withRd = companies
+    .map((c) => {
+      const rd = c.researchAndDevelopment;
+      if (!rd) return null;
+      const record = c.financials.find((f) => f.periodEnd === rd.periodEnd && f.revenue !== null && f.revenue > 0);
+      if (!record) return null;
+      return { company: c, rd, revenue: record.revenue!, ratio: rd.amount / record.revenue! };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const overallMedian = median(withRd.map((x) => x.ratio))!;
+  const over5 = withRd.filter((x) => x.ratio >= 0.05).length;
+  const over10 = withRd.filter((x) => x.ratio >= 0.1).length;
+
+  const industryRows = [...new Set(withRd.map((x) => primaryIndustryId(x.company)).filter((v): v is NonNullable<typeof v> => v !== null))]
+    .map((id) => {
+      const values = withRd.filter((x) => primaryIndustryId(x.company) === id).map((x) => x.ratio);
+      return { id, median: median(values), n: values.length };
+    })
+    .filter((x): x is { id: NonNullable<ReturnType<typeof primaryIndustryId>>; median: number; n: number } => x.median !== null && x.n >= 10)
+    .sort((a, b) => b.median - a.median);
+  const topRow = industryRows[0]!;
+  const bottomRow = industryRows.at(-1)!;
+
+  const bands: { label: string; test: (v: number) => boolean }[] = [
+    { label: "1%未満", test: (v) => v < 0.01 },
+    { label: "1%以上3%未満", test: (v) => v >= 0.01 && v < 0.03 },
+    { label: "3%以上5%未満", test: (v) => v >= 0.03 && v < 0.05 },
+    { label: "5%以上10%未満", test: (v) => v >= 0.05 && v < 0.1 },
+    { label: "10%以上", test: (v) => v >= 0.1 },
+  ];
+  const bandRows = bands.map((b) => {
+    const n = withRd.filter((x) => b.test(x.ratio)).length;
+    return { label: b.label, n, share: n / withRd.length };
+  });
+
+  const topRatio = withRd.filter((x) => x.revenue >= 1_000_000_000).sort((a, b) => b.ratio - a.ratio).slice(0, 10);
+  const topAmount = [...withRd].sort((a, b) => b.rd.amount - a.rd.amount)[0]!;
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書には、研究開発費の金額を印字した会社があります。「研究開発活動」の節に総額を載せる会社、販売費及び一般管理費の内訳として載せる会社、IFRSで当期に費用として認識した金額を注記する会社があり、この特集ではその印字された金額を使います。金額が読み取れ、同じ期の売上高とそろったのは掲載企業${count(companies.length)}のうち${count(withRd.length)}でした。各社について「研究開発費 ÷ 売上高」（計算値）を求めると、中央値は${pct1(overallMedian)}です。5%以上が${count(over5)}、10%以上が${count(over10)}ありました。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：研究開発費の割合の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の研究開発費 ÷ 売上高（中央値）",
+      columns: ["割合の中央値（計算値）", "対象"],
+      rows: industryRows.map((x) => ({
+        label: INDUSTRY_LABELS[x.id].name,
+        href: `/features/research-and-development-intensity/rankings/${x.id}`,
+        values: [pct1(x.median), count(x.n)],
+        bar: x.median,
+      })),
+      note: "計算値：研究開発費 ÷ 同じ期の売上高を会社ごとに求め、業界の中央値を取ったもの。研究開発費と売上高は有価証券報告書の印字値です。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `もっとも高いのは[[industry:${topRow.id}|${INDUSTRY_LABELS[topRow.id].name}]]（${pct1(topRow.median)}）で、[[industry:semiconductors|半導体]]、[[industry:electronics|電機・エレクトロニクス]]が続きます。新薬や素材、装置のように、研究の成果そのものが商品になる業界が上に来ます。もっとも低いのは[[industry:${bottomRow.id}|${INDUSTRY_LABELS[bottomRow.id].name}]]（${pct1(bottomRow.median)}）でした。ただし、研究開発費を印字していない会社は対象に含まれません。載せていないことは、研究をしていないことを意味しません。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "分布で見る：割合の広がり" },
+    {
+      type: "data-table",
+      title: "研究開発費 ÷ 売上高の分布",
+      columns: ["割合（計算値）", "会社数"],
+      rows: bandRows.map((b) => ({ label: b.label, values: [pct1(b.share), count(b.n)], bar: b.share })),
+      note: "割合そのものは各社の印字値から求めた計算値です。会社数と割合は、その幅に入る会社を数えた計算値です。",
+    },
+    {
+      type: "paragraph",
+      text: `対象の半分近くは1%未満で、割合は一部の業界と会社に偏っています。金額そのものがもっとも大きいのは[[company:${topAmount.company.id}|${topAmount.company.name}]]の${oku(topAmount.rd.amount)}でした。割合の大きさと金額の大きさは別の姿で、売上の大きな会社では、割合が中ほどでも金額は巨額になります。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "会社で見る：割合が高い会社" },
+    {
+      type: "data-table",
+      title: "研究開発費の割合が高い会社（売上高10億円以上の会社）",
+      columns: ["割合（計算値）", "研究開発費", "対象期"],
+      rows: topRatio.map((x) => ({
+        label: x.company.name,
+        href: `/companies/${x.company.id}`,
+        values: [pct1(x.ratio), oku(x.rd.amount), x.rd.fiscalYear],
+        bar: x.ratio,
+      })),
+      note: "計算値：研究開発費 ÷ 同じ期の売上高。研究開発費と売上高は各社の有価証券報告書の印字値です。売上が小さいと割合が大きく振れるため、売上高10億円未満の会社は除いています。",
+    },
+    {
+      type: "paragraph",
+      text: "割合が高い会社の顔ぶれは、売上より先に研究費がかかる開発段階の会社と、研究そのものを商品にする会社に分かれます。割合は研究の成果や効率を測る数字ではありません。何に使われたかは、各社の報告書の「研究開発活動」の記述と合わせて読む必要があります。また、研究開発費の範囲は、会社が報告書のどこに金額を載せたかで少しずつ異なります。業界をまたいだ比較には、その違いが混ざる点に注意が必要です。",
+    },
+  ];
+
+  return {
+    id: "research-and-development-intensity",
+    topic: "研究開発",
+    keyFigures: [
+      { value: pct1(overallMedian), label: `研究開発費 ÷ 売上高の中央値（対象${count(withRd.length)}）` },
+      { value: pct1(topRow.median), label: `最も高い業界の中央値：${INDUSTRY_LABELS[topRow.id].name}` },
+      { value: count(over10), label: "割合が10%以上の会社" },
+    ],
+    takeaways: [
+      `研究開発費 ÷ 売上高の中央値は${pct1(overallMedian)}。`,
+      `業界の中央値で最も高いのは[[industry:${topRow.id}|${INDUSTRY_LABELS[topRow.id].name}]]の${pct1(topRow.median)}、最も低いのは[[industry:${bottomRow.id}|${INDUSTRY_LABELS[bottomRow.id].name}]]の${pct1(bottomRow.median)}。`,
+      "研究開発費を印字していない会社は対象に含まれず、載せていないことは研究をしていないことを意味しません。",
+    ],
+    title: "研究開発費は売上のどれくらいか",
+    subtitle: "有価証券報告書に研究開発費を印字した会社について、売上高に対する割合を計算し、業界の中央値と分布で並べます。",
+    body,
+    relatedCompanies: [...topRatio.slice(0, 5).map((x) => x.company.id), topAmount.company.id],
+    relatedIndustries: [topRow.id, "semiconductors", "electronics", bottomRow.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_FEATURES_EXPANSION,
+  };
+}
+
+function employeeGrowthArticle(companies: Company[]): Feature {
+  const withGrowth = companies
+    .map((c) => {
+      const records = [...c.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+      if (records.length < 5) return null;
+      const first = records[0]!;
+      const last = records.at(-1)!;
+      if (first.employees === null || last.employees === null || first.employees <= 0) return null;
+      const revGrowth =
+        first.revenue !== null && last.revenue !== null && first.revenue > 0 && last.revenue > 0
+          ? last.revenue / first.revenue
+          : null;
+      return { company: c, first, last, ratio: last.employees / first.employees, revGrowth };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const overallMedian = median(withGrowth.map((x) => x.ratio))!;
+  const up = withGrowth.filter((x) => x.ratio > 1).length;
+  const down = withGrowth.filter((x) => x.ratio < 1).length;
+  const same = withGrowth.length - up - down;
+
+  const both = withGrowth.filter((x) => x.revGrowth !== null);
+  const revUpEmpUp = both.filter((x) => x.revGrowth! > 1 && x.ratio > 1).length;
+  const revUpEmpNotUp = both.filter((x) => x.revGrowth! > 1 && x.ratio <= 1).length;
+  const revNotUpEmpUp = both.filter((x) => x.revGrowth! <= 1 && x.ratio > 1).length;
+  const revNotUpEmpNotUp = both.filter((x) => x.revGrowth! <= 1 && x.ratio <= 1).length;
+
+  const industryRows = [...new Set(withGrowth.map((x) => primaryIndustryId(x.company)).filter((v): v is NonNullable<typeof v> => v !== null))]
+    .map((id) => {
+      const values = withGrowth.filter((x) => primaryIndustryId(x.company) === id).map((x) => x.ratio);
+      return { id, median: median(values), n: values.length };
+    })
+    .filter((x): x is { id: NonNullable<ReturnType<typeof primaryIndustryId>>; median: number; n: number } => x.median !== null && x.n >= 10)
+    .sort((a, b) => b.median - a.median);
+  const topRow = industryRows[0]!;
+  const bottomRow = industryRows.at(-1)!;
+
+  const floor = withGrowth.filter((x) => x.first.employees! >= 100);
+  const grown = [...floor].sort((a, b) => b.ratio - a.ratio).slice(0, 8);
+  const shrunk = [...floor].sort((a, b) => a.ratio - b.ratio).slice(0, 8);
+  const companyRows = (rows: typeof floor) =>
+    rows.map((x) => ({
+      label: x.company.name,
+      href: `/companies/${x.company.id}`,
+      values: [times2(x.ratio), `${x.first.fiscalYear}→${x.last.fiscalYear}`, `${people(x.first.employees!)}→${people(x.last.employees!)}`],
+      bar: x.ratio,
+    }));
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `掲載企業のうち、5期分の従業員数がそろったのは${count(withGrowth.length)}でした。各社について「最新期の従業員数 ÷ 最初の期の従業員数」（計算値）を求めると、中央値は${times2(overallMedian)}、増えた会社が${count(up)}、減った会社が${count(down)}、変わらなかった会社が${count(same)}でした。従業員数は、有価証券報告書の「主要な経営指標等の推移」に印字された人数で、連結財務諸表を作る会社ではグループ全体の人数です。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：従業員数の変化の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の5期の従業員数の変化（中央値）",
+      columns: ["変化の中央値（計算値）", "対象"],
+      rows: industryRows.map((x) => ({
+        label: INDUSTRY_LABELS[x.id].name,
+        href: `/features/five-year-employee-growth/rankings/${x.id}`,
+        values: [times2(x.median), count(x.n)],
+        bar: x.median,
+      })),
+      note: "計算値：最新期の従業員数 ÷ 最初の期の従業員数を会社ごとに求め、業界の中央値を取ったもの。従業員数は有価証券報告書の印字値です。5期分がそろわない会社は除き、対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `中央値がもっとも大きいのは[[industry:${topRow.id}|${INDUSTRY_LABELS[topRow.id].name}]]（${times2(topRow.median)}）で、[[industry:it|IT・ソフトウェア]]、[[industry:real-estate|不動産]]が続きます。人の働きそのものを売る事業と、成長して採用を増やした会社が多い業界が上に来ます。もっとも小さいのは[[industry:${bottomRow.id}|${INDUSTRY_LABELS[bottomRow.id].name}]]（${times2(bottomRow.median)}）で、中央値が1.00倍を下回る業界もありました。売上の伸びの特集では中央値が1.00倍を下回る業界はありませんでしたが、従業員数では姿が違います。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "売上と合わせて見る：増えたのはどちらか" },
+    {
+      type: "data-table",
+      title: "5期の売上と従業員数の組み合わせ",
+      columns: ["割合（計算値）", "会社数"],
+      rows: [
+        { label: "売上も従業員数も増えた", values: [pct1(revUpEmpUp / both.length), count(revUpEmpUp)], bar: revUpEmpUp / both.length },
+        { label: "売上は増え、従業員数は増えなかった", values: [pct1(revUpEmpNotUp / both.length), count(revUpEmpNotUp)], bar: revUpEmpNotUp / both.length },
+        { label: "売上は増えず、従業員数は増えた", values: [pct1(revNotUpEmpUp / both.length), count(revNotUpEmpUp)], bar: revNotUpEmpUp / both.length },
+        { label: "売上も従業員数も増えなかった", values: [pct1(revNotUpEmpNotUp / both.length), count(revNotUpEmpNotUp)], bar: revNotUpEmpNotUp / both.length },
+      ],
+      note: "計算値：同じ5期について、売上高と従業員数のそれぞれが最初の期より増えたかどうかを数えたもの。売上高と従業員数は有価証券報告書の印字値です。",
+    },
+    {
+      type: "paragraph",
+      text: `売上が増えた会社のうち、従業員数も増えたのは${count(revUpEmpUp)}、増えなかったのは${count(revUpEmpNotUp)}でした。売上が増えても人数が増えるとは限らず、人数の増減は採用だけでなく、買収や子会社化、事業の譲渡による範囲の変化でも起きます。倍率だけでは、その増減が「人を採った」結果か「会社の形が変わった」結果かは区別できません。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "会社で見る：大きく増えた会社、減った会社" },
+    {
+      type: "data-table",
+      title: "5期で従業員数が大きく増えた会社（最初の期の従業員数が100人以上の会社）",
+      columns: ["変化（計算値）", "期間", "従業員数"],
+      rows: companyRows(grown),
+      note: "計算値：最新期の従業員数 ÷ 最初の期の従業員数。母数が小さいと倍率が大きく振れるため、最初の期の従業員数が100人未満の会社は除いています。従業員数は各社の有価証券報告書の印字値です。",
+    },
+    {
+      type: "data-table",
+      title: "5期で従業員数が大きく減った会社（最初の期の従業員数が100人以上の会社）",
+      columns: ["変化（計算値）", "期間", "従業員数"],
+      rows: companyRows(shrunk),
+      note: "計算値：最新期の従業員数 ÷ 最初の期の従業員数。1.00倍未満が減少です。対象の限定は上の表と同じです。",
+    },
+    {
+      type: "paragraph",
+      text: "増減の理由は会社ごとに違います。各社の企業ページにある5期分の従業員数と事業の説明、沿革と合わせて読むと、人数の変化が事業の広がりなのか、会社の組み替えなのかが見えてきます。従業員数の合計や典型的な大きさは、従業員の特集で業界ごとに並べています。",
+    },
+  ];
+
+  return {
+    id: "five-year-employee-growth",
+    topic: "雇用の変化",
+    keyFigures: [
+      { value: times2(overallMedian), label: `5期の従業員数の変化の中央値（対象${count(withGrowth.length)}）` },
+      { value: count(up), label: "5期で従業員数が増えた会社" },
+      { value: count(down), label: "5期で従業員数が減った会社" },
+    ],
+    takeaways: [
+      `5期の従業員数の変化の中央値は${times2(overallMedian)}。増えた会社が${count(up)}、減った会社が${count(down)}でした。`,
+      `業界の中央値で最も大きいのは[[industry:${topRow.id}|${INDUSTRY_LABELS[topRow.id].name}]]の${times2(topRow.median)}、最も小さいのは[[industry:${bottomRow.id}|${INDUSTRY_LABELS[bottomRow.id].name}]]の${times2(bottomRow.median)}。`,
+      "人数の増減には、買収や事業譲渡による範囲の変化も混ざります。",
+    ],
+    title: "従業員数は5期でどう変わったか",
+    subtitle: "5期分の従業員数がそろった会社について、変化の中央値を業界ごとに並べ、売上の変化と組み合わせて見ます。",
+    body,
+    relatedCompanies: [...grown.slice(0, 4).map((x) => x.company.id), ...shrunk.slice(0, 2).map((x) => x.company.id)],
+    relatedIndustries: [topRow.id, "it", "real-estate", bottomRow.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_FEATURES_EXPANSION,
+  };
+}
+
 /** The features, newest data first: a pure function of the released companies, rebuilt with the site. */
 export function buildFeatures(companies: Company[]): Feature[] {
   return [
@@ -1107,5 +1507,8 @@ export function buildFeatures(companies: Company[]): Feature[] {
     netMarginArticle(companies),
     tenureArticle(companies),
     segmentConcentrationArticle(companies),
+    capexDepreciationArticle(companies),
+    researchAndDevelopmentArticle(companies),
+    employeeGrowthArticle(companies),
   ];
 }

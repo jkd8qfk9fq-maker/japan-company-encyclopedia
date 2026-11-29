@@ -46,16 +46,19 @@ function prose(featureId: string): string {
 }
 
 describe("features (JCE-074)", () => {
-  it("publishes the ten editorial features", () => {
+  it("publishes the thirteen editorial features", () => {
     expect(features.map((f) => f.id).sort()).toEqual([
       "average-salary-by-industry",
       "average-tenure-by-industry",
+      "capital-investment-and-depreciation",
       "employees-by-industry",
       "equity-ratio-by-industry",
+      "five-year-employee-growth",
       "five-year-revenue-growth",
       "how-many-companies-pay-dividends",
       "net-margin-and-loss-making",
       "overseas-sales-geography",
+      "research-and-development-intensity",
       "revenue-per-employee-by-industry",
       "segment-concentration",
     ]);
@@ -435,6 +438,180 @@ describe("features (JCE-074)", () => {
     });
 
     expect(prose("segment-concentration")).toContain(pct1(median(withSeg.map((x) => x.share))!));
+  });
+
+  it("capex/depreciation tables are the raw-data medians, bands and largest outlays (features expansion)", () => {
+    const [industryTable, bandTable, companyTable] = tables("capital-investment-and-depreciation");
+    const oku = (v: number) => `${(v / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}億円`;
+    const withCf = released
+      .map((c) => {
+        const blocks = (c.financialStatements ?? []).filter((b) => b.cashFlowStatement);
+        if (blocks.length === 0) return null;
+        const latest = [...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1)!;
+        const lines = latest.cashFlowStatement!;
+        const capex = lines.find((l) => l.role === "capital-expenditure");
+        const depreciation = lines.find((l) => l.role === "depreciation");
+        const operating = lines.find((l) => l.role === "operating-cash-flow");
+        if (!capex || !depreciation || !operating || depreciation.amount <= 0) return null;
+        return { c, fiscalYear: latest.fiscalYear, capex: Math.abs(capex.amount), depreciation: depreciation.amount, ratio: Math.abs(capex.amount) / depreciation.amount };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+    const expected = [...new Set(withCf.map((x) => primaryId(x.c)).filter((v): v is IndustryId => v !== null))]
+      .map((id) => {
+        const values = withCf.filter((x) => primaryId(x.c) === id).map((x) => x.ratio);
+        return { id, m: median(values), n: values.length };
+      })
+      .filter((x) => x.m !== null && x.n >= 10)
+      .sort((a, b) => b.m! - a.m!);
+    expect(industryTable!.rows).toHaveLength(expected.length);
+    industryTable!.rows.forEach((row, k) => {
+      expect(row.href).toBe(`/features/capital-investment-and-depreciation/rankings/${expected[k]!.id}`);
+      expect(row.values[0]).toBe(times2(expected[k]!.m!));
+      expect(row.values[1]).toBe(count(expected[k]!.n));
+    });
+
+    const bands: [(v: number) => boolean, string][] = [
+      [(v) => v < 0.5, "0.5倍未満"],
+      [(v) => v >= 0.5 && v < 1, "0.5倍以上1.0倍未満"],
+      [(v) => v >= 1 && v < 2, "1.0倍以上2.0倍未満"],
+      [(v) => v >= 2, "2.0倍以上"],
+    ];
+    expect(bandTable!.rows).toHaveLength(bands.length);
+    bandTable!.rows.forEach((row, k) => {
+      const n = withCf.filter((x) => bands[k]![0](x.ratio)).length;
+      expect(row.label).toBe(bands[k]![1]);
+      expect(row.values[0]).toBe(pct1(n / withCf.length));
+      expect(row.values[1]).toBe(count(n));
+    });
+
+    const top = [...withCf].sort((a, b) => b.capex - a.capex).slice(0, 10);
+    expect(companyTable!.rows).toHaveLength(top.length);
+    companyTable!.rows.forEach((row, k) => {
+      expect(row.href).toBe(`/companies/${top[k]!.c.id}`);
+      expect(row.values[0]).toBe(oku(top[k]!.capex));
+      expect(row.values[1]).toBe(oku(top[k]!.depreciation));
+      expect(row.values[2]).toBe(top[k]!.fiscalYear);
+    });
+
+    const text = prose("capital-investment-and-depreciation");
+    expect(text).toContain(times2(median(withCf.map((x) => x.ratio))!));
+    expect(text).toContain(count(withCf.filter((x) => x.ratio >= 1).length));
+  });
+
+  it("R&D tables are the raw-data medians, bands and high-ratio companies (features expansion)", () => {
+    const [industryTable, bandTable, companyTable] = tables("research-and-development-intensity");
+    const oku = (v: number) => `${(v / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}億円`;
+    const withRd = released
+      .map((c) => {
+        const rd = c.researchAndDevelopment;
+        if (!rd) return null;
+        const record = c.financials.find((f) => f.periodEnd === rd.periodEnd && f.revenue !== null && f.revenue > 0);
+        if (!record) return null;
+        return { c, rd, revenue: record.revenue!, ratio: rd.amount / record.revenue! };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+    const expected = [...new Set(withRd.map((x) => primaryId(x.c)).filter((v): v is IndustryId => v !== null))]
+      .map((id) => {
+        const values = withRd.filter((x) => primaryId(x.c) === id).map((x) => x.ratio);
+        return { id, m: median(values), n: values.length };
+      })
+      .filter((x) => x.m !== null && x.n >= 10)
+      .sort((a, b) => b.m! - a.m!);
+    expect(industryTable!.rows).toHaveLength(expected.length);
+    industryTable!.rows.forEach((row, k) => {
+      expect(row.href).toBe(`/features/research-and-development-intensity/rankings/${expected[k]!.id}`);
+      expect(row.values[0]).toBe(pct1(expected[k]!.m!));
+      expect(row.values[1]).toBe(count(expected[k]!.n));
+    });
+
+    const bands: [(v: number) => boolean, string][] = [
+      [(v) => v < 0.01, "1%未満"],
+      [(v) => v >= 0.01 && v < 0.03, "1%以上3%未満"],
+      [(v) => v >= 0.03 && v < 0.05, "3%以上5%未満"],
+      [(v) => v >= 0.05 && v < 0.1, "5%以上10%未満"],
+      [(v) => v >= 0.1, "10%以上"],
+    ];
+    expect(bandTable!.rows).toHaveLength(bands.length);
+    bandTable!.rows.forEach((row, k) => {
+      const n = withRd.filter((x) => bands[k]![0](x.ratio)).length;
+      expect(row.label).toBe(bands[k]![1]);
+      expect(row.values[0]).toBe(pct1(n / withRd.length));
+      expect(row.values[1]).toBe(count(n));
+    });
+
+    const top = withRd.filter((x) => x.revenue >= 1_000_000_000).sort((a, b) => b.ratio - a.ratio).slice(0, 10);
+    expect(companyTable!.rows).toHaveLength(top.length);
+    companyTable!.rows.forEach((row, k) => {
+      expect(row.href).toBe(`/companies/${top[k]!.c.id}`);
+      expect(row.values[0]).toBe(pct1(top[k]!.ratio));
+      expect(row.values[1]).toBe(oku(top[k]!.rd.amount));
+      expect(row.values[2]).toBe(top[k]!.rd.fiscalYear);
+    });
+
+    expect(prose("research-and-development-intensity")).toContain(pct1(median(withRd.map((x) => x.ratio))!));
+  });
+
+  it("employee growth tables are the raw-data medians, the revenue cross-counts and the extremes (features expansion)", () => {
+    const [industryTable, crossTable, grownTable, shrunkTable] = tables("five-year-employee-growth");
+    const withGrowth = released
+      .map((c) => {
+        const records = [...c.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+        if (records.length < 5) return null;
+        const first = records[0]!;
+        const last = records.at(-1)!;
+        if (first.employees === null || last.employees === null || first.employees <= 0) return null;
+        const revGrowth =
+          first.revenue !== null && last.revenue !== null && first.revenue > 0 && last.revenue > 0
+            ? last.revenue / first.revenue
+            : null;
+        return { c, first, last, ratio: last.employees / first.employees, revGrowth };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+    const expected = [...new Set(withGrowth.map((x) => primaryId(x.c)).filter((v): v is IndustryId => v !== null))]
+      .map((id) => {
+        const values = withGrowth.filter((x) => primaryId(x.c) === id).map((x) => x.ratio);
+        return { id, m: median(values), n: values.length };
+      })
+      .filter((x) => x.m !== null && x.n >= 10)
+      .sort((a, b) => b.m! - a.m!);
+    expect(industryTable!.rows).toHaveLength(expected.length);
+    industryTable!.rows.forEach((row, k) => {
+      expect(row.href).toBe(`/features/five-year-employee-growth/rankings/${expected[k]!.id}`);
+      expect(row.values[0]).toBe(times2(expected[k]!.m!));
+      expect(row.values[1]).toBe(count(expected[k]!.n));
+    });
+
+    const both = withGrowth.filter((x) => x.revGrowth !== null);
+    const crosses = [
+      both.filter((x) => x.revGrowth! > 1 && x.ratio > 1).length,
+      both.filter((x) => x.revGrowth! > 1 && x.ratio <= 1).length,
+      both.filter((x) => x.revGrowth! <= 1 && x.ratio > 1).length,
+      both.filter((x) => x.revGrowth! <= 1 && x.ratio <= 1).length,
+    ];
+    expect(crossTable!.rows).toHaveLength(4);
+    crossTable!.rows.forEach((row, k) => {
+      expect(row.values[0]).toBe(pct1(crosses[k]! / both.length));
+      expect(row.values[1]).toBe(count(crosses[k]!));
+    });
+
+    const floor = withGrowth.filter((x) => x.first.employees! >= 100);
+    const grown = [...floor].sort((a, b) => b.ratio - a.ratio).slice(0, 8);
+    expect(grownTable!.rows).toHaveLength(grown.length);
+    grownTable!.rows.forEach((row, k) => {
+      expect(row.href).toBe(`/companies/${grown[k]!.c.id}`);
+      expect(row.values[0]).toBe(times2(grown[k]!.ratio));
+      expect(row.values[2]).toBe(`${people(grown[k]!.first.employees!)}→${people(grown[k]!.last.employees!)}`);
+    });
+    const shrunk = [...floor].sort((a, b) => a.ratio - b.ratio).slice(0, 8);
+    expect(shrunkTable!.rows).toHaveLength(shrunk.length);
+    shrunkTable!.rows.forEach((row, k) => {
+      expect(row.href).toBe(`/companies/${shrunk[k]!.c.id}`);
+      expect(row.values[0]).toBe(times2(shrunk[k]!.ratio));
+    });
+
+    const text = prose("five-year-employee-growth");
+    expect(text).toContain(times2(median(withGrowth.map((x) => x.ratio))!));
+    expect(text).toContain(count(withGrowth.filter((x) => x.ratio > 1).length));
   });
 });
 
