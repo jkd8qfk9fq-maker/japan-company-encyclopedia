@@ -239,7 +239,8 @@ export function digest(to: string, stopKey: string, events: Updates["events"], n
   };
 }
 
-async function sendMail(env: MailEnv, mail: { to: string; subject: string; text: string; stopUrl?: string }): Promise<boolean> {
+/** The one mail sender of this Worker: JCE-069's notifications, JCE-065's links, and JCE-173's login links all go through it. */
+export async function sendMail(env: MailEnv, mail: { to: string; subject: string; text: string; stopUrl?: string }): Promise<boolean> {
   if (!env.RESEND_API_KEY) {
     if (env.SYNC_MAIL_LOG === "1") console.log(`[mail, development] to ${mail.to}: ${mail.subject}\n${mail.text}`);
     return env.SYNC_MAIL_LOG === "1";

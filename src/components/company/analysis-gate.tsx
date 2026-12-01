@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ANALYSIS_FEATURES_OPEN, analysisEntitled, applyPlan, checkPlan, codeFromCookie, isValidCode, usePlan } from "@/lib/plan";
+import { ANALYSIS_FEATURES_OPEN, analysisEntitled, applyPlan, bindEnteredCode, checkPlan, codeFromCookie, isValidCode, useAccountPending, usePlan } from "@/lib/plan";
 import { T } from "@/components/i18n/t";
 
 /**
@@ -33,6 +33,8 @@ function useCodeEntry() {
     try {
       const result = await checkPlan(code.trim());
       applyPlan(result);
+      // JCE-173 stage 2: a code entered while signed in is bound to the account, so it need not be typed again.
+      if (result.active) bindEnteredCode(code.trim());
       setStatus(result.active ? "idle" : "inactive");
     } catch {
       setStatus("error");
@@ -132,6 +134,10 @@ export function AnalysisGate({ children }: { children: React.ReactNode }) {
  * not stored its answer yet — the gate shows this notice with the code entry instead of redirecting, so a
  * subscriber is never sent away by mistake. The static HTML is this notice: the free view of the report's
  * URL, as with every gate on this site.
+ *
+ * JCE-173: the plan state now also carries the signed-in account's subscriptions (`usePlan` merges
+ * them in), and the door waits for the account's first answer the same way — the judgement and the
+ * destination are exactly JCE-171's; only the material the judgement reads has widened.
  */
 export function ReportGate({ children }: { children: React.ReactNode }) {
   const plan = usePlan();
@@ -139,12 +145,16 @@ export function ReportGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const entitled = analysisEntitled(plan);
   const awaitingCheck = plan === null && codeFromCookie() !== null;
+  // JCE-173: the account's first answer is another check that may still be arriving — while it is,
+  // a signed-in subscriber is in the same position as the unchecked code cookie above, so the door
+  // waits for it too. The judgement and the destination are unchanged; only the material widened.
+  const accountPending = useAccountPending();
   // False through the server render and the first client paint (the static HTML is the free view,
   // as everywhere on this site), true from then on — the codebase's usual mount signal.
   const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
   useEffect(() => {
-    if (mounted && !entitled && !awaitingCheck) router.replace("/premium");
-  }, [mounted, entitled, awaitingCheck, router]);
+    if (mounted && !entitled && !awaitingCheck && !accountPending) router.replace("/premium");
+  }, [mounted, entitled, awaitingCheck, accountPending, router]);
 
   if (entitled) return <>{children}</>;
 
@@ -153,11 +163,14 @@ export function ReportGate({ children }: { children: React.ReactNode }) {
       <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">PREMIUM</p>
       <h1 className="mt-1 font-serif text-xl font-semibold"><T m={{ ja: "企業レポートは、プレミアムで開きます", en: "Company reports open with Premium" }} /></h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-        <T m={{ ja: "企業レポート（「この会社の今」の答えと分析、5期の数字・売上の内訳・業界の中での位置、印刷・PDF保存）は、プレミアム（有料β・月額1,100円）の範囲です。プレミアムの案内へ移動します。すでに申し込んだ方は、購入コードを入力するとこのブラウザで開きます。", en: "Company reports (the answer to \"This Company Now\" and the analysis, five fiscal years of figures, the revenue breakdown, the position within the industry, and printing / PDF saving) are part of Premium (paid beta, ¥1,100 per month). You are being taken to the Premium page. If you have already subscribed, enter your purchase code to open the report in this browser." }} />
+        <T m={{ ja: "企業レポート（「この会社の今」の答えと分析、5期の数字・売上の内訳・業界の中での位置、印刷・PDF保存）は、プレミアム（有料β・月額1,100円）の範囲です。プレミアムの案内へ移動します。すでに申し込んだ方は、申し込み時のメールアドレスでログインすると、購入コードなしで開きます。購入コードを入力しても、このブラウザで開きます。", en: "Company reports (the answer to \"This Company Now\" and the analysis, five fiscal years of figures, the revenue breakdown, the position within the industry, and printing / PDF saving) are part of Premium (paid beta, ¥1,100 per month). You are being taken to the Premium page. If you have already subscribed, sign in with the address you subscribed with and the report opens with no code to enter; entering your purchase code also opens it in this browser." }} />
       </p>
-      <p className="mt-4 text-sm">
+      <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <Link href="/premium" className="underline underline-offset-4">
           <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
+        </Link>
+        <Link href="/account" className="underline underline-offset-4">
+          <T m={{ ja: "ログインする", en: "Sign in" }} />
         </Link>
       </p>
       <CodeEntryForm id="report-plan-code" entry={entry} />

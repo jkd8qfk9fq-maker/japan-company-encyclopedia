@@ -46,6 +46,8 @@ describe("wrangler.jsonc", () => {
       { name: "MAIL_LIMIT", namespace_id: "3003", simple: { limit: 10, period: 60 } },
       // JCE-100: plan checks against this site's own billing record, in the same database.
       { name: "BILLING_LIMIT", namespace_id: "3004", simple: { limit: 30, period: 60 } },
+      // JCE-173: account sign-in (login links, sessions, code binding), in the same database.
+      { name: "ACCOUNT_LIMIT", namespace_id: "3005", simple: { limit: 10, period: 60 } },
     ]);
     expect(wrangler.vars).toBeUndefined();
   });

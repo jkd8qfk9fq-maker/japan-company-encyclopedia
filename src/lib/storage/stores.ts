@@ -148,13 +148,41 @@ export type StoredPlan = {
 
 const CODE_PATTERN = /^sub_[A-Za-z0-9]{8,64}$/;
 
-export const planStore = createStore<StoredPlan | null>(STORAGE_KEYS.plan, null, (value) => {
+const parseStoredPlan = (value: unknown): StoredPlan | null => {
   if (typeof value !== "object" || value === null) return null;
   const v = value as Partial<StoredPlan>;
   if (typeof v.code !== "string" || !CODE_PATTERN.test(v.code) || typeof v.paidUntil !== "number" || typeof v.checkAfter !== "number") return null;
   // A record stored before JCE-140 has no kind: it reads as "premium" (the analysis layer stays closed)
   // until the next check stores the kind this site's own record answers.
   return { code: v.code, paidUntil: v.paidUntil, checkAfter: v.checkAfter, kind: v.kind === "analysis" ? "analysis" : "premium" };
+};
+
+export const planStore = createStore<StoredPlan | null>(STORAGE_KEYS.plan, null, parseStoredPlan);
+
+// ---------------------------------------------------------------------------
+// Account (JCE-173) — the signed-in reader as this browser last heard from /api/account: their address
+// and the plan the account's subscriptions give them (the same StoredPlan a code check produces, so
+// the gates read both the same way). The session itself is the Worker's httpOnly cookie; this store
+// only mirrors its answer so the static pages can render by it.
+
+export type AccountState = {
+  /** The signed-in address; null when the last answer said "not signed in". */
+  email: string | null;
+  /** The plan the account's subscriptions give it; null when they give none. */
+  plan: StoredPlan | null;
+  /** When this browser last asked (ms since epoch) — the re-ask rhythm reads it. */
+  checkedAt: number;
+};
+
+export const accountStore = createStore<AccountState | null>(STORAGE_KEYS.account, null, (value) => {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Partial<AccountState>;
+  if (typeof v.checkedAt !== "number") return null;
+  return {
+    email: typeof v.email === "string" && v.email.includes("@") ? v.email : null,
+    plan: parseStoredPlan(v.plan),
+    checkedAt: v.checkedAt,
+  };
 });
 
 // ---------------------------------------------------------------------------

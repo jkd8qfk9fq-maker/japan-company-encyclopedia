@@ -17,6 +17,8 @@ export type Entitlement = {
 
 export interface BillingStore {
   get(code: string): Promise<Entitlement | null>;
+  /** Every entitlement whose recorded e-mail is this address (JCE-173: an account's subscriptions). */
+  listByEmail(email: string): Promise<Entitlement[]>;
   upsert(row: Entitlement & { now: string }): Promise<void>;
   /** True the first time an event id is recorded; false when Stripe redelivers it. */
   markEvent(id: string, type: string, now: string): Promise<boolean>;
@@ -25,7 +27,9 @@ export interface BillingStore {
 }
 
 type D1Like = {
-  prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown>; first<T>(): Promise<T | null> } };
+  prepare(sql: string): {
+    bind(...values: unknown[]): { run(): Promise<unknown>; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }> };
+  };
 };
 
 type EntitlementRow = {
@@ -58,6 +62,13 @@ export function d1BillingStore(db: D1Like): BillingStore {
         .bind(code)
         .first<EntitlementRow>();
       return row ? fromRow(row) : null;
+    },
+    async listByEmail(email) {
+      const { results } = await db
+        .prepare("SELECT code, customer_id, email, status, paid_until, source, product_id, price_id FROM entitlements WHERE lower(email) = lower(?)")
+        .bind(email)
+        .all<EntitlementRow>();
+      return results.map(fromRow);
     },
     async upsert(r) {
       // A field the new event does not carry (an invoice knows the e-mail, a subscription update may not)
@@ -103,6 +114,9 @@ export function memoryBillingStore() {
     events,
     async get(code) {
       return rows.get(code) ?? null;
+    },
+    async listByEmail(email) {
+      return [...rows.values()].filter((r) => r.email?.toLowerCase() === email.toLowerCase());
     },
     async upsert(r) {
       const prev = rows.get(r.code);

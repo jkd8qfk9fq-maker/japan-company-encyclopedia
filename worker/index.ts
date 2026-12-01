@@ -3,7 +3,8 @@
  * (nihonkigyohyakka.<account>.workers.dev) and www. to it, so links already shared keep working, and answers
  * /api/push/* and a half-hourly schedule for notifications of followed companies (JCE-059), /api/mail/* for the same
  * notifications by e-mail (JCE-069), /api/sync/* for moving a reader's lists to another device (JCE-065), /api/plan and
- * /api/billing/* for this site's own billing record (JCE-100).
+ * /api/billing/* for this site's own billing record (JCE-100), and /api/account for e-mail sign-in
+ * and account-bound entitlements (JCE-173).
  *
  * Since JCE-169 the Worker runs first only on the paths listed in `run_worker_first` (wrangler.jsonc):
  * /api/*, /sw.js, paths containing "$" (the %24 rewrite below), the share images (their content type below)
@@ -29,8 +30,10 @@ import { handleSync, type SyncEnv } from "./sync/api";
 import { d1SyncStore } from "./sync/store";
 import { handleBilling, type BillingEnv } from "./billing/api";
 import { d1BillingStore } from "./billing/store";
+import { handleAccount, type AccountEnv } from "./accounts/api";
+import { d1AccountStore } from "./accounts/store";
 
-type Env = PushEnv & MailEnv & SyncEnv & BillingEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
+type Env = PushEnv & MailEnv & SyncEnv & BillingEnv & AccountEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
 
 // Notifications for followed companies (JCE-059): D1 when bound (wrangler.jsonc), otherwise the feature reports itself off.
 const pushStore = (env: Env) => (env.PUSH_DB ? d1Store(env.PUSH_DB as Parameters<typeof d1Store>[0]) : null);
@@ -40,6 +43,8 @@ const syncStore = (env: Env) => (env.PUSH_DB ? d1SyncStore(env.PUSH_DB as Parame
 const mailStore = (env: Env) => (env.PUSH_DB ? d1MailStore(env.PUSH_DB as Parameters<typeof d1MailStore>[0]) : null);
 // Billing entitlements (JCE-100): the plan record this site keeps itself, in the same database.
 const billingStore = (env: Env) => (env.PUSH_DB ? d1BillingStore(env.PUSH_DB as Parameters<typeof d1BillingStore>[0]) : null);
+// Accounts (JCE-173): e-mail sign-in and the codes bound to an account, in the same database.
+const accountStore = (env: Env) => (env.PUSH_DB ? d1AccountStore(env.PUSH_DB as Parameters<typeof d1AccountStore>[0]) : null);
 
 /** Where a request should go instead, or null to serve it. Only known old hosts move: local previews are left alone. */
 export function redirectTarget(requestUrl: string): string | null {
@@ -144,6 +149,7 @@ const worker = {
     if (pathname.startsWith("/api/mail/")) return withSecurityHeaders(pathname, await handleMail(request, env, mailStore(env)));
     if (pathname.startsWith("/api/sync/")) return withSecurityHeaders(pathname, await handleSync(request, env, syncStore(env)));
     if (pathname === "/api/plan" || pathname.startsWith("/api/billing/")) return withSecurityHeaders(pathname, await handleBilling(request, env, billingStore(env)));
+    if (pathname === "/api/account" || pathname.startsWith("/api/account/")) return withSecurityHeaders(pathname, await handleAccount(request, env, accountStore(env), billingStore(env)));
     return withSecurityHeaders(pathname, withShareImageType(pathname, await env.ASSETS.fetch(assetRequest(request))));
   },
   // Every 30 minutes (wrangler.jsonc › triggers): announce what /updates.json — the live site — newly lists, by push and by e-mail.

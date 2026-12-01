@@ -226,6 +226,11 @@ export default function PremiumPage() {
             特定商取引法に基づく表記
           </Link>
         </p>
+        <p className="mt-4 text-sm leading-6">
+          すでに申し込んだ方は、
+          <Link href="/account" className="underline underline-offset-4">ログイン</Link>
+          すると、購入コードを入力しなくても企業レポートが開きます（申し込み時のメールアドレスでログインしてください）。
+        </p>
         <p className="mt-4 text-xs leading-6 text-muted-foreground">
           ※βは開発中のサービスです。機能の追加・変更があります。データと表示についての注意は
           <Link href="/about" className="underline underline-offset-4">このサービスについて</Link>
