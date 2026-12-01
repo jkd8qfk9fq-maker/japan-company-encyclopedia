@@ -1,0 +1,217 @@
+import { planOfEntitlement } from "../billing/api";
+import type { BillingStore } from "../billing/store";
+import { mailOn, sendMail, type MailEnv, type Mailer } from "../mail/api";
+import type { RateLimit } from "../push/api";
+import { randomKey, sha256 } from "../sync/api";
+import type { AccountStore } from "./store";
+
+/**
+ * Accounts (JCE-173): signing in by e-mail — a mailed one-time link, no password — so the entitlement
+ * judgement can key on the reader's own subscription state instead of only on a purchase code one
+ * browser happens to hold. The judgement itself does not move: an account's plan is answered by the
+ * same `planOfEntitlement` over the same billing record (JCE-100), from the subscriptions the record
+ * ties to the account's address (the e-mail Stripe's events print, JCE-173) plus any code the
+ * signed-in reader bound to the account (stage 2). The client stores the answer as the same
+ * StoredPlan a code check produces, so `analysisEntitled` and the gates read it unchanged.
+ *
+ * Signing in is never required to read the free site; it is asked for only where a paid feature is.
+ * Mail goes through the notification mailer of JCE-069 (the Resend path already configured for this
+ * Worker) — no new sending service.
+ */
+
+export type AccountEnv = MailEnv & {
+  ACCOUNT_LIMIT?: RateLimit;
+};
+
+/** A login link lives half an hour: long enough for a slow mailbox, short enough to be worthless later. */
+export const LOGIN_TOKEN_TTL_MS = 30 * 60 * 1000;
+/** A session lives a month, like the plan's own re-check rhythm; signing out ends it at once. */
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_COOKIE = "yugenq_session";
+/** The borrowed check of JCE-100, asked server-side for a bound code this site's record does not hold. */
+const BORROWED_PLAN_ENDPOINT = "https://shindan.kigyo-hyakka.com/api/plan";
+
+const MAX_BODY_BYTES = 64 * 1024;
+const EMAIL = /^[^\s@"<>,;]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+const KEY = /^[A-Za-z0-9_-]{43}$/;
+const SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{8,64}$/;
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
+  });
+
+export const normalizeEmail = (value: string) => value.trim().toLowerCase();
+
+const sessionCookie = (value: string, maxAgeSeconds: number) =>
+  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+
+function sessionTokenOf(request: Request): string | null {
+  const header = request.headers.get("cookie") ?? "";
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() !== SESSION_COOKIE) continue;
+    const value = part.slice(eq + 1).trim();
+    return KEY.test(value) ? value : null;
+  }
+  return null;
+}
+
+type PlanAnswer =
+  | { active: false }
+  | { active: true; code: string; paidUntil: number; checkAfter: number; plan: "analysis" | "premium" };
+
+/** The better of two answers: an analysis plan beats a premium one; between equals, the longer period wins. */
+function better(a: PlanAnswer, b: PlanAnswer): PlanAnswer {
+  if (!a.active) return b;
+  if (!b.active) return a;
+  if (a.plan !== b.plan) return a.plan === "analysis" ? a : b;
+  return a.paidUntil >= b.paidUntil ? a : b;
+}
+
+/**
+ * What the account's subscriptions say, in /api/plan's shape (JCE-173): every entitlement the billing
+ * record ties to this address, plus every bound code, judged by the record; a bound code the record
+ * does not hold yet is asked of the borrowed check, exactly as the client's union rule does (JCE-100) —
+ * it can confirm the ¥390 premium plan, never the analysis layer.
+ */
+export async function accountPlan(billing: BillingStore, accounts: AccountStore, email: string, nowMs: number): Promise<PlanAnswer> {
+  const bound = await accounts.codesForEmail(email);
+  const codes = new Set<string>(bound);
+  for (const ent of await billing.listByEmail(email)) codes.add(ent.code);
+  let best: PlanAnswer = { active: false };
+  for (const code of codes) {
+    const ent = await billing.get(code);
+    if (ent) best = better(best, planOfEntitlement(ent, nowMs));
+  }
+  if (!best.active) {
+    for (const code of bound) {
+      if (await billing.get(code)) continue; // the record already answered for this code
+      try {
+        const response = await fetch(BORROWED_PLAN_ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        if (!response.ok) continue;
+        const raw = (await response.json()) as { active?: boolean; paidUntil?: number; checkAfter?: number };
+        if (raw.active && typeof raw.paidUntil === "number" && raw.paidUntil > nowMs) {
+          best = better(best, {
+            active: true,
+            code,
+            paidUntil: raw.paidUntil,
+            checkAfter: typeof raw.checkAfter === "number" ? raw.checkAfter : raw.paidUntil,
+            plan: "premium",
+          });
+        }
+      } catch {
+        // An unreachable borrowed check answers nothing; the record's answer stands.
+      }
+    }
+  }
+  return best;
+}
+
+const answerBody = (email: string | null, plan: PlanAnswer) => ({ email, ...plan });
+
+async function signedInEmail(request: Request, accounts: AccountStore, nowMs: number): Promise<string | null> {
+  const token = sessionTokenOf(request);
+  return token ? accounts.sessionEmail(await sha256(token), nowMs) : null;
+}
+
+export async function handleAccount(
+  request: Request,
+  env: AccountEnv,
+  accounts: AccountStore | null,
+  billing: BillingStore | null,
+  now = new Date(),
+  send: Mailer = sendMail,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const nowMs = now.getTime();
+  const iso = now.toISOString();
+  if (!accounts || !billing) return json({ error: "not-configured" }, 503);
+
+  if (request.method === "GET" && url.pathname === "/api/account") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json(answerBody(null, { active: false }));
+    return json(answerBody(email, await accountPlan(billing, accounts, email, nowMs)));
+  }
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
+  if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "content-type" }, 415);
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) return json({ error: "too-large" }, 413);
+  if (env.ACCOUNT_LIMIT) {
+    const { success } = await env.ACCOUNT_LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "unknown" });
+    if (!success) return json({ error: "rate" }, 429);
+  }
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await request.json();
+    body = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return json({ error: "body" }, 400);
+  }
+
+  if (url.pathname === "/api/account/login") {
+    if (!mailOn(env)) return json({ error: "not-configured" }, 503);
+    const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
+    if (!EMAIL.test(email)) return json({ error: "input" }, 400);
+    // Mailing is the costly and abusable step: each address may be sent a link only a few times a minute.
+    if (env.MAIL_LIMIT) {
+      const { success } = await env.MAIL_LIMIT.limit({ key: `to:${(await sha256(email)).slice(0, 32)}` });
+      if (!success) return json({ error: "rate" }, 429);
+    }
+    await accounts.prune(nowMs);
+    await accounts.ensureAccount(email, iso);
+    const token = randomKey();
+    const tokenHash = await sha256(token);
+    await accounts.createLoginToken({ tokenHash, email, expiresAt: nowMs + LOGIN_TOKEN_TTL_MS, now: iso });
+    const sent = await send(env, {
+      to: email,
+      subject: "ログインリンク（日本企業百科事典）",
+      text: [
+        "日本企業百科事典へのログイン手続きがありました。",
+        "次のリンクを開くとログインできます（30分以内・1回だけ有効）。",
+        "",
+        `${url.origin}/account/#t=${token}`,
+        "",
+        "心当たりがない場合は、このメールを削除してください。リンクを開かなければ、何も起こりません。",
+      ].join("\n"),
+    });
+    if (!sent) {
+      await accounts.removeLoginToken(tokenHash);
+      return json({ error: "mail" }, 502);
+    }
+    return json({ ok: true });
+  }
+
+  if (url.pathname === "/api/account/verify") {
+    if (typeof body.token !== "string" || !KEY.test(body.token)) return json({ error: "input" }, 400);
+    const email = await accounts.takeLoginToken(await sha256(body.token), nowMs, iso);
+    if (!email) return json({ error: "gone" }, 410);
+    const session = randomKey();
+    await accounts.createSession({ sessionHash: await sha256(session), email, expiresAt: nowMs + SESSION_TTL_MS, now: iso });
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    return json(answerBody(email, plan), 200, { "set-cookie": sessionCookie(session, SESSION_TTL_MS / 1000) });
+  }
+
+  if (url.pathname === "/api/account/logout") {
+    const token = sessionTokenOf(request);
+    if (token) await accounts.deleteSession(await sha256(token));
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+  if (url.pathname === "/api/account/bind") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    if (!SUBSCRIPTION_ID.test(code)) return json({ error: "input" }, 400);
+    await accounts.bindCode(email, code, iso);
+    return json(answerBody(email, await accountPlan(billing, accounts, email, nowMs)));
+  }
+
+  return json({ error: "not-found" }, 404);
+}

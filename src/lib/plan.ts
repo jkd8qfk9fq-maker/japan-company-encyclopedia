@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useLocalStore } from "@/hooks/use-local-store";
-import { planStore, type PlanKind, type StoredPlan } from "@/lib/storage/stores";
+import { accountStore, planStore, type AccountState, type PlanKind, type StoredPlan } from "@/lib/storage/stores";
 import { trackEvent } from "@/lib/analytics/runtime";
 
 /**
@@ -26,6 +26,8 @@ import { trackEvent } from "@/lib/analytics/runtime";
  */
 
 export const OWN_PLAN_ENDPOINT = "/api/plan";
+/** This site's account endpoint (JCE-173): who is signed in here, and what their subscriptions give them. */
+export const ACCOUNT_ENDPOINT = "/api/account";
 /** The borrowed check on the 企業タイプ診断 site — the migration fallback of JCE-100, asked second. */
 export const PLAN_ENDPOINT = "https://shindan.kigyo-hyakka.com/api/plan";
 export const CHECKOUT_ENDPOINT = "https://shindan.kigyo-hyakka.com/api/checkout";
@@ -162,13 +164,179 @@ export function codeFromCookie(): string | null {
 export const isValidCode = (code: string) => CODE_PATTERN.test(code.trim());
 
 /**
+ * Accounts (JCE-173): a reader may sign in with their e-mail address (a mailed one-time link, no
+ * password). The session is the Worker's httpOnly cookie; /api/account answers who is signed in and
+ * what that account's subscriptions give them, in the same shape a code check answers, and the answer
+ * is stored as the same StoredPlan — so every gate reads the account exactly as it reads a code. The
+ * judgement does not move: only its material widens, from "a code this browser holds" to "also the
+ * subscriptions tied to the signed-in address". Signing in is never required to read the free site.
+ */
+
+/** An account answer as it arrives on the wire: /api/plan's shape plus the signed-in address. */
+type RawAccountResponse = { email?: unknown; active?: unknown; code?: unknown; paidUntil?: unknown; checkAfter?: unknown; plan?: unknown };
+
+/** An account answer settled into what this browser stores (kept pure for tests). */
+export function accountStateFromAnswer(raw: RawAccountResponse, now = Date.now()): AccountState {
+  const plan: StoredPlan | null =
+    raw.active === true && typeof raw.code === "string" && typeof raw.paidUntil === "number" && typeof raw.checkAfter === "number"
+      ? { code: raw.code, paidUntil: raw.paidUntil, checkAfter: raw.checkAfter, kind: raw.plan === "analysis" ? "analysis" : "premium" }
+      : null;
+  return { email: typeof raw.email === "string" ? raw.email : null, plan, checkedAt: now };
+}
+
+/**
+ * The plan the gates judge by (kept pure for tests): a code this browser holds and an account it is
+ * signed into are the same kind of fact, so an entitled one wins over an unentitled one — an
+ * "analysis" answer from either side opens the analysis layer — and with neither entitled, the
+ * code's stored plan keeps its old precedence (it is the one this browser has been rendering by).
+ */
+export function resolvePlan(stored: StoredPlan | null, account: AccountState | null): StoredPlan | null {
+  if (analysisEntitled(stored)) return stored;
+  if (account?.plan && analysisEntitled(account.plan)) return account.plan;
+  return stored ?? account?.plan ?? null;
+}
+
+/** How long an account answer is trusted before this browser asks again, when nothing else prompts it. */
+const ACCOUNT_REASK_MS = 5 * 60 * 1000;
+
+/**
+ * Whether this page session is still waiting for its first account answer. The report's door reads
+ * it the way it reads the not-yet-checked code cookie (JCE-171): while an answer may still be
+ * arriving, a signed-in subscriber must not be sent to /premium by mistake. True on the server and
+ * until the first ask settles, in flight or failed alike.
+ */
+let accountPending = true;
+const pendingListeners = new Set<() => void>();
+function setAccountPending(next: boolean) {
+  if (accountPending === next) return;
+  accountPending = next;
+  pendingListeners.forEach((listener) => listener());
+}
+
+export function useAccountPending(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      pendingListeners.add(onChange);
+      return () => {
+        pendingListeners.delete(onChange);
+      };
+    },
+    () => accountPending,
+    () => true,
+  );
+}
+
+let accountRequest: Promise<void> | null = null;
+
+/** Asks /api/account once at a time and stores the answer; a failed ask changes nothing this browser holds. */
+export function refreshAccount(): Promise<void> {
+  if (accountRequest) return accountRequest;
+  accountRequest = (async () => {
+    try {
+      const response = await fetch(ACCOUNT_ENDPOINT, { headers: { accept: "application/json" } });
+      if (!response.ok) throw new Error(`account check failed: ${response.status}`);
+      accountStore.set(accountStateFromAnswer((await response.json()) as RawAccountResponse));
+      void bindStoredCode();
+    } catch {
+      // The same rule as a failed code check: what this browser already holds stands.
+    } finally {
+      accountRequest = null;
+      setAccountPending(false);
+    }
+  })();
+  return accountRequest;
+}
+
+async function postAccount(path: string, body: unknown): Promise<RawAccountResponse> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const parsed = (await response.json().catch(() => ({}))) as RawAccountResponse;
+  if (!response.ok) {
+    const error = new Error(`account request failed: ${response.status}`) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
+  }
+  return parsed;
+}
+
+/** Sends the sign-in link to an address. The Worker answers the same whether or not the address has an account. */
+export async function requestLoginLink(email: string): Promise<void> {
+  await postAccount(`${ACCOUNT_ENDPOINT}/login`, { email });
+}
+
+/** Opens a mailed sign-in link: the Worker sets the session cookie and answers the account's state. */
+export async function verifyLoginToken(token: string): Promise<AccountState> {
+  const state = accountStateFromAnswer(await postAccount(`${ACCOUNT_ENDPOINT}/verify`, { token }));
+  accountStore.set(state);
+  setAccountPending(false);
+  return state;
+}
+
+/** Binds a purchase code to the signed-in account (JCE-173 stage 2), and stores the fresh answer. */
+export async function bindCodeToAccount(code: string): Promise<AccountState> {
+  const state = accountStateFromAnswer(await postAccount(`${ACCOUNT_ENDPOINT}/bind`, { code }));
+  accountStore.set(state);
+  return state;
+}
+
+/** Signs this browser out: the Worker ends the session, and the stored answer forgets the account. */
+export async function logoutAccount(): Promise<void> {
+  try {
+    await postAccount(`${ACCOUNT_ENDPOINT}/logout`, {});
+  } finally {
+    accountStore.set({ email: null, plan: null, checkedAt: Date.now() });
+  }
+}
+
+/** A code typed into a gate while signed in is bound to the account (stage 2), best-effort and silent. */
+export function bindEnteredCode(code: string): void {
+  if (!accountStore.get()?.email) return;
+  void bindCodeToAccount(code).catch(() => {
+    // The code itself already opened this browser; the binding can be retried from the account page.
+  });
+}
+
+let bindAttempted = false;
+
+/**
+ * Stage 2's quiet half: a code this browser already holds belongs to the reader who holds it, so once
+ * they sign in, the code is bound to their account without being typed again. Best-effort, once per
+ * page session — the code keeps working in this browser whether or not the binding lands.
+ */
+async function bindStoredCode(): Promise<void> {
+  if (bindAttempted) return;
+  const account = accountStore.get();
+  const plan = planStore.get();
+  if (!account?.email || !plan?.code) return;
+  bindAttempted = true;
+  try {
+    await bindCodeToAccount(plan.code);
+  } catch {
+    bindAttempted = false;
+  }
+}
+
+/** The account this browser is signed into, as last answered; null before the first answer. */
+export function useAccount(): AccountState | null {
+  return useLocalStore(accountStore);
+}
+
+/**
  * The plan this browser holds; null on the server and before hydration, so the static page is always the free
  * page. The clock is read only inside the effect (render stays pure): there an expired plan is cleared, a due
  * plan is re-checked once, and a cookie from the 診断 site is tried when nothing is stored yet. A failed check
  * keeps the plan until it is no longer paid for.
+ *
+ * JCE-173: the signed-in account's answer rides alongside the code's (`resolvePlan`), refreshed when
+ * this browser has never asked, when the last answer has had time to change, or when a stored account
+ * plan is due its re-check.
  */
 export function usePlan(): StoredPlan | null {
   const stored = useLocalStore(planStore);
+  const account = useLocalStore(accountStore);
 
   useEffect(() => {
     const now = Date.now();
@@ -192,5 +360,12 @@ export function usePlan(): StoredPlan | null {
     };
   }, [stored]);
 
-  return stored;
+  useEffect(() => {
+    const now = Date.now();
+    if (!account || now - account.checkedAt > ACCOUNT_REASK_MS || (account.plan && now >= account.plan.checkAfter)) {
+      void refreshAccount();
+    }
+  }, [account]);
+
+  return resolvePlan(stored, account);
 }

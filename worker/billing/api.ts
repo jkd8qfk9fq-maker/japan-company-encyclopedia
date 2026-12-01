@@ -114,6 +114,13 @@ type StripeSubscription = {
   items?: { data?: { current_period_end?: number; price?: StripePrice }[] };
 };
 
+type StripeCheckoutSession = {
+  subscription?: string | { id?: string } | null;
+  customer?: string | { id?: string } | null;
+  customer_email?: string | null;
+  customer_details?: { email?: string | null } | null;
+};
+
 type StripeInvoice = {
   subscription?: string | { id?: string } | null;
   customer?: string | { id?: string } | null;
@@ -178,6 +185,33 @@ async function applyInvoicePaid(store: BillingStore, invoice: StripeInvoice, now
   });
 }
 
+/**
+ * A finished checkout (JCE-173): the session names the subscription and the address the buyer gave
+ * Stripe. It proves neither the status nor the period — those stay with the subscription and invoice
+ * events — so this only fills in who bought an already-recorded entitlement, at purchase time rather
+ * than at the first paid invoice. With no record yet it writes nothing: the subscription event is on
+ * its way and creates the row, and invoice.paid carries the same address. The account judgement
+ * (JCE-173) reads this address to tie the subscription to the buyer's account.
+ */
+async function applyCheckoutSession(store: BillingStore, session: StripeCheckoutSession, nowIso: string): Promise<void> {
+  const code = idOf(session.subscription);
+  if (!code || !SUBSCRIPTION_ID.test(code)) return;
+  const existing = await store.get(code);
+  if (!existing) return;
+  const email = session.customer_email ?? session.customer_details?.email;
+  await store.upsert({
+    code,
+    customerId: idOf(session.customer),
+    email: typeof email === "string" ? email : null,
+    status: existing.status,
+    paidUntil: existing.paidUntil,
+    source: existing.source,
+    productId: existing.productId,
+    priceId: existing.priceId,
+    now: nowIso,
+  });
+}
+
 type StripeEvent = { id?: string; type?: string; data?: { object?: unknown } };
 
 async function handleWebhook(request: Request, env: BillingEnv, store: BillingStore | null, now: Date): Promise<Response> {
@@ -209,6 +243,8 @@ async function handleWebhook(request: Request, env: BillingEnv, store: BillingSt
       await applySubscription(store, object as StripeSubscription, true, nowIso);
     } else if (event.type === "invoice.paid") {
       await applyInvoicePaid(store, object as StripeInvoice, nowIso);
+    } else if (event.type === "checkout.session.completed") {
+      await applyCheckoutSession(store, object as StripeCheckoutSession, nowIso);
     }
   } catch {
     return json({ error: "store" }, 500);

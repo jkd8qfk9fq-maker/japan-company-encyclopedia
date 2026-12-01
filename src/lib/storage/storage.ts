@@ -18,6 +18,8 @@ export const STORAGE_KEYS = {
   settings: "user-settings",
   /** The YUGENQ premium plan as this browser knows it (JCE-043): a purchase code and the dates it was checked with. */
   plan: "premium-plan",
+  /** JCE-173: the signed-in account as this browser last heard it — the address and the plan its subscriptions give it. */
+  account: "account-session",
   /** マイ企業図鑑 (JCE-046): companies this reader has met in the discovery feed. */
   discovered: "discovered-companies",
   /** Industries the reader follows in DISCOVER (JCE-048): their companies come first in the feed. */

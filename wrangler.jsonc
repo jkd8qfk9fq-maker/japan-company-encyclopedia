@@ -41,6 +41,8 @@
     // JCE-069: e-mail notifications — per address and per recipient address, a few confirmations and changes a minute.
     { "name": "MAIL_LIMIT", "namespace_id": "3003", "simple": { "limit": 10, "period": 60 } },
     // JCE-100: plan checks against this site's own billing record — a reader's browser checks rarely; a guessed code costs one lookup.
-    { "name": "BILLING_LIMIT", "namespace_id": "3004", "simple": { "limit": 30, "period": 60 } }
+    { "name": "BILLING_LIMIT", "namespace_id": "3004", "simple": { "limit": 30, "period": 60 } },
+    // JCE-173: account sign-in — a few link requests, openings and bindings per minute are plenty for a reader.
+    { "name": "ACCOUNT_LIMIT", "namespace_id": "3005", "simple": { "limit": 10, "period": 60 } }
   ]
 }
