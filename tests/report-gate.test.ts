@@ -1,0 +1,59 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+/**
+ * The company report's door (JCE-171): the report as a whole is premium again. The entitlement is
+ * the analysis layer's real-plan rule (`analysisEntitled`) — never PREMIUM_FEATURES_OPEN, which
+ * keeps governing the features JCE-075 opened and this change leaves open. These source-level
+ * assertions pin the wiring the browser checks then exercise: both report pages stand behind
+ * ReportGate, the gate sends a settled non-subscriber to /premium, and the company page's main
+ * entrance routes by the same rule.
+ */
+describe("the report door (JCE-171)", () => {
+  it("stands at both report pages, the print page included", () => {
+    for (const file of [
+      "src/app/companies/[company-id]/report/page.tsx",
+      "src/app/companies/[company-id]/report/print/page.tsx",
+    ]) {
+      const source = readFileSync(file, "utf8");
+      expect(source).toContain("ReportGate");
+      expect(source).toContain("<ReportGate>");
+    }
+  });
+
+  it("judges by the real plan and sends a settled non-subscriber to /premium", () => {
+    const gate = readFileSync("src/components/company/analysis-gate.tsx", "utf8");
+    const door = gate.slice(gate.indexOf("export function ReportGate"));
+    expect(door).toContain("analysisEntitled(plan)");
+    expect(door).toContain('router.replace("/premium")');
+    // While a cookie-carried code may still be checking, the notice stands instead of the redirect.
+    expect(door).toContain("codeFromCookie()");
+    expect(door).not.toContain("PREMIUM_FEATURES_OPEN");
+  });
+
+  it("routes the company page's report band by the same rule", () => {
+    const cta = readFileSync("src/components/company/report-cta.tsx", "utf8");
+    expect(cta).toContain('"use client"');
+    expect(cta).toContain("analysisEntitled(plan)");
+    expect(cta).toContain('"/premium"');
+    expect(cta).toContain("/companies/${companyId}/report");
+  });
+
+  it("leaves the report's chapters ungated inside the component, and PremiumGate itself untouched", () => {
+    const report = readFileSync("src/components/company/company-report.tsx", "utf8");
+    // The word survives only in the JCE-171 comment recording the removal; no import, no wrapper.
+    expect(report).not.toContain('from "@/components/company/premium-gate"');
+    expect(report).not.toContain("<PremiumGate");
+    const gate = readFileSync("src/components/company/premium-gate.tsx", "utf8");
+    expect(gate).toContain("if (plan || PREMIUM_FEATURES_OPEN) return <>{children}</>;");
+  });
+
+  it("says the same thing on /premium and in the help page", () => {
+    const premium = readFileSync("src/app/premium/page.tsx", "utf8");
+    expect(premium).toContain("企業レポート（5期の数字・売上の内訳・業界の中での位置を、印刷できる1枚にまとめたもの）を読む");
+    expect(premium).not.toContain("×（入口＝問いだけ）");
+    const help = readFileSync("src/app/help/page.tsx", "utf8");
+    expect(help).toContain("企業レポートが開きます");
+    expect(help).not.toContain("企業レポート、見比べ・スクリーニングの上限も含みます");
+  });
+});

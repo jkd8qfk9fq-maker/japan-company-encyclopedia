@@ -28,11 +28,13 @@ describe("premium labels while the features are open (JCE-075)", () => {
     }
   });
 
-  it("drops the plan-benefit wording from the report footer while open", () => {
+  it("keeps the plan-benefit wording in the report footer, unconditionally (JCE-171)", () => {
+    // The report is premium again behind ReportGate, so whoever reads the footer holds the plan:
+    // the footer no longer switches on the open flag, and the component no longer reads it.
     const source = readFileSync("src/components/company/company-report.tsx", "utf8");
-    expect(source).toContain("PREMIUM_FEATURES_OPEN");
+    expect(source).not.toContain("PREMIUM_FEATURES_OPEN");
     expect(source).toContain("プレミアムプランの特典として、このレポートは印刷して第三者への提示にも使えます。");
-    expect(source).toContain("このレポートは印刷して第三者への提示にも使えます。");
+    expect(source).toContain("As a Premium plan benefit, this report can be printed and shown to third parties.");
   });
 
   it("leaves the gate itself as a pure view switch: open renders the children, nothing else", () => {

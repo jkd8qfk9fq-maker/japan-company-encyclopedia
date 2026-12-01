@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ANALYSIS_FEATURES_OPEN, analysisEntitled, applyPlan, checkPlan, isValidCode, usePlan } from "@/lib/plan";
+import { useRouter } from "next/navigation";
+import { ANALYSIS_FEATURES_OPEN, analysisEntitled, applyPlan, checkPlan, codeFromCookie, isValidCode, usePlan } from "@/lib/plan";
 import { T } from "@/components/i18n/t";
 
 /**
@@ -18,6 +19,9 @@ import { T } from "@/components/i18n/t";
  * ANALYSIS_FEATURES_OPEN is the layer's on/off switch: while it is off the layer is "in
  * preparation" again and no code opens it (JCE-078's Phase 1 state).
  */
+/** A subscription that never fires: the mount signal below only needs the server/client snapshot split. */
+const subscribeNothing = () => () => {};
+
 /** The purchase-code entry both analysis gates share: a paid answer stores the plan, and every gate on the page opens. */
 function useCodeEntry() {
   const [code, setCode] = useState("");
@@ -118,6 +122,52 @@ export function AnalysisGate({ children }: { children: React.ReactNode }) {
  * directly under it. While the layer itself is off, the entrance stands alone and the layer's own
  * preparation note below carries the state.
  */
+/**
+ * The door of the company report as a whole (JCE-171): the report is a premium page again — the operator
+ * closed the report alone out of what JCE-075 had opened, leaving the other opened features as they are.
+ * The entitlement is the analysis layer's own (`analysisEntitled`: the real ¥1,100 plan, server-checked;
+ * never PREMIUM_FEATURES_OPEN). A reader without it never sees the report: once this browser's plan state
+ * has settled, the gate sends them to /premium, the page that explains what the plan opens. While a plan
+ * may still be arriving — the 診断 site left a code in a cookie and the check `usePlan` runs on mount has
+ * not stored its answer yet — the gate shows this notice with the code entry instead of redirecting, so a
+ * subscriber is never sent away by mistake. The static HTML is this notice: the free view of the report's
+ * URL, as with every gate on this site.
+ */
+export function ReportGate({ children }: { children: React.ReactNode }) {
+  const plan = usePlan();
+  const entry = useCodeEntry();
+  const router = useRouter();
+  const entitled = analysisEntitled(plan);
+  const awaitingCheck = plan === null && codeFromCookie() !== null;
+  // False through the server render and the first client paint (the static HTML is the free view,
+  // as everywhere on this site), true from then on — the codebase's usual mount signal.
+  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  useEffect(() => {
+    if (mounted && !entitled && !awaitingCheck) router.replace("/premium");
+  }, [mounted, entitled, awaitingCheck, router]);
+
+  if (entitled) return <>{children}</>;
+
+  return (
+    <div className="mx-auto max-w-3xl px-5 pt-10 pb-16 md:px-8">
+      <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">PREMIUM</p>
+      <h1 className="mt-1 font-serif text-xl font-semibold"><T m={{ ja: "企業レポートは、プレミアムで開きます", en: "Company reports open with Premium" }} /></h1>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+        <T m={{ ja: "企業レポート（「この会社の今」の答えと分析、5期の数字・売上の内訳・業界の中での位置、印刷・PDF保存）は、プレミアム（有料β・月額1,100円）の範囲です。プレミアムの案内へ移動します。すでに申し込んだ方は、購入コードを入力するとこのブラウザで開きます。", en: "Company reports (the answer to \"This Company Now\" and the analysis, five fiscal years of figures, the revenue breakdown, the position within the industry, and printing / PDF saving) are part of Premium (paid beta, ¥1,100 per month). You are being taken to the Premium page. If you have already subscribed, enter your purchase code to open the report in this browser." }} />
+      </p>
+      <p className="mt-4 text-sm">
+        <Link href="/premium" className="underline underline-offset-4">
+          <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
+        </Link>
+      </p>
+      <CodeEntryForm id="report-plan-code" entry={entry} />
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">
+        <T m={{ ja: "購入コードは、権利の確認のためだけに送信され、このブラウザに保存されます。氏名や閲覧の記録は送られません。", en: "The purchase code is sent only to verify entitlement and is saved in this browser. Your name and browsing history are not sent." }} />
+      </p>
+    </div>
+  );
+}
+
 export function MeaningGate({ children, fallback }: { children: React.ReactNode; fallback: React.ReactNode }) {
   const plan = usePlan();
   const entry = useCodeEntry();

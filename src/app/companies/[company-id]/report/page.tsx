@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyReport } from "@/components/company/company-report";
+import { ReportGate } from "@/components/company/analysis-gate";
 import { companyRepository, revisionRepository } from "@/lib/repositories";
 import { SITE_NAME } from "@/lib/site";
 
@@ -8,6 +9,10 @@ import { SITE_NAME } from "@/lib/site";
  * The premium report (JCE-073) of every published company, prerendered like the company page it belongs to.
  * Not indexed: the page is a plan arrangement of the company page's public facts, and a search result should
  * land on the entry itself.
+ *
+ * JCE-171: the report as a whole is a premium page again. ReportGate is the door — a reader whose plan the
+ * billing record does not confirm is sent to /premium, here and on the print page alike, so a direct visit
+ * to this URL gets the same answer as a tap on the company page's entrance.
  */
 export const dynamicParams = false;
 
@@ -33,5 +38,9 @@ export default async function CompanyReportPage({ params }: PageProps<"/companie
   if (!company) notFound();
   const companies = await companyRepository.list();
   const revisions = await revisionRepository.listCorrectionsForTarget("company", company.id);
-  return <CompanyReport company={company} companies={companies} revisions={revisions} />;
+  return (
+    <ReportGate>
+      <CompanyReport company={company} companies={companies} revisions={revisions} />
+    </ReportGate>
+  );
 }

@@ -23,6 +23,10 @@ export const metadata: Metadata = {
  * phone the way a device mockup presents them. Nothing here promises a feature the free/paid boundary does
  * not have: the copy follows the R8 difference table (the canonical wording) and the analysis gate's own
  * description of what sits inside it. One destination only (the enrolment link), per the UX principles.
+ *
+ * JCE-171: the company report itself is premium again (it was open under JCE-075 when this page was
+ * written), so the table carries the report as its own premium row, and the 「この会社の今」 row no longer
+ * promises free readers the questions entrance — that entrance sits inside the report's door now.
  */
 
 function LaptopFrame() {
@@ -75,7 +79,8 @@ const COMPARISON: { label: string; free: string; premium: string }[] = [
   { label: "上場企業の会社ページ（事業・財務・歴史・つながり）を出典つきで読む", free: "○", premium: "○" },
   { label: "決算の読み方を、実在企業の数字で1回3〜5分ずつ学ぶ（分析訓練）", free: "○", premium: "○" },
   { label: "気になる1社について、自分の数字と業界の真ん中の値を見比べる", free: "○", premium: "○" },
-  { label: "1社の数字を9つの視点で分解して読み、3つの問い（儲かっているか／何が稼いでいるか／何に力を入れているか）への答えを文章で読む（「この会社の今」）", free: "×（入口＝問いだけ）", premium: "○" },
+  { label: "企業レポート（5期の数字・売上の内訳・業界の中での位置を、印刷できる1枚にまとめたもの）を読む", free: "×", premium: "○" },
+  { label: "1社の数字を9つの視点で分解して読み、3つの問い（儲かっているか／何が稼いでいるか／何に力を入れているか）への答えを文章で読む（「この会社の今」）", free: "×", premium: "○" },
   { label: "分解した分析を、印刷・PDFで手元に残す", free: "×", premium: "○" },
   { label: "決算発表のタイミングで、見ている会社の決算に気づける（決算定期便）", free: "×", premium: "○（手動運用を含む）" },
   { label: "決算の前に自分の予想を置き、発表後に答え合わせをする", free: "△（週1社の手動運用に招待制で参加できる場合のみ）", premium: "△（同左・β参加者を優先）" },
@@ -89,7 +94,7 @@ export default function PremiumPage() {
         <T m={{ ja: "プレミアムで開くもの", en: "What Premium opens" }} />
       </h1>
       <p className="prose-ja mt-6">
-        {SITE_NAME}の会社ページは、無料で読めます。プレミアム（有料β）は、その先にある分析レイヤーを開くプランです。1社の数字を分解して読み、3つの問いへの答えを文章で読む。分析を印刷・PDFで手元に残す。決算のタイミングを逃さない。このページでは、実際の画面とあわせて、プレミアムで何が開くかを説明します。
+        {SITE_NAME}の会社ページは、無料で読めます。プレミアム（有料β）は、企業レポートと、その中にある分析レイヤーを開くプランです。1社の数字を分解して読み、3つの問いへの答えを文章で読む。分析を印刷・PDFで手元に残す。決算のタイミングを逃さない。このページでは、実際の画面とあわせて、プレミアムで何が開くかを説明します。
       </p>
 
       <div className="mt-10 pb-20 md:pb-24">
@@ -105,10 +110,10 @@ export default function PremiumPage() {
         </h2>
         <div className="prose-ja mt-4 space-y-4">
           <p>
-            企業レポートの冒頭には、3つの問いがあります。「儲かっているか・お金の動きはどうか」「何が稼いでいるか」「何に力を入れているか」。無料では、この問いと、答えの根拠になる数字の入口までが見えます。
+            企業レポートは、プレミアムで開くレポートです。その冒頭には、3つの問いがあります。「儲かっているか・お金の動きはどうか」「何が稼いでいるか」「何に力を入れているか」。プレミアムでは、その答えが文章で読めます。
           </p>
           <p>
-            プレミアムでは、答えが文章で開きます。答えは、1社の数字を9つの視点（売上の中身・利益の質・お金の残り方など）で分解した分析をもとに組み立てた要約で、文中の数字はレポート内の表と同じ値です。良い・悪いの判断は含みません。
+            答えは、1社の数字を9つの視点（売上の中身・利益の質・お金の残り方など）で分解した分析をもとに組み立てた要約で、文中の数字はレポート内の表と同じ値です。良い・悪いの判断は含みません。
           </p>
         </div>
       </section>
