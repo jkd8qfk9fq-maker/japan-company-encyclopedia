@@ -56,8 +56,8 @@ function PhoneFrame() {
       <Image
         src={ReportPhoneImage}
         alt="スマートフォンでの企業レポートの実際の画面（ミスミグループ本社）"
-        width={640}
-        height={902}
+        width={780}
+        height={1100}
         className="block w-full rounded-[1rem]"
       />
     </div>
