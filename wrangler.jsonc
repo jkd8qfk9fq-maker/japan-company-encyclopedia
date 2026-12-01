@@ -14,7 +14,13 @@
     "directory": "./out",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/*", "!/_next/*"]
+    // JCE-169: the Worker runs first only where its own logic is the point — the /api/* handlers, /sw.js (its
+    // no-store headers), paths containing "$" (the %24 rewrite in worker/index.ts) and the share images (their
+    // content type). Every other request — pages, RSC payloads, files — is served by the assets layer directly
+    // and costs no Worker invocation: run_worker_first on "/*" billed every page view against the Free plan's
+    // 100,000 requests/day (about 68,000/day at rest, 117,526 on 2026-11-30). The security headers reach
+    // asset-served responses through the export's _headers file, which states the same values as the Worker.
+    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image"]
   },
   // Notifications for followed companies (JCE-059). The subscriptions (anonymous: push address, its keys, company ids)
   // live in D1; migrations/0001_push.sql. The VAPID key pair is set as Worker secrets (VAPID_PUBLIC_KEY,

@@ -11,12 +11,14 @@ const script = read("scripts/build-static.mjs");
 
 describe("wrangler.jsonc", () => {
   it("names the Worker nihonkigyohyakka, so the free URL starts with it", () => expect(wrangler.name).toBe("nihonkigyohyakka"));
-  it("serves ./out as static assets with a 404 page; the Worker runs for pages only, never for /_next assets", () => {
+  it("serves ./out as static assets with a 404 page; the Worker runs first only where its logic is the point (JCE-169)", () => {
     expect(wrangler.assets).toEqual({
       directory: "./out",
       binding: "ASSETS",
       not_found_handling: "404-page",
-      run_worker_first: ["/*", "!/_next/*"],
+      // /api/* handlers, /sw.js and its no-store headers, "$" payload paths (the %24 rewrite) and the share
+      // images (their content type). Pages and payloads otherwise come from the assets layer unbilled.
+      run_worker_first: ["/api/*", "/sw.js", "/*$*", "/*opengraph-image"],
     });
   });
   it("is served at kigyo-hyakka.com; its code redirects old addresses (JCE-039) and answers /api/push (JCE-059)", () => {

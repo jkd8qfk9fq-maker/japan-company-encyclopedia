@@ -179,7 +179,9 @@ ${routes}
     "directory": "./out-shard-${k + 1}",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/*", "!/_next/*"]
+    // Same list as wrangler.jsonc (JCE-169): on a shard only the "$" payload paths and the share images of its
+    // companies ever match; company pages themselves are served by the assets layer with no Worker invocation.
+    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image"]
   }
 }
 `,
