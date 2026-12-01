@@ -11,14 +11,16 @@ const script = read("scripts/build-static.mjs");
 
 describe("wrangler.jsonc", () => {
   it("names the Worker nihonkigyohyakka, so the free URL starts with it", () => expect(wrangler.name).toBe("nihonkigyohyakka"));
-  it("serves ./out as static assets with a 404 page; the Worker runs first only where its logic is the point (JCE-169)", () => {
+  it("serves ./out as static assets with a 404 page; the Worker runs first where its logic is the point, and for company pages (JCE-169, JCE-170)", () => {
     expect(wrangler.assets).toEqual({
       directory: "./out",
       binding: "ASSETS",
       not_found_handling: "404-page",
       // /api/* handlers, /sw.js and its no-store headers, "$" payload paths (the %24 rewrite) and the share
-      // images (their content type). Pages and payloads otherwise come from the assets layer unbilled.
-      run_worker_first: ["/api/*", "/sw.js", "/*$*", "/*opengraph-image"],
+      // images (their content type) — plus /companies/* since JCE-170: served by the assets layer directly,
+      // a company path answered with a trailing-slash 307 and an RSC request with the full HTML, which broke
+      // client navigation to every company page. Other pages still come from the assets layer unbilled.
+      run_worker_first: ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*"],
     });
   });
   it("is served at kigyo-hyakka.com; its code redirects old addresses (JCE-039) and answers /api/push (JCE-059)", () => {
