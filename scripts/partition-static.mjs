@@ -179,9 +179,11 @@ ${routes}
     "directory": "./out-shard-${k + 1}",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    // Same list as wrangler.jsonc (JCE-169): on a shard only the "$" payload paths and the share images of its
-    // companies ever match; company pages themselves are served by the assets layer with no Worker invocation.
-    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image"]
+    // Same list as wrangler.jsonc: on a shard the "/companies/*" entry is the one that matters — since
+    // JCE-170 company pages run this Worker first again, because the assets layer's trailing-slash 307
+    // and its full-HTML answer to RSC requests broke client navigation to company pages (JCE-169's
+    // narrowing). The "$" payload paths and the share images match here as well.
+    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*"]
   }
 }
 `,

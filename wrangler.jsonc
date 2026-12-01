@@ -14,13 +14,17 @@
     "directory": "./out",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    // JCE-169: the Worker runs first only where its own logic is the point — the /api/* handlers, /sw.js (its
-    // no-store headers), paths containing "$" (the %24 rewrite in worker/index.ts) and the share images (their
-    // content type). Every other request — pages, RSC payloads, files — is served by the assets layer directly
-    // and costs no Worker invocation: run_worker_first on "/*" billed every page view against the Free plan's
-    // 100,000 requests/day (about 68,000/day at rest, 117,526 on 2026-11-30). The security headers reach
+    // JCE-169 narrowed this list to the paths whose Worker logic is the point, and the assets layer served
+    // everything else directly at no invocation cost. That broke company pages for readers (JCE-170): the
+    // assets layer answers a bare company path with a 307 to its trailing-slash form and answers an RSC
+    // (client-navigation) request for the page URL with the full HTML, so tapping a company no longer
+    // navigates. /companies/* therefore runs this Worker first again, as it did before JCE-169; the Worker
+    // serves those paths through the ASSETS binding, which answers them without the redirect. Every other
+    // page stays on the assets layer. run_worker_first on "/*" billed every page view against the Free
+    // plan's 100,000 requests/day (about 68,000/day at rest, 117,526 on 2026-11-30); the /companies/* share
+    // of that is the price of working navigation, recorded in JCE-170. The security headers reach
     // asset-served responses through the export's _headers file, which states the same values as the Worker.
-    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image"]
+    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*"]
   },
   // Notifications for followed companies (JCE-059). The subscriptions (anonymous: push address, its keys, company ids)
   // live in D1; migrations/0001_push.sql. The VAPID key pair is set as Worker secrets (VAPID_PUBLIC_KEY,

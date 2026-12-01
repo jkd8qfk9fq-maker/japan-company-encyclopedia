@@ -5,13 +5,17 @@
  * notifications by e-mail (JCE-069), /api/sync/* for moving a reader's lists to another device (JCE-065), /api/plan and
  * /api/billing/* for this site's own billing record (JCE-100).
  *
- * Since JCE-169 the Worker no longer runs for pages: `run_worker_first` (wrangler.jsonc) matches only /api/*,
- * /sw.js, paths containing "$" (the %24 rewrite below) and the share images (their content type below), and
- * every other request — pages, RSC payloads, files, even the 404 page — is served by the assets layer directly
- * at no invocation cost. The redirects above therefore still fire on the paths this Worker sees, while page
- * paths on www, the old address or plain HTTP are answered by the assets layer itself; the pages carry their
- * canonical URL and the _headers file still sends HSTS, so already-shared links keep working and browsers
- * that have visited once upgrade themselves.
+ * Since JCE-169 the Worker runs first only on the paths listed in `run_worker_first` (wrangler.jsonc):
+ * /api/*, /sw.js, paths containing "$" (the %24 rewrite below), the share images (their content type below)
+ * and — again since JCE-170 — /companies/*. Every other request — pages, RSC payloads, files, even the
+ * 404 page — is served by the assets layer directly at no invocation cost. Company paths are the exception
+ * because the assets layer answers a bare company path with a trailing-slash 307 and an RSC
+ * (client-navigation) request for the page URL with the full HTML, which left company pages unreachable
+ * by tapping; through this Worker the ASSETS binding answers them as it did before JCE-169. The redirects
+ * above therefore still fire on the paths this Worker sees, while non-company page paths on www, the old
+ * address or plain HTTP are answered by the assets layer itself; the pages carry their canonical URL and
+ * the _headers file still sends HSTS, so already-shared links keep working and browsers that have visited
+ * once upgrade themselves.
  */
 const CANONICAL_HOST = "kigyo-hyakka.com";
 /** Switched on 2026-11-10, after kigyo-hyakka.com answered: a failed domain attach must never send everyone to a dead address. */
@@ -77,7 +81,7 @@ const CSP_REPORT_ONLY =
  * (scripts/build-static.mjs) states the same values, and since JCE-169 it is the only carrier for the pages the
  * assets layer serves directly — the generic rules held there (the /sw.js rules were the exception, lost that
  * way in the audit of 2026-11-18, which is why /sw.js still runs this Worker first). Setting them here covers
- * the /api/* JSON answers and the few asset paths that still pass through.
+ * the /api/* JSON answers and the asset paths that still pass through, company pages among them (JCE-170).
  */
 export function withSecurityHeaders(pathname: string, response: Response): Response {
   const out = new Response(response.body, response);
