@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { analysisEntitled, usePlan } from "@/lib/plan";
 
 /**
  * The premium report's entrance (JCE-126), directly under the hero of every company page. Until now the only
@@ -8,15 +11,24 @@ import Link from "next/link";
  * 「この会社の今」 answers and the nine-group analysis (the paid layer, JCE-120), the five printed years and the
  * industry position, in the printable one-sheet form (JCE-114).
  *
- * The band itself discloses nothing: it shows to every reader of every released company, and the paywall stays
- * where it already lives, inside the report (JCE-101). One entrance only — the 財務 tail card it replaces is
- * gone, so the page does not ask twice.
+ * The band itself discloses nothing: it shows to every reader of every released company. One entrance only —
+ * the 財務 tail card it replaces is gone, so the page does not ask twice.
+ *
+ * JCE-171: the report is a premium page again, and this door routes by the reader's real plan (the same
+ * `analysisEntitled` the report's own door, ReportGate, judges by): a subscriber's tap goes to the report,
+ * everyone else's goes straight to /premium, the page that explains what the plan opens. The static HTML
+ * carries the /premium href — the free view, as everywhere on this site — and the report href replaces it
+ * once a paid plan is confirmed in this browser. The band reads the plan state, which lives in the browser,
+ * so it is a Client Component. Every other door (the hero's contents line, the section tabs, the digest)
+ * still points at the report's URL, and ReportGate sends those readers to /premium just the same.
  */
 export function ReportCta({ companyId }: { companyId: string }) {
+  const plan = usePlan();
+  const href = analysisEntitled(plan) ? `/companies/${companyId}/report` : "/premium";
   return (
     <div className="mx-auto max-w-6xl px-4 md:px-8">
       <Link
-        href={`/companies/${companyId}/report`}
+        href={href}
         className="flex items-center justify-between gap-4 rounded-xl bg-navy px-5 py-4 text-white transition-opacity hover:opacity-90 md:px-6 md:py-5"
       >
         <span className="min-w-0">

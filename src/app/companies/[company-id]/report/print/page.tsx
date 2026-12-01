@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyReport } from "@/components/company/company-report";
+import { ReportGate } from "@/components/company/analysis-gate";
 import { ReportPrintToolbar } from "@/components/company/report-print-toolbar";
 import reportStyles from "@/components/company/company-report.module.css";
 import { companyRepository, revisionRepository } from "@/lib/repositories";
@@ -39,9 +40,11 @@ export default async function CompanyReportPrintPage({ params }: PageProps<"/com
   const companies = await companyRepository.list();
   const revisions = await revisionRepository.listCorrectionsForTarget("company", company.id);
   return (
-    <div className={reportStyles.sheet}>
-      <ReportPrintToolbar companyId={company.id} />
-      <CompanyReport company={company} companies={companies} revisions={revisions} printView />
-    </div>
+    <ReportGate>
+      <div className={reportStyles.sheet}>
+        <ReportPrintToolbar companyId={company.id} />
+        <CompanyReport company={company} companies={companies} revisions={revisions} printView />
+      </div>
+    </ReportGate>
   );
 }

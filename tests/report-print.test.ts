@@ -11,11 +11,12 @@ import { isReleased } from "@/lib/release";
 /**
  * The print button's fallback and the print page (JCE-135). The state machine is pure, so its
  * transitions are asserted directly. The print page is CompanyReport with `printView` — the same
- * component through the same gates (PremiumGate, MeaningGate, AnalysisGate), never a second
- * rendering — so its paid boundary is asserted as identity with the report's own: for every
- * marker that lives behind a gate, the print page shows it exactly when the report does. The
- * server render is the free view (the server holds no plan), so the analysis layer's locked
- * content is asserted absent from both, as in the meaning-gate tests.
+ * component through the same gates (MeaningGate, AnalysisGate, and ReportGate at each page's
+ * door since JCE-171), never a second rendering — so its paid boundary is asserted as identity
+ * with the report's own: for every marker that lives behind a gate, the print page shows it
+ * exactly when the report does. The server render is the free view (the server holds no plan),
+ * so the analysis layer's locked content is asserted absent from both, as in the meaning-gate
+ * tests. ReportGate wraps the pages, not this component, so it does not appear in these renders.
  */
 
 describe("the no-dialog watch (print-flow)", () => {
@@ -79,10 +80,11 @@ describe("the print page (CompanyReport with printView)", async () => {
   });
 
   it("holds exactly the report's paid boundary, gate by gate", () => {
-    // Markers that live behind each gate: a fold inside PremiumGate, the gated detail heading
-    // inside AnalysisGate, the gate panel itself, and every meaning sentence behind MeaningGate.
-    // (PremiumGate currently stands open under PREMIUM_FEATURES_OPEN — on the report too — so
-    // what is asserted is identity with the report, not a particular flag's state.)
+    // Markers that live behind each gate: a fold in the chapters ReportGate guards at the page
+    // door (rendered directly in the component since JCE-171 removed the report's inner
+    // PremiumGate), the gated detail heading inside AnalysisGate, the gate panel itself, and
+    // every meaning sentence behind MeaningGate. What is asserted is identity with the report,
+    // not a particular flag's state.
     const markers = [
       "5期の数字の表",
       "— 分布の全体像",

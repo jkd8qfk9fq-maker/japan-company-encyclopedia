@@ -13,14 +13,12 @@ import { formatAnalysisValue } from "@/lib/analysis-format";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
 import type { Company, FinancialRecord } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { PremiumGate } from "./premium-gate";
 import { MeaningGate } from "./analysis-gate";
 import { CompanyAnalysisSection, MeaningBlock, MeaningEntrance } from "./company-analysis";
 import { DataProvenance } from "./data-provenance";
 import { ReportPrintButton } from "./report-print-button";
 import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-charts";
 import styles from "./company-report.module.css";
-import { PREMIUM_FEATURES_OPEN } from "@/lib/premium-open";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
@@ -236,12 +234,15 @@ export function CompanyReport({
       <header className={printView ? "border-b border-border bg-paper text-foreground" : "bg-navy text-white print:bg-transparent print:text-foreground"}>
         <div className="mx-auto max-w-6xl px-5 pt-6 pb-8 md:px-8 md:pt-8 md:pb-12">
           {!printView && (
-            <div className="flex items-center justify-between gap-4 print:hidden">
+            /* JCE-171: on a phone the back link and the print actions stack in one column — side by side
+               they squeezed each other until both wrapped mid-word (the state the operator's screenshot
+               showed). Side by side returns at sm, where the row has room. */
+            <div className="flex flex-col gap-3 print:hidden sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <Link href={`/companies/${company.id}`} className="inline-flex items-center gap-1 text-sm text-white/75 hover:text-white hover:underline">
                 <span data-l="ja"><ArrowLeft className="size-4" aria-hidden /> <L s={company.name} />のページへ
               </span><span data-l="en">Go to the page for <ArrowLeft className="size-4" aria-hidden /> <L s={company.name} /></span></Link>
-              <div className="flex flex-col items-end gap-1">
-                <ReportPrintButton printPageHref={printHref} className="inline-flex items-center gap-2 rounded-md border border-white/60 px-4 py-2 text-sm font-medium text-white hover:bg-white hover:text-navy" />
+              <div className="flex flex-col items-start gap-1 sm:items-end">
+                <ReportPrintButton printPageHref={printHref} className="inline-flex items-center gap-2 rounded-md border border-white/60 px-4 py-2 text-sm font-medium whitespace-nowrap text-white hover:bg-white hover:text-navy" />
                 <Link href={printHref} className="text-xs text-white/70 underline underline-offset-2 hover:text-white">
                   <span data-l="ja">印刷が開かない場合は印刷用ページへ</span><span data-l="en">If printing does not open, use the print page</span>
                 </Link>
@@ -254,11 +255,13 @@ export function CompanyReport({
             <span data-l="ja">{company.officialName} ・ 証券コード {company.code}
             {industryName && <> <span data-l="ja">・ {industryName}</span><span data-l="en">· {industryName}</span></>}</span><span data-l="en">{company.officialName} · Securities code {company.code}{industryName && <> <span data-l="ja">・ {industryName}</span><span data-l="en">· {industryName}</span></>}</span>
           </p>
-          <p className={`mt-4 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-full border px-4 py-1.5 text-xs ${printView ? "border-border text-muted-foreground" : "border-white/30 text-white/85 print:border-border print:text-muted-foreground"}`}>
+          {/* JCE-171: on a phone the three facts stack without the separators (wrapped into a pill, the
+              "|" hung at the ends of lines); the one-line pill returns at sm. */}
+          <p className={`mt-4 flex flex-col items-start gap-1 rounded-2xl border px-4 py-2.5 text-xs sm:inline-flex sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1 sm:rounded-full sm:py-1.5 ${printView ? "border-border text-muted-foreground" : "border-white/30 text-white/85 print:border-border print:text-muted-foreground"}`}>
             {latest && <span><span data-l="ja">最新期 <F s={latest.fiscalYear} /></span><span data-l="en">Latest fiscal year <F s={latest.fiscalYear} /></span></span>}
-            <span aria-hidden>|</span>
+            <span aria-hidden className="hidden sm:inline">|</span>
             <span><span data-l="ja">データ時点 <F s={formatDateJa(company.updatedAt)} /></span><span data-l="en">Data as of <F s={formatDateJa(company.updatedAt)} /></span></span>
-            <span aria-hidden>|</span>
+            <span aria-hidden className="hidden sm:inline">|</span>
             <span><T m={{ ja: "出典：有価証券報告書（EDINET）", en: "Sources: annual securities reports (EDINET)" }} /></span>
           </p>
         </div>
@@ -332,12 +335,10 @@ export function CompanyReport({
             )}
           </Chapter>
 
-          <PremiumGate
-            title={`${company.name}の企業レポート`}
-            teaser={<T m={{ ja: "5期の印字値、売上の内訳（事業別・地域別）、計算値の指標と業界の中での位置（中央値・四分位・順位）を、印刷してそのまま提示できる1枚のレポートにまとめたものです。数値はすべて有価証券報告書の印字値と、そこから計算した値だけで、出典を末尾に付けています。", en: "A one-page report you can print and present as is, covering five fiscal years of printed values, the revenue breakdown (by business and by region), and computed metrics with the company's position within its industry (median, quartiles, rank). All figures are only the values printed in annual securities reports and values computed from them, with sources listed at the end." }} />}
-            returnAnchor="performance"
-          >
-            <div className="space-y-14">
+          {/* JCE-171: these chapters used to sit behind PremiumGate, the ¥390-era gate JCE-075 had opened.
+              The report as a whole is premium again, guarded at the page's door by ReportGate, so the
+              chapters render directly here; the gate component itself still serves its other pages. */}
+          <div className="space-y-14">
               {records.length > 0 && (
                 <Chapter
                   id="performance"
@@ -509,8 +510,7 @@ export function CompanyReport({
                   </Fold>
                 </Chapter>
               )}
-            </div>
-          </PremiumGate>
+          </div>
 
           {analysis.perspectives.length > 0 && (
             <Chapter
@@ -577,11 +577,11 @@ export function CompanyReport({
             <DataProvenance company={company} metrics={layer.metrics} revisions={revisions} />
             <footer className="mt-8 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
               <p>
-                {/* While the gates stand open (JCE-075), printing this report is not a plan benefit — anyone
-                    may — so the footer says just that; the benefit wording returns with the gates. */}
+                {/* Since JCE-171 the report is read only inside its door (ReportGate), so the reader here
+                    always holds the plan: the benefit wording stands as it is, with no open-gates variant. */}
                 <span data-l="ja">日本企業百科事典のプレミアムレポートです。数値は有価証券報告書など上記の出典に印字された値と、そこから計算した値（計算値）だけを使い、株価・評価・推奨は含みません。データ時点: <F s={formatDateJa(company.updatedAt)} />。
-                {PREMIUM_FEATURES_OPEN ? "このレポートは印刷して第三者への提示にも使えます。" : "プレミアムプランの特典として、このレポートは印刷して第三者への提示にも使えます。"}
-              </span><span data-l="en">A Premium report from the Japan Company Encyclopedia. It uses only values printed in the sources above, such as annual securities reports, and values computed from them (computed values), and includes no stock prices, ratings, or recommendations. Data as of <F s={formatDateJa(company.updatedAt)} />. {PREMIUM_FEATURES_OPEN ? "This report can be printed and shown to third parties." : "As a Premium plan benefit, this report can be printed and shown to third parties."}</span></p>
+                プレミアムプランの特典として、このレポートは印刷して第三者への提示にも使えます。
+              </span><span data-l="en">A Premium report from the Japan Company Encyclopedia. It uses only values printed in the sources above, such as annual securities reports, and values computed from them (computed values), and includes no stock prices, ratings, or recommendations. Data as of <F s={formatDateJa(company.updatedAt)} />. As a Premium plan benefit, this report can be printed and shown to third parties.</span></p>
             </footer>
           </Chapter>
         </div>
