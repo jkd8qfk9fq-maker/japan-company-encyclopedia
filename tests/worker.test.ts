@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetRequest, httpsUpgradeTarget, redirectTarget, withSecurityHeaders, withShareImageType } from "../worker/index";
+import { apiRequest, assetRequest, httpsUpgradeTarget, redirectFor, redirectTarget, withSecurityHeaders, withShareImageType } from "../worker/index";
 
 describe("worker redirects", () => {
   it("sends the old workers.dev address and www. to kigyo-hyakka.com, keeping the path", () => {
@@ -12,6 +12,61 @@ describe("worker redirects", () => {
   it("serves the site's own address and local previews", () => {
     expect(redirectTarget("https://kigyo-hyakka.com/industries/")).toBeNull();
     expect(redirectTarget("http://localhost:8787/")).toBeNull();
+  });
+});
+
+describe("redirectFor (JCE-176)", () => {
+  it("keeps the page moves: the old hosts go to the canonical host, and plain HTTP goes up, both 301", () => {
+    expect(redirectFor(new Request("https://www.kigyo-hyakka.com/account/"))).toEqual({ target: "https://kigyo-hyakka.com/account/", status: 301 });
+    expect(redirectFor(new Request("https://nihonkigyohyakka.yugenqjp.workers.dev/companies/toyota/"))).toEqual({
+      target: "https://kigyo-hyakka.com/companies/toyota/",
+      status: 301,
+    });
+    expect(redirectFor(new Request("http://kigyo-hyakka.com/companies/toyota/"))).toEqual({ target: "https://kigyo-hyakka.com/companies/toyota/", status: 301 });
+  });
+
+  it("serves API calls on the old hosts over HTTPS instead of redirecting them", () => {
+    expect(redirectFor(new Request("https://www.kigyo-hyakka.com/api/account/login", { method: "POST" }))).toBeNull();
+    expect(redirectFor(new Request("https://nihonkigyohyakka.yugenqjp.workers.dev/api/plan", { method: "POST" }))).toBeNull();
+    expect(redirectFor(new Request("https://www.kigyo-hyakka.com/api/account"))).toBeNull();
+  });
+
+  it("upgrades a plain-HTTP API call with a 308, so its method and body survive the hop", () => {
+    expect(redirectFor(new Request("http://kigyo-hyakka.com/api/account/login", { method: "POST" }))).toEqual({
+      target: "https://kigyo-hyakka.com/api/account/login",
+      status: 308,
+    });
+    expect(redirectFor(new Request("http://www.kigyo-hyakka.com/api/account/login", { method: "POST" }))).toEqual({
+      target: "https://www.kigyo-hyakka.com/api/account/login",
+      status: 308,
+    });
+  });
+
+  it("serves the canonical host and local previews as they are", () => {
+    expect(redirectFor(new Request("https://kigyo-hyakka.com/api/account/login", { method: "POST" }))).toBeNull();
+    expect(redirectFor(new Request("https://kigyo-hyakka.com/"))).toBeNull();
+    expect(redirectFor(new Request("http://localhost:8787/api/account/login", { method: "POST" }))).toBeNull();
+  });
+});
+
+describe("apiRequest (JCE-176)", () => {
+  it("rewrites an Origin that names this same host over plain HTTP — what a browser keeps across the 308 upgrade", () => {
+    const request = new Request("https://kigyo-hyakka.com/api/account/login", { method: "POST", headers: { origin: "http://kigyo-hyakka.com" } });
+    const out = apiRequest(request);
+    expect(out.headers.get("origin")).toBe("https://kigyo-hyakka.com");
+    expect(out.method).toBe("POST");
+    expect(out.url).toBe(request.url);
+  });
+
+  it("leaves a matching Origin, a foreign Origin and a missing one exactly as they were", () => {
+    const same = new Request("https://kigyo-hyakka.com/api/account/login", { method: "POST", headers: { origin: "https://kigyo-hyakka.com" } });
+    expect(apiRequest(same)).toBe(same);
+    const foreign = new Request("https://kigyo-hyakka.com/api/account/login", { method: "POST", headers: { origin: "https://example.com" } });
+    expect(apiRequest(foreign)).toBe(foreign);
+    const foreignHttp = new Request("https://kigyo-hyakka.com/api/account/login", { method: "POST", headers: { origin: "http://example.com" } });
+    expect(apiRequest(foreignHttp)).toBe(foreignHttp);
+    const none = new Request("https://kigyo-hyakka.com/api/account/login", { method: "POST" });
+    expect(apiRequest(none)).toBe(none);
   });
 });
 
