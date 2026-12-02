@@ -1,4 +1,4 @@
-import { Settings } from "lucide-react";
+import { Settings, UserRound } from "lucide-react";
 import { NotificationBell } from "@/components/engagement/notification-bell";
 import { LanguageMenu } from "@/components/i18n/language-picker";
 import { T } from "@/components/i18n/t";
@@ -32,10 +32,20 @@ export async function SiteHeader() {
 
         <MainNav items={items.map(({ href, label }) => ({ href, label }))} />
 
-        {/* On phones: the bell and the menu, which lists every page the bottom bar does not (2026-11-23). */}
+        {/* On phones: the bell, the language menu, the マイページ tab and the menu, which lists every
+            page the bottom bar does not (2026-11-23). The マイページ tab is icon-only here so the row
+            keeps its width (JCE-174); on desktop it carries its name. */}
         <div className="-mr-3 flex items-center md:hidden">
           <NotificationBell />
           <LanguageMenu />
+          <NavLink
+            href="/account"
+            className="flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+            activeClassName="text-foreground"
+          >
+            <UserRound className="size-[1.15rem]" aria-hidden />
+            <span className="sr-only"><T m={{ ja: "マイページ", en: "My page" }} /></span>
+          </NavLink>
           <SiteMenu hidden={[...hidden]} />
         </div>
 
@@ -43,6 +53,14 @@ export async function SiteHeader() {
           <SearchSuggest id="header-search" variant="header" />
           <NotificationBell />
           <LanguageMenu />
+          <NavLink
+            href="/account"
+            className="flex h-11 items-center gap-1.5 px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
+            activeClassName="text-foreground"
+          >
+            <UserRound className="size-[1.15rem]" aria-hidden />
+            <T m={{ ja: "マイページ", en: "My page" }} />
+          </NavLink>
           <NavLink
             href="/settings"
             className="flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"

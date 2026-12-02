@@ -2,6 +2,7 @@
 
 import { Bell, BellRing } from "lucide-react";
 import { useLocalStore } from "@/hooks/use-local-store";
+import { pushFavoritesIfEntitled } from "@/lib/account-favorites";
 import { favoritesStore, toggleFavorite } from "@/lib/storage/stores";
 import { cn } from "@/lib/utils";
 import { T } from "@/components/i18n/t";
@@ -9,6 +10,8 @@ import { T } from "@/components/i18n/t";
 /**
  * 「フォロー」 (JCE-052; was 「保存」): a company to come back to, and whose new filings appear in お知らせ. Still a
  * reading list, not a rating or a portfolio — the same store as before, so nothing a reader saved is lost.
+ * JCE-174: the toggle also sends the new list to the reader's account when they are signed in with
+ * an active plan, so the マイ企業図鑑 stays one list across devices.
  */
 export function FavoriteButton({ companyId, companyName }: { companyId: string; companyName: string }) {
   const favorites = useLocalStore(favoritesStore);
@@ -18,7 +21,10 @@ export function FavoriteButton({ companyId, companyName }: { companyId: string; 
     <button
       type="button"
       aria-pressed={saved}
-      onClick={() => toggleFavorite(companyId)}
+      onClick={() => {
+        toggleFavorite(companyId);
+        void pushFavoritesIfEntitled();
+      }}
       className={cn(
         "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors",
         saved ? "border-foreground bg-foreground text-background" : "border-border text-foreground hover:border-foreground",

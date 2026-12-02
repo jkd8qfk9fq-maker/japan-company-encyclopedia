@@ -17,6 +17,11 @@ import type { AccountStore } from "./store";
  * Signing in is never required to read the free site; it is asked for only where a paid feature is.
  * Mail goes through the notification mailer of JCE-069 (the Resend path already configured for this
  * Worker) — no new sending service.
+ *
+ * JCE-174 adds the followed companies to what an account holds: a reader signed in with an active
+ * plan (either kind — the list is their own, not the paid content layer) keeps one list on the
+ * account, so the マイ企業図鑑 meets them on every device. The browser's local list stays the working
+ * copy; the account's list is the meeting point it reconciles with.
  */
 
 export type AccountEnv = MailEnv & {
@@ -35,6 +40,27 @@ const MAX_BODY_BYTES = 64 * 1024;
 const EMAIL = /^[^\s@"<>,;]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 const KEY = /^[A-Za-z0-9_-]{43}$/;
 const SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{8,64}$/;
+/** The same id shape the browser's store accepts back (JCE-174): a stale or hostile value never becomes a route. */
+const COMPANY_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Far above any real reading list; a longer write is not a list, it is an error. */
+const FAVORITES_LIMIT = 500;
+
+/**
+ * A followed-companies list as it may be stored (JCE-174): well-formed ids only, no duplicates, the
+ * sender's order kept. Anything else is refused whole — the browser only ever sends what its own
+ * store parsed, so a malformed write is not a reader's list.
+ */
+function settleFavorites(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > FAVORITES_LIMIT) return null;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !COMPANY_ID.test(item) || seen.has(item)) return null;
+    seen.add(item);
+    out.push(item);
+  }
+  return out;
+}
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -139,7 +165,19 @@ export async function handleAccount(
     if (!email) return json(answerBody(null, { active: false }));
     return json(answerBody(email, await accountPlan(billing, accounts, email, nowMs)));
   }
-  if (request.method !== "POST") return json({ error: "method" }, 405);
+  // The account's followed companies (JCE-174): the meeting point entitled browsers reconcile with.
+  // Both the reading and the writing judge the same way — signed in, and the account's own
+  // subscriptions active (either plan kind: the list is the reader's own, not the paid content layer).
+  if (request.method === "GET" && url.pathname === "/api/account/favorites") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    if (!plan.active) return json({ error: "plan" }, 403);
+    return json({ favorites: await accounts.favoritesForEmail(email) });
+  }
+  if (request.method !== "POST" && !(request.method === "PUT" && url.pathname === "/api/account/favorites")) {
+    return json({ error: "method" }, 405);
+  }
   if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "content-type" }, 415);
   if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) return json({ error: "too-large" }, 413);
@@ -202,6 +240,18 @@ export async function handleAccount(
     const token = sessionTokenOf(request);
     if (token) await accounts.deleteSession(await sha256(token));
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+  if (url.pathname === "/api/account/favorites") {
+    if (request.method !== "PUT") return json({ error: "method" }, 405);
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    if (!plan.active) return json({ error: "plan" }, 403);
+    const favorites = settleFavorites(body.favorites);
+    if (!favorites) return json({ error: "input" }, 400);
+    await accounts.replaceFavorites(email, favorites, iso);
+    return json({ favorites });
   }
 
   if (url.pathname === "/api/account/bind") {
