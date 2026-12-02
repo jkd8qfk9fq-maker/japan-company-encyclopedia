@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocalStore } from "@/hooks/use-local-store";
 import type { DiscoverCard } from "@/lib/discover";
+import { pushCollectionIfEntitled } from "@/lib/account-collection";
 import { computeStreak } from "@/lib/streak";
 import { activityStore, discoveredStore, followedIndustriesStore, jstToday, recordDiscovered, toggleFollowedIndustry } from "@/lib/storage/stores";
 import { formatYen } from "@/lib/utils/format";
@@ -141,7 +142,16 @@ export function DiscoverFeed() {
           if (entry.isIntersecting) {
             setShown((n) => (index + 3 > n ? n + PAGE : n));
             const id = el.dataset.company;
-            if (id) timers.set(el, window.setTimeout(() => recordDiscovered(id), MEET_AFTER_MS));
+            if (id)
+              timers.set(
+                el,
+                window.setTimeout(() => {
+                  recordDiscovered(id);
+                  // The record changed: an entitled account hears about it now (JCE-175), not only
+                  // when the collection page next opens.
+                  void pushCollectionIfEntitled();
+                }, MEET_AFTER_MS),
+              );
           } else {
             window.clearTimeout(timers.get(el));
             timers.delete(el);

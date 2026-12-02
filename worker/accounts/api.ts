@@ -3,7 +3,7 @@ import type { BillingStore } from "../billing/store";
 import { mailOn, sendMail, type MailEnv, type Mailer } from "../mail/api";
 import type { RateLimit } from "../push/api";
 import { randomKey, sha256 } from "../sync/api";
-import type { AccountStore } from "./store";
+import type { AccountStore, CollectionRecord } from "./store";
 
 /**
  * Accounts (JCE-173): signing in by e-mail — a mailed one-time link, no password — so the entitlement
@@ -22,6 +22,11 @@ import type { AccountStore } from "./store";
  * plan (either kind — the list is their own, not the paid content layer) keeps one list on the
  * account, so the マイ企業図鑑 meets them on every device. The browser's local list stays the working
  * copy; the account's list is the meeting point it reconciles with.
+ *
+ * JCE-175 adds the discovery collection record the same way: the companies met, the days explored,
+ * the daily quiz's answers and the explore count — the raw records the streak and the achievements
+ * are computed from. The achievements themselves are never stored, here or in the browser; carrying
+ * the records carries them.
  */
 
 export type AccountEnv = MailEnv & {
@@ -44,14 +49,17 @@ const SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{8,64}$/;
 const COMPANY_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Far above any real reading list; a longer write is not a list, it is an error. */
 const FAVORITES_LIMIT = 500;
+/** The collection record's bounds (JCE-175): every company there is to meet, a year and a bit of days. */
+const DISCOVERED_LIMIT = 10000;
+const ACTIVITY_LIMIT = 400;
+const QUIZ_LIMIT = 1000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A record is bigger than a code or a list — thousands of ids — so its writes get a larger body cap. */
+const COLLECTION_BODY_BYTES = 512 * 1024;
 
-/**
- * A followed-companies list as it may be stored (JCE-174): well-formed ids only, no duplicates, the
- * sender's order kept. Anything else is refused whole — the browser only ever sends what its own
- * store parsed, so a malformed write is not a reader's list.
- */
-function settleFavorites(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length > FAVORITES_LIMIT) return null;
+/** An id list as it may be stored: well-formed ids only, no duplicates, the sender's order kept. */
+function settleIdList(value: unknown, limit: number): string[] | null {
+  if (!Array.isArray(value) || value.length > limit) return null;
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of value) {
@@ -60,6 +68,42 @@ function settleFavorites(value: unknown): string[] | null {
     out.push(item);
   }
   return out;
+}
+
+/**
+ * A followed-companies list as it may be stored (JCE-174): anything malformed is refused whole —
+ * the browser only ever sends what its own store parsed, so a malformed write is not a reader's list.
+ */
+function settleFavorites(value: unknown): string[] | null {
+  return settleIdList(value, FAVORITES_LIMIT);
+}
+
+/**
+ * A collection record as it may be stored (JCE-175): the same shapes the browser's own stores parse
+ * (src/lib/storage/stores.ts), held to the same bounds. Anything malformed refuses the write whole —
+ * the browser only ever sends what its stores parsed, so a malformed write is not a reader's record.
+ */
+function settleCollection(value: unknown): CollectionRecord | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const v = value as Partial<CollectionRecord>;
+  const discovered = settleIdList(v.discovered, DISCOVERED_LIMIT);
+  if (!discovered) return null;
+  if (!Array.isArray(v.activityDays) || v.activityDays.length > ACTIVITY_LIMIT) return null;
+  const seenDays = new Set<string>();
+  for (const day of v.activityDays) {
+    if (typeof day !== "string" || !DAY.test(day) || seenDays.has(day)) return null;
+    seenDays.add(day);
+  }
+  if (!v.quizAnswers || typeof v.quizAnswers !== "object" || Array.isArray(v.quizAnswers)) return null;
+  const quizAnswers: CollectionRecord["quizAnswers"] = {};
+  for (const [day, a] of Object.entries(v.quizAnswers)) {
+    const x = a as Partial<CollectionRecord["quizAnswers"][string]>;
+    if (!DAY.test(day) || typeof x?.id !== "string" || x.id.length > 200 || typeof x.choice !== "string" || x.choice.length > 200 || typeof x.correct !== "boolean") return null;
+    quizAnswers[day] = { id: x.id, choice: x.choice, correct: x.correct };
+  }
+  if (Object.keys(quizAnswers).length > QUIZ_LIMIT) return null;
+  if (typeof v.exploreSteps !== "number" || !Number.isInteger(v.exploreSteps) || v.exploreSteps < 0 || v.exploreSteps > 1_000_000_000) return null;
+  return { discovered, activityDays: [...v.activityDays], quizAnswers, exploreSteps: v.exploreSteps };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -175,12 +219,22 @@ export async function handleAccount(
     if (!plan.active) return json({ error: "plan" }, 403);
     return json({ favorites: await accounts.favoritesForEmail(email) });
   }
-  if (request.method !== "POST" && !(request.method === "PUT" && url.pathname === "/api/account/favorites")) {
+  // The account's collection record (JCE-175): the same judgement as the favorites — signed in, and
+  // the account's own subscriptions active (either plan kind: the record is the reader's own).
+  if (request.method === "GET" && url.pathname === "/api/account/collection") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    if (!plan.active) return json({ error: "plan" }, 403);
+    return json({ collection: await accounts.collectionForEmail(email) });
+  }
+  if (request.method !== "POST" && !(request.method === "PUT" && (url.pathname === "/api/account/favorites" || url.pathname === "/api/account/collection"))) {
     return json({ error: "method" }, 405);
   }
   if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "content-type" }, 415);
-  if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) return json({ error: "too-large" }, 413);
+  const bodyLimit = url.pathname === "/api/account/collection" ? COLLECTION_BODY_BYTES : MAX_BODY_BYTES;
+  if (Number(request.headers.get("content-length") ?? "0") > bodyLimit) return json({ error: "too-large" }, 413);
   if (env.ACCOUNT_LIMIT) {
     const { success } = await env.ACCOUNT_LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "unknown" });
     if (!success) return json({ error: "rate" }, 429);
@@ -252,6 +306,18 @@ export async function handleAccount(
     if (!favorites) return json({ error: "input" }, 400);
     await accounts.replaceFavorites(email, favorites, iso);
     return json({ favorites });
+  }
+
+  if (url.pathname === "/api/account/collection") {
+    if (request.method !== "PUT") return json({ error: "method" }, 405);
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    if (!plan.active) return json({ error: "plan" }, 403);
+    const collection = settleCollection(body.collection);
+    if (!collection) return json({ error: "input" }, 400);
+    await accounts.replaceCollection(email, collection, iso);
+    return json({ collection });
   }
 
   if (url.pathname === "/api/account/bind") {
