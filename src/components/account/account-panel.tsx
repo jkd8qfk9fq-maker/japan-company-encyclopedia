@@ -2,15 +2,21 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { bindCodeToAccount, isValidCode, logoutAccount, refreshAccount, requestLoginLink, useAccount, verifyLoginToken } from "@/lib/plan";
+import { bindCodeToAccount, isValidCode, logoutAccount, refreshAccount, requestLoginLink, useAccount, verifyLoginCode, verifyLoginToken } from "@/lib/plan";
+import { isInstalled } from "@/lib/push";
 import { T } from "@/components/i18n/t";
 
 /**
  * The account panel (JCE-173): sign in by a mailed one-time link (no password), see what the
  * account's subscriptions give it, bind a purchase code to the account (stage 2), and sign out.
  * The session itself is the Worker's httpOnly cookie; this panel only renders /api/account's
- * answers and sends the three requests. Signing in is for the paid features — nothing here is
+ * answers and sends the requests. Signing in is for the paid features — nothing here is
  * needed to read the free site.
+ *
+ * JCE-177: the mail also carries a six-digit code, entered on this very screen. A link signs in
+ * only the browser that opens it, and a home-screen app shares no storage with any browser, so
+ * in the app the code is the front door: standalone shows it first, a browser keeps the link
+ * first and offers the code alongside.
  */
 
 const EMAIL_PATTERN = /^[^\s@"<>,;]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -24,6 +30,10 @@ export function AccountPanel() {
   const [verifyState, setVerifyState] = useState<"none" | "verifying" | "gone" | "error">("none");
   const [email, setEmail] = useState("");
   const [loginStatus, setLoginStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [loginCode, setLoginCode] = useState("");
+  const [codeStatus, setCodeStatus] = useState<"idle" | "sending" | "gone" | "error">("idle");
+  // Read in the effect like the clock: the server cannot know this screen is a home-screen app.
+  const [standalone, setStandalone] = useState(false);
   const [code, setCode] = useState("");
   const [bindStatus, setBindStatus] = useState<"idle" | "sending" | "done" | "inactive" | "error">("idle");
   // The clock is read in the effect, never in render (the codebase's rule): until it lands, a stored
@@ -31,7 +41,10 @@ export function AccountPanel() {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    queueMicrotask(() => setNow(Date.now()));
+    queueMicrotask(() => {
+      setNow(Date.now());
+      setStandalone(isInstalled());
+    });
     const params = new URLSearchParams(window.location.hash.slice(1));
     const token = params.get("t");
     if (token) {
@@ -57,6 +70,24 @@ export function AccountPanel() {
     } catch {
       setLoginStatus("error");
     }
+  };
+
+  const submitCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loginCode.length !== 6) return;
+    setCodeStatus("sending");
+    try {
+      await verifyLoginCode(email.trim(), loginCode);
+      setCodeStatus("idle");
+    } catch (error) {
+      setCodeStatus((error as { status?: number }).status === 410 ? "gone" : "error");
+    }
+  };
+
+  const resetLogin = () => {
+    setLoginStatus("idle");
+    setLoginCode("");
+    setCodeStatus("idle");
   };
 
   const submitBind = async (event: React.FormEvent) => {
@@ -154,12 +185,55 @@ export function AccountPanel() {
         </p>
       )}
       <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-        <T m={{ ja: "メールアドレスにログインリンクを送ります。パスワードはありません。プレミアムに申し込んだ方は、申し込み時のメールアドレスでログインすると、購入コードを入力しなくても企業レポートが開きます。ログインは有料の機能を使うときだけで、無料で読むのにログインは要りません。", en: "We mail you a sign-in link — there is no password. If you subscribed to Premium, sign in with the address you subscribed with and company reports open with no purchase code to enter. Signing in is only for the paid features; reading the free site never needs it." }} />
+        <T m={{ ja: "メールアドレスに、ログインリンクと6桁のログインコードを送ります。パスワードはありません。ブラウザではリンクを押すだけ、ホーム画面のアプリでは届いたコードをこの画面に入力するとログインできます。プレミアムに申し込んだ方は、申し込み時のメールアドレスでログインすると、購入コードを入力しなくても企業レポートが開きます。ログインは有料の機能を使うときだけで、無料で読むのにログインは要りません。", en: "We mail you a sign-in link and a six-digit sign-in code — there is no password. In a browser, follow the link; in the home-screen app, enter the code on this screen to sign in. If you subscribed to Premium, sign in with the address you subscribed with and company reports open with no purchase code to enter. Signing in is only for the paid features; reading the free site never needs it." }} />
       </p>
       {loginStatus === "sent" ? (
-        <p role="status" className="mt-5 text-sm leading-7">
-          <T m={{ ja: "ログインリンクを送りました。メールを開いて、リンクを押してください（30分以内・1回だけ有効）。", en: "The sign-in link is on its way. Open the mail and follow the link (valid once, for 30 minutes)." }} />
-        </p>
+        <div className="mt-5">
+          <p role="status" className="text-sm leading-7">
+            {standalone ? (
+              <T m={{ ja: "ログイン用のメールを送りました。メールに書かれた6桁のコードを、下に入力してください（30分以内・1回だけ有効）。このアプリの中では、リンクではなくコードでログインします。", en: "The sign-in mail is on its way. Enter the six-digit code from the mail below (valid once, for 30 minutes). Inside this app, the code — not the link — is how you sign in." }} />
+            ) : (
+              <T m={{ ja: "ログイン用のメールを送りました。メールを開いて、リンクを押すとログインできます（30分以内・1回だけ有効）。ホーム画面のアプリで開いている方は、メールに書かれた6桁のコードを下に入力してください。", en: "The sign-in mail is on its way. Open the mail and follow the link to sign in (valid once, for 30 minutes). If you are reading in the home-screen app, enter the six-digit code from the mail below instead." }} />
+            )}
+          </p>
+          <form onSubmit={submitCode} className="mt-4 flex max-w-md flex-wrap items-center gap-2">
+            <label htmlFor="account-login-code" className="sr-only">
+              <T m={{ ja: "ログインコード（6桁）", en: "Sign-in code (6 digits)" }} />
+            </label>
+            <input
+              id="account-login-code"
+              value={loginCode}
+              onChange={(e) => setLoginCode(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+              placeholder="6桁のコード"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              spellCheck={false}
+              className="figures min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base tracking-[0.3em]"
+            />
+            <button
+              type="submit"
+              disabled={loginCode.length !== 6 || codeStatus === "sending"}
+              className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+            >
+              {codeStatus === "sending" ? <T m={{ ja: "確認中…", en: "Checking…" }} /> : <T m={{ ja: "コードでログイン", en: "Sign in with the code" }} />}
+            </button>
+          </form>
+          {codeStatus === "gone" && (
+            <p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground">
+              <T m={{ ja: "コードが違うか、期限切れ（30分）です。5回間違えると、そのコードは使えなくなります（同じメールのリンクは使えます）。", en: "The code does not match, or it has expired (30 minutes). After five wrong tries the code stops working — the link in the same mail still works." }} />
+            </p>
+          )}
+          {codeStatus === "error" && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              <T m={{ ja: "確認できませんでした。通信状態を確かめて、もう一度お試しください。", en: "Could not check the code. Check your connection and try again." }} />
+            </p>
+          )}
+          <p className="mt-3 text-xs text-muted-foreground">
+            <button type="button" onClick={resetLogin} className="underline underline-offset-4">
+              <T m={{ ja: "メールを送り直す", en: "Send the mail again" }} />
+            </button>
+          </p>
+        </div>
       ) : (
         <form onSubmit={submitLogin} className="mt-5 flex max-w-md flex-wrap items-center gap-2">
           <label htmlFor="account-login-email" className="sr-only">
@@ -180,7 +254,7 @@ export function AccountPanel() {
             disabled={!EMAIL_PATTERN.test(email.trim()) || loginStatus === "sending"}
             className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
           >
-            {loginStatus === "sending" ? <T m={{ ja: "送信中…", en: "Sending…" }} /> : <T m={{ ja: "ログインリンクを送る", en: "Send the sign-in link" }} />}
+            {loginStatus === "sending" ? <T m={{ ja: "送信中…", en: "Sending…" }} /> : <T m={{ ja: "ログイン用のメールを送る", en: "Send the sign-in mail" }} />}
           </button>
         </form>
       )}

@@ -27,6 +27,13 @@ import type { AccountStore, CollectionRecord } from "./store";
  * the daily quiz's answers and the explore count — the raw records the streak and the achievements
  * are computed from. The achievements themselves are never stored, here or in the browser; carrying
  * the records carries them.
+ *
+ * JCE-177: the mail now also carries a six-digit code. A link can only sign in the browser that opens
+ * it, and a home-screen app's storage is separate from every browser's — on iOS no outside link can
+ * be routed into the app at all — so a reader who reads from the home screen could never sign in.
+ * The code is typed into the very screen they want to sign in on, and the session is set on that
+ * request's context instead. Code and link are one grant (one row, one use, the same half hour);
+ * five wrong tries kill the code and leave the link working.
  */
 
 export type AccountEnv = MailEnv & {
@@ -44,6 +51,22 @@ const BORROWED_PLAN_ENDPOINT = "https://shindan.kigyo-hyakka.com/api/plan";
 const MAX_BODY_BYTES = 64 * 1024;
 const EMAIL = /^[^\s@"<>,;]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 const KEY = /^[A-Za-z0-9_-]{43}$/;
+/** A login code as typed (JCE-177): six digits, leading zeros kept — it is transcribed, not remembered. */
+const LOGIN_CODE = /^\d{6}$/;
+
+/**
+ * Draws a six-digit login code (JCE-177). Bytes at or above 250 are rejected so every digit is
+ * equally likely (250 is the largest multiple of ten a byte can hold); the string keeps leading
+ * zeros, because "012345" is a different code from "12345" to the reader typing it.
+ */
+function loginCode(): string {
+  let code = "";
+  while (code.length < 6) {
+    const byte = crypto.getRandomValues(new Uint8Array(1))[0]!;
+    if (byte < 250) code += String(byte % 10);
+  }
+  return code;
+}
 const SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{8,64}$/;
 /** The same id shape the browser's store accepts back (JCE-174): a stale or hostile value never becomes a route. */
 const COMPANY_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -260,17 +283,28 @@ export async function handleAccount(
     await accounts.ensureAccount(email, iso);
     const token = randomKey();
     const tokenHash = await sha256(token);
-    await accounts.createLoginToken({ tokenHash, email, expiresAt: nowMs + LOGIN_TOKEN_TTL_MS, now: iso });
+    // The code rides the same grant as the link (JCE-177) and is hashed with its address, so what is
+    // stored is never a bare six-digit dictionary entry shared across accounts.
+    const code = loginCode();
+    const codeHash = await sha256(`${email}:${code}`);
+    await accounts.createLoginToken({ tokenHash, codeHash, email, expiresAt: nowMs + LOGIN_TOKEN_TTL_MS, now: iso });
     const sent = await send(env, {
       to: email,
       subject: "ログインリンク（日本企業百科事典）",
       text: [
         "日本企業百科事典へのログイン手続きがありました。",
+        "",
+        "【ブラウザでこのメールを読んでいる方】",
         "次のリンクを開くとログインできます（30分以内・1回だけ有効）。",
         "",
         `${url.origin}/account/#t=${token}`,
         "",
-        "心当たりがない場合は、このメールを削除してください。リンクを開かなければ、何も起こりません。",
+        "【ホーム画面のアプリで開いている方】",
+        "アプリのログイン画面で、次の6桁のコードを入力してください（30分以内・1回だけ有効）。",
+        "",
+        `コード：${code}`,
+        "",
+        "リンクとコードはどちらか一方だけ使えます。心当たりがない場合は、このメールを削除してください。どちらも使わなければ、何も起こりません。",
       ].join("\n"),
     });
     if (!sent) {
@@ -280,14 +314,32 @@ export async function handleAccount(
     return json({ ok: true });
   }
 
-  if (url.pathname === "/api/account/verify") {
-    if (typeof body.token !== "string" || !KEY.test(body.token)) return json({ error: "input" }, 400);
-    const email = await accounts.takeLoginToken(await sha256(body.token), nowMs, iso);
-    if (!email) return json({ error: "gone" }, 410);
+  // A grant proven — by link or by code — becomes a session on this request's context, answered
+  // with the account's state. Both doors end here so they can never drift apart.
+  const openSession = async (email: string): Promise<Response> => {
     const session = randomKey();
     await accounts.createSession({ sessionHash: await sha256(session), email, expiresAt: nowMs + SESSION_TTL_MS, now: iso });
     const plan = await accountPlan(billing, accounts, email, nowMs);
     return json(answerBody(email, plan), 200, { "set-cookie": sessionCookie(session, SESSION_TTL_MS / 1000) });
+  };
+
+  if (url.pathname === "/api/account/verify") {
+    if (typeof body.token !== "string" || !KEY.test(body.token)) return json({ error: "input" }, 400);
+    const email = await accounts.takeLoginToken(await sha256(body.token), nowMs, iso);
+    if (!email) return json({ error: "gone" }, 410);
+    return openSession(email);
+  }
+
+  // The code door (JCE-177): the session is set on the context that typed the code — the home-screen
+  // app itself, which no mailed link can reach. A wrong address, a wrong or spent code, an expired
+  // grant and a code killed by wrong tries all answer the same 410: nothing here says which.
+  if (url.pathname === "/api/account/verify-code") {
+    const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    if (!EMAIL.test(email) || !LOGIN_CODE.test(code)) return json({ error: "input" }, 400);
+    const signedIn = await accounts.takeLoginCode(email, await sha256(`${email}:${code}`), nowMs, iso);
+    if (!signedIn) return json({ error: "gone" }, 410);
+    return openSession(signedIn);
   }
 
   if (url.pathname === "/api/account/logout") {

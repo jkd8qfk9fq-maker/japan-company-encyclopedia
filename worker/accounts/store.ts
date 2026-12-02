@@ -1,5 +1,8 @@
 /** Where accounts live (JCE-173): D1 in production, memory in tests. Tokens and sessions are hashes only. */
 
+/** Wrong tries a mailed login code survives (JCE-177); the fifth kills the code, never the link in the same mail. */
+export const LOGIN_CODE_MAX_ATTEMPTS = 5;
+
 /**
  * The discovery collection record an account holds (JCE-175): the raw records the collection page,
  * the streak and the achievements are computed from — companies met, days explored, the daily quiz's
@@ -15,8 +18,12 @@ export type CollectionRecord = {
 export interface AccountStore {
   /** Creates the account row the first time an address asks for a link; later calls only touch updated_at. */
   ensureAccount(email: string, now: string): Promise<void>;
-  /** Records a fresh login token, replacing any still-unused ones for the address (one live link at a time). */
-  createLoginToken(row: { tokenHash: string; email: string; expiresAt: number; now: string }): Promise<void>;
+  /**
+   * Records a fresh login token, replacing any still-unused ones for the address (one live grant at a
+   * time). The grant may carry a login code's hash (JCE-177): the code mailed alongside the link,
+   * hashed with its address, typed into the screen the reader wants to sign in on.
+   */
+  createLoginToken(row: { tokenHash: string; codeHash?: string | null; email: string; expiresAt: number; now: string }): Promise<void>;
   /** Removes a login token (the mail could not be sent, so the link must not work). */
   removeLoginToken(tokenHash: string): Promise<void>;
   /**
@@ -24,6 +31,13 @@ export interface AccountStore {
    * used in the same statement, so a second opening — or an expired one — returns null.
    */
   takeLoginToken(tokenHash: string, nowMs: number, now: string): Promise<string | null>;
+  /**
+   * Tries a mailed login code (JCE-177): on a match it consumes the whole grant — the link in the same
+   * mail dies with it — and returns the address. A wrong code counts an attempt against the grant, and
+   * the fifth wrong attempt kills the code (the link still works). An unknown address, an expired or
+   * used grant, a grant mailed without a code and a killed code all answer null, indistinguishably.
+   */
+  takeLoginCode(email: string, codeHash: string, nowMs: number, now: string): Promise<string | null>;
   createSession(row: { sessionHash: string; email: string; expiresAt: number; now: string }): Promise<void>;
   /** The address a live session belongs to; null when the session is unknown or expired. */
   sessionEmail(sessionHash: string, nowMs: number): Promise<string | null>;
@@ -65,8 +79,8 @@ export function d1AccountStore(db: D1Like): AccountStore {
     async createLoginToken(r) {
       await db.prepare("DELETE FROM login_tokens WHERE email = ? AND used_at IS NULL").bind(r.email).run();
       await db
-        .prepare("INSERT INTO login_tokens (token_hash, email, expires_at, used_at, created_at) VALUES (?, ?, ?, NULL, ?)")
-        .bind(r.tokenHash, r.email, r.expiresAt, r.now)
+        .prepare("INSERT INTO login_tokens (token_hash, email, expires_at, used_at, created_at, code_hash, code_attempts) VALUES (?, ?, ?, NULL, ?, ?, 0)")
+        .bind(r.tokenHash, r.email, r.expiresAt, r.now, r.codeHash ?? null)
         .run();
     },
     async removeLoginToken(tokenHash) {
@@ -78,6 +92,28 @@ export function d1AccountStore(db: D1Like): AccountStore {
         .bind(now, tokenHash, nowMs)
         .first<{ email: string }>();
       return row?.email ?? null;
+    },
+    async takeLoginCode(email, codeHash, nowMs, now) {
+      const grant = await db
+        .prepare(
+          "SELECT token_hash, code_hash, code_attempts FROM login_tokens WHERE email = ? AND used_at IS NULL AND expires_at > ? AND code_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(email, nowMs)
+        .first<{ token_hash: string; code_hash: string; code_attempts: number }>();
+      if (!grant) return null;
+      if (grant.code_hash === codeHash) {
+        const taken = await db
+          .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING email")
+          .bind(now, grant.token_hash, nowMs)
+          .first<{ email: string }>();
+        return taken?.email ?? null;
+      }
+      const attempts = grant.code_attempts + 1;
+      await db
+        .prepare("UPDATE login_tokens SET code_attempts = ?, code_hash = CASE WHEN ? >= ? THEN NULL ELSE code_hash END WHERE token_hash = ?")
+        .bind(attempts, attempts, LOGIN_CODE_MAX_ATTEMPTS, grant.token_hash)
+        .run();
+      return null;
     },
     async createSession(r) {
       await db
@@ -149,7 +185,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
 /** The same contract in memory, for tests. */
 export function memoryAccountStore() {
   const accounts = new Set<string>();
-  const tokens = new Map<string, { email: string; expiresAt: number; usedAt: string | null }>();
+  const tokens = new Map<string, { email: string; expiresAt: number; usedAt: string | null; codeHash: string | null; codeAttempts: number }>();
   const sessions = new Map<string, { email: string; expiresAt: number }>();
   const codes = new Map<string, Set<string>>();
   const favorites = new Map<string, string[]>();
@@ -166,7 +202,7 @@ export function memoryAccountStore() {
     },
     async createLoginToken(r) {
       for (const [hash, t] of tokens) if (t.email === r.email && t.usedAt === null) tokens.delete(hash);
-      tokens.set(r.tokenHash, { email: r.email, expiresAt: r.expiresAt, usedAt: null });
+      tokens.set(r.tokenHash, { email: r.email, expiresAt: r.expiresAt, usedAt: null, codeHash: r.codeHash ?? null, codeAttempts: 0 });
     },
     async removeLoginToken(tokenHash) {
       tokens.delete(tokenHash);
@@ -176,6 +212,18 @@ export function memoryAccountStore() {
       if (!t || t.usedAt !== null || t.expiresAt <= nowMs) return null;
       t.usedAt = now;
       return t.email;
+    },
+    async takeLoginCode(email, codeHash, nowMs, now) {
+      // One live grant per address (createLoginToken replaces the rest), so the first live one is it.
+      const t = [...tokens.values()].find((x) => x.email === email && x.usedAt === null && x.expiresAt > nowMs && x.codeHash !== null);
+      if (!t) return null;
+      if (t.codeHash === codeHash) {
+        t.usedAt = now;
+        return t.email;
+      }
+      t.codeAttempts += 1;
+      if (t.codeAttempts >= LOGIN_CODE_MAX_ATTEMPTS) t.codeHash = null;
+      return null;
     },
     async createSession(r) {
       sessions.set(r.sessionHash, { email: r.email, expiresAt: r.expiresAt });
