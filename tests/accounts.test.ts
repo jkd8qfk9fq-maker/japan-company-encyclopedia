@@ -4,7 +4,7 @@ import { memoryAccountStore } from "../worker/accounts/store";
 import { ANALYSIS_PRODUCT_ID, handleBilling } from "../worker/billing/api";
 import { memoryBillingStore, type Entitlement } from "../worker/billing/store";
 import { accountStateFromAnswer, analysisEntitled, resolvePlan } from "@/lib/plan";
-import type { StoredPlan } from "@/lib/storage/stores";
+import { accountStore, planStore, type StoredPlan } from "@/lib/storage/stores";
 
 /**
  * JCE-173: accounts — e-mail sign-in by a mailed one-time link, the entitlement an account's
@@ -346,5 +346,29 @@ describe("the client's merge (src/lib/plan)", () => {
     expect(resolvePlan(null, null)).toBeNull();
     expect(analysisEntitled(resolvePlan(null, accountWith(plan("analysis"))), NOW.getTime())).toBe(true);
     expect(analysisEntitled(resolvePlan(null, accountWith(plan("premium"))), NOW.getTime())).toBe(false);
+  });
+});
+
+describe("the account store's reading of a manual grant (JCE-179)", () => {
+  // A manual 学習β grant (source "beta-manual", JCE-178) is keyed in the billing record by an
+  // operator-chosen code, not a Stripe subscription id. The server's answer carries it as-is;
+  // what this browser stores must survive being read back, or the panel calls an entitled
+  // account planless and the report's door — which reads the same stored plan — stays shut.
+  const MANUAL_CODE = "beta-manual-admin-sugimoto121807";
+  const MANUAL_UNTIL = 4102444800000; // 2100-01-01, the granted row's paid_until
+
+  it("keeps a manual grant's plan when the stored account answer is read back", () => {
+    const state = accountStateFromAnswer(
+      { email: "sugimoto121807@gmail.com", active: true, code: MANUAL_CODE, paidUntil: MANUAL_UNTIL, checkAfter: MANUAL_UNTIL, plan: "analysis" },
+      7,
+    );
+    const readBack = accountStore.fromRaw(JSON.stringify(state));
+    expect(readBack).toEqual(state);
+    expect(analysisEntitled(resolvePlan(null, readBack), 8)).toBe(true);
+  });
+
+  it("the typed-code store still refuses a code that is not a subscription id", () => {
+    expect(planStore.fromRaw(JSON.stringify({ code: MANUAL_CODE, paidUntil: MANUAL_UNTIL, checkAfter: MANUAL_UNTIL, kind: "analysis" }))).toBeNull();
+    expect(planStore.fromRaw(JSON.stringify({ code: CODE, paidUntil: PERIOD_END_MS, checkAfter: PERIOD_END_MS, kind: "premium" }))).not.toBeNull();
   });
 });

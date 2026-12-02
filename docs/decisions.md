@@ -2952,3 +2952,16 @@ JCE-171 §6 の実施分。/premium のスマホモックアップ画像（repor
 **やらないこと**：判定ロジック・スキーマの変更、Stripe 側での無償購読の作成（実購読と混ざるため）、運営者以外のアドレスへの同種付与（必要になったら個別に記録する）、¥390 実購読の解約・変更、本行の別 code への置き換え（上記3のとおり不採用）。
 
 **本番適用（2026-12-02、完了）**：本番 D1 に上記1の行が登録され有効化済み。ログイン検証経路でセッションを立て、`GET /api/account` が `plan: "analysis"`・同 code を返すことを実測で確認済み（¥390 実購読の行は不変）。
+
+## JCE-179 — 2026-12-02: アカウントの plan を読む側が、手動付与の code を落としていたバグの修正
+
+**背景・実測**：JCE-178 の付与後、運営者本人の実画面（2026-12-02 22:52）で、ログイン中のマイページに「このアカウントに、有料プランは登録されていません」と表示された。本番 D1 の実測：権利行は2件とも active（`beta-manual-admin-sugimoto121807`・beta-manual・学習β商品・paid_until 4102444800000／¥390 実購読行）。セッションは付与後（13:51:00Z）に作られた新規のものでも同じ表示だった。サーバー側の判定経路に plan のキャッシュはなく（セッションはメールアドレスへの対応だけを持ち、`GET /api/account` のたびに `accountPlan` が再判定する）、API レベルの回答は `plan: "analysis"` で正しい。
+
+**原因**：クライアントの保存層 `src/lib/storage/stores.ts` の `parseStoredPlan` が、plan の `code` が Stripe 購読 ID の形（`/^sub_[A-Za-z0-9]{8,64}$/`）でなければ plan 全体を null として読み落としていた。このパーサは「読者が入力する購入コード」の保存（planStore）と「アカウントの回答」の保存（accountStore）で共用されており、手動付与（source `beta-manual`）の code は Stripe 形式でないため、アカウント側の plan が読み取りのたびに消えていた。影響は表示だけではない：マイページの表示も、企業レポートの扉（ReportGate が `usePlan`→`resolvePlan` で同じ保存 plan を読む）も、アカウント経由では開かない実機能の欠陥だった。保存・コレクションの同期だけが効いて見えたのは、そちらの判定がサーバー側（Worker の `accountPlan`）で完結するため。JCE-173／178 の本番確認が API レベルの回答で止まっていたため見逃された。
+
+**決めること**：
+1. **アカウント側の plan の読み取りは、請求記録（entitlements）の code の文字種で判定する**。`parseStoredPlanShape` に code のパターンを引数化し、planStore（入力コード）は従来どおり Stripe 形式のみ、accountStore は記録の code の文字種（英数字・`_`・`-`、1〜128文字）で読む。paidUntil／checkAfter／kind の検査は両者とも従来どおり厳密なまま。
+2. **再ログインは不要**。修正前の時点でブラウザに保存済みの account 回答（手動付与の code を含む raw）は、修正後の読み取りでそのまま plan として復活する。既存セッション・既存の保存データへの移行作業はない。
+3. **回帰テストを置く**（tests/accounts.test.ts）：手動付与の code を持つアカウント回答が `accountStore` の読み戻しで plan を保持し、`resolvePlan` 経由で分析レイヤーが開くこと／planStore は Stripe 形式でない code を引き続き拒否すること。
+
+**やらないこと**：サーバー側の判定・`accountPlan`・権利行の code の変更（`beta-manual-admin-sugimoto121807` はそのまま）、planStore の形状チェックの緩和（入力コードの入口は実在の購読 ID だけを通す JCE-178 の設計どおり）。
