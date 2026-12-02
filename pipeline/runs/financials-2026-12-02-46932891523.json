@@ -1,0 +1,220 @@
+{
+  "mode": "apply",
+  "date": "2026-12-03",
+  "scope": {
+    "companies": 3970,
+    "from": "2024-09-27",
+    "to": "2026-12-02"
+  },
+  "fatal": null,
+  "indexProblems": [],
+  "exitCode": 1,
+  "counts": {
+    "companies": 3970,
+    "withNewFiling": 15,
+    "updated": 0,
+    "wouldUpdate": 0,
+    "current": 0,
+    "held": 10,
+    "failed": 5,
+    "unknown": 0
+  },
+  "outcomes": [
+    {
+      "id": "abeja",
+      "tier": "published",
+      "result": "failed",
+      "detail": "検査に通らない: 前期有報との比較: 24 行一致（修正再表示なし） / 利益・総資産・純資産・従業員数: 16 件を照合 / 注意: 連結のセグメント情報のテキストブロック（segments.txt）は無い。sections.txt の「セグメント情報等、財務諸表」にセグメント情報の注記があるので、そこから読むこと（会計基準はこの有無からは判断できない。表紙・経理の状況で確認する） / 不一致 4 件: /   - 2022年8月期 純資産: ラベル「－－－－純資産額」が有報の主要な経営指標等の推移に見当たりません /   - 2023年8月期 純資産: ラベル「－－－－純資産額」が有報の主要な経営指標等の推移に見当たりません /   - 2024年8月期 純資産: ラベル「－－－－純資産額」が有報の主要な経営指標等の推移に見当たりません /   - 2025年8月期 純資産: ラベル「－－－－純資産額」が有報の主要な経営指標等の推移に見当たりません",
+      "newFiling": {
+        "docID": "S100ZJK2",
+        "submitted": "2026-11-24",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "delta-fly-pharma",
+      "tier": "published",
+      "result": "failed",
+      "detail": "検査に通らない: \u001b[36m \u001b[2m❯\u001b[22m tests/validate-file.test.ts:\u001b[2m60:38\u001b[22m\u001b[39m /     \u001b[90m 58|\u001b[39m           ? checkIndustry(parsed.data as Industry, { ...context, compa… /     \u001b[90m 59|\u001b[39m           \u001b[33m:\u001b[39m \u001b[34mcheckTerm\u001b[39m(parsed\u001b[33m.\u001b[39mdata \u001b[35mas\u001b[39m \u001b[33mTerm\u001b[39m\u001b[33m,\u001b[39m context)\u001b[33m;\u001b[39m /     \u001b[90m 60|\u001b[39m     \u001b[34mexpect\u001b[39m(rules\u001b[33m,\u001b[39m \u001b[32m\"integrity rules\"\u001b[39m)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m /     \u001b[90m   |\u001b[39m                                      \u001b[31m^\u001b[39m /     \u001b[90m 61|\u001b[39m /     \u001b[90m 62|\u001b[39m     // A revision record describes a REGISTERED entry, so it is only r… / \u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m",
+      "newFiling": {
+        "docID": "S100YJOM",
+        "submitted": "2026-06-24",
+        "periodEnd": "2026-03-31"
+      }
+    },
+    {
+      "id": "and-factory",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 revenue、2025年8月期 profit、2025年8月期 netIncome ほか2件",
+      "reasons": [
+        "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 revenue、2025年8月期 profit、2025年8月期 netIncome ほか2件"
+      ],
+      "newFiling": {
+        "docID": "S100ZJJO",
+        "submitted": "2026-11-24",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "bunkyodo-group-holdings",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 revenue",
+      "reasons": [
+        "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 revenue"
+      ],
+      "newFiling": {
+        "docID": "S100ZJVC",
+        "submitted": "2026-11-25",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "caster",
+      "tier": "needs-attention",
+      "result": "failed",
+      "detail": "検査に通らない: 有報: 株式会社キャスター 有価証券報告書－第12期(2025/09/01－2026/08/31) (docID S100ZDCW) / 前期有報との比較: 12 行一致（修正再表示なし） / 利益・総資産・純資産・従業員数: 12 件を照合 / 不一致 4 件: /   - 2024年8月期 純利益: ラベル「親会社株主に帰属する当期純損失(△)」が有報の主要な経営指標等の推移に見当たりません /   - 2025年8月期 純利益: ラベル「親会社株主に帰属する当期純損失(△)」が有報の主要な経営指標等の推移に見当たりません /   - 2024年8月期 利益: ラベル「経常損失(△)」が有報の主要な経営指標等の推移に見当たりません /   - 2025年8月期 利益: ラベル「経常損失(△)」が有報の主要な経営指標等の推移に見当たりません",
+      "newFiling": {
+        "docID": "S100ZDCW",
+        "submitted": "2026-11-25",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "credit-saison",
+      "tier": "needs-attention",
+      "result": "failed",
+      "detail": "証拠パックを作れない:             ^ / Error: no revenue element matched. Check 主要な経営指標等の推移 and add the right element to REVENUE_ELEMENTS. Tagged here:  /     at fiveYearFigures (file:///home/runner/work/japan-company-encyclopedia/japan-company-encyclopedia/scripts/research/evidence-pack.mjs:792:13) /     at fiveYearFiguresDated (file:///home/runner/work/japan-company-encyclopedia/japan-company-encyclopedia/scripts/research/evidence-pack.mjs:1018:19) /     at figuresFor (file:///home/runner/work/japan-company-encyclopedia/japan-company-encyclopedia/scripts/research/evidence-pack.mjs:1091:33) /     at async packFor (file:///home/runner/work/japan-company-encyclopedia/japan-company-encyclopedia/scripts/research/evidence-pack.mjs:1389:24) /     at async file:///home/runner/work/japan-company-encyclopedia/japan-company-encyclopedia/scripts/research/evidence-pack.mjs:1695:28 / Node.js v24.22.3",
+      "newFiling": {
+        "docID": "S100YZ8K",
+        "submitted": "2026-08-28",
+        "periodEnd": "2026-05-31"
+      }
+    },
+    {
+      "id": "g-three-holdings",
+      "tier": "needs-attention",
+      "result": "failed",
+      "detail": "検査に通らない: 前期有報との比較: 24 行一致（修正再表示なし） / 利益・総資産・純資産・従業員数: 20 件を照合 / 注意: 本文に 財務諸表の組替え の記載がある。前期有報との一致は「範囲が同じ」ことの証明にはならない（前期の時点で組替済みの場合がある）。該当注記を読んで basis の要否を判断すること / 不一致 4 件: /   - 2022年8月期 純利益: ラベル「親会社株主に帰属する当期純利益又は親会社株主に帰属する当期純損失（△）」が有報の主要な経営指標等の推移に見当たりません /   - 2023年8月期 純利益: ラベル「親会社株主に帰属する当期純利益又は親会社株主に帰属する当期純損失（△）」が有報の主要な経営指標等の推移に見当たりません /   - 2024年8月期 純利益: ラベル「親会社株主に帰属する当期純利益又は親会社株主に帰属する当期純損失（△）」が有報の主要な経営指標等の推移に見当たりません /   - 2025年8月期 純利益: ラベル「親会社株主に帰属する当期純利益又は親会社株主に帰属する当期純損失（△）」が有報の主要な経営指標等の推移に見当たりません",
+      "newFiling": {
+        "docID": "S100ZKD3",
+        "submitted": "2026-11-26",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "gfa",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "変則決算: 2025-08 の期は 5 か月",
+      "reasons": [
+        "変則決算: 2025-08 の期は 5 か月"
+      ],
+      "newFiling": {
+        "docID": "S100ZKP1",
+        "submitted": "2026-11-27",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "lipps",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "変則決算: 2022-08 の期は 5 か月",
+      "reasons": [
+        "変則決算: 2022-08 の期は 5 か月"
+      ],
+      "newFiling": {
+        "docID": "S100ZJGN",
+        "submitted": "2026-11-25",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "marumae",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 revenue、2025年8月期 profit、2025年8月期 netIncome ほか2件",
+      "reasons": [
+        "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 revenue、2025年8月期 profit、2025年8月期 netIncome ほか2件"
+      ],
+      "newFiling": {
+        "docID": "S100ZJGF",
+        "submitted": "2026-11-24",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "material-group",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 profit、2025年8月期 netIncome、2025年8月期 totalAssets ほか1件",
+      "reasons": [
+        "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 profit、2025年8月期 netIncome、2025年8月期 totalAssets ほか1件"
+      ],
+      "newFiling": {
+        "docID": "S100ZJMQ",
+        "submitted": "2026-11-24",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "prodelight",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 profit、2025年8月期 netIncome、2025年8月期 totalAssets ほか1件",
+      "reasons": [
+        "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2025年8月期 profit、2025年8月期 netIncome、2025年8月期 totalAssets ほか1件"
+      ],
+      "newFiling": {
+        "docID": "S100ZK0G",
+        "submitted": "2026-11-26",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "san-holdings",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "変則決算: 2026-08 の期は 17 か月",
+      "reasons": [
+        "変則決算: 2026-08 の期は 17 か月"
+      ],
+      "newFiling": {
+        "docID": "S100ZK1J",
+        "submitted": "2026-11-26",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "tential",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "変則決算: 2025-08 の期は 7 か月",
+      "reasons": [
+        "変則決算: 2025-08 の期は 7 か月"
+      ],
+      "newFiling": {
+        "docID": "S100ZK9W",
+        "submitted": "2026-11-26",
+        "periodEnd": "2026-08-31"
+      }
+    },
+    {
+      "id": "tripleize",
+      "tier": "needs-attention",
+      "result": "held",
+      "detail": "会計基準が年度の途中で揃わない項目がある ／ 登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2024年8月期 revenue、2024年8月期 totalAssets、2024年8月期 netAssets ほか5件",
+      "reasons": [
+        "会計基準が年度の途中で揃わない項目がある",
+        "登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: 2024年8月期 revenue、2024年8月期 totalAssets、2024年8月期 netAssets ほか5件"
+      ],
+      "newFiling": {
+        "docID": "S100ZJM5",
+        "submitted": "2026-11-25",
+        "periodEnd": "2026-08-31"
+      }
+    }
+  ]
+}
