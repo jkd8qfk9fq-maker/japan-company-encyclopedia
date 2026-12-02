@@ -148,14 +148,29 @@ export type StoredPlan = {
 
 const CODE_PATTERN = /^sub_[A-Za-z0-9]{8,64}$/;
 
-const parseStoredPlan = (value: unknown): StoredPlan | null => {
+const parseStoredPlanShape = (value: unknown, codePattern: RegExp): StoredPlan | null => {
   if (typeof value !== "object" || value === null) return null;
   const v = value as Partial<StoredPlan>;
-  if (typeof v.code !== "string" || !CODE_PATTERN.test(v.code) || typeof v.paidUntil !== "number" || typeof v.checkAfter !== "number") return null;
+  if (typeof v.code !== "string" || !codePattern.test(v.code) || typeof v.paidUntil !== "number" || typeof v.checkAfter !== "number") return null;
   // A record stored before JCE-140 has no kind: it reads as "premium" (the analysis layer stays closed)
   // until the next check stores the kind this site's own record answers.
   return { code: v.code, paidUntil: v.paidUntil, checkAfter: v.checkAfter, kind: v.kind === "analysis" ? "analysis" : "premium" };
 };
+
+/** The plan of a code the reader typed: a purchase code is a Stripe subscription id, by definition. */
+const parseStoredPlan = (value: unknown): StoredPlan | null => parseStoredPlanShape(value, CODE_PATTERN);
+
+/**
+ * The account's plan (JCE-179): its code is whatever the billing record holds for the account's
+ * subscriptions, and the record holds more than Stripe ids — a manual grant (source "beta-manual",
+ * JCE-178) is keyed by an operator-chosen code. Reading that plan back under the typed-code shape
+ * silently dropped it: the account panel called an entitled account planless, and the report's
+ * door, which reads the same stored plan, stayed shut — while the server had answered "analysis"
+ * all along. The record's own charset is the rule here; the dates and the kind are checked as
+ * strictly as ever, and anything the server judges is re-judged there, never from this mirror.
+ */
+const RECORD_CODE_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const parseAccountPlan = (value: unknown): StoredPlan | null => parseStoredPlanShape(value, RECORD_CODE_PATTERN);
 
 export const planStore = createStore<StoredPlan | null>(STORAGE_KEYS.plan, null, parseStoredPlan);
 
@@ -180,7 +195,7 @@ export const accountStore = createStore<AccountState | null>(STORAGE_KEYS.accoun
   if (typeof v.checkedAt !== "number") return null;
   return {
     email: typeof v.email === "string" && v.email.includes("@") ? v.email : null,
-    plan: parseStoredPlan(v.plan),
+    plan: parseAccountPlan(v.plan),
     checkedAt: v.checkedAt,
   };
 });
