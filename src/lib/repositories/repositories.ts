@@ -1,3 +1,4 @@
+import type { Article } from "@/types/article";
 import type { Company, IndustryId, RelatedCompany } from "@/types/company";
 import type { Feature } from "@/types/feature";
 import type { Headquarters, HeadquartersData } from "@/types/headquarters";
@@ -50,6 +51,12 @@ export interface FeatureRepository {
   get(id: string): Promise<Feature | null>;
   listByCompany(companyId: string): Promise<Feature[]>;
   listByIndustry(industryId: IndustryId): Promise<Feature[]>;
+}
+
+export interface ArticleRepository {
+  /** Newest first. */
+  list(): Promise<Article[]>;
+  get(id: string): Promise<Article | null>;
 }
 
 export interface RevisionRepository {

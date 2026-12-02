@@ -3,6 +3,7 @@
  * static modules.
  */
 export {
+  articleRepository,
   companyRepository,
   featureRepository,
   headquartersRepository,

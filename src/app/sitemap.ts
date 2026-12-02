@@ -4,7 +4,7 @@ import { listIndustryPages } from "@/lib/industries";
 import { MICRO_LESSON_IDS } from "@/lib/micro-lessons";
 import { PREFECTURES } from "@/lib/prefectures";
 import { RANKING_IDS } from "@/lib/rankings";
-import { companyRepository, featureRepository, industryRepository } from "@/lib/repositories";
+import { articleRepository, companyRepository, featureRepository, industryRepository } from "@/lib/repositories";
 import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -13,11 +13,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // The served (canonical) form of every page carries a trailing slash: the static host redirects the
   // slash-less form with a 307. Listing the slash-less form here would send crawlers through a redirect
   // for every one of the ~3,000 URLs, and disagree with each page's canonical.
-  const [companies, industryPages, industries, features] = await Promise.all([
+  const [companies, industryPages, industries, features, articles] = await Promise.all([
     companyRepository.list(),
     listIndustryPages(),
     industryRepository.list(),
     featureRepository.list(),
+    articleRepository.list(),
   ]);
   const industryUpdated = new Map(industries.map((i) => [i.id, i.updatedAt]));
   const url = siteUrl;
@@ -43,6 +44,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...RANKING_IDS.map((id) => ({ url: url(`/rankings/${id}/`) })),
     { url: url("/prefectures/") },
     { url: url("/features/") },
+    { url: url("/articles/") },
+    ...articles.map((a) => ({ url: url(`/articles/${a.id}/`), lastModified: a.publishedAt })),
     { url: url("/terms/") },
     { url: url("/about/") },
     { url: url("/premium/") },

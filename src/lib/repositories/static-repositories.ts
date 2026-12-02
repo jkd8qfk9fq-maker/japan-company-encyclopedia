@@ -10,10 +10,14 @@ import { headquartersSchema, parseContent, translationFileSchema, websitesSchema
 import { checkTranslation, hashText } from "@/lib/translation-check";
 import { FEATURE_TRANSLATION_FIELDS, translatableStrings } from "@/lib/translatable";
 import { toPlainText } from "@/lib/rich-text";
+import { buildArticles } from "@/lib/article-articles";
+import { loadCorrectionRevisions } from "@/lib/repositories/correction-revisions";
 import { isReleased } from "@/lib/release";
+import type { Article } from "@/types/article";
 import type { Company, RelatedCompany } from "@/types/company";
 import { FileRevisionRepository } from "./file-revision-repository";
 import type {
+  ArticleRepository,
   CompanyRepository,
   FeatureRepository,
   HeadquartersRepository,
@@ -48,6 +52,19 @@ const featureMap = byId(features);
 // One array for the life of the process: the term linker (src/lib/term-linking.ts) builds its matcher once per array.
 const sortedTerms = [...terms].sort((a, b) => collator.compare(a.reading ?? a.term, b.reading ?? b.term));
 const sortedFeatures = [...features].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+
+// Articles are built from the released companies and the correction revisions (JCE-180), on first
+// use: most callers never ask, and the build walks every filing event of the covered weeks. The
+// updates feed reads revisions only for corrections, so only those are loaded (see
+// correction-revisions.ts) — the full revision list would read eleven thousand files for nothing.
+let articleList: Article[] | null = null;
+async function buildArticleList(): Promise<Article[]> {
+  if (!articleList) {
+    const revisions = await loadCorrectionRevisions(join(process.cwd(), "src", "data", "revisions"));
+    articleList = buildArticles(releasedCompanies, revisions);
+  }
+  return articleList;
+}
 
 // Built on first use, not at import: most callers never ask, and the admin imports this module too.
 let relatingIndex: Map<string, { company: Company; relation: RelatedCompany }[]> | null = null;
@@ -128,6 +145,15 @@ export const featureRepository: FeatureRepository = {
   },
   async listByIndustry(industryId) {
     return sortedFeatures.filter((f) => f.relatedIndustries.includes(industryId));
+  },
+};
+
+export const articleRepository: ArticleRepository = {
+  async list() {
+    return buildArticleList();
+  },
+  async get(id) {
+    return (await buildArticleList()).find((a) => a.id === id) ?? null;
   },
 };
 
