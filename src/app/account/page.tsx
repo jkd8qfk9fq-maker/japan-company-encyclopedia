@@ -1,21 +1,31 @@
 import type { Metadata } from "next";
 import { AccountPanel } from "@/components/account/account-panel";
+import { LearningProgress } from "@/components/account/learning-progress";
+import { MyCollection } from "@/components/account/my-collection";
 
-export const metadata: Metadata = { title: "アカウント", robots: { index: false } };
+export const metadata: Metadata = { title: "マイページ", robots: { index: false } };
 
 /**
- * The account page (JCE-173): the mailed sign-in links land here (the token rides in the fragment),
- * and a signed-in reader sees their plan, binds a purchase code, and signs out. Static; the state is
- * the Worker's answer, read in the browser.
+ * The マイページ (JCE-173's account page, extended by JCE-174): the mailed sign-in links land here
+ * (the token rides in the fragment), a signed-in reader sees their plan, binds a purchase code and
+ * signs out — and the page also carries the reader's own shelves: the マイ企業図鑑 (the followed
+ * companies, reconciled with the account for readers whose plan is active, so the same list meets
+ * them on every device) and the learning progress, read from this browser's record. Static; the
+ * state is the Worker's answers and the browser's stores, read in the browser.
  */
 export default function AccountPage() {
   return (
     <div className="mx-auto max-w-2xl px-5 pt-5 pb-16 md:px-8 md:pt-10">
-      <p className="eyebrow" aria-hidden>Account</p>
-      <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">アカウント</h1>
-      <div className="mt-8">
-        <AccountPanel />
-      </div>
+      <p className="eyebrow" aria-hidden>My Page</p>
+      <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">マイページ</h1>
+      <section aria-labelledby="account" className="mt-8">
+        <h2 id="account" className="font-serif text-xl font-semibold">アカウント</h2>
+        <div className="mt-4">
+          <AccountPanel />
+        </div>
+      </section>
+      <MyCollection />
+      <LearningProgress />
     </div>
   );
 }

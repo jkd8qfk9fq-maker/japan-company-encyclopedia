@@ -20,6 +20,10 @@ export interface AccountStore {
   bindCode(email: string, code: string, now: string): Promise<void>;
   /** The purchase codes bound to this account. */
   codesForEmail(email: string): Promise<string[]>;
+  /** The account's followed companies (JCE-174), in the list's own order (newest first). */
+  favoritesForEmail(email: string): Promise<string[]>;
+  /** Replaces the account's followed companies with the list a browser sent (JCE-174). */
+  replaceFavorites(email: string, companyIds: string[], now: string): Promise<void>;
   /** Drops expired login tokens and sessions. Opportunistic housekeeping, run on login requests. */
   prune(nowMs: number): Promise<void>;
 }
@@ -85,6 +89,22 @@ export function d1AccountStore(db: D1Like): AccountStore {
       const { results } = await db.prepare("SELECT code FROM account_codes WHERE email = ?").bind(email).all<{ code: string }>();
       return results.map((r) => r.code);
     },
+    async favoritesForEmail(email) {
+      const { results } = await db
+        .prepare("SELECT company_id FROM account_favorites WHERE email = ? ORDER BY seq ASC")
+        .bind(email)
+        .all<{ company_id: string }>();
+      return results.map((r) => r.company_id);
+    },
+    async replaceFavorites(email, companyIds, now) {
+      await db.prepare("DELETE FROM account_favorites WHERE email = ?").bind(email).run();
+      for (const [seq, companyId] of companyIds.entries()) {
+        await db
+          .prepare("INSERT INTO account_favorites (email, company_id, seq, updated_at) VALUES (?, ?, ?, ?)")
+          .bind(email, companyId, seq, now)
+          .run();
+      }
+    },
     async prune(nowMs) {
       await db.prepare("DELETE FROM login_tokens WHERE expires_at <= ?").bind(nowMs).run();
       await db.prepare("DELETE FROM account_sessions WHERE expires_at <= ?").bind(nowMs).run();
@@ -98,11 +118,13 @@ export function memoryAccountStore() {
   const tokens = new Map<string, { email: string; expiresAt: number; usedAt: string | null }>();
   const sessions = new Map<string, { email: string; expiresAt: number }>();
   const codes = new Map<string, Set<string>>();
-  const store: AccountStore & { accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes } = {
+  const favorites = new Map<string, string[]>();
+  const store: AccountStore & { accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites } = {
     accounts,
     tokens,
     sessions,
     codes,
+    favorites,
     async ensureAccount(email) {
       accounts.add(email);
     },
@@ -136,6 +158,12 @@ export function memoryAccountStore() {
     },
     async codesForEmail(email) {
       return [...(codes.get(email) ?? [])];
+    },
+    async favoritesForEmail(email) {
+      return [...(favorites.get(email) ?? [])];
+    },
+    async replaceFavorites(email, companyIds) {
+      favorites.set(email, [...companyIds]);
     },
     async prune(nowMs) {
       for (const [hash, t] of tokens) if (t.expiresAt <= nowMs) tokens.delete(hash);
