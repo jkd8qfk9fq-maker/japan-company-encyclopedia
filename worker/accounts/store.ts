@@ -1,5 +1,17 @@
 /** Where accounts live (JCE-173): D1 in production, memory in tests. Tokens and sessions are hashes only. */
 
+/**
+ * The discovery collection record an account holds (JCE-175): the raw records the collection page,
+ * the streak and the achievements are computed from — companies met, days explored, the daily quiz's
+ * answers (the first of a day counts) and the explore count. Ids, dates, answers and a count only.
+ */
+export type CollectionRecord = {
+  discovered: string[];
+  activityDays: string[];
+  quizAnswers: Record<string, { id: string; choice: string; correct: boolean }>;
+  exploreSteps: number;
+};
+
 export interface AccountStore {
   /** Creates the account row the first time an address asks for a link; later calls only touch updated_at. */
   ensureAccount(email: string, now: string): Promise<void>;
@@ -24,6 +36,10 @@ export interface AccountStore {
   favoritesForEmail(email: string): Promise<string[]>;
   /** Replaces the account's followed companies with the list a browser sent (JCE-174). */
   replaceFavorites(email: string, companyIds: string[], now: string): Promise<void>;
+  /** The account's collection record (JCE-175); null when no entitled browser has ever sent one. */
+  collectionForEmail(email: string): Promise<CollectionRecord | null>;
+  /** Replaces the account's collection record with the one a browser sent (JCE-175). */
+  replaceCollection(email: string, record: CollectionRecord, now: string): Promise<void>;
   /** Drops expired login tokens and sessions. Opportunistic housekeeping, run on login requests. */
   prune(nowMs: number): Promise<void>;
 }
@@ -105,6 +121,24 @@ export function d1AccountStore(db: D1Like): AccountStore {
           .run();
       }
     },
+    async collectionForEmail(email) {
+      const row = await db
+        .prepare("SELECT record FROM account_collection WHERE email = ?")
+        .bind(email)
+        .first<{ record: string }>();
+      if (!row) return null;
+      try {
+        return JSON.parse(row.record) as CollectionRecord;
+      } catch {
+        return null; // a row this code did not write reads as no record, never as someone else's
+      }
+    },
+    async replaceCollection(email, record, now) {
+      await db
+        .prepare("INSERT INTO account_collection (email, record, updated_at) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at")
+        .bind(email, JSON.stringify(record), now)
+        .run();
+    },
     async prune(nowMs) {
       await db.prepare("DELETE FROM login_tokens WHERE expires_at <= ?").bind(nowMs).run();
       await db.prepare("DELETE FROM account_sessions WHERE expires_at <= ?").bind(nowMs).run();
@@ -119,12 +153,14 @@ export function memoryAccountStore() {
   const sessions = new Map<string, { email: string; expiresAt: number }>();
   const codes = new Map<string, Set<string>>();
   const favorites = new Map<string, string[]>();
-  const store: AccountStore & { accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites } = {
+  const collections = new Map<string, CollectionRecord>();
+  const store: AccountStore & { accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites; collections: typeof collections } = {
     accounts,
     tokens,
     sessions,
     codes,
     favorites,
+    collections,
     async ensureAccount(email) {
       accounts.add(email);
     },
@@ -164,6 +200,13 @@ export function memoryAccountStore() {
     },
     async replaceFavorites(email, companyIds) {
       favorites.set(email, [...companyIds]);
+    },
+    async collectionForEmail(email) {
+      const record = collections.get(email);
+      return record ? (JSON.parse(JSON.stringify(record)) as CollectionRecord) : null;
+    },
+    async replaceCollection(email, record) {
+      collections.set(email, JSON.parse(JSON.stringify(record)) as CollectionRecord);
     },
     async prune(nowMs) {
       for (const [hash, t] of tokens) if (t.expiresAt <= nowMs) tokens.delete(hash);
