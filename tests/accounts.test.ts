@@ -57,6 +57,20 @@ async function verify(call: ReturnType<typeof setup>["call"], token: string) {
   return { response, cookie, session, body: (await response.json()) as Record<string, unknown> };
 }
 
+/** The six-digit code the latest mail carries (JCE-177), as the reader would read it off the mail. */
+function loginCodeOf(mails: SentMail[]): string {
+  const match = mails.at(-1)?.text.match(/コード：(\d{6})/);
+  expect(match).not.toBeNull();
+  return match![1]!;
+}
+
+async function verifyCode(call: ReturnType<typeof setup>["call"], email: string, code: string) {
+  const response = await call(post("/api/account/verify-code", { email, code }));
+  const cookie = response.headers.get("set-cookie") ?? "";
+  const session = cookie.match(new RegExp(`${SESSION_COOKIE}=([A-Za-z0-9_-]{43})`))?.[1];
+  return { response, cookie, session, body: (await response.json()) as Record<string, unknown> };
+}
+
 const seedEntitlement = (billing: ReturnType<typeof memoryBillingStore>, over: Partial<Entitlement> = {}) =>
   billing.upsert({
     code: CODE,
@@ -133,6 +147,96 @@ describe("verify and sessions", () => {
     expect(out.status).toBe(200);
     const state = await call(get("/api/account", { cookie: `${SESSION_COOKIE}=${session}` }));
     expect(await state.json()).toMatchObject({ email: null, active: false });
+  });
+});
+
+describe("login codes (JCE-177)", () => {
+  it("mails a six-digit code with the link and stores only its hash", async () => {
+    const { accounts, mails, call } = setup();
+    await loginToken(call, mails, "reader@example.com");
+    const code = loginCodeOf(mails);
+    const grants = [...accounts.tokens.values()];
+    expect(grants).toHaveLength(1);
+    expect(grants[0]?.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(grants[0]?.codeHash).not.toBe(code);
+    expect(grants[0]?.codeAttempts).toBe(0);
+  });
+
+  it("signs in the context that types the code, with the account's entitlement", async () => {
+    const { billing, mails, call } = setup();
+    await seedEntitlement(billing, { email: "reader@example.com" });
+    await loginToken(call, mails, "Reader@Example.com");
+    const { response, cookie, session, body } = await verifyCode(call, "Reader@Example.com", loginCodeOf(mails));
+    expect(response.status).toBe(200);
+    expect(cookie).toContain("HttpOnly");
+    expect(session).toBeTruthy();
+    expect(body).toMatchObject({ email: "reader@example.com", active: true, code: CODE, plan: "analysis", paidUntil: PERIOD_END_MS });
+
+    const state = await call(get("/api/account", { cookie: `${SESSION_COOKIE}=${session}` }));
+    expect(await state.json()).toMatchObject({ email: "reader@example.com", active: true });
+  });
+
+  it("a code works once, and using either door spends the grant for both", async () => {
+    const { mails, call } = setup();
+    const token = await loginToken(call, mails, "reader@example.com");
+    const code = loginCodeOf(mails);
+    expect((await verifyCode(call, "reader@example.com", code)).response.status).toBe(200);
+    expect((await verifyCode(call, "reader@example.com", code)).response.status).toBe(410);
+    expect((await call(post("/api/account/verify", { token }))).status).toBe(410);
+
+    const secondToken = await loginToken(call, mails, "reader@example.com");
+    const secondCode = loginCodeOf(mails);
+    expect((await verify(call, secondToken)).response.status).toBe(200);
+    expect((await verifyCode(call, "reader@example.com", secondCode)).response.status).toBe(410);
+  });
+
+  it("a code dies with its half hour, like the link", async () => {
+    const { accounts, billing, mails, call } = setup();
+    await loginToken(call, mails, "reader@example.com");
+    const code = loginCodeOf(mails);
+    const later = new Date(NOW.getTime() + LOGIN_TOKEN_TTL_MS + 1);
+    const expired = await handleAccount(post("/api/account/verify-code", { email: "reader@example.com", code }), { RESEND_API_KEY: "x" }, accounts, billing, later, (async () => true) as never);
+    expect(expired.status).toBe(410);
+  });
+
+  it("four wrong tries leave the code working; the fifth kills the code and spares the link", async () => {
+    const { mails, call } = setup();
+    await loginToken(call, mails, "reader@example.com");
+    const code = loginCodeOf(mails);
+    const wrong = code === "000000" ? "000001" : "000000";
+    for (let i = 0; i < 4; i++) {
+      expect((await verifyCode(call, "reader@example.com", wrong)).response.status).toBe(410);
+    }
+    expect((await verifyCode(call, "reader@example.com", code)).response.status).toBe(200);
+
+    const token = await loginToken(call, mails, "reader@example.com");
+    const fresh = loginCodeOf(mails);
+    const freshWrong = fresh === "000000" ? "000001" : "000000";
+    for (let i = 0; i < 5; i++) {
+      expect((await verifyCode(call, "reader@example.com", freshWrong)).response.status).toBe(410);
+    }
+    expect((await verifyCode(call, "reader@example.com", fresh)).response.status).toBe(410);
+    expect((await verify(call, token)).response.status).toBe(200);
+  });
+
+  it("a right code under a wrong address answers the same 410, and a malformed code is a 400", async () => {
+    const { mails, call } = setup();
+    await loginToken(call, mails, "reader@example.com");
+    const code = loginCodeOf(mails);
+    expect((await verifyCode(call, "someone-else@example.com", code)).response.status).toBe(410);
+    expect((await call(post("/api/account/verify-code", { email: "reader@example.com", code: "12345" }))).status).toBe(400);
+    expect((await call(post("/api/account/verify-code", { email: "reader@example.com", code: "12a456" }))).status).toBe(400);
+    // The wrong-address try spent nothing against the real grant: the code still works.
+    expect((await verifyCode(call, "reader@example.com", code)).response.status).toBe(200);
+  });
+
+  it("the shared rate limit covers the code door", async () => {
+    const { accounts, billing, mails, call } = setup();
+    await loginToken(call, mails, "reader@example.com");
+    const code = loginCodeOf(mails);
+    const limited = { RESEND_API_KEY: "x", ACCOUNT_LIMIT: { limit: async () => ({ success: false }) } };
+    const response = await handleAccount(post("/api/account/verify-code", { email: "reader@example.com", code }), limited, accounts, billing, NOW, (async () => true) as never);
+    expect(response.status).toBe(429);
   });
 });
 

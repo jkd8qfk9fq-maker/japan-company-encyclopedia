@@ -165,7 +165,8 @@ export const isValidCode = (code: string) => CODE_PATTERN.test(code.trim());
 
 /**
  * Accounts (JCE-173): a reader may sign in with their e-mail address (a mailed one-time link, no
- * password). The session is the Worker's httpOnly cookie; /api/account answers who is signed in and
+ * password). The mail also carries a six-digit code (JCE-177) typed into the screen at hand — the
+ * only door into a home-screen app, whose storage no browser shares. The session is the Worker's httpOnly cookie; /api/account answers who is signed in and
  * what that account's subscriptions give them, in the same shape a code check answers, and the answer
  * is stored as the same StoredPlan — so every gate reads the account exactly as it reads a code. The
  * judgement does not move: only its material widens, from "a code this browser holds" to "also the
@@ -270,6 +271,19 @@ export async function requestLoginLink(email: string): Promise<void> {
 /** Opens a mailed sign-in link: the Worker sets the session cookie and answers the account's state. */
 export async function verifyLoginToken(token: string): Promise<AccountState> {
   const state = accountStateFromAnswer(await postAccount(`${ACCOUNT_ENDPOINT}/verify`, { token }));
+  accountStore.set(state);
+  setAccountPending(false);
+  return state;
+}
+
+/**
+ * Enters the login code mailed with the link (JCE-177), in this very screen: a link can only sign in
+ * the browser that opens it, and a home-screen app shares no storage with any browser, so the code
+ * is the door that works there — the Worker sets the session on this context and answers as verify
+ * does.
+ */
+export async function verifyLoginCode(email: string, code: string): Promise<AccountState> {
+  const state = accountStateFromAnswer(await postAccount(`${ACCOUNT_ENDPOINT}/verify-code`, { email, code }));
   accountStore.set(state);
   setAccountPending(false);
   return state;

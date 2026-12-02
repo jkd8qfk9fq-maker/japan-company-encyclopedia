@@ -18,7 +18,8 @@ function isIos(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
-function isInstalled(): boolean {
+/** Whether this page runs as a home-screen app (standalone), whose storage no browser shares — the account panel's code-first layout reads it too (JCE-177). */
+export function isInstalled(): boolean {
   return window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
