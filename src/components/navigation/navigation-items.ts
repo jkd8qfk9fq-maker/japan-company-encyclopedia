@@ -47,6 +47,7 @@ export const MENU_ITEMS: { href: string; label: Message; note: Message }[] = [
   { href: "/screening", label: { ja: "財務で探す", en: "Screener" }, note: { ja: "条件で絞り込む", en: "Filter by financials" } },
   { href: "/prefectures", label: { ja: "都道府県", en: "Prefectures" }, note: { ja: "本社所在地から", en: "By head office" } },
   { href: "/features", label: { ja: "特集", en: "Features" }, note: { ja: "読みもの", en: "Articles" } },
+  { href: "/articles", label: { ja: "記事", en: "Articles hub" }, note: { ja: "週の決算情報と特集の一覧", en: "Weekly earnings and features" } },
   { href: "/terms", label: { ja: "用語集", en: "Glossary" }, note: { ja: "決算書のことば", en: "Terms in the filings" } },
   { href: "/notifications", label: { ja: "お知らせ", en: "Updates" }, note: { ja: "フォロー中の会社の更新", en: "From companies you follow" } },
   { href: "/settings", label: { ja: "設定", en: "Settings" }, note: { ja: "表示・通知・同期", en: "Display, notices, sync" } },

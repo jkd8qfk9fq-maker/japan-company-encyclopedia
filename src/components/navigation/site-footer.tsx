@@ -32,6 +32,7 @@ export async function SiteFooter() {
             {features.length > 0 && (
               <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/features"><T m={{ ja: "特集", en: "Features" }} /></Link></li>
             )}
+            <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/articles"><T m={{ ja: "記事", en: "Articles" }} /></Link></li>
             {terms.length > 0 && (
               <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/terms"><T m={{ ja: "用語集", en: "Glossary" }} /></Link></li>
             )}

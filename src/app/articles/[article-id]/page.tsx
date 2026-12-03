@@ -1,0 +1,61 @@
+import { OG_IMAGES } from "@/lib/site";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ARTICLE_IMAGES } from "@/assets/articles";
+import { ArticleView, featureCardModel } from "@/components/article/article-view";
+import type { ArticleCardModel } from "@/components/article/article-card";
+import { articleRepository, featureRepository } from "@/lib/repositories";
+import type { Article } from "@/types/article";
+
+export const dynamicParams = false;
+
+export async function generateStaticParams() {
+  const articles = await articleRepository.list();
+  return articles.length > 0 ? articles.map((a) => ({ "article-id": a.id })) : [{ "article-id": "none" }];
+}
+
+export async function generateMetadata({ params }: PageProps<"/articles/[article-id]">): Promise<Metadata> {
+  const article = await articleRepository.get((await params)["article-id"]);
+  if (!article) return {};
+  return {
+    title: article.title,
+    description: article.lead,
+    alternates: { canonical: `/articles/${article.id}` },
+    openGraph: { images: OG_IMAGES, title: article.title, description: article.lead, type: "article", url: `/articles/${article.id}` },
+  };
+}
+
+async function readNextCards(article: Article): Promise<ArticleCardModel[]> {
+  const cards: ArticleCardModel[] = [];
+  for (const ref of article.readNext) {
+    if (ref.type === "feature") {
+      const feature = await featureRepository.get(ref.id);
+      if (feature) cards.push(featureCardModel(feature));
+    } else if (ref.type === "article") {
+      const other = await articleRepository.get(ref.id);
+      if (other) {
+        cards.push({
+          href: `/articles/${other.id}`,
+          image: ARTICLE_IMAGES[other.id],
+          imageAlt: "",
+          tags: other.tags,
+          kindLabel: other.kindLabel,
+          publishedAt: other.publishedAt,
+          title: other.title,
+          sub: other.lead,
+        });
+      }
+    } else {
+      cards.push({ href: ref.href, imageAlt: "", tags: ref.tags, kindLabel: ref.kindLabel, publishedAt: article.publishedAt, title: ref.title });
+    }
+  }
+  return cards;
+}
+
+export default async function ArticlePage({ params }: PageProps<"/articles/[article-id]">) {
+  const article = await articleRepository.get((await params)["article-id"]);
+  if (!article) notFound();
+  const all = await articleRepository.list();
+  const isNew = all[0]?.id === article.id;
+  return <ArticleView article={article} isNew={isNew} readNextCards={await readNextCards(article)} />;
+}
