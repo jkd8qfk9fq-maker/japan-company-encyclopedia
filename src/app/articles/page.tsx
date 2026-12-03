@@ -37,7 +37,14 @@ export default async function ArticlesPage() {
     ...features.map(featureCardModel),
   ].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   const [lead, ...rest] = items;
-  const latest = rest.slice(0, 6);
+  // Every generated article belongs in LATEST: they are the hub's own pieces and there are only a
+  // few. Slicing the merged list at six dropped the indicators digest entirely (JCE-181) — seven
+  // features share 2026-11-29, newer than the digest's 2026-11-24, and filled every slot, while the
+  // FEATURES section below renders features only. So take the remaining articles first, then fill
+  // the rest of the six slots with the newest features.
+  const articleHrefs = new Set(articles.map((a) => `/articles/${a.id}`));
+  const restArticles = rest.filter((c) => articleHrefs.has(c.href));
+  const latest = [...restArticles, ...rest.filter((c) => !articleHrefs.has(c.href)).slice(0, Math.max(0, 6 - restArticles.length))];
   const weekly = articles.find((a) => a.kind === "weekly-earnings");
 
   return (
