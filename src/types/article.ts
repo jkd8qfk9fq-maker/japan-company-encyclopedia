@@ -20,7 +20,19 @@ export type ArticleBlock =
   | { type: "stats"; stats: { value: string; caption: string }[] }
   /** A table whose rows code built from the data; `label` links when `href` is set. */
   | { type: "table"; columns: string[]; rows: { label: string; href?: string; cells: string[] }[]; note?: string }
-  | { type: "list"; items: { text: string; href?: string }[] };
+  | { type: "list"; items: { text: string; href?: string }[] }
+  /**
+   * A column chart (JCE-183): one bar per category, its segments stacked in array order. Every value is
+   * the same count the neighbouring table prints; `legend` names the segment kinds in stack order.
+   */
+  | { type: "bar-chart"; bars: { label: string; segments: { label: string; value: number }[] }[]; legend?: string[]; note?: string }
+  /** A horizontal bar chart (JCE-183): one row per category, `valueText` the value as the article prints it. */
+  | { type: "row-chart"; rows: { label: string; href?: string; value: number; valueText: string }[]; note?: string }
+  /**
+   * One time series as a line (JCE-183): the publisher's own observations in date order, never resampled
+   * or filled. `valueText` is each point as the article prints it; the note carries the window and source.
+   */
+  | { type: "line-chart"; title: string; href?: string; unit: string; points: { label: string; value: number; valueText: string }[]; note?: string };
 
 /** Where an article sends its reader next: a feature, another article, or a standing page of the site. */
 export type ArticleReadNext =

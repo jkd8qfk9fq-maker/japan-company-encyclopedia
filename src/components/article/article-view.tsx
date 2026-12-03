@@ -102,8 +102,167 @@ function Block({ block }: { block: ArticleBlock }) {
           ))}
         </ul>
       );
+    case "bar-chart": {
+      // Charts (JCE-183): the geometry is server-rendered SVG and every label is HTML text — an SVG
+      // viewBox scaled to the column would shrink its text below legibility at 390px. Shades of the
+      // paper palette only; the stack order is the legend's order.
+      const totals = block.bars.map((b) => b.segments.reduce((n, s) => n + s.value, 0));
+      const max = Math.max(...totals, 1);
+      const order = block.legend ?? [...new Set(block.bars.flatMap((b) => b.segments.map((s) => s.label)))];
+      const shade = (label: string) => SEGMENT_SHADES[Math.max(0, order.indexOf(label))] ?? SEGMENT_SHADES.at(-1)!;
+      return (
+        <div className="mt-10">
+          <div
+            className="flex items-end gap-2 md:gap-3"
+            role="img"
+            aria-label={block.bars.map((b, i) => `${b.label} ${totals[i]}`).join("、")}
+          >
+            {block.bars.map((bar, i) => {
+              const total = totals[i];
+              const segs = [...bar.segments].sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
+              let below = 0;
+              const rects = segs.map((seg) => {
+                const rect = { label: seg.label, y: 100 - ((below + seg.value) / (total || 1)) * 100, h: (seg.value / (total || 1)) * 100 };
+                below += seg.value;
+                return rect;
+              });
+              return (
+                <div key={bar.label} className="flex min-w-0 flex-1 flex-col items-center">
+                  <p className="text-[12px] [font-variant-numeric:tabular-nums]">{total}</p>
+                  <div className="relative mt-2 h-[150px] w-full max-w-[46px]">
+                    <svg
+                      className="absolute bottom-0 left-0 w-full"
+                      style={{ height: `${(total / max) * 100}%` }}
+                      viewBox="0 0 10 100"
+                      preserveAspectRatio="none"
+                      aria-hidden
+                    >
+                      {rects.map((r) => (
+                        <rect key={r.label} x="0" y={r.y} width="10" height={r.h} fill={shade(r.label)} />
+                      ))}
+                    </svg>
+                  </div>
+                  <p className={`mt-2 text-[11px] ${MUTED}`}>{bar.label}</p>
+                </div>
+              );
+            })}
+          </div>
+          {block.legend && (
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
+              {block.legend.map((label) => (
+                <li key={label} className={`flex items-center gap-2 text-[11px] ${MUTED}`}>
+                  <span className="inline-block h-[9px] w-[9px]" style={{ backgroundColor: shade(label) }} aria-hidden />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          )}
+          {block.note && <p className={`mt-3 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
+        </div>
+      );
+    }
+    case "row-chart": {
+      const max = Math.max(...block.rows.map((r) => r.value), 1);
+      return (
+        <div className="mt-8">
+          {block.rows.map((row) => (
+            <div key={row.label} className={`border-b py-3.5 ${LINE}`}>
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="min-w-0 text-[14.5px]">
+                  {row.href ? (
+                    <Link href={row.href} className={`font-medium ${INK} hover:underline underline-offset-4`}>
+                      {row.label}
+                    </Link>
+                  ) : (
+                    row.label
+                  )}
+                </p>
+                <p className="shrink-0 text-[14px] [font-variant-numeric:tabular-nums]">{row.valueText}</p>
+              </div>
+              <svg className="mt-2 block h-[7px] w-full" viewBox="0 0 100 7" preserveAspectRatio="none" aria-hidden>
+                <rect x="0" y="0" width="100" height="7" fill="#f0f0f0" />
+                <rect x="0" y="0" width={(row.value / max) * 100} height="7" fill="#1c1c1c" />
+              </svg>
+            </div>
+          ))}
+          {block.note && <p className={`mt-3 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
+        </div>
+      );
+    }
+    case "line-chart": {
+      const pts = block.points;
+      const values = pts.map((p) => p.value);
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const range = max - min || 1;
+      // Percent space with headroom at both ends, so the line and its end dot never clip.
+      const x = (i: number) => (pts.length === 1 ? 50 : (i / (pts.length - 1)) * 100);
+      const y = (v: number) => 92 - ((v - min) / range) * 84;
+      const last = pts.at(-1)!;
+      const maxText = pts[values.indexOf(max)].valueText;
+      const minText = pts[values.indexOf(min)].valueText;
+      return (
+        <figure className="mt-12">
+          <figcaption className="flex items-baseline justify-between gap-4">
+            <span className={`min-w-0 font-serif text-[17px] font-medium ${INK}`}>
+              {block.href ? (
+                <Link href={block.href} className="hover:underline underline-offset-4">
+                  {block.title}
+                </Link>
+              ) : (
+                block.title
+              )}
+            </span>
+            <span className={`font-display shrink-0 text-[19px] font-medium ${INK}`}>
+              {last.valueText}
+              <span className={`ml-1.5 text-[11px] ${MUTED}`}>{block.unit}</span>
+            </span>
+          </figcaption>
+          <div
+            className="relative mt-4 h-[132px] md:h-[150px]"
+            role="img"
+            aria-label={`${block.title}の推移。直近は${last.label}の${last.valueText}${block.unit}。`}
+          >
+            <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+              {min < 0 && max > 0 && (
+                <line x1="0" x2="100" y1={y(0)} y2={y(0)} stroke="#c9c9c9" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+              )}
+              <polyline
+                points={pts.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")}
+                fill="none"
+                stroke="#1c1c1c"
+                strokeWidth="1.5"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <span
+              className="absolute h-[7px] w-[7px] rounded-full bg-[#1c1c1c]"
+              style={{ left: `calc(${x(pts.length - 1)}% - 3.5px)`, top: `calc(${y(last.value)}% - 3.5px)` }}
+              aria-hidden
+            />
+            <span
+              className={`absolute left-0 text-[10.5px] [font-variant-numeric:tabular-nums] ${MUTED}`}
+              style={{ top: `max(0px, calc(${y(max)}% - 16px))` }}
+            >
+              {maxText}
+            </span>
+            <span className={`absolute left-0 text-[10.5px] [font-variant-numeric:tabular-nums] ${MUTED}`} style={{ top: `calc(${y(min)}% + 3px)` }}>
+              {minText}
+            </span>
+          </div>
+          <div className={`mt-2 flex justify-between text-[10.5px] ${MUTED}`}>
+            <span>{pts[0].label}</span>
+            <span>{last.label}</span>
+          </div>
+          {block.note && <p className={`mt-2.5 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
+        </figure>
+      );
+    }
   }
 }
+
+/** Stack shades for the bar chart's segments, darkest first — the paper palette's greys (JCE-183). */
+const SEGMENT_SHADES = ["#1c1c1c", "#767676", "#b5b5b5", "#dedede"];
 
 /** READ NEXT as the article page's own ruled index list (JCE-182) — not the hub's ArticleCard. */
 function ReadNextRow({ card }: { card: ArticleCardModel }) {

@@ -111,6 +111,22 @@ function buildWeeklyEarnings(companies: Company[], revisions: Revision[], week: 
     }),
     note: "件数は決算定期便の掲載内容から数えた計算値です。",
   });
+  // The same per-day counts as columns, stacked by kind, so the week's shape reads at a glance (JCE-183).
+  const kindsPresent = (Object.keys(KIND_JA) as UpdateKind[]).filter((k) => count(k) > 0);
+  blocks.push({
+    type: "bar-chart",
+    bars: days.map((d) => {
+      const dayEvents = events.filter((e) => e.date === d);
+      return {
+        label: `${Number(d.slice(8, 10))}日`,
+        segments: kindsPresent
+          .map((k) => ({ label: KIND_JA[k], value: dayEvents.filter((e) => e.kind === k).length }))
+          .filter((s) => s.value > 0),
+      };
+    }),
+    legend: kindsPresent.length > 1 ? kindsPresent.map((k) => KIND_JA[k]) : undefined,
+    note: "棒は日ごとの件数、積み上げは開示の種類別です。件数は決算定期便の掲載内容から数えた計算値です。",
+  });
 
   const highlights = withFigures
     .filter((x) => x.figures.revenue !== null)
@@ -154,6 +170,16 @@ function buildWeeklyEarnings(companies: Company[], revisions: Revision[], week: 
         label: INDUSTRY_LABELS[industryId as keyof typeof INDUSTRY_LABELS]?.name ?? industryId,
         href: `/industries/${industryId}`,
         cells: [`${n}件`],
+      })),
+      note: "件数は各社の主たる業界で数えた計算値です。",
+    });
+    blocks.push({
+      type: "row-chart",
+      rows: industryRows.map(([industryId, n]) => ({
+        label: INDUSTRY_LABELS[industryId as keyof typeof INDUSTRY_LABELS]?.name ?? industryId,
+        href: `/industries/${industryId}`,
+        value: n,
+        valueText: `${n}件`,
       })),
       note: "件数は各社の主たる業界で数えた計算値です。",
     });
@@ -216,7 +242,7 @@ function buildIndicatorsDigest(): Article {
   const blocks: ArticleBlock[] = [];
   blocks.push({
     type: "paragraph",
-    text: "掲載している経済指標について、直近の公表値と、その一つ前の公表値を並べます。値は公表元が発表したそのままで、差の計算や解釈は加えていません。各指標の推移は、それぞれの指標ページで見られます。",
+    text: "掲載している経済指標について、直近の公表値と、その一つ前の公表値を並べます。値は公表元が発表したそのままで、差の計算や解釈は加えていません。各指標の直近の推移は、この記事の図と、それぞれの指標ページで見られます。",
   });
   const counts = GROUP_HEADS.map((g) => ({ ...g, n: indicators.filter((i) => indicatorGroup(i) === g.key).length }));
   blocks.push({
@@ -248,6 +274,22 @@ function buildIndicatorsDigest(): Article {
         };
       }),
     });
+    // One line per indicator, straight after the group's table (JCE-183): the recent window of the
+    // publisher's own observations — monthly the last 24 months, quarterly the last 12 quarters. Series
+    // are never combined (their units differ) and never resampled; the note names the window and source.
+    for (const ind of members) {
+      const windowSize = ind.frequency === "monthly" ? 24 : 12;
+      const points = ind.observations.slice(-windowSize);
+      if (points.length < 2) continue;
+      blocks.push({
+        type: "line-chart",
+        title: ind.name,
+        href: `/indicators/${ind.id}`,
+        unit: ind.unit,
+        points: points.map((o) => ({ label: observationPeriodLabel(ind, o.date), value: o.value, valueText: formatIndicatorValue(ind, o.value) })),
+        note: `直近${windowSize}${ind.frequency === "monthly" ? "か月" : "四半期"}（${observationPeriodLabel(ind, points[0].date)}〜${observationPeriodLabel(ind, points.at(-1)!.date)}）の公表値。出典：${ind.source.name}。`,
+      });
+    }
   }
   return {
     id: `indicators-digest-${publishedAt.slice(0, 7)}`,
