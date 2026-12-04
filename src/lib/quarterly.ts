@@ -86,3 +86,108 @@ export function quarterlyView(company: Company): QuarterlyView | null {
     usesEdinetDb: points.some((p) => p.source === "edinet-db" || p.priorSource === "edinet-db"),
   };
 }
+
+/**
+ * 四半期ごとの推移 (JCE-184): standalone quarters for the snapshot chart, differenced from the cumulative printed
+ * figures — Q1 is its cumulative total as printed, Q2 is the half minus Q1, Q3 is the Q3 cumulative minus the
+ * half, Q4 is the full year minus the Q3 cumulative. Every value is therefore a computed value (計算値), labelled
+ * where the chart is drawn and never stored. Cumulative figures are never charted as quarters: the Q4 bar would
+ * carry the full-year total and read as a surge that never happened.
+ *
+ * A company qualifies only when the trailing run of consecutive standalone quarters with revenue reaches four,
+ * and only when its quarterly records agree on one basis (consolidated or not) — differencing cumulative totals
+ * of different perimeters would invent a quarter. A negative differenced revenue marks the year's cumulative
+ * totals as disagreeing with each other (a restatement artefact, not a quarter with negative sales), and that
+ * fiscal year is cut off there. At most the latest eight quarters are returned.
+ */
+
+export type QuarterlyTrendPoint = {
+  /** e.g. "2026年8月期" — the fiscal year the quarter belongs to. */
+  fiscalYear: string;
+  quarter: 1 | 2 | 3 | 4;
+  /** YYYY-MM-DD, the last day of the quarter (the fiscal-year end for Q4). */
+  quarterEnd: string;
+  revenue: number;
+  /** Null where either cumulative bounding the quarter prints no net income (JCE-049 keeps some quarters without it). */
+  netIncome: number | null;
+};
+
+export type QuarterlyTrend = {
+  points: QuarterlyTrendPoint[];
+  /** The revenue label of the fiscal year the latest quarter belongs to, as the filer prints it. */
+  revenueLabel: string;
+};
+
+const MIN_TREND_QUARTERS = 4;
+const MAX_TREND_QUARTERS = 8;
+
+const monthEndIso = (index: number) => {
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
+
+export function quarterlyTrend(company: Company): QuarterlyTrend | null {
+  const quarters = company.quarterlyEarnings ?? [];
+  if (quarters.length === 0) return null;
+  if (new Set(quarters.map((r) => r.consolidated)).size > 1) return null;
+
+  type Cum = { revenue: number | null; netIncome: number | null };
+  const years = new Map<number, { q1?: Cum; h1?: Cum; q3?: Cum; fy?: Cum }>();
+  const slot = (fyEnd: number) => {
+    let y = years.get(fyEnd);
+    if (!y) years.set(fyEnd, (y = {}));
+    return y;
+  };
+  for (const r of quarters) slot(monthIndex(r.fiscalYearEnd))[r.quarter === 1 ? "q1" : "q3"] = { revenue: r.revenue, netIncome: r.netIncome };
+  for (const r of company.interimFinancials ?? []) slot(monthIndex(r.periodEnd) + 6).h1 = { revenue: r.revenue, netIncome: r.netIncome };
+  for (const r of company.financials) slot(monthIndex(r.periodEnd)).fy = { revenue: r.revenue, netIncome: r.netIncome };
+
+  const diff = (before: Cum | undefined, after: Cum | undefined, pick: (c: Cum) => number | null): number | null => {
+    if (!before || !after) return null;
+    const a = pick(before);
+    const b = pick(after);
+    return a === null || b === null ? null : b - a;
+  };
+
+  const slots: (QuarterlyTrendPoint | null)[] = [];
+  for (const fyEnd of [...years.keys()].sort((a, b) => a - b)) {
+    const y = years.get(fyEnd)!;
+    const bounds: (Cum | undefined)[] = [{ revenue: 0, netIncome: 0 }, y.q1, y.h1, y.q3, y.fy];
+    // A negative differenced revenue means the year's cumulative totals disagree with each other (a
+    // restatement or a change of perimeter): the rest of that year's differences share the broken
+    // cumulative, so the year is cut there rather than drawing a quarter the filings do not support.
+    let broken = false;
+    for (let i = 1; i <= 4; i++) {
+      const revenue = broken ? null : diff(bounds[i - 1], bounds[i], (c) => c.revenue);
+      if (revenue === null || revenue < 0) {
+        if (revenue !== null) broken = true;
+        slots.push(null);
+        continue;
+      }
+      slots.push({
+        fiscalYear: fiscalLabel(fyEnd),
+        quarter: i as 1 | 2 | 3 | 4,
+        quarterEnd: monthEndIso(fyEnd - (4 - i) * 3),
+        revenue,
+        netIncome: diff(bounds[i - 1], bounds[i], (c) => c.netIncome),
+      });
+    }
+  }
+
+  let last = -1;
+  slots.forEach((p, i) => {
+    if (p) last = i;
+  });
+  if (last < 0) return null;
+  let start = last;
+  while (start > 0 && slots[start - 1]) start--;
+  const run = slots.slice(start, last + 1).filter((p): p is QuarterlyTrendPoint => p !== null);
+  if (run.length < MIN_TREND_QUARTERS) return null;
+  const points = run.slice(-MAX_TREND_QUARTERS);
+  const latest = points.at(-1)!;
+  const annual = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+  const revenueLabel = (annual.find((r) => r.fiscalYear === latest.fiscalYear) ?? annual.at(-1))?.revenueLabel ?? "売上高";
+  return { points, revenueLabel };
+}
