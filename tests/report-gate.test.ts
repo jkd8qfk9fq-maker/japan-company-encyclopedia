@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { previewCompanyIdFromPath } from "@/components/company/analysis-gate";
 
 /**
  * The company report's door (JCE-171): the report as a whole is premium again. The entitlement is
@@ -93,5 +94,19 @@ describe("the report head's free preview (JCE-189)", () => {
     expect(premium).toContain("まず1社、無料で読む");
     expect(premium).toContain("1社・第1章のみ無料体験");
     expect(premium).toContain("ReportPreviewInvite");
+  });
+
+  it("reads the company id from the report page's path, trailing slash included", () => {
+    // This site runs with trailingSlash: true, so usePathname hands the gate the path with its
+    // slash. The first shipped pattern demanded no slash, never matched, and read every visit as
+    // "closed" — the preview never opened (the JCE-189 fix). Both shapes must give the id.
+    expect(previewCompanyIdFromPath("/companies/toyota-motor/report/")).toBe("toyota-motor");
+    expect(previewCompanyIdFromPath("/companies/toyota-motor/report")).toBe("toyota-motor");
+    expect(previewCompanyIdFromPath("/companies/axyz/report/")).toBe("axyz");
+    // The print page is never a preview, and neither is the company page itself.
+    expect(previewCompanyIdFromPath("/companies/toyota-motor/report/print/")).toBeNull();
+    expect(previewCompanyIdFromPath("/companies/toyota-motor/report/print")).toBeNull();
+    expect(previewCompanyIdFromPath("/companies/toyota-motor/")).toBeNull();
+    expect(previewCompanyIdFromPath(null)).toBeNull();
   });
 });
