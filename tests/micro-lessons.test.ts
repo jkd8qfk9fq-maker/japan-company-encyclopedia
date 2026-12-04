@@ -858,17 +858,32 @@ describe("buildMicroCourse — the JCE-091 learn block", () => {
 });
 
 describe("review queue", () => {
-  it("brings a first correct answer back after a day, then widens", () => {
+  it("brings a first correct answer back after a day, then widens over six intervals", () => {
     const first = scheduleReview(undefined, true, "2026-11-21");
     expect(first).toEqual({ stage: 0, due: "2026-11-22" });
     const second = scheduleReview(first, true, "2026-11-22");
     expect(second).toEqual({ stage: 1, due: "2026-11-25" });
-    const capped = scheduleReview({ stage: 3, due: "2026-11-01" }, true, "2026-11-21");
-    expect(capped.stage).toBe(3);
+    // JCE-192: the ladder no longer caps at 21 days — it climbs to 45 and then 90.
+    const climbed = scheduleReview({ stage: 3, due: "2026-11-01" }, true, "2026-11-21");
+    expect(climbed).toEqual({ stage: 4, due: "2027-01-05" });
+    const capped = scheduleReview({ stage: 5, due: "2026-11-01" }, true, "2026-11-21");
+    expect(capped).toEqual({ stage: 5, due: "2027-02-19" });
   });
 
-  it("brings a wrong answer back the next day, whatever its stage", () => {
+  it("drops a wrong answer two intervals and brings it back the next day (JCE-192)", () => {
     expect(scheduleReview({ stage: 2, due: "2026-12-01" }, false, "2026-11-21")).toEqual({ stage: 0, due: "2026-11-22" });
+    expect(scheduleReview({ stage: 4, due: "2026-12-01" }, false, "2026-11-21")).toEqual({ stage: 2, due: "2026-11-22" });
+    expect(scheduleReview(undefined, false, "2026-11-21")).toEqual({ stage: 0, due: "2026-11-22" });
+  });
+
+  it("keeps the interval and halves the wait when a hint was used (JCE-192)", () => {
+    expect(scheduleReview({ stage: 2, due: "2026-12-01" }, true, "2026-11-21", { hintUsed: true })).toEqual({ stage: 2, due: "2026-11-25" });
+    expect(scheduleReview(undefined, true, "2026-11-21", { hintUsed: true })).toEqual({ stage: 0, due: "2026-11-22" });
+  });
+
+  it("leaves the schedule standing for a frozen retry answer (JCE-192)", () => {
+    const prev = { stage: 0, due: "2026-11-22", sub: true };
+    expect(scheduleReview(prev, true, "2026-11-21", { freeze: true })).toEqual(prev);
   });
 
   it("lists what is due, most overdue first, and nothing early", () => {
