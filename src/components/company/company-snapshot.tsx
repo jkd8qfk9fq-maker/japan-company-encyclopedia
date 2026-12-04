@@ -1,4 +1,5 @@
 import { RELATIONSHIP_LABEL } from "./related-companies";
+import { quarterlyTrend, type QuarterlyTrend } from "@/lib/quarterly";
 import { segmentShares } from "@/lib/strategy";
 import { formatYenAxis } from "@/lib/utils/format";
 import type { Company, FinancialRecord, RelationshipKind } from "@/types/company";
@@ -86,6 +87,85 @@ function TrendChart({ records }: { records: FinancialRecord[] }) {
   );
 }
 
+/**
+ * The same chart at quarterly grain (JCE-184): standalone quarters differenced from the cumulative printed
+ * figures by `quarterlyTrend`, so every bar and point is a computed value — the note under the chart says how
+ * it is computed and names the sources, EDINET DB included (JCE-049). Drawn only where that function returns
+ * a run of four or more quarters; the caller falls back to the annual chart otherwise.
+ */
+function QuarterlyTrendChart({ trend }: { trend: QuarterlyTrend }) {
+  const points = trend.points;
+  const W = 320;
+  const H = 128;
+  const left = 4;
+  const right = 4;
+  const top = 18;
+  const bottom = 20;
+  const plotH = H - top - bottom;
+  const maxRevenue = Math.max(...points.map((p) => p.revenue), 1);
+  const incomes = points.map((p) => p.netIncome).filter((v): v is number => v !== null);
+  const lo = Math.min(0, ...incomes);
+  const hi = Math.max(0, ...incomes);
+  const span = hi - lo || 1;
+  const slot = (W - left - right) / points.length;
+  const barW = Math.min(30, slot * 0.5);
+  const x = (i: number) => left + slot * i + slot / 2;
+  const yBar = (v: number) => top + plotH - (v / maxRevenue) * plotH;
+  const yLine = (v: number) => top + plotH - ((v - lo) / span) * plotH;
+  const line = points.map((p, i) => (p.netIncome === null ? null : `${x(i)},${yLine(p.netIncome)}`)).filter(Boolean);
+  const first = points[0]!;
+  const last = points.at(-1)!;
+  const quarterName = (p: (typeof points)[number]) => (
+    <>
+      <span data-l="ja">第{p.quarter}四半期</span>
+      <span data-l="en">Q{p.quarter}</span>
+    </>
+  );
+  return (
+    <figure className="m-0">
+      <figcaption className="flex items-baseline justify-between gap-2 text-[0.6875rem] text-muted-foreground">
+        <span className="flex items-center gap-2.5">
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden className="size-2 rounded-[2px] bg-(--chart-revenue)" />
+            <L s={trend.revenueLabel} />
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span data-l="ja"><span aria-hidden className="size-2 rounded-full bg-(--chart-net-income)" />
+            純利益（別の目盛り）
+          </span><span data-l="en"><span aria-hidden className="size-2 rounded-full bg-(--chart-net-income)" />Net income (separate scale)</span></span>
+        </span>
+        <span className="figures"><span data-l="ja">{points.length}四半期</span><span data-l="en">{points.length} quarters</span></span>
+      </figcaption>
+      <p className="figures mt-1 text-xs">
+        <span className="text-muted-foreground"><F s={first.fiscalYear} /> {quarterName(first)}</span> <F s={formatYenAxis(first.revenue)} />
+        <span className="mx-1 text-muted-foreground">→</span>
+        <span className="text-muted-foreground"><F s={last.fiscalYear} /> {quarterName(last)}</span> <span className="font-semibold"><F s={formatYenAxis(last.revenue)} /></span>
+      </p>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${first.fiscalYear}第${first.quarter}四半期から${last.fiscalYear}第${last.quarter}四半期までの${trend.revenueLabel}と純利益（四半期ごと・計算値）`} className="mt-1 h-auto max-h-44 w-full">
+        <line x1={left} x2={W - right} y1={top + plotH} y2={top + plotH} stroke="currentColor" strokeOpacity={0.25} />
+        {points.map((p, i) => (
+          <g key={p.quarterEnd}>
+            <rect x={x(i) - barW / 2} y={yBar(p.revenue)} width={barW} height={top + plotH - yBar(p.revenue)} rx={2} fill="var(--chart-revenue)" />
+            <text x={x(i)} y={H - 6} textAnchor="middle" className="figures fill-muted-foreground text-[9px]">
+              {p.quarterEnd.slice(2, 4)}/{Number(p.quarterEnd.slice(5, 7))}
+            </text>
+          </g>
+        ))}
+        {line.length > 1 && <polyline points={line.join(" ")} fill="none" stroke="var(--chart-net-income)" strokeWidth={2} />}
+        {points.map((p, i) =>
+          p.netIncome === null ? null : (
+            <circle key={p.quarterEnd} cx={x(i)} cy={yLine(p.netIncome)} r={3} fill="var(--background)" stroke="var(--chart-net-income)" strokeWidth={2} />
+          ),
+        )}
+      </svg>
+      <p className="mt-1 text-[0.625rem] leading-4 text-muted-foreground">
+        <span data-l="ja">四半期ごとの値は計算値：決算短信（Powered by EDINET DB）・半期報告書・有価証券報告書の累計値からの差分（第1四半期は累計値そのもの）</span>
+        <span data-l="en">Quarterly figures are computed: differences between the cumulative totals in earnings releases (Powered by EDINET DB), semiannual reports and annual securities reports (Q1 is the cumulative total itself)</span>
+      </p>
+    </figure>
+  );
+}
+
 function Composition({ company }: { company: Company }) {
   const shares = segmentShares(company);
   if (!shares) return null;
@@ -132,7 +212,9 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
     .filter((r) => names.has(r.companyId))
     .sort((a, b) => TIE_ORDER.indexOf(a.relationship) - TIE_ORDER.indexOf(b.relationship));
   const shares = segmentShares(company);
-  const hasChart = company.financials.filter((r) => r.revenue !== null).length >= 2;
+  // Quarterly where a run of standalone quarters can be differenced (JCE-184); the annual chart otherwise.
+  const trend = quarterlyTrend(company);
+  const hasChart = trend !== null || company.financials.filter((r) => r.revenue !== null).length >= 2;
   if (!hasChart && !shares && ties.length === 0) return null;
 
   return (
@@ -141,7 +223,7 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
         <a href="#financials" className="block rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40">
           <p className="seal-mark text-[0.8125rem] font-semibold"><T m={{ ja: "業績の推移（連結）", en: "Performance trends (consolidated)" }} /></p>
           <div className="mt-1.5">
-            <TrendChart records={company.financials} />
+            {trend ? <QuarterlyTrendChart trend={trend} /> : <TrendChart records={company.financials} />}
           </div>
         </a>
       )}
