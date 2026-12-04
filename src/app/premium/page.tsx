@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BETA_PAYMENT_URL } from "@/components/engagement/beta-offer";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { T } from "@/components/i18n/t";
 import { SITE_NAME } from "@/lib/site";
 import { ReportAnalysisImage } from "@/assets/premium/report-analysis";
@@ -215,15 +216,15 @@ export default function PremiumPage() {
           <span className="ml-2 text-sm text-muted-foreground">（税込）／いつでも解約できます</span>
         </p>
         <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <a
+          {/* JCE-185: the funnel's S5b — the enrolment click sends the begin_checkout name (nothing else). */}
+          <TrackedLink
             href={BETA_PAYMENT_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            event="begin_checkout"
             className="inline-flex min-h-11 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-opacity hover:opacity-90"
           >
             申し込む（Stripeの決済ページへ）
             <ArrowRight className="size-4" aria-hidden />
-          </a>
+          </TrackedLink>
           <Link href="/tokushoho" className="text-sm underline underline-offset-4">
             特定商取引法に基づく表記
           </Link>

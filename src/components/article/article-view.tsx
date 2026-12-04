@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { ARTICLE_IMAGES } from "@/assets/articles";
 import { FEATURE_IMAGES } from "@/assets/features";
 import { dotDate, type ArticleCardModel } from "@/components/article/article-card";
@@ -340,6 +341,24 @@ export function ArticleView({
         <div className="mt-20 border-t border-[#1c1c1c] pt-6">
           <p className={`text-[11px] font-semibold tracking-[0.24em] ${INK}`}>出典と数え方</p>
           <p className={`mt-3 text-[12.5px] leading-[1.95] ${MUTED}`}>{article.sourceNote}</p>
+        </div>
+
+        {/* JCE-185: one quiet destination at the end of every article — the company-type quiz
+            (the funnel's article step; the click sends the event name only). */}
+        <div className={`mt-14 border-t pt-8 text-center ${LINE}`}>
+          <p className={`text-[11px] tracking-[0.3em] uppercase ${MUTED}`}>Company Type Quiz</p>
+          <p className="mx-auto mt-4 max-w-[520px] text-[14.5px] leading-[1.95]">
+            自分に近いのは、どんなタイプの会社か。企業タイプ診断（無料）では、16の質問から近い産業と会社が分かります。回答はブラウザの外に送られません。
+          </p>
+          <p className="mt-5">
+            <TrackedLink
+              href="https://shindan.kigyo-hyakka.com/"
+              event="article_to_diagnosis"
+              className={`text-[12px] tracking-[0.18em] ${INK} underline decoration-[#c9c9c9] underline-offset-8 hover:decoration-[#1c1c1c]`}
+            >
+              企業タイプ診断を受ける
+            </TrackedLink>
+          </p>
         </div>
 
         {readNextCards.length > 0 && (

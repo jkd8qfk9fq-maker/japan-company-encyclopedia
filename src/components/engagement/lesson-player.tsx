@@ -10,6 +10,7 @@ import type { MicroLesson, MicroQuestion, MicroUnit } from "@/lib/micro-lessons"
 import { verifyPrediction, type PredictionData } from "@/lib/predictions";
 import { dueReviewIds } from "@/lib/review-queue";
 import { jstToday, microProgressStore, predictionsStore, recordMicroAnswer, recordMicroLessonDone } from "@/lib/storage/stores";
+import { trackEvent } from "@/lib/analytics/runtime";
 import { loadLessons, loadPredictions } from "./load";
 import { LearnButton, ProgressRing } from "./learn-ui";
 import { F } from "@/components/i18n/figure";
@@ -390,7 +391,13 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
       prefilled
       onSessionAnswer={() => {
         const answers = microProgressStore.get().answers;
-        if (lesson.questions.every((x) => answers[x.id])) recordMicroLessonDone(lesson.id);
+        if (lesson.questions.every((x) => answers[x.id])) {
+          // JCE-185: the funnel's S4 — a name only, fired at the moment the lesson's completion
+          // first stands in the progress record (recordMicroLessonDone itself is idempotent).
+          const firstCompletion = !microProgressStore.get().lessons[lesson.id];
+          recordMicroLessonDone(lesson.id);
+          if (firstCompletion) trackEvent("learn_complete");
+        }
       }}
       renderComplete={() => {
         const now = microProgressStore.get();
