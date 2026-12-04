@@ -3144,3 +3144,12 @@ JCE-171 §6 の実施分。/premium のスマホモックアップ画像（repor
 - **published 昇格2社**: oriental-land（4661、major-shareholder（JCE-035）の追加でタクソノミー不足が解消。keisei-electric-railway への major-shareholder リンクを登録し注記を解消）、rheon-automatic-machinery（6272、疑義のある米国分金額は登録値・本文のいずれにも使われておらず、現エントリーの障害にならないため注記を解消）。
 - **保留継続**: nomura-holdings（注記23の原本転記が必要な抽出欠落）、oki-electric-industry（事業統合の実施確認が一次資料の本文待ち）、sumitomo-bakelite（株式取得の実施確認が一次資料の本文待ち）。
 - **ゲート**: 対象12社とも content:validate-file 合格。tests/release.test.ts 10件全合格。ブランチ上の公開企業数は 3,572社（本番3,560 + 本バッチ12）。全スイートの権威ゲートは公開時の PR の CI とする。
+
+## JCE-191 — 2026-12-04: E-OTHER 9社と抽出欠落2社の解決 — 注記つき公開7社・published 昇格4社（v7バッチ）
+
+運営者指示（2026-12-04 22:35「進めて」）による作業層の継続公開、第2弾。調査の詳細は登録系 goal の hidden_files/resolution-2026-12-04/wave2/eother-4.md と b-extractor.md。
+
+- **注記つき公開7社**: taiheiyo-cement（5233、トクヤマからの事業譲受が2026年10月1日に実行済みの事実）、teijin（3401、帝人フロンティアと旭化成アドバンスの経営統合が2026年10月1日に完了した事実）、umios（1333、Umiosロジ株式の51％譲渡が2026年9月1日に完了した事実）、valor-holdings（9956、コーナン商事のアレンザホールディングスへの公開買付けが成立し共同運営に帰着した事実）、workman（7564、資本関係の区分は追加済みだが相手企業が全て未登録のためリンク化できず、資本関係の事実のみを注記に残す）、yokogawa-bridge-holdings（5911、報告セグメント変更と前期数値の組替の事実）、aiai-group（6557、提出会社の従業員数が有報で「－」（従業員なしの純粋持株会社）と確定し workforce の null は正しい状態。第7期が決算期変更で15か月間である事実は financials の注記に印字どおり転記済みで、status 注記はその事実のみに書き換え）。
+- **published 昇格4社**: yamaguchi-financial-group（8418、dream-incubator への affiliate リンク登録で解消）、zenrin（9474、特定投資株式の個別額4件が有報原本と一致することを原典で確認し解消）、zero（9028、sbs-holdings への other-affiliated-company リンク登録で解消。割合は最新有報の20.5％）、abc-mart（2670、従業員数5年分（5,974／6,120／6,261／9,075／9,101）を有報 S100Y5F0 の XBRL 再取得で印字一致を確認して補い、欠落の注記を解消。原因は旧抽出器の接尾辞必須フィルタで、現行抽出器では修正済み）。
+- **保留継続**: totetsu-kogyo（1835、本部再編の実施を示す一次資料が存在しない）。
+- **ゲート**: 対象11社とも content:validate-file 合格。tests/release.test.ts 10件全合格。ブランチ上の公開企業数は 3,583社（本番見込み3,572 + 本バッチ11）。全スイートの権威ゲートは公開時の PR の CI とする。
