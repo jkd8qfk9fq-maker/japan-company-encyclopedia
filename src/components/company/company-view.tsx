@@ -34,6 +34,7 @@ import { SectionTabs, type SectionLink } from "@/components/navigation/section-t
 import { SourceIndex } from "./source-index";
 import { ValueChainFlow } from "./value-chain-flow";
 import { CompanyNotes } from "@/components/company/company-notes";
+import { FirstCourseBand } from "./first-course-band";
 import { ReportCta } from "./report-cta";
 import { publicNotes } from "@/lib/release";
 import { T } from "@/components/i18n/t";
@@ -116,6 +117,9 @@ export async function CompanyView({ company }: { company: Company }) {
 
   return (
     <>
+      {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
+          on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
+      <FirstCourseBand companyId={company.id} />
       <CompanyHero
         company={company}
         headquarters={await headquartersRepository.get(company.id)}

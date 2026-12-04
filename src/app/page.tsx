@@ -10,6 +10,7 @@ import { AdSlot } from "@/components/ads/ad-slot";
 import { JapanMap, JapanMapLegend } from "@/components/region/japan-map";
 import { ReaderTrail } from "@/components/company/reader-trail";
 import { FeaturedCompanyCard } from "@/components/home/featured-company-card";
+import { CourseStartLink } from "@/components/home/course-start-link";
 import { toCompanySummary } from "@/lib/company-summary";
 import { toPlainText } from "@/lib/rich-text";
 import { featuredCompanies, recentlyUpdated, shortDate } from "@/lib/home";
@@ -58,9 +59,9 @@ function SectionTitle({ id, children }: { id: string; children: React.ReactNode 
 
 /**
  * The front page. Since JCE-087 the first screen carries no slogan: a compact search, the doors into the
- * encyclopedia's tools, and the site's counts as one line — then the second pillar, 分析訓練 (JCE-108: the
- * course, the daily question and the digest are in that app, not spread over this page), DISCOVER, the
- * diagnosis, and three columns of reading. Everything shown is
+ * encyclopedia's tools, and the site's counts as one line — then the one first walk, the 初回3分コース
+ * into the diagnosis (JCE-188: the single main door; 分析訓練 and DISCOVER stand below it as the other
+ * entrances), and three columns of reading. Everything shown is
  * something the site has: the reference's market-cap filters, fiscal-year filters, compare tool, logos,
  * saved-companies link and market-wide chart are not built and are left out rather than drawn as dead
  * controls. No stock data, no rankings (CLAUDE.md invariant 4).
@@ -247,6 +248,34 @@ export default async function HomePage() {
         </ul>
       </nav>
 
+      {/* The one first walk (JCE-188): the 初回3分コース. The first visit has a single main door — the
+          diagnosis — and the course button stands its marker in the reader's browser, so the company
+          page it leads to can show the way (FirstCourseBand). The diagnosis answers stay on the
+          diagnosis site; nothing about them reaches this page. */}
+      <section aria-labelledby="home-course" className="border-b border-border bg-paper">
+        <div className="mx-auto max-w-7xl px-4 py-5 md:px-8 md:py-6">
+          <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-muted-foreground"><T m={{ ja: "初回コース ・ 3分", en: "FIRST COURSE · 3 MINUTES" }} /></p>
+          <h2 id="home-course" className="mt-1 text-[1.0625rem] leading-snug font-semibold md:text-[1.25rem]">
+            <T m={{ ja: "まずは診断から。あなたに近い会社を1社開いて、3つの問いと予測まで。", en: "Start with the quiz. Open one company close to you, through its three questions to a prediction." }} />
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            <T m={{ ja: "16の質問（約1分）→ 近い会社を1社 → その会社の「3つの問い」→ 次の決算への予測1つ。回答はブラウザの外に送られません。", en: "16 questions (about a minute) → one company close to you → its three questions → one prediction of its next results. Your answers never leave your browser." }} />
+          </p>
+          <p className="mt-4">
+            <CourseStartLink href={SHINDAN_URL} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background transition-transform hover:translate-x-0.5">
+              <T m={{ ja: "企業タイプ診断ではじめる（3分）", en: "Start with the company type quiz (3 min)" }} />
+              <ArrowRight className="size-4" aria-hidden />
+            </CourseStartLink>
+          </p>
+        </div>
+      </section>
+
+      {/* The other doors (JCE-188): what a returning reader uses stays on the page, one step down and
+          under its own heading, so the first screen carries one main door instead of three in parallel. */}
+      <div className="mx-auto max-w-7xl px-4 pt-5 md:px-8" aria-hidden>
+        <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-muted-foreground"><T m={{ ja: "ほかの入口", en: "OTHER ENTRANCES" }} /></p>
+      </div>
+
       {/* The second pillar (JCE-108): 分析訓練, the training app — the course, the daily question, the week's
           filings and the review queue in one place, instead of four separate rows here. */}
       <section aria-labelledby="home-training" className="border-b border-border">
@@ -286,24 +315,8 @@ export default async function HomePage() {
         </Link>
       </section>
 
-      {/* 企業タイプ診断: the YUGENQ diagnosis on its own site, in its own words. The answers stay in the reader's browser. */}
-      <section aria-labelledby="home-shindan" className="border-b border-border bg-paper">
-        <a href={SHINDAN_URL} className="group mx-auto flex max-w-7xl items-center gap-4 px-4 py-4 md:px-8">
-          <div className="min-w-0 flex-1">
-            <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-muted-foreground"><T m={{ ja: "企業タイプ診断", en: "COMPANY TYPE QUIZ" }} /></p>
-            <h2 id="home-shindan" className="mt-0.5 text-base leading-snug font-semibold">
-              <T m={{ ja: "あなたに近いのは、どんなタイプの会社？", en: "Which type of company is closest to you? (in Japanese)" }} />
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              <T m={{ ja: "60の産業 × 16の性格。質問に答えると、自分に近い産業と企業がわかります。回答はブラウザの外に送られません。", en: "60 industries × 16 types. Answer a few questions to find the industries and companies closest to you. Your answers never leave your browser." }} />
-            </p>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background transition-transform group-hover:translate-x-0.5">
-            <T m={{ ja: "診断する", en: "Take it" }} />
-            <ArrowRight className="size-4" aria-hidden />
-          </span>
-        </a>
-      </section>
+      {/* The old 企業タイプ診断 row that stood here is the course section above since JCE-188 — one door,
+          not two rows saying the same thing. */}
 
       <ReaderTrail companies={summaries.map(({ id, name }) => ({ id, name }))} />
 

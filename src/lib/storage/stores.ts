@@ -387,6 +387,38 @@ export function recordExploreStep(): void {
 }
 
 // ---------------------------------------------------------------------------
+// JCE-188: the first course (初回3分コース) marker. The top page's course button stands this marker in the
+// browser; a company page that sees it (or a visit straight from the diagnosis site) shows the course's
+// wayfinding band, and the first prediction saved while it stands completes the course. The marker holds
+// only two timestamps of the reader's own walk — never a diagnosis answer or result, which never leave
+// the diagnosis site's own browser storage.
+
+export type FirstCourse = { startedAt: string; completedAt?: string };
+
+export const firstCourseStore = createStore<FirstCourse | null>(STORAGE_KEYS.firstCourse, null, (value) => {
+  const v = value as Partial<FirstCourse> | null;
+  if (!v || typeof v !== "object" || typeof v.startedAt !== "string" || Number.isNaN(Date.parse(v.startedAt))) return null;
+  if (v.completedAt !== undefined && (typeof v.completedAt !== "string" || Number.isNaN(Date.parse(v.completedAt)))) return null;
+  return v.completedAt ? { startedAt: v.startedAt, completedAt: v.completedAt } : { startedAt: v.startedAt };
+});
+
+/** Stand the course marker. A course already started (or finished) keeps its first start. */
+export function startFirstCourse(): void {
+  if (!firstCourseStore.get()) firstCourseStore.set({ startedAt: new Date().toISOString() });
+}
+
+/**
+ * Mark the course finished. Returns true only for the call that first completes it, so the caller can
+ * send the one course_complete event; later predictions change nothing.
+ */
+export function completeFirstCourse(): boolean {
+  const current = firstCourseStore.get();
+  if (!current || current.completedAt) return false;
+  firstCourseStore.set({ ...current, completedAt: new Date().toISOString() });
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // JCE-060: saved screening conditions — this browser only, never sent anywhere.
 
 export type SavedScreening = { name: string; conditions: Conditions };
