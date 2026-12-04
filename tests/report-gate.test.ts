@@ -57,3 +57,41 @@ describe("the report door (JCE-171)", () => {
     expect(help).not.toContain("企業レポート、見比べ・スクリーニングの上限も含みます");
   });
 });
+
+/**
+ * The one exception to the door (JCE-189): the free preview of the report's head — the first
+ * chapter of one company per browser, for a visit carrying an intent to try. These assertions pin
+ * the wiring: the gate claims the browser's one company through the storage layer and counts the
+ * first claim, the chapters past the first and the print actions render through the preview-aware
+ * pieces, and /premium carries the invitation and says the same thing in its table.
+ */
+describe("the report head's free preview (JCE-189)", () => {
+  it("claims the one company through the store and counts only the first claim", () => {
+    const gate = readFileSync("src/components/company/analysis-gate.tsx", "utf8");
+    expect(gate).toContain("claimReportPreview");
+    expect(gate).toContain('trackEvent("report_preview_open")');
+    expect(gate).toContain("reportPreviewStore");
+    const guard = readFileSync("src/lib/analytics/guard.ts", "utf8");
+    expect(guard).toContain('"report_preview_open"');
+    const stores = readFileSync("src/lib/storage/stores.ts", "utf8");
+    expect(stores).toContain("claimReportPreview");
+    expect(stores).toContain("markReportPreviewIntent");
+  });
+
+  it("holds back the chapters past the first and the print actions inside the report", () => {
+    const report = readFileSync("src/components/company/company-report.tsx", "utf8");
+    expect(report).toContain("<ReportChapterGate>");
+    expect(report).toContain("<ReportFullOnly>");
+    // The forecasts chapter is free already and stays outside the chapter gate.
+    const checkStart = report.indexOf('<Chapter id="check"');
+    const checkChapter = report.slice(checkStart, report.indexOf("</Chapter>", checkStart));
+    expect(checkChapter).not.toContain("ReportChapterGate");
+  });
+
+  it("invites the trial on /premium and says the same thing in the table", () => {
+    const premium = readFileSync("src/app/premium/page.tsx", "utf8");
+    expect(premium).toContain("まず1社、無料で読む");
+    expect(premium).toContain("1社・第1章のみ無料体験");
+    expect(premium).toContain("ReportPreviewInvite");
+  });
+});

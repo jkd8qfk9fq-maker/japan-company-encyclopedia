@@ -50,6 +50,8 @@ export const STORAGE_KEYS = {
   trainingInstallDismissed: "training-install-dismissed",
   /** JCE-188: the reader started the first course (初回3分コース) from the top page — when they started, and when they finished it. Browser only; nothing about the diagnosis itself is ever stored here. */
   firstCourse: "first-course",
+  /** JCE-189: the report head's free preview — the intent the /premium link stood, and the one company whose first chapter this browser has opened free. A company id and two timestamps only. */
+  reportPreview: "report-preview",
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

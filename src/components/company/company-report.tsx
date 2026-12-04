@@ -13,7 +13,7 @@ import { formatAnalysisValue } from "@/lib/analysis-format";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
 import type { Company, FinancialRecord } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { MeaningGate } from "./analysis-gate";
+import { MeaningGate, ReportChapterGate, ReportFullOnly } from "./analysis-gate";
 import { CompanyAnalysisSection, MeaningBlock, MeaningEntrance } from "./company-analysis";
 import { DataProvenance } from "./data-provenance";
 import { ReportPrintButton } from "./report-print-button";
@@ -241,12 +241,16 @@ export function CompanyReport({
               <Link href={`/companies/${company.id}`} className="inline-flex items-center gap-1 text-sm text-white/75 hover:text-white hover:underline">
                 <span data-l="ja"><ArrowLeft className="size-4" aria-hidden /> <L s={company.name} />のページへ
               </span><span data-l="en">Go to the page for <ArrowLeft className="size-4" aria-hidden /> <L s={company.name} /></span></Link>
-              <div className="flex flex-col items-start gap-1 sm:items-end">
-                <ReportPrintButton printPageHref={printHref} className="inline-flex items-center gap-2 rounded-md border border-white/60 px-4 py-2 text-sm font-medium whitespace-nowrap text-white hover:bg-white hover:text-navy" />
-                <Link href={printHref} className="text-xs text-white/70 underline underline-offset-2 hover:text-white">
-                  <span data-l="ja">印刷が開かない場合は印刷用ページへ</span><span data-l="en">If printing does not open, use the print page</span>
-                </Link>
-              </div>
+              {/* JCE-189: the print actions are part of a full read only — the free preview of the
+                  first chapter offers none of them. */}
+              <ReportFullOnly>
+                <div className="flex flex-col items-start gap-1 sm:items-end">
+                  <ReportPrintButton printPageHref={printHref} className="inline-flex items-center gap-2 rounded-md border border-white/60 px-4 py-2 text-sm font-medium whitespace-nowrap text-white hover:bg-white hover:text-navy" />
+                  <Link href={printHref} className="text-xs text-white/70 underline underline-offset-2 hover:text-white">
+                    <span data-l="ja">印刷が開かない場合は印刷用ページへ</span><span data-l="en">If printing does not open, use the print page</span>
+                  </Link>
+                </div>
+              </ReportFullOnly>
             </div>
           )}
           <p className={`mt-6 text-xs font-semibold tracking-[0.25em] ${printView ? "text-muted-foreground" : "text-[oklch(0.82_0.08_80)] print:text-muted-foreground"}`}><T m={{ ja: "PREMIUM ANALYSIS ／ 企業レポート", en: "PREMIUM ANALYSIS / Company report" }} /></p>
@@ -291,15 +295,17 @@ export function CompanyReport({
                 </span><span data-l="en"><ListOrdered className="size-3.5" aria-hidden /> contents</span></p>
                 {toc}
               </div>
-              <div className="rounded-xl border border-border bg-card p-4 text-xs leading-5 text-muted-foreground">
-                <p><T m={{ ja: "このレポートは PDF で保存できます。畳んである数字の表も、すべて開いた状態で印刷されます。", en: "This report can be saved as a PDF. Collapsed number tables are also printed fully expanded." }} /></p>
-                <ReportPrintButton printPageHref={printHref} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted" />
-                <p className="mt-2 text-center">
-                  <Link href={printHref} className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
-                    <T m={{ ja: "印刷が開かない場合は印刷用ページへ", en: "If printing does not open, use the print page" }} />
-                  </Link>
-                </p>
-              </div>
+              <ReportFullOnly>
+                <div className="rounded-xl border border-border bg-card p-4 text-xs leading-5 text-muted-foreground">
+                  <p><T m={{ ja: "このレポートは PDF で保存できます。畳んである数字の表も、すべて開いた状態で印刷されます。", en: "This report can be saved as a PDF. Collapsed number tables are also printed fully expanded." }} /></p>
+                  <ReportPrintButton printPageHref={printHref} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted" />
+                  <p className="mt-2 text-center">
+                    <Link href={printHref} className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
+                      <T m={{ ja: "印刷が開かない場合は印刷用ページへ", en: "If printing does not open, use the print page" }} />
+                    </Link>
+                  </p>
+                </div>
+              </ReportFullOnly>
             </div>
           </aside>
         )}
@@ -337,7 +343,10 @@ export function CompanyReport({
 
           {/* JCE-171: these chapters used to sit behind PremiumGate, the ¥390-era gate JCE-075 had opened.
               The report as a whole is premium again, guarded at the page's door by ReportGate, so the
-              chapters render directly here; the gate component itself still serves its other pages. */}
+              chapters render directly here; the gate component itself still serves its other pages.
+              JCE-189: inside the door's one free preview, each chapter past the first renders through
+              ReportChapterGate, which holds the body back behind a notice — the first chapter and the
+              forecasts chapter are the preview, everything else stays the plan's. */}
           <div className="space-y-14">
               {records.length > 0 && (
                 <Chapter
@@ -346,6 +355,7 @@ export function CompanyReport({
                   title={ch("performance").title}
                   lead={<T m={{ ja: "棒は有価証券報告書「主要な経営指標等の推移」の印字値、線は利益の行を売上で割った計算値です。", en: "Bars show values printed in the \"Key management indicators\" section of the annual securities report; lines show computed values of each profit line divided by revenue." }} />}
                 >
+                  <ReportChapterGate>
                   <div className="rounded-xl border border-border bg-card p-4 md:p-6">
                     <TrendChart records={records} />
                   </div>
@@ -384,6 +394,7 @@ export function CompanyReport({
                       <T m={{ ja: "金額は有価証券報告書の「主要な経営指標等の推移」に印字されたとおり。項目名は最新期の有報の表記です。表は横にスクロールできます。", en: "Amounts are as printed in the \"Key management indicators\" section of the annual securities report. Item names follow the latest fiscal year's report. The table scrolls horizontally." }} />
                     </p>
                   </Fold>
+                  </ReportChapterGate>
                 </Chapter>
               )}
 
@@ -394,6 +405,7 @@ export function CompanyReport({
                   title={ch("structure").title}
                   lead={<T m={{ ja: "有価証券報告書のセグメント情報・地域ごとの情報に印字された金額から、それぞれの割合を計算しています。", en: "Shares are computed from the amounts printed in the segment information and geographic information of the annual securities report." }} />}
                 >
+                  <ReportChapterGate>
                   <div className="grid gap-4 md:grid-cols-2">
                     {company.segmentRevenue && (
                       <div className="rounded-xl border border-border bg-card p-4 md:p-5">
@@ -418,6 +430,7 @@ export function CompanyReport({
                       )}
                     </div>
                   </Fold>
+                  </ReportChapterGate>
                 </Chapter>
               )}
 
@@ -428,6 +441,7 @@ export function CompanyReport({
                   title={ch("position").title}
                   lead={`印字値から計算した値（計算値）と、主たる産業が同じ掲載企業${layer.industryName ? `（${layer.industryName}）` : ""}の中での位置です。位置を示すもので、会社の良し悪しを判定するものではありません。`}
                 >
+                  <ReportChapterGate>
                   {positioned.length > 0 && (
                     <p className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1.5"><span data-l="ja"><span className="size-3 rounded-full bg-[var(--ink)]" />この会社</span><span data-l="en"><span className="size-3 rounded-full bg-[var(--ink)]" />This company</span></span>
@@ -508,6 +522,7 @@ export function CompanyReport({
                       <T m={{ ja: "「—」は、その指標を計算できる会社が業界に少なく、分布を示していないものです（自社の値は印字値から計算できています）。前期比は、会計基準と売上の範囲が前期と同じ場合だけ計算しています。", en: "\"—\" means few companies in the industry allow this metric to be computed, so no distribution is shown (the company's own value can be computed from printed values). Year on year is computed only when the accounting standard and revenue scope match the prior fiscal year." }} />
                     </p>
                   </Fold>
+                  </ReportChapterGate>
                 </Chapter>
               )}
           </div>
@@ -519,6 +534,7 @@ export function CompanyReport({
               title={ch("analysis").title}
               lead={<T m={{ ja: "規模と地位・成長・収益性・財務の安定・外部環境との接続の5つの問いで、数字を読みます。各観点を開くと、自社の値と業界の中央値の表が出ます。5観点を合成したスコアや格付けは作りません。", en: "The numbers are read through five questions: scale and standing, growth, profitability, financial stability, and connection to the external environment. Opening each perspective shows a table of the company's value and the industry median. No combined score or rating of the five perspectives is created." }} />}
             >
+              <ReportChapterGate>
               {positionedAxes >= MIN_RADAR_AXES && (
                 <div className="mb-6 grid items-center gap-6 rounded-xl border border-border bg-card p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:p-6">
                   <figure>
@@ -551,6 +567,7 @@ export function CompanyReport({
                 </div>
               )}
               <CompanyAnalysisSection company={company} companies={companies} analysis={analysis} folded openFolds={printView} />
+              </ReportChapterGate>
             </Chapter>
           )}
 
@@ -559,6 +576,7 @@ export function CompanyReport({
           </Chapter>
 
           <Chapter id="sources" number={ch("sources").number} title={ch("sources").title}>
+            <ReportChapterGate>
             {usedSources.length > 0 && (
               <ul className="space-y-2 text-sm leading-6">
                 {usedSources.map((s) => (
@@ -583,6 +601,7 @@ export function CompanyReport({
                 プレミアムプランの特典として、このレポートは印刷して第三者への提示にも使えます。
               </span><span data-l="en">A Premium report from the Japan Company Encyclopedia. It uses only values printed in the sources above, such as annual securities reports, and values computed from them (computed values), and includes no stock prices, ratings, or recommendations. Data as of <F s={formatDateJa(company.updatedAt)} />. As a Premium plan benefit, this report can be printed and shown to third parties.</span></p>
             </footer>
+            </ReportChapterGate>
           </Chapter>
         </div>
       </div>

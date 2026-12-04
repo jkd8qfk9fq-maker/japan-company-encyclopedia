@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BETA_PAYMENT_URL } from "@/components/engagement/beta-offer";
+import { ReportPreviewInvite } from "@/components/engagement/report-preview-invite";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { T } from "@/components/i18n/t";
 import { SITE_NAME } from "@/lib/site";
@@ -28,6 +29,9 @@ export const metadata: Metadata = {
  * JCE-171: the company report itself is premium again (it was open under JCE-075 when this page was
  * written), so the table carries the report as its own premium row, and the 「この会社の今」 row no longer
  * promises free readers the questions entrance — that entrance sits inside the report's door now.
+ *
+ * JCE-189: the door has one free preview — the first chapter of one company per browser — and this
+ * page carries its invitation (「まず1社、無料で読む」) and the comparison row that says so.
  */
 
 function LaptopFrame() {
@@ -80,7 +84,7 @@ const COMPARISON: { label: string; free: string; premium: string }[] = [
   { label: "上場企業の会社ページ（事業・財務・歴史・つながり）を出典つきで読む", free: "○", premium: "○" },
   { label: "決算の読み方を、実在企業の数字で1回3〜5分ずつ学ぶ（分析訓練）", free: "○", premium: "○" },
   { label: "気になる1社について、自分の数字と業界の真ん中の値を見比べる", free: "○", premium: "○" },
-  { label: "企業レポート（5期の数字・売上の内訳・業界の中での位置を、印刷できる1枚にまとめたもの）を読む", free: "×", premium: "○" },
+  { label: "企業レポート（5期の数字・売上の内訳・業界の中での位置を、印刷できる1枚にまとめたもの）を読む", free: "1社・第1章のみ無料体験", premium: "○" },
   { label: "保存した企業（マイ企業図鑑）を、ログインするだけで端末をまたいで一括管理する", free: "×", premium: "○" },
   { label: "出会った会社の記録と実績（マイ企業図鑑のコレクション）を、ログインするだけで端末をまたいで引き継ぐ", free: "×", premium: "○" },
   { label: "1社の数字を9つの視点で分解して読み、3つの問い（儲かっているか／何が稼いでいるか／何に力を入れているか）への答えを文章で読む（「この会社の今」）", free: "×", premium: "○" },
@@ -119,6 +123,15 @@ export default function PremiumPage() {
             答えは、1社の数字を9つの視点（売上の中身・利益の質・お金の残り方など）で分解した分析をもとに組み立てた要約で、文中の数字はレポート内の表と同じ値です。良い・悪いの判断は含みません。
           </p>
         </div>
+      </section>
+
+      {/* JCE-189: the trial — one company's report head, free, before enrolling. The invitation
+          itself (and its spent state) is the client component; this section is its place. */}
+      <section aria-labelledby="premium-preview" className="mt-16">
+        <h2 id="premium-preview" className="font-serif text-xl font-semibold">
+          <T m={{ ja: "まず1社、無料で読む", en: "First, read one company free" }} />
+        </h2>
+        <ReportPreviewInvite />
       </section>
 
       <section aria-labelledby="premium-analysis" className="mt-16">
@@ -208,7 +221,7 @@ export default function PremiumPage() {
         </div>
       </section>
 
-      <section aria-label="申し込み" className="mt-16 rounded-md border border-foreground/25 bg-card p-5 md:p-6">
+      <section id="premium-signup" aria-label="申し込み" className="mt-16 rounded-md border border-foreground/25 bg-card p-5 md:p-6">
         <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">有料β（先行）</p>
         <h2 className="mt-2 font-serif text-[1.375rem] font-semibold">プレミアム（有料β）の申し込み</h2>
         <p className="mt-4">

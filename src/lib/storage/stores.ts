@@ -419,6 +419,51 @@ export function completeFirstCourse(): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// JCE-189: the report head's free preview (レポート冒頭の無料体験), the one explicit exception to
+// JCE-171's premium report. One company per browser: the record holds the intent the /premium
+// page's "read one company free" link stood, and the one company whose first chapter this browser
+// has opened free — a company id and timestamps only, never a diagnosis answer or result. The limit
+// is a browser-side view rule, the same premise as every gate on this site (decisions JCE-189 §3).
+
+export type ReportPreview = { intentAt?: string; companyId?: string; openedAt?: string };
+
+const isTimestamp = (v: unknown): v is string => typeof v === "string" && !Number.isNaN(Date.parse(v));
+
+export const reportPreviewStore = createStore<ReportPreview | null>(STORAGE_KEYS.reportPreview, null, (value) => {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Partial<ReportPreview>;
+  if (v.intentAt !== undefined && !isTimestamp(v.intentAt)) return null;
+  if (v.companyId !== undefined && (typeof v.companyId !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.companyId))) return null;
+  if (v.openedAt !== undefined && !isTimestamp(v.openedAt)) return null;
+  if (v.companyId === undefined && v.intentAt === undefined) return null;
+  const out: ReportPreview = {};
+  if (v.intentAt !== undefined) out.intentAt = v.intentAt;
+  if (v.companyId !== undefined) out.companyId = v.companyId;
+  if (v.openedAt !== undefined) out.openedAt = v.openedAt;
+  return out;
+});
+
+/** Stand the intent to try one company's report head free (the /premium link's click). */
+export function markReportPreviewIntent(): void {
+  const current = reportPreviewStore.get();
+  if (current?.intentAt) return;
+  reportPreviewStore.set({ ...current, intentAt: new Date().toISOString() });
+}
+
+/**
+ * Claim the one free company for this browser. Returns "claimed" for the call that first takes the
+ * slot for this company (the caller sends the one report_preview_open event then), "held" when this
+ * company already holds it, and "used" when another company holds it and the preview is spent.
+ */
+export function claimReportPreview(companyId: string): "claimed" | "held" | "used" {
+  const current = reportPreviewStore.get();
+  if (current?.companyId === companyId) return "held";
+  if (current?.companyId) return "used";
+  reportPreviewStore.set({ ...current, companyId, openedAt: new Date().toISOString() });
+  return "claimed";
+}
+
+// ---------------------------------------------------------------------------
 // JCE-060: saved screening conditions — this browser only, never sent anywhere.
 
 export type SavedScreening = { name: string; conditions: Conditions };
