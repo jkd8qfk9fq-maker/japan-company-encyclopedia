@@ -328,7 +328,17 @@ function TodayPlan({
   // `done` is the row's own completion and alone earns the check. `satisfied` is today's quota met
   // another way: it counts toward the 残り total but draws no check — the next lesson is by definition
   // not finished, and marking it （済み） read as if it were (audit part 1, minor 13).
+  // The order is the design's (JCE-192, after Duolingo's one adopted habit): the review first, so a
+  // returning reader's first success of the day is a remembering, then the next lesson, then the quiz.
   const rows: { key: string; href: string; label: string; detail: string; done: boolean; satisfied: boolean }[] = [
+    {
+      key: "review",
+      href: "/learn/review",
+      label: "復習",
+      detail: dueCount > 0 ? `${dueCount}問が復習の時期です` : "今日の復習はありません",
+      done: dueCount === 0,
+      satisfied: false,
+    },
     nextLesson
       ? {
           key: "lesson",
@@ -345,14 +355,6 @@ function TodayPlan({
       label: "今日の1問",
       detail: quizAnswered ? `回答済み（${quizAnswered.correct ? "正解" : "不正解。解説を読み直せます"}）` : "30秒。日本時間の0時に新しい問題になります",
       done: Boolean(quizAnswered),
-      satisfied: false,
-    },
-    {
-      key: "review",
-      href: "/learn/review",
-      label: "復習",
-      detail: dueCount > 0 ? `${dueCount}問が復習の時期です` : "今日の復習はありません",
-      done: dueCount === 0,
       satisfied: false,
     },
   ];

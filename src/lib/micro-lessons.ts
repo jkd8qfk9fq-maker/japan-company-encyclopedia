@@ -59,6 +59,13 @@ export type MicroQuestion = {
   /** The company the question is about — null for an authored structure question, which is about no company. */
   companyId: string | null;
   companyName?: string;
+  /** The primary industry of the company the question is about, carried from the pool question (JCE-192): the review session's cross-sector supply reads it. */
+  industry?: string | null;
+  /**
+   * Set only on a client-side copy built by the review player: this step re-asks the question with this
+   * id at the end of the session it was missed in (the retry loop, JCE-192). Never in the served course.
+   */
+  retryOf?: string;
   /** The filing records the figures rest on. Empty for an authored structure question: it states no company fact. */
   sourceIds: string[];
   /** The citation shown with the question: a filing's title, or the general basis of a structure question. */
@@ -737,6 +744,7 @@ const fromPool = (q: QuizQuestion): MicroQuestion => ({
   answer: q.answer,
   explain: q.explain,
   companyId: q.answer,
+  industry: q.industry,
   // A pool question carries its citation like a lesson question does (JCE-085): dropping it here is what left
   // eleven questions in /lessons.json without a source or a period.
   sourceIds: q.sourceIds,
@@ -755,6 +763,7 @@ const fromLesson = (q: LessonQuestion): MicroQuestion => ({
   explain: q.explain,
   companyId: q.companyId,
   companyName: q.companyName,
+  industry: q.industry,
   sourceIds: q.sourceIds,
   sourceTitle: q.sourceTitle,
   period: q.period,
@@ -854,4 +863,55 @@ export function buildMicroCourse(pool: QuizQuestion[], lessonPool: LessonQuestio
     plannedLessons: [],
   });
   return UNITS.map(bind);
+}
+
+/** How many unbound questions of one kind the review pool carries at most (JCE-192). */
+export const REVIEW_POOL_PER_KIND = 10;
+
+/**
+ * The review pool (JCE-192, design §1.3): the questions the review session draws variations from —
+ * generated questions the course did not bind, plus the authored structure questions it did not bind
+ * (the retired order questions stay out, as everywhere since JCE-145). The binding is the same pure
+ * function of the pools as the course, capped per kind with the same industry-spreading preference, so
+ * the pool is fixed for a given build and small enough to serve beside the course. A question the
+ * course bound is never repeated here: the course itself is the session's other supply.
+ */
+export function buildReviewPool(pool: QuizQuestion[], lessonPool: LessonQuestion[], course: MicroUnit[]): MicroQuestion[] {
+  const bound = new Set<string>();
+  for (const unit of course) for (const lesson of unit.lessons) for (const q of lesson.questions) bound.add(q.id);
+
+  const out: MicroQuestion[] = [];
+  const takeKind = (source: (QuizQuestion | LessonQuestion)[], convert: (q: never) => MicroQuestion) => {
+    const byKind = new Map<string, (QuizQuestion | LessonQuestion)[]>();
+    for (const q of source) {
+      if (bound.has(q.id)) continue;
+      const list = byKind.get(q.kind) ?? [];
+      list.push(q);
+      byKind.set(q.kind, list);
+    }
+    for (const candidates of byKind.values()) {
+      const industries = new Set<string>();
+      const picked: (QuizQuestion | LessonQuestion)[] = [];
+      for (const q of candidates) {
+        if (picked.length >= REVIEW_POOL_PER_KIND) break;
+        const industry = q.industry;
+        if (industry && industries.has(industry)) continue;
+        if (industry) industries.add(industry);
+        picked.push(q);
+      }
+      for (const q of candidates) {
+        if (picked.length >= REVIEW_POOL_PER_KIND) break;
+        if (!picked.includes(q)) picked.push(q);
+      }
+      for (const q of picked) out.push(convert(q as never));
+    }
+  };
+  takeKind(pool, fromPool);
+  takeKind(lessonPool, fromLesson);
+  for (const authored of STRUCTURE_QUESTION_BY_ID.values()) {
+    if (authored.kind === "order" || bound.has(authored.id)) continue;
+    const q = fromAuthored(authored.id);
+    if (q) out.push(q);
+  }
+  return out;
 }

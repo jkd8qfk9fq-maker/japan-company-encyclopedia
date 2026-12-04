@@ -7,6 +7,7 @@ import type { MicroUnit } from "@/lib/micro-lessons";
 import { courseFraction, doneLessonDays, unitFraction, unitStyle } from "@/lib/learning-ui";
 import { METRIC_LABELS, verifyPrediction, type PredictionData } from "@/lib/predictions";
 import { REVIEW_INTERVALS_DAYS } from "@/lib/review-queue";
+import { CONCEPTS } from "@/lib/review-concepts";
 import { jstToday, microProgressStore, predictionsStore } from "@/lib/storage/stores";
 import { loadLessons, loadPredictions } from "./load";
 import { F } from "@/components/i18n/figure";
@@ -274,6 +275,34 @@ export function TrainingHistory() {
                   （次の復習までの間隔：
                   {REVIEW_INTERVALS_DAYS.map((d, i) => `${d}日 ${stageCounts[i]} 問`).join("・")}）。
                   間隔が広がった問題は、間をあけても思い出せた問題です。
+                </p>
+              </div>
+            )}
+
+            {/* The concept layer (JCE-192): whether each reading has settled, as facts of the reader's own
+                practice — varied companies, separate days, intervals held. It is a record of the learner,
+                never a score of a company, and no total is combined across the readings. */}
+            {CONCEPTS.some((c) => progress.concepts[c.id]) && (
+              <div className="rounded-md border border-border bg-card p-4 md:p-5">
+                <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">読み方の定着</p>
+                <ul className="figures mt-2 grid gap-1.5 text-sm leading-6">
+                  {CONCEPTS.filter((c) => progress.concepts[c.id]).map((c) => {
+                    const s = progress.concepts[c.id]!;
+                    return (
+                      <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span>{c.label}</span>
+                        <span className="font-bold" style={{ color: s.mastered ? "#1473b8" : undefined }}>
+                          {s.mastered ? `定着（${s.masteredAt ?? ""}）` : "学習中"}
+                          <span className="ml-2 font-normal text-muted-foreground">
+                            正解 {s.totalCorrect} 回／{s.companies.length > 0 ? `${s.companies.length} 社で` : `${s.authored.length} 問で`}
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  定着は、違う会社の問題で、違う日に正解し、間隔をあけても読めた読み方につきます。あなたの練習の記録であり、会社への評価ではありません。
                 </p>
               </div>
             )}
