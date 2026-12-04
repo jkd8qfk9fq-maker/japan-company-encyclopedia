@@ -486,6 +486,24 @@
       "sourceIds": [
         "yuho-2026"
       ]
+    },
+    {
+      "companyId": "hankyu-hanshin-holdings",
+      "relationship": "other-affiliated-company",
+      "description": "有価証券報告書が【関係会社の状況】で「その他の関係会社」に分類する会社です。議決権の被所有割合は22.7％（うち間接所有9.1％）で、大株主として22,807千株（13.58％）を保有しています。付随する取引として、当社は同社の完全子会社である阪急電鉄株式会社に建物を賃貸しています。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【関係会社の状況】"
+    },
+    {
+      "companyId": "subaru-enterprise",
+      "relationship": "subsidiary",
+      "description": "当社の連結子会社です。議決権の所有割合は54.2％（うち間接所有1.1％）で、不動産事業の道路事業を担っています。関係内容は「当社より建物を賃借」とされています。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【関係会社の状況】"
     }
   ],
   "sources": [
@@ -499,11 +517,7 @@
     }
   ],
   "status": {
-    "state": "needs-attention",
-    "notes": [
-      "relatedCompanies: TAXONOMY: relationship: 阪急阪神ホールディングス→東宝 / 実際の関係=有報が「その他の関係会社」に分類する資本関係（東宝の議決権の被所有割合22.7％、うち間接9.1％、大株主として22,807千株・13.58％）。付随する取引として東宝が完全子会社の阪急電鉄㈱に建物を賃貸している / 理由: RELATIONSHIP_KINDS に株主・親会社・その他の関係会社に当たる値が無く、business-partner は取引関係の値で資本関係を表せない。暫定=business-partner",
-      "relatedCompanies: TAXONOMY: relationship: 東宝→スバル興業 / 実際の関係=連結子会社（東宝の議決権の所有割合54.2％、うち間接1.1％）で、東宝の不動産事業の道路事業を担う。関係内容は「当社より建物を賃借」 / 理由: RELATIONSHIP_KINDS に親会社・子会社に当たる値が無く、business-partner は取引関係の値で資本関係を表せない。暫定=business-partner"
-    ]
+    "state": "published"
   },
   "updatedAt": "2026-10-02",
   "workforce": {
