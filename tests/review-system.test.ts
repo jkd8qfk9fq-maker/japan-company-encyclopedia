@@ -6,9 +6,9 @@ import { buildReviewSession, pickEasyVariation } from "../src/lib/review-session
 import { microProgressStore, type MicroProgress } from "../src/lib/storage/stores";
 
 /**
- * The review system's second layer (JCE-190): concepts, the mastery rule, the session builder's
+ * The review system's second layer (JCE-191): concepts, the mastery rule, the session builder's
  * substitution and interleaving, the retry loop's easier variation, the staged hints, and the store
- * migration that keeps a pre-JCE-190 record's schedules intact.
+ * migration that keeps a pre-JCE-191 record's schedules intact.
  */
 
 const q = (over: Partial<MicroQuestion> & { id: string }): MicroQuestion => ({
@@ -157,7 +157,7 @@ describe("staged hints", () => {
 });
 
 describe("store migration", () => {
-  it("reads a pre-JCE-190 record with its schedules intact and an empty concept layer", () => {
+  it("reads a pre-JCE-191 record with its schedules intact and an empty concept layer", () => {
     const raw = JSON.stringify({
       answers: { "margin-shift-x": { choice: "a", correct: true, day: "2026-11-20" } },
       lessons: { "pl-map": "2026-11-20" },

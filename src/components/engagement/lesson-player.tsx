@@ -97,7 +97,7 @@ function ExcerptTable({ table, figures = false }: { table: QuestionTable; figure
   );
 }
 
-/** What a session can add after a question is left (JCE-190): questions inserted right here, and questions appended at the end. */
+/** What a session can add after a question is left (JCE-191): questions inserted right here, and questions appended at the end. */
 type FollowUps = { insert?: MicroQuestion[]; append?: MicroQuestion[] };
 
 function PlayerRun({
@@ -117,7 +117,7 @@ function PlayerRun({
   onSessionAnswer: () => void;
   renderComplete: (session: { answered: number }) => React.ReactNode;
   /**
-   * Review mode only (JCE-190): after a question step is left, the session may grow — an easier
+   * Review mode only (JCE-191): after a question step is left, the session may grow — an easier
    * variation of the same reading inserted next, the missed question itself re-asked at the end.
    * Lesson steps are fixed, so lessons never pass this.
    */
@@ -164,7 +164,7 @@ function PlayerRun({
     const choice = isOrder ? (orderSel.length === q.options.length ? orderSel.join(",") : null) : selected;
     if (choice === null) return;
     // A retry step (the loop's re-ask) records against the question it re-asks, frozen: the schedule
-    // the miss set stands, and the concept tallies do not count the same session twice (JCE-190).
+    // the miss set stands, and the concept tallies do not count the same session twice (JCE-191).
     const { masteredNow } = recordMicroAnswer(q.id, { choice, correct: choice === q.answer }, {
       kind: q.kind,
       companyId: q.companyId,
@@ -180,7 +180,7 @@ function PlayerRun({
   const next = () => {
     setSelected(null);
     setOrderSel([]);
-    // The retry loop (JCE-190): leaving a question the session can still teach from grows the session —
+    // The retry loop (JCE-191): leaving a question the session can still teach from grows the session —
     // never for a follow-up step itself, and never for the re-ask, so a miss cannot cascade.
     let grew = false;
     if (q && stepKey && followUps && checked && !q.retryOf && !followUpKeys.has(stepKey)) {
@@ -243,7 +243,7 @@ function PlayerRun({
                 <ExcerptTable table={q.table} figures />
               </div>
             )}
-            {/* Staged hints (JCE-190): where to look, then what to compare — the reading's method, never
+            {/* Staged hints (JCE-191): where to look, then what to compare — the reading's method, never
                 the answer. Opening one is not marked down anywhere a reader can see; it only brings the
                 question's next review closer (src/lib/review-queue.ts). */}
             {!checked && stepKey && (() => {
@@ -532,7 +532,7 @@ export function ReviewPlayer() {
         setUnits(loaded);
         // The session is frozen at entry: answering a question reschedules it, and the run should not
         // shrink under the reader while they work through it. The universe the builder draws from is
-        // the course's questions plus the review pool's variations (JCE-190).
+        // the course's questions plus the review pool's variations (JCE-191).
         const byId = new Map<string, MicroQuestion>();
         for (const unit of loaded) for (const lesson of unit.lessons) for (const q of lesson.questions) byId.set(q.id, q);
         for (const q of pool) if (!byId.has(q.id)) byId.set(q.id, q);

@@ -4,7 +4,7 @@ import { buildMicroCourse, buildReviewPool } from "@/lib/micro-lessons";
 import { companyRepository } from "@/lib/repositories";
 
 /**
- * The review pool (JCE-190): the questions the review session draws variations of a due reading from —
+ * The review pool (JCE-191): the questions the review session draws variations of a due reading from —
  * the pools' unbound questions, fixed for a given build of the data like the course beside it.
  */
 export const dynamic = "force-static";

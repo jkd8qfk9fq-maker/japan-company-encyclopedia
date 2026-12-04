@@ -328,7 +328,7 @@ function TodayPlan({
   // `done` is the row's own completion and alone earns the check. `satisfied` is today's quota met
   // another way: it counts toward the 残り total but draws no check — the next lesson is by definition
   // not finished, and marking it （済み） read as if it were (audit part 1, minor 13).
-  // The order is the design's (JCE-190, after Duolingo's one adopted habit): the review first, so a
+  // The order is the design's (JCE-191, after Duolingo's one adopted habit): the review first, so a
   // returning reader's first success of the day is a remembering, then the next lesson, then the quiz.
   const rows: { key: string; href: string; label: string; detail: string; done: boolean; satisfied: boolean }[] = [
     {

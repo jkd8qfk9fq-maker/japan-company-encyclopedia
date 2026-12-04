@@ -279,7 +279,7 @@ export function TrainingHistory() {
               </div>
             )}
 
-            {/* The concept layer (JCE-190): whether each reading has settled, as facts of the reader's own
+            {/* The concept layer (JCE-191): whether each reading has settled, as facts of the reader's own
                 practice — varied companies, separate days, intervals held. It is a record of the learner,
                 never a score of a company, and no total is combined across the readings. */}
             {CONCEPTS.some((c) => progress.concepts[c.id]) && (

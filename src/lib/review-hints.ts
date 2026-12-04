@@ -1,7 +1,7 @@
 import type { MicroQuestion } from "@/lib/micro-lessons";
 
 /**
- * Staged hints (JCE-190, design 2026-12-04 §1.2). A question can be opened in stages: the first hint
+ * Staged hints (JCE-191, design 2026-12-04 §1.2). A question can be opened in stages: the first hint
  * says where to look, the second says what to compare. Both are built from the question's kind alone —
  * the method of the reading, stated in general — so a hint never carries a company fact and never
  * states the answer; the figures and the choice stay the reader's own work. (The design's third stage,

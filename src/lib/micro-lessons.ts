@@ -59,11 +59,11 @@ export type MicroQuestion = {
   /** The company the question is about — null for an authored structure question, which is about no company. */
   companyId: string | null;
   companyName?: string;
-  /** The primary industry of the company the question is about, carried from the pool question (JCE-190): the review session's cross-sector supply reads it. */
+  /** The primary industry of the company the question is about, carried from the pool question (JCE-191): the review session's cross-sector supply reads it. */
   industry?: string | null;
   /**
    * Set only on a client-side copy built by the review player: this step re-asks the question with this
-   * id at the end of the session it was missed in (the retry loop, JCE-190). Never in the served course.
+   * id at the end of the session it was missed in (the retry loop, JCE-191). Never in the served course.
    */
   retryOf?: string;
   /** The filing records the figures rest on. Empty for an authored structure question: it states no company fact. */
@@ -865,11 +865,11 @@ export function buildMicroCourse(pool: QuizQuestion[], lessonPool: LessonQuestio
   return UNITS.map(bind);
 }
 
-/** How many unbound questions of one kind the review pool carries at most (JCE-190). */
+/** How many unbound questions of one kind the review pool carries at most (JCE-191). */
 export const REVIEW_POOL_PER_KIND = 10;
 
 /**
- * The review pool (JCE-190, design §1.3): the questions the review session draws variations from —
+ * The review pool (JCE-191, design §1.3): the questions the review session draws variations from —
  * generated questions the course did not bind, plus the authored structure questions it did not bind
  * (the retired order questions stay out, as everywhere since JCE-145). The binding is the same pure
  * function of the pools as the course, capped per kind with the same industry-spreading preference, so

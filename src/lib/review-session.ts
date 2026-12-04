@@ -4,7 +4,7 @@ import { dueReviewIds, type ReviewState } from "@/lib/review-queue";
 import type { MicroProgress } from "@/lib/storage/stores";
 
 /**
- * The review session builder (JCE-190, design 2026-12-04 §1.3/§1.5/§2.5). The queue used to be a list
+ * The review session builder (JCE-191, design 2026-12-04 §1.3/§1.5/§2.5). The queue used to be a list
  * of questions: everything due, in one sitting, the same question asked again. It is now a queue of
  * concepts with the pools as its supply. A session takes at most `limit` due questions, most overdue
  * first; a due question in the middle intervals is met by a variation of the same reading — a different

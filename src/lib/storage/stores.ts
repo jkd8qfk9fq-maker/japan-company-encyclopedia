@@ -300,8 +300,8 @@ export type MicroProgress = {
   lessons: Record<string, string>;
   review: Record<string, ReviewState>;
   /**
-   * The concept layer (JCE-190): per-reading facts of practice, from which 定着 is derived. A record
-   * written before JCE-190 has no concepts key and reads as an empty record — the question schedules,
+   * The concept layer (JCE-191): per-reading facts of practice, from which 定着 is derived. A record
+   * written before JCE-191 has no concepts key and reads as an empty record — the question schedules,
    * answers and lesson days it does hold are carried over untouched.
    */
   concepts: Record<string, ConceptState>;
@@ -360,7 +360,7 @@ export const microProgressStore = createStore<MicroProgress>(STORAGE_KEYS.microP
 });
 
 export type MicroAnswerMeta = {
-  /** The reading the question practises and the company it is about, for the concept layer (JCE-190). */
+  /** The reading the question practises and the company it is about, for the concept layer (JCE-191). */
   kind: string;
   companyId: string | null;
   /** The answer was reached with a staged hint open: the schedule brings the question back sooner. */
@@ -407,7 +407,7 @@ export function recordMicroAnswer(
   return { masteredNow };
 }
 
-/** Mark that a variation stood in for this question once (JCE-190): it will not be substituted again until it is answered itself. */
+/** Mark that a variation stood in for this question once (JCE-191): it will not be substituted again until it is answered itself. */
 export function markReviewSubstituted(questionId: string): void {
   const current = microProgressStore.get();
   const state = current.review[questionId];

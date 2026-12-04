@@ -1,5 +1,5 @@
 /**
- * The concept layer of the review system (JCE-190, design 2026-12-04 §1.1/§1.4). Until now the review
+ * The concept layer of the review system (JCE-191, design 2026-12-04 §1.1/§1.4). Until now the review
  * queue held state per question only, so neither the reader nor the record could say "this reading has
  * settled". A concept is a bundle of readings — the kinds (and the authored questions) that practise the
  * same move on a filing — and the concept state is the second layer beside the per-question schedule:

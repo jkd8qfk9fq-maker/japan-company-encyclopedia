@@ -1,7 +1,7 @@
 import { addDays } from "@/lib/jst-dates";
 
 /**
- * The review queue (JCE-082, rebuilt in JCE-190): spaced repetition over six intervals. A question
+ * The review queue (JCE-082, rebuilt in JCE-191): spaced repetition over six intervals. A question
  * answered in a lesson comes back after a day; each time it is answered right it waits longer
  * (1 → 3 → 7 → 21 → 45 → 90 days), so a question that has been remembered for three weeks still
  * returns four times a year instead of graduating out of the reader's life. A wrong answer no longer
@@ -21,7 +21,7 @@ export type ReviewState = {
   /** The JST day (YYYY-MM-DD) from which the question is due again. */
   due: string;
   /**
-   * A variation of this question was served in its place once (JCE-190, design §1.3): until the
+   * A variation of this question was served in its place once (JCE-191, design §1.3): until the
    * question itself is answered again, the session builder will not substitute for it a second time,
    * so a question and its variations alternate instead of the question starving behind its own pool.
    */
