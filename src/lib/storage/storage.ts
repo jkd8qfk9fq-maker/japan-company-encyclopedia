@@ -48,6 +48,8 @@ export const STORAGE_KEYS = {
   predictions: "company-predictions",
   /** JCE-108: the reader closed the 分析訓練 install suggestion — it is not shown again in this browser. */
   trainingInstallDismissed: "training-install-dismissed",
+  /** JCE-188: the reader started the first course (初回3分コース) from the top page — when they started, and when they finished it. Browser only; nothing about the diagnosis itself is ever stored here. */
+  firstCourse: "first-course",
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
