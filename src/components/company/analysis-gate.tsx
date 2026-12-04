@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ANALYSIS_FEATURES_OPEN, analysisEntitled, applyPlan, bindEnteredCode, checkPlan, codeFromCookie, isValidCode, useAccountPending, usePlan } from "@/lib/plan";
+import { useLocalStore } from "@/hooks/use-local-store";
+import { trackEvent } from "@/lib/analytics/runtime";
+import { claimReportPreview, firstCourseStore, reportPreviewStore } from "@/lib/storage/stores";
 import { T } from "@/components/i18n/t";
 
 /**
@@ -125,6 +128,45 @@ export function AnalysisGate({ children }: { children: React.ReactNode }) {
  * preparation note below carries the state.
  */
 /**
+ * How the report inside ReportGate is being read (JCE-189): in full by a plan holder, or as the free
+ * preview of its first chapter. The report's own pieces read this — its later chapters, the meaning
+ * layer's gate and its print actions. Outside the report door the default is "full": the company
+ * page's meaning gate and every other reader of these components see exactly what they saw before.
+ */
+const ReportModeContext = createContext<"full" | "preview">("full");
+
+export function useReportMode(): "full" | "preview" {
+  return useContext(ReportModeContext);
+}
+
+/**
+ * A chapter past the first, while the preview is read (JCE-189): the chapter's place keeps a notice
+ * saying the rest opens with Premium. The chapter shell itself — its number, title and place in the
+ * table of contents — is rendered by CompanyReport either way; only the body is held back.
+ */
+export function ReportChapterGate({ children }: { children: React.ReactNode }) {
+  if (useReportMode() !== "preview") return <>{children}</>;
+  return (
+    <div className="rounded-md border border-border bg-paper p-5">
+      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+        <T m={{ ja: "この先はプレミアムで開きます。無料体験では、冒頭の「企業概要と要点」だけを表示しています。", en: "What follows opens with Premium. The free preview shows only the first chapter, “Company overview and key points”." }} />
+      </p>
+      <p className="mt-3 text-sm">
+        <Link href="/premium" className="underline underline-offset-4">
+          <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+/** The report's print actions and their links: part of a full read only, never of the preview (JCE-189). */
+export function ReportFullOnly({ children }: { children: React.ReactNode }) {
+  if (useReportMode() === "preview") return null;
+  return <>{children}</>;
+}
+
+/**
  * The door of the company report as a whole (JCE-171): the report is a premium page again — the operator
  * closed the report alone out of what JCE-075 had opened, leaving the other opened features as they are.
  * The entitlement is the analysis layer's own (`analysisEntitled`: the real ¥1,100 plan, server-checked;
@@ -138,11 +180,44 @@ export function AnalysisGate({ children }: { children: React.ReactNode }) {
  * JCE-173: the plan state now also carries the signed-in account's subscriptions (`usePlan` merges
  * them in), and the door waits for the account's first answer the same way — the judgement and the
  * destination are exactly JCE-171's; only the material the judgement reads has widened.
+ *
+ * JCE-189: one explicit exception to the door, decided by the operator — the free preview of the
+ * report's head. A reader without the plan who arrives with an intent to try (the first course's
+ * marker, a visit from the diagnosis site or from /premium, the `preview` URL parameter, or the
+ * intent the /premium page's own link stood) may read the first chapter of one company's report —
+ * one company per browser, recorded in this browser only (`report-preview`), on the same
+ * view-switch premise as every gate here. Later chapters show a notice in the body's place, the
+ * forecasts chapter stays as free as it already was, and no print action is offered. The company
+ * is read from this page's own path; the print page's path never matches, so the sheet itself is
+ * never a preview. A browser whose one company is another company gets JCE-171's answer, with a
+ * line saying the preview is one company only.
  */
+/** The report page's own company id, from its path; the print page's path never matches (JCE-189). */
+function previewCompanyIdFromPath(pathname: string | null): string | null {
+  const match = pathname?.match(/^\/companies\/([a-z0-9]+(?:-[a-z0-9]+)*)\/report$/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Whether this visit itself carries an intent to try the report's head (JCE-189), from what only
+ * the browser can see: the first course's marker, an arrival from the diagnosis site or from
+ * /premium (origins and paths only, never a value), or the `preview` parameter on the URL. The
+ * intent the /premium page's link stored is read with the preview record itself, in the gate.
+ * Client snapshot only — the server snapshot is "no intent", so the static HTML is unchanged.
+ */
+function visitHasPreviewIntent(): boolean {
+  if (firstCourseStore.get()) return true;
+  const referrer = document.referrer;
+  if (referrer.startsWith("https://shindan.kigyo-hyakka.com")) return true;
+  if (referrer.startsWith(`${window.location.origin}/premium`)) return true;
+  return new URLSearchParams(window.location.search).has("preview");
+}
+
 export function ReportGate({ children }: { children: React.ReactNode }) {
   const plan = usePlan();
   const entry = useCodeEntry();
   const router = useRouter();
+  const pathname = usePathname();
   const entitled = analysisEntitled(plan);
   const awaitingCheck = plan === null && codeFromCookie() !== null;
   // JCE-173: the account's first answer is another check that may still be arriving — while it is,
@@ -152,11 +227,55 @@ export function ReportGate({ children }: { children: React.ReactNode }) {
   // False through the server render and the first client paint (the static HTML is the free view,
   // as everywhere on this site), true from then on — the codebase's usual mount signal.
   const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  // JCE-189: the preview's judgement, derived once the plan's checks have settled — "pending"
+  // until then (the notice below stands, as it does for the checks), then "open" for the one free
+  // company, "spent" when another company already holds this browser's one preview, "claimable"
+  // for an intent-carrying visit that has not taken the slot yet, and "closed" for a visit with
+  // no intent to try.
+  const previewCompanyId = previewCompanyIdFromPath(pathname);
+  const previewRecord = useLocalStore(reportPreviewStore);
+  const visitIntent = useSyncExternalStore(subscribeNothing, visitHasPreviewIntent, () => false);
+  const settled = mounted && !awaitingCheck && !accountPending;
+  let preview: "pending" | "open" | "spent" | "claimable" | "closed" = "pending";
+  if (settled && !entitled) {
+    if (!previewCompanyId) preview = "closed";
+    else if (previewRecord?.companyId === previewCompanyId) preview = "open";
+    else if (previewRecord?.companyId) preview = "spent";
+    else if (visitIntent || previewRecord?.intentAt) preview = "claimable";
+    else preview = "closed";
+  }
+  // Taking the slot is a write to the browser's own record (and the one counted event), not state:
+  // the record's change re-renders the gate through the store, and the judgement above turns "open".
   useEffect(() => {
-    if (mounted && !entitled && !awaitingCheck && !accountPending) router.replace("/premium");
-  }, [mounted, entitled, awaitingCheck, accountPending, router]);
+    if (preview !== "claimable" || !previewCompanyId) return;
+    if (claimReportPreview(previewCompanyId) === "claimed") trackEvent("report_preview_open");
+  }, [preview, previewCompanyId]);
+  useEffect(() => {
+    if (settled && !entitled && (preview === "closed" || preview === "spent")) router.replace("/premium");
+  }, [settled, entitled, preview, router]);
 
   if (entitled) return <>{children}</>;
+
+  if (preview === "open") {
+    return (
+      <ReportModeContext.Provider value="preview">
+        <div className="border-b border-border bg-paper print:hidden">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5 text-xs leading-5 md:px-8">
+            <p>
+              <span className="font-semibold">
+                <T m={{ ja: "無料体験で読んでいます。", en: "You are reading the free preview." }} />
+              </span>{" "}
+              <T m={{ ja: "このレポートの冒頭（企業概要と要点）だけを、1社分だけ無料で表示しています。この先の章はプレミアムで開きます。", en: "Only the head of this report — its first chapter — is shown, free for one company. The chapters after it open with Premium." }} />
+            </p>
+            <Link href="/premium" className="inline-flex min-h-9 items-center font-medium underline underline-offset-4 hover:text-foreground">
+              <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
+            </Link>
+          </div>
+        </div>
+        {children}
+      </ReportModeContext.Provider>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-5 pt-10 pb-16 md:px-8">
@@ -165,6 +284,11 @@ export function ReportGate({ children }: { children: React.ReactNode }) {
       <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
         <T m={{ ja: "企業レポート（「この会社の今」の答えと分析、5期の数字・売上の内訳・業界の中での位置、印刷・PDF保存）は、プレミアム（有料β・月額1,100円）の範囲です。プレミアムの案内へ移動します。すでに申し込んだ方は、申し込み時のメールアドレスでログインすると、購入コードなしで開きます。購入コードを入力しても、このブラウザで開きます。", en: "Company reports (the answer to \"This Company Now\" and the analysis, five fiscal years of figures, the revenue breakdown, the position within the industry, and printing / PDF saving) are part of Premium (paid beta, ¥1,100 per month). You are being taken to the Premium page. If you have already subscribed, sign in with the address you subscribed with and the report opens with no code to enter; entering your purchase code also opens it in this browser." }} />
       </p>
+      {preview === "spent" && (
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+          <T m={{ ja: "無料体験は1社まで使えます。このブラウザでは、すでに別の会社で体験を使っています。続きはプレミアムで開きます。", en: "The free preview is for one company only, and this browser has already used it on another company. The rest opens with Premium." }} />
+        </p>
+      )}
       <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <Link href="/premium" className="underline underline-offset-4">
           <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
@@ -184,9 +308,14 @@ export function ReportGate({ children }: { children: React.ReactNode }) {
 export function MeaningGate({ children, fallback }: { children: React.ReactNode; fallback: React.ReactNode }) {
   const plan = usePlan();
   const entry = useCodeEntry();
+  const reportMode = useReportMode();
 
   if (analysisEntitled(plan)) return <>{children}</>;
   if (!ANALYSIS_FEATURES_OPEN) return <>{fallback}</>;
+  // JCE-189: inside the report's free preview, the first chapter — these sentences included — is
+  // the trial itself, so the answers render. On the company page there is no preview around this
+  // gate (the context's default), and nothing changes there.
+  if (reportMode === "preview") return <>{children}</>;
 
   return (
     <div className="print:hidden">
