@@ -3046,3 +3046,18 @@ JCE-171 §6 の実施分。/premium のスマホモックアップ画像（repor
 5. **帰属と注記**：カード内に「四半期ごとの値は計算値：決算短信（Powered by EDINET DB）・半期報告書・有価証券報告書の累計値からの差分（第1四半期は累計値そのもの）」と小さく明記する（JCE-049 の帰属表示と JCE-156 の集約方針に従い、注意書きの全文は /about#notes と四半期の動きセクションに置く）。
 
 **やらないこと**：四半期データの新規収集（既存データの範囲でのみ出す）、財務セクションの5期グラフと四半期の動き（累計）セクションの変更、累計のままの四半期チャート、年次とのトグル、四半期データの無い会社への推定値の表示。
+
+## JCE-185 — 2026-12-04: 漏斗計測イベントの追加（百科事典側）— learn_complete／prediction_set／article_to_diagnosis と、/premium 申込クリックへの begin_checkout
+
+**背景**：運営者のサービス分析（2026-12-04、不足1「漏斗の計測」）と解決案1の実装仕様。週次レビューで漏斗が2週連続オールゼロ（フォーム回答0・体験完了0・有料0）と報告されながら、サイト内の診断→体験→申込の段は測れていなかった。計測基盤（GA4＋同意ガード、JCE-056）はあるが、百科事典側のイベントは `begin_checkout`（旧¥390経路のみ）と `encyclopedia_to_diagnosis`（業界ページの1か所のみ）の2つだけだった。
+
+**実測**（2026-12-04、origin/main = JCE-184 時点のコード実読）：既存の `begin_checkout` の発火は `src/lib/plan.ts` の `startCheckout()` のみで、その唯一の呼び出し元は `premium-gate.tsx` の旧¥390購入ボタン。`PREMIUM_FEATURES_OPEN = true`（`src/lib/premium-open.ts`）の間 PremiumGate は子要素をそのまま返し、ボタンは描画されない。つまり現行の購入導線（¥1,100・/premium の Stripe 直接リンク）では `begin_checkout` は発火しておらず、イベント名を再利用しても旧経路と混ざらない。学習（レッスン完了）と予測（記録の確定）には計測イベントが無く、記事ページ（/articles 配下）には診断へのリンク自体が無かった。
+
+**決めること**：
+1. **イベントは名前だけ**（JCE-056 の不変条件を維持）：`TrackedEvent` に `learn_complete`、`prediction_set`、`article_to_diagnosis` を追加する。会社名・レッスン名・金額・回答などは一切載せない。同意なしでは送られない既存ガードの設計は変えない。
+2. **`learn_complete`**：レッスンの全問に答え、進捗記録（microProgress の lessons）に完了が初めて立つ瞬間に1回だけ送る（`lesson-player.tsx` の `recordMicroLessonDone` 呼び出し箇所）。再訪・復習では送らない。
+3. **`prediction_set`**：予測パネルで記録が実際に保存された直後に1回だけ送る（`prediction-panel.tsx`、`recordPrediction` が追加に成功した場合のみ）。
+4. **`article_to_diagnosis`**：記事ページの末尾（出典と数え方の後、READ NEXT の前）に企業タイプ診断へのリンクを1つ置き、そのクリックで送る（`article-view.tsx`、`TrackedLink` の流用）。発火はクリック単位、集計は GA4 のユーザー単位を正とする（解決案1の規律）。
+5. **`begin_checkout` の再利用**：/premium の申込リンク（Stripe 直接リンク）のクリックに付ける（`TrackedLink` の流用）。週次台帳では 2026-12-05 を基点とし、それ以前の同イベントは旧経路の残存として扱う。S5 は到達（/premium ページビュー）とクリック（begin_checkout）の2段階で記録する。
+
+**やらないこと**：診断サイト側のイベント追加（別 repo の作業として分ける）、GA4 のキーイベント指定・漏斗レポート・保持期間の変更（運営側の管理作業）、UTM の付与（運用側の作業）、beta-offer など /premium 以外の申込リンクへの計測追加、イベントへのパラメータ追加。

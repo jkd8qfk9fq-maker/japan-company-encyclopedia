@@ -11,6 +11,7 @@ import {
   type Verification,
 } from "@/lib/predictions";
 import { predictionsStore, recordPrediction } from "@/lib/storage/stores";
+import { trackEvent } from "@/lib/analytics/runtime";
 import { formatYen } from "@/lib/utils/format";
 import { F } from "@/components/i18n/figure";
 
@@ -122,9 +123,12 @@ export function PredictionPanel({ companyId, data }: { companyId: string; data: 
                     <button
                       key={direction}
                       type="button"
-                      onClick={() =>
-                        recordPrediction({ companyId, metric, direction, baselinePeriodEnd: latest.periodEnd, baselineFiscalYear: latest.fiscalYear })
-                      }
+                      onClick={() => {
+                        // JCE-185: the funnel's S4 — a name only, fired once when the record is actually saved.
+                        if (recordPrediction({ companyId, metric, direction, baselinePeriodEnd: latest.periodEnd, baselineFiscalYear: latest.fiscalYear })) {
+                          trackEvent("prediction_set");
+                        }
+                      }}
                       className="flex min-h-11 items-center justify-center rounded-md border border-border px-4 py-2 text-sm transition-colors hover:border-foreground"
                     >
                       {directionLabel(direction)}
