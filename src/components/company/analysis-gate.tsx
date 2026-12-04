@@ -192,9 +192,15 @@ export function ReportFullOnly({ children }: { children: React.ReactNode }) {
  * never a preview. A browser whose one company is another company gets JCE-171's answer, with a
  * line saying the preview is one company only.
  */
-/** The report page's own company id, from its path; the print page's path never matches (JCE-189). */
-function previewCompanyIdFromPath(pathname: string | null): string | null {
-  const match = pathname?.match(/^\/companies\/([a-z0-9]+(?:-[a-z0-9]+)*)\/report$/);
+/**
+ * The report page's own company id, from its path; the print page's path never matches (JCE-189).
+ * This site runs with `trailingSlash: true`, so `usePathname` hands the path with its trailing
+ * slash (`/companies/<id>/report/`) — the slash is optional here, or the id never matches and the
+ * preview reads "closed" for every visit (the JCE-189 fix recorded in decisions.md). Exported for
+ * the regression test in tests/report-gate.test.ts.
+ */
+export function previewCompanyIdFromPath(pathname: string | null): string | null {
+  const match = pathname?.match(/^\/companies\/([a-z0-9]+(?:-[a-z0-9]+)*)\/report\/?$/);
   return match ? match[1] : null;
 }
 
