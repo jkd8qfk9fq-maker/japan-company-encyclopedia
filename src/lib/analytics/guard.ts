@@ -135,4 +135,4 @@ export function cookieString(name: string, value: string, opts: { hostname: stri
 }
 
 /** Event names the site sends: a name only, never a value. */
-export type TrackedEvent = "begin_checkout" | "encyclopedia_to_diagnosis" | "learn_complete" | "prediction_set" | "article_to_diagnosis" | "course_complete" | "report_preview_open";
+export type TrackedEvent = "begin_checkout" | "encyclopedia_to_diagnosis" | "learn_complete" | "prediction_set" | "article_to_diagnosis" | "course_complete" | "report_preview_open" | "review_session_complete" | "concept_mastered" | "variation_served" | "track_start" | "track_complete";

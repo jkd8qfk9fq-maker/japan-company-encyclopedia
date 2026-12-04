@@ -1,6 +1,7 @@
 import { STORAGE_KEYS, parseRaw, read, write, remove, type StorageKey } from "./storage";
 import { addPrediction, type Prediction } from "@/lib/predictions";
 import { scheduleReview, type ReviewState } from "@/lib/review-queue";
+import { applyConceptAnswer, conceptOfQuestion, type ConceptState } from "@/lib/review-concepts";
 import { isConditions, type Conditions } from "@/lib/screening";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n";
 
@@ -298,9 +299,32 @@ export type MicroProgress = {
   answers: Record<string, MicroAnswer>;
   lessons: Record<string, string>;
   review: Record<string, ReviewState>;
+  /**
+   * The concept layer (JCE-190): per-reading facts of practice, from which 定着 is derived. A record
+   * written before JCE-190 has no concepts key and reads as an empty record — the question schedules,
+   * answers and lesson days it does hold are carried over untouched.
+   */
+  concepts: Record<string, ConceptState>;
 };
 
-const emptyMicroProgress: MicroProgress = { answers: {}, lessons: {}, review: {} };
+const emptyMicroProgress: MicroProgress = { answers: {}, lessons: {}, review: {}, concepts: {} };
+
+const parseConceptState = (value: unknown): ConceptState | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const v = value as Partial<ConceptState>;
+  const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
+  return {
+    companies: isStringArray(v.companies) ? v.companies.filter((id) => ID_PATTERN.test(id)).slice(-16) : [],
+    authored: isStringArray(v.authored) ? v.authored.filter((id) => ID_PATTERN.test(id)).slice(-24) : [],
+    days: isStringArray(v.days) ? v.days.filter((d) => DAY.test(d)).slice(-12) : [],
+    totalCorrect: count(v.totalCorrect),
+    totalWrong: count(v.totalWrong),
+    streak: count(v.streak),
+    bestStage: count(v.bestStage),
+    mastered: v.mastered === true,
+    ...(typeof v.masteredAt === "string" && DAY.test(v.masteredAt) ? { masteredAt: v.masteredAt } : {}),
+  };
+};
 
 export const microProgressStore = createStore<MicroProgress>(STORAGE_KEYS.microProgress, emptyMicroProgress, (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -320,20 +344,75 @@ export const microProgressStore = createStore<MicroProgress>(STORAGE_KEYS.microP
   if (v.review && typeof v.review === "object") {
     for (const [id, s] of Object.entries(v.review)) {
       const x = s as Partial<ReviewState>;
-      if (typeof x?.stage === "number" && Number.isFinite(x.stage) && typeof x.due === "string" && DAY.test(x.due)) review[id] = { stage: Math.max(0, Math.floor(x.stage)), due: x.due };
+      if (typeof x?.stage === "number" && Number.isFinite(x.stage) && typeof x.due === "string" && DAY.test(x.due)) {
+        review[id] = { stage: Math.max(0, Math.floor(x.stage)), due: x.due, ...(x.sub === true ? { sub: true } : {}) };
+      }
     }
   }
-  return { answers, lessons, review };
+  const concepts: Record<string, ConceptState> = {};
+  if (v.concepts && typeof v.concepts === "object") {
+    for (const [id, s] of Object.entries(v.concepts)) {
+      const parsed = parseConceptState(s);
+      if (parsed) concepts[id] = parsed;
+    }
+  }
+  return { answers, lessons, review, concepts };
 });
 
-export function recordMicroAnswer(questionId: string, answer: { choice: string; correct: boolean }): void {
+export type MicroAnswerMeta = {
+  /** The reading the question practises and the company it is about, for the concept layer (JCE-190). */
+  kind: string;
+  companyId: string | null;
+  /** The answer was reached with a staged hint open: the schedule brings the question back sooner. */
+  hintUsed?: boolean;
+  /** The in-session retry of a question missed earlier in the same session: its schedule stands. */
+  freeze?: boolean;
+};
+
+/**
+ * Record one answer of the micro-lesson layer. The first answer is the one the record keeps (as in the
+ * course), but every answer — the first in a lesson, and each one in the review queue — moves the
+ * question's next review, and folds into the concept layer the question practises. Returns the ids of
+ * the concepts this answer settled (定着）, so the caller can mark the moment; a frozen retry answer
+ * (the retry loop's re-ask) moves neither the schedule nor the concept tallies.
+ */
+export function recordMicroAnswer(
+  questionId: string,
+  answer: { choice: string; correct: boolean },
+  meta?: MicroAnswerMeta,
+): { masteredNow: string[] } {
   const day = jstToday();
   const current = microProgressStore.get();
   const answers = current.answers[questionId] ? current.answers : { ...current.answers, [questionId]: { ...answer, day } };
-  // Every answer — the first in a lesson, and each one in the review queue — moves the question's next review.
-  const review = { ...current.review, [questionId]: scheduleReview(current.review[questionId], answer.correct, day) };
-  microProgressStore.set({ ...current, answers, review });
+  const next = scheduleReview(current.review[questionId], answer.correct, day, { hintUsed: meta?.hintUsed, freeze: meta?.freeze });
+  const review = { ...current.review, [questionId]: next };
+  let concepts = current.concepts;
+  let masteredNow: string[] = [];
+  if (meta && !meta.freeze) {
+    const concept = conceptOfQuestion({ id: questionId, kind: meta.kind, companyId: meta.companyId });
+    if (concept) {
+      const applied = applyConceptAnswer(concepts[concept.id], {
+        questionId,
+        companyId: meta.companyId,
+        correct: answer.correct,
+        day,
+        stage: next.stage,
+      });
+      concepts = { ...concepts, [concept.id]: applied.state };
+      if (applied.masteredNow) masteredNow = [concept.id];
+    }
+  }
+  microProgressStore.set({ ...current, answers, review, concepts });
   recordActivity(day);
+  return { masteredNow };
+}
+
+/** Mark that a variation stood in for this question once (JCE-190): it will not be substituted again until it is answered itself. */
+export function markReviewSubstituted(questionId: string): void {
+  const current = microProgressStore.get();
+  const state = current.review[questionId];
+  if (!state || state.sub) return;
+  microProgressStore.set({ ...current, review: { ...current.review, [questionId]: { ...state, sub: true } } });
 }
 
 export function recordMicroLessonDone(lessonId: string): void {

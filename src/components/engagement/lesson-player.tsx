@@ -8,10 +8,12 @@ import { courseFraction, LEARN, lessonDone, nextLessonId, POINTS, pointsBreakdow
 import type { QuestionTable } from "@/lib/lesson-questions";
 import type { MicroLesson, MicroQuestion, MicroUnit } from "@/lib/micro-lessons";
 import { verifyPrediction, type PredictionData } from "@/lib/predictions";
+import { hintsForQuestion } from "@/lib/review-hints";
 import { dueReviewIds } from "@/lib/review-queue";
-import { jstToday, microProgressStore, predictionsStore, recordMicroAnswer, recordMicroLessonDone } from "@/lib/storage/stores";
+import { buildReviewSession, pickEasyVariation, REVIEW_SESSION_LIMIT } from "@/lib/review-session";
+import { jstToday, markReviewSubstituted, microProgressStore, predictionsStore, recordMicroAnswer, recordMicroLessonDone } from "@/lib/storage/stores";
 import { trackEvent } from "@/lib/analytics/runtime";
-import { loadLessons, loadPredictions } from "./load";
+import { loadLessons, loadPredictions, loadReviewPool } from "./load";
 import { LearnButton, ProgressRing } from "./learn-ui";
 import { F } from "@/components/i18n/figure";
 import { T } from "@/components/i18n/t";
@@ -95,13 +97,17 @@ function ExcerptTable({ table, figures = false }: { table: QuestionTable; figure
   );
 }
 
+/** What a session can add after a question is left (JCE-190): questions inserted right here, and questions appended at the end. */
+type FollowUps = { insert?: MicroQuestion[]; append?: MicroQuestion[] };
+
 function PlayerRun({
-  steps,
+  steps: initialSteps,
   accent,
   backHref,
   prefilled,
   onSessionAnswer,
   renderComplete,
+  followUps,
 }: {
   steps: Step[];
   accent: UnitStyle;
@@ -110,12 +116,21 @@ function PlayerRun({
   prefilled: boolean;
   onSessionAnswer: () => void;
   renderComplete: (session: { answered: number }) => React.ReactNode;
+  /**
+   * Review mode only (JCE-190): after a question step is left, the session may grow — an easier
+   * variation of the same reading inserted next, the missed question itself re-asked at the end.
+   * Lesson steps are fixed, so lessons never pass this.
+   */
+  followUps?: (q: MicroQuestion, correct: boolean, sessionIds: ReadonlySet<string>) => FollowUps | null;
 }) {
   const progress = useLocalStore(microProgressStore);
+  const [steps, setSteps] = useState<Step[]>(initialSteps);
   const [idx, setIdx] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [orderSel, setOrderSel] = useState<string[]>([]);
   const [checkedHere, setCheckedHere] = useState<Record<string, boolean>>({});
+  const [hintLevels, setHintLevels] = useState<Record<string, number>>({});
+  const [followUpKeys, setFollowUpKeys] = useState<ReadonlySet<string>>(new Set());
   const [sessionAnswered, setSessionAnswered] = useState(0);
   const [finished, setFinished] = useState(false);
   // The verdict panel sits in the flow under the question (major 6): as a sticky overlay it covered
@@ -125,13 +140,16 @@ function PlayerRun({
 
   const step = steps[idx];
   const q = step?.kind === "question" ? step.q : null;
-  const stored = q ? progress.answers[q.id] : undefined;
-  const checked = q ? (checkedHere[q.id] ?? (prefilled ? Boolean(stored) : false)) : false;
+  // A step's own key: the retry loop re-asks a question inside the same session, so the question's id
+  // alone cannot key the per-step state — the re-ask carries `retryOf` and keys apart from the first ask.
+  const stepKey = q ? (q.retryOf ? `${q.id}#retry` : q.id) : null;
+  const stored = q && !q.retryOf ? progress.answers[q.id] : undefined;
+  const checked = q ? (checkedHere[stepKey!] ?? (prefilled ? Boolean(stored) : false)) : false;
   // An order question (JCE-090) is answered by arranging every option: the choice, in the store and in
   // the verdict alike, is the arranged ids joined by "," — the same string shape a single choice uses.
   const isOrder = q?.format === "order";
-  const orderShown: string[] = q && isOrder ? (checkedHere[q.id] ? orderSel : prefilled && checked ? (stored?.choice ? stored.choice.split(",") : []) : orderSel) : [];
-  const shownChoice = q ? (isOrder ? (orderShown.length ? orderShown.join(",") : null) : checkedHere[q.id] ? selected : prefilled && checked ? (stored?.choice ?? null) : selected) : null;
+  const orderShown: string[] = q && isOrder ? (checkedHere[stepKey!] ? orderSel : prefilled && checked ? (stored?.choice ? stored.choice.split(",") : []) : orderSel) : [];
+  const shownChoice = q ? (isOrder ? (orderShown.length ? orderShown.join(",") : null) : checkedHere[stepKey!] ? selected : prefilled && checked ? (stored?.choice ?? null) : selected) : null;
   const correct = q ? shownChoice !== null && shownChoice === q.answer : false;
 
   useEffect(() => {
@@ -142,11 +160,19 @@ function PlayerRun({
   if (!step) return null;
 
   const check = () => {
-    if (!q) return;
+    if (!q || !stepKey) return;
     const choice = isOrder ? (orderSel.length === q.options.length ? orderSel.join(",") : null) : selected;
     if (choice === null) return;
-    recordMicroAnswer(q.id, { choice, correct: choice === q.answer });
-    setCheckedHere((m) => ({ ...m, [q.id]: true }));
+    // A retry step (the loop's re-ask) records against the question it re-asks, frozen: the schedule
+    // the miss set stands, and the concept tallies do not count the same session twice (JCE-190).
+    const { masteredNow } = recordMicroAnswer(q.id, { choice, correct: choice === q.answer }, {
+      kind: q.kind,
+      companyId: q.companyId,
+      hintUsed: (hintLevels[stepKey] ?? 0) > 0,
+      freeze: Boolean(q.retryOf),
+    });
+    if (masteredNow.length > 0) trackEvent("concept_mastered");
+    setCheckedHere((m) => ({ ...m, [stepKey]: true }));
     setSessionAnswered((n) => n + 1);
     onSessionAnswer();
   };
@@ -154,7 +180,21 @@ function PlayerRun({
   const next = () => {
     setSelected(null);
     setOrderSel([]);
-    if (idx + 1 >= steps.length) setFinished(true);
+    // The retry loop (JCE-190): leaving a question the session can still teach from grows the session —
+    // never for a follow-up step itself, and never for the re-ask, so a miss cannot cascade.
+    let grew = false;
+    if (q && stepKey && followUps && checked && !q.retryOf && !followUpKeys.has(stepKey)) {
+      const sessionIds = new Set(steps.flatMap((s) => (s.kind === "question" ? [s.q.id] : [])));
+      const extra = followUps(q, correct, sessionIds);
+      if (extra && ((extra.insert?.length ?? 0) > 0 || (extra.append?.length ?? 0) > 0)) {
+        grew = true;
+        const insertSteps: Step[] = (extra.insert ?? []).map((x) => ({ kind: "question", q: x }));
+        const appendSteps: Step[] = (extra.append ?? []).map((x) => ({ kind: "question", q: x }));
+        setFollowUpKeys((keys) => new Set([...keys, ...(extra.insert ?? []).map((x) => x.id)]));
+        setSteps((current) => [...current.slice(0, idx + 1), ...insertSteps, ...current.slice(idx + 1), ...appendSteps]);
+      }
+    }
+    if (!grew && idx + 1 >= steps.length) setFinished(true);
     else setIdx(idx + 1);
   };
 
@@ -203,6 +243,33 @@ function PlayerRun({
                 <ExcerptTable table={q.table} figures />
               </div>
             )}
+            {/* Staged hints (JCE-190): where to look, then what to compare — the reading's method, never
+                the answer. Opening one is not marked down anywhere a reader can see; it only brings the
+                question's next review closer (src/lib/review-queue.ts). */}
+            {!checked && stepKey && (() => {
+              const hints = hintsForQuestion(q);
+              const level = hintLevels[stepKey] ?? 0;
+              if (hints.length === 0) return null;
+              return (
+                <div className="mt-4">
+                  {hints.slice(0, level).map((hint, i) => (
+                    <p key={i} className="mt-2 rounded-2xl px-4 py-3 text-sm leading-6" style={{ backgroundColor: LEARN.track, color: LEARN.ink }}>
+                      <span className="font-bold" style={{ color: LEARN.navy }}>ヒント{i + 1}：</span>{hint}
+                    </p>
+                  ))}
+                  {level < hints.length && (
+                    <button
+                      type="button"
+                      onClick={() => setHintLevels((m) => ({ ...m, [stepKey]: level + 1 }))}
+                      className="mt-2 min-h-11 rounded-full border-2 px-4 text-sm font-bold"
+                      style={{ borderColor: LEARN.line, color: LEARN.navy }}
+                    >
+                      {level === 0 ? "ヒントを見る" : "もう一段ヒントを見る"}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             {isOrder ? (
               <div className="mt-5 grid gap-4">
                 <div>
@@ -456,21 +523,33 @@ export function ReviewPlayer() {
   const [failed, setFailed] = useState(false);
   const predictions = useLocalStore(predictionsStore);
   const [today] = useState(() => jstToday());
-  const [dueSnapshot, setDueSnapshot] = useState<MicroQuestion[] | null>(null);
+  const [session, setSession] = useState<{ items: MicroQuestion[]; universe: MicroQuestion[]; dueTotal: number } | null>(null);
+  const firedRef = useRef(false);
 
   useEffect(() => {
-    loadLessons().then(
-      (loaded) => {
+    Promise.all([loadLessons(), loadReviewPool().catch(() => [] as MicroQuestion[])]).then(
+      ([loaded, pool]) => {
         setUnits(loaded);
-        // The due list is frozen at entry: answering a question reschedules it, and the run should not
-        // shrink under the reader while they work through it.
+        // The session is frozen at entry: answering a question reschedules it, and the run should not
+        // shrink under the reader while they work through it. The universe the builder draws from is
+        // the course's questions plus the review pool's variations (JCE-190).
         const byId = new Map<string, MicroQuestion>();
         for (const unit of loaded) for (const lesson of unit.lessons) for (const q of lesson.questions) byId.set(q.id, q);
-        setDueSnapshot(
-          dueReviewIds(microProgressStore.get().review, today)
-            .map((id) => byId.get(id))
-            .filter((q): q is MicroQuestion => Boolean(q)),
-        );
+        for (const q of pool) if (!byId.has(q.id)) byId.set(q.id, q);
+        const universe = [...byId.values()];
+        const built = buildReviewSession(microProgressStore.get(), today, universe);
+        // A substitution is recorded as it is served: the due question will not be substituted again
+        // until it has been answered itself, and the variation's serving is counted (a name only).
+        if (!firedRef.current) {
+          firedRef.current = true;
+          for (const item of built.items) {
+            if (item.substitutedFor) {
+              markReviewSubstituted(item.substitutedFor);
+              trackEvent("variation_served");
+            }
+          }
+        }
+        setSession({ items: built.items.map((item) => item.q), universe, dueTotal: built.dueTotal });
       },
       () => setFailed(true),
     );
@@ -478,11 +557,11 @@ export function ReviewPlayer() {
   }, [today]);
 
   if (failed) return <p className="text-sm" style={{ color: LEARN.muted }}>復習を読み込めませんでした。</p>;
-  if (!units || !dueSnapshot) return <p className="text-sm" style={{ color: LEARN.muted }}>復習を用意しています…</p>;
+  if (!units || !session) return <p className="text-sm" style={{ color: LEARN.muted }}>復習を用意しています…</p>;
 
   const verifiedCount = predData ? predictions.filter((p) => predData[p.companyId] && verifyPrediction(p, predData[p.companyId]).status === "verified").length : 0;
 
-  if (dueSnapshot.length === 0) {
+  if (session.dueTotal === 0) {
     return (
       <CompleteShell title="いまの復習はありません">
         <p className="text-center text-sm leading-6" style={{ color: LEARN.ink }}>
@@ -495,11 +574,12 @@ export function ReviewPlayer() {
     );
   }
 
-  const steps: Step[] = dueSnapshot.map((q) => ({ kind: "question", q }));
+  const steps: Step[] = session.items.map((q) => ({ kind: "question", q }));
   return (
     <div>
       <p className="mb-4 flex items-center gap-2 text-sm font-bold" style={{ color: LEARN.muted }}>
-        <Clock className="size-4" /> 復習キュー（{dueSnapshot.length}問）
+        <Clock className="size-4" /> 今日の復習（{session.items.length}問）
+        {session.dueTotal > session.items.length && <span>・時期が来ている問題は {session.dueTotal} 問あります</span>}
       </p>
       <PlayerRun
         steps={steps}
@@ -507,15 +587,47 @@ export function ReviewPlayer() {
         backHref="/learn"
         prefilled={false}
         onSessionAnswer={() => {}}
+        followUps={(q, correct, sessionIds) => {
+          if (correct) return null;
+          // The retry loop (design §1.5): an easier variation of the same reading next, and the missed
+          // question itself once more at the end of the session. Its schedule stands as the miss set it.
+          const easy = pickEasyVariation(q, session.universe, sessionIds);
+          return { insert: easy ? [easy] : [], append: [{ ...q, retryOf: q.id }] };
+        }}
         renderComplete={({ answered }) => (
-          <CompleteShell title="復習が終わりました">
-            <PointsCard total={pointsBreakdown(microProgressStore.get(), verifiedCount, units).total} rows={[{ label: `復習で答えた（${answered}問 × ${POINTS.answer}）`, points: answered * POINTS.answer }]} />
-            <Link href="/learn" className={nextActionClass} style={{ backgroundColor: LEARN.cta, boxShadow: `0 4px 0 ${LEARN.ctaDark}` }}>
-              学習ホームへ戻る
-            </Link>
-          </CompleteShell>
+          <ReviewComplete answered={answered} units={units} verifiedCount={verifiedCount} universe={session.universe} today={today} />
         )}
       />
     </div>
+  );
+}
+
+function ReviewComplete({ answered, units, verifiedCount, universe, today }: { answered: number; units: MicroUnit[]; verifiedCount: number; universe: MicroQuestion[]; today: string }) {
+  const fired = useRef(false);
+  useEffect(() => {
+    if (fired.current) return;
+    fired.current = true;
+    trackEvent("review_session_complete");
+  }, []);
+  const now = microProgressStore.get();
+  const universeIds = new Set(universe.map((q) => q.id));
+  const remaining = dueReviewIds(now.review, today).filter((id) => universeIds.has(id)).length;
+  return (
+    <CompleteShell title="復習が終わりました">
+      <PointsCard total={pointsBreakdown(now, verifiedCount, units).total} rows={[{ label: `復習で答えた（${answered}問 × ${POINTS.answer}）`, points: answered * POINTS.answer }]} />
+      {remaining > 0 && (
+        <>
+          <p className="figures text-center text-sm leading-6" style={{ color: LEARN.ink }}>
+            時期が来ている問題は、あと {remaining} 問あります。1セッションは {REVIEW_SESSION_LIMIT} 問までで、残りは次に回ります。
+          </p>
+          <a href="/learn/review" className={nextActionClass} style={{ backgroundColor: LEARN.cta, boxShadow: `0 4px 0 ${LEARN.ctaDark}` }}>
+            続けて復習する
+          </a>
+        </>
+      )}
+      <Link href="/learn" className={nextActionClass} style={{ backgroundColor: LEARN.cta, boxShadow: `0 4px 0 ${LEARN.ctaDark}` }}>
+        学習ホームへ戻る
+      </Link>
+    </CompleteShell>
   );
 }
