@@ -40,7 +40,7 @@ export const CONCEPTS: Concept[] = [
     id: "stages-map",
     label: "段階の地図（5つの利益の並びと段の差）",
     kinds: ["relation-stages"],
-    authoredIds: ["diff-revenue-gross", "diff-gross-operating", "diff-operating-ordinary", "diff-ordinary-net", "diff-pretax-net", "classify-interest", "concept-red-stage"],
+    authoredIds: ["diagram-first-step", "diff-revenue-gross", "diff-gross-operating", "diff-operating-ordinary", "diff-ordinary-net", "diff-pretax-net", "classify-interest", "concept-red-stage"],
   },
   { id: "margin", label: "利益率とその変化", kinds: ["margin-shift"], authoredIds: [] },
   { id: "stage-driver", label: "どの段が動かしたか", kinds: ["stage-driver"], authoredIds: [] },

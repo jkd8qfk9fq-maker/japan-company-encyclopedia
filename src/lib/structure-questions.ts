@@ -84,6 +84,24 @@ export const STRUCTURE_QUESTIONS: AuthoredQuestion[] = [
 
   // --- 差の内訳: what sits between two stages. -------------------------------------------------------
   {
+    // The diagram-confirmation question (JCE-193): the first question of the whole course asks the
+    // reader to confirm the shape of the diagram the lesson has just shown — what is subtracted first
+    // — before any question asks them to name what a difference is made of. Recognition against a
+    // picture in front of them, not recall: the calibration the analysis prescribed for the entry.
+    id: "diagram-first-step",
+    kind: "stage-diff",
+    prompt: "損益計算書の段階の図で、売上高から最初に引かれるのは、どれでしょう？",
+    options: [
+      { id: "cost", label: "売上原価" },
+      { id: "sga", label: "販売費及び一般管理費（販管費）" },
+      { id: "non-operating", label: "営業外損益" },
+      { id: "tax", label: "法人税等" },
+    ],
+    answer: "cost",
+    explain: "図の並びの確認です。売上高から売上原価を引いた残りが売上総利益（粗利）で、販管費はその次に引かれます。営業外損益は営業利益の後に足し引きされ、法人税等は最後の段で引かれます。この「引く順番」の形が、損益計算書の地図です。",
+    sourceTitle: PL,
+  },
+  {
     id: "diff-revenue-gross",
     kind: "stage-diff",
     prompt: "売上高と売上総利益（粗利）の差になっているのは、どれでしょう？",
