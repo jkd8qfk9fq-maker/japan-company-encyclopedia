@@ -3206,3 +3206,11 @@ JCE-171 §6 の実施分。/premium のスマホモックアップ画像（repor
 - **注記つき公開16社**: advanex（5998、船橋電子の完全子会社化と事業の全部の譲受について沿革の記載を並記）、amada（6113、親会社等の有無について各節の印字を並記し、本登録に親会社を記載していないことを明示）、and-st-hd（2685、期末店舗数について地域別販売実績の表の印字を並記）、bluememe（4069、株式分割と期首仮定の算定等の事実）、creal（2998、主要な顧客の記載の範囲等の事実）、cybertrust-japan（4498、株式分割2件と期首仮定の算定等の事実）、exawizards（4259、株式分割と期首仮定の算定等の事実）、kyoto-tool（5966、完全子会社2社の吸収合併が2026年10月1日に効力発生した事実等）、m-mart（4380、株式分割が2026年8月1日に効力発生した事実等）、nippon-kayaku（4272、富士薬品の医薬品製造事業の一部を承継する会社の株式取得を決議した事実等）、openwork（5139、株式分割2件等の事実）、prime-strategy（5250、株式分割等の事実を記録し、関連リンクの GMO への関係を parent へ変更）、rebase（5138、株式分割と期首仮定の算定等の事実）、rorze（6323、株式分割と分割を仮定した算定等の事実）、secure（4264、株式分割と期首仮定の算定等の事実）、seiwa-holdings（株式分割等の事実）。
 - **保留継続**: ai-storm（3719、訂正で登録数値が置き換わり財務の再登録が必要）、ambition-dx-holdings（3300）、amita-holdings（2195）、amuse（4301）、broadmedia（4347、公開買付け期間中〜2026年12月14日）、maruichi（8228）、nabtesco（6268）、ne（441A）、nsk（6471、統合の進展待ち）。adventure（6030）と allied-architects（6081）は EDINET 本文の確認で別途解決し v13 バッチで公開する。
 - **ゲート**: 対象16社とも content:validate-file 合格。tests/release.test.ts 全合格。ブランチ上の公開企業数は 3,628社（3,612 + 本バッチ16）。全スイートの権威ゲートは公開時の PR の CI とする。
+## JCE-197 — 2026-12-05: D-COMPLEX 12社の解決 — 注記つき公開11社・published 昇格1社（v11バッチ）
+
+運営者指示（2026-12-04 22:35「進めて」）による作業層の継続公開、第6弾。複合的な保留理由について、事実の記録だけの注記に書き換えて公開した。調査の詳細は登録系 goal の hidden_files/resolution-2026-12-04/wave2/dcomplex-2.md。
+
+- **注記つき公開11社**: fabrica-holdings（4193）、fitcrew（469A）、globalway（3936）、hitomile（7686）、human-made（456A）、j-e-t（6228）、japan-animal-referral-medical-center（6039）、japan-systembank（5530）、kitazato（368A）、kyb（7242）はいずれも株式分割と期首に行われたと仮定した指標の算定等の事実を注記に記録した。kuradashi（5884）は、期間後の子会社化（中村商事の全株式取得・みとわの株式取得契約）等の事実を注記に記録した。
+- **published 昇格1社**: kose-holdings（4922）。条件だった financials.note 2件の転記を満たし、status 注記は解消したため published へ昇格した。
+- **保留継続**: global-security-experts（4417、公開買付け期間中〜2026年12月15日）、ibokin（5699、一次資料の追加確認が必要）。
+- **ゲート**: 対象12社とも content:validate-file 合格。tests/release.test.ts 全合格。ブランチ上の公開企業数は 3,640社（3,628 + 本バッチ12）。全スイートの権威ゲートは公開時の PR の CI とする。
