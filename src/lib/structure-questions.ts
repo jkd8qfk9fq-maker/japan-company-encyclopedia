@@ -84,7 +84,7 @@ export const STRUCTURE_QUESTIONS: AuthoredQuestion[] = [
 
   // --- 差の内訳: what sits between two stages. -------------------------------------------------------
   {
-    // The diagram-confirmation question (JCE-195): the first question of the whole course asks the
+    // The diagram-confirmation question (JCE-197): the first question of the whole course asks the
     // reader to confirm the shape of the diagram the lesson has just shown — what is subtracted first
     // — before any question asks them to name what a difference is made of. Recognition against a
     // picture in front of them, not recall: the calibration the analysis prescribed for the entry.
