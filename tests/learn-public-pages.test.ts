@@ -7,10 +7,10 @@ import { findPublicLesson, LESSON_CATALOG, MICRO_LESSON_IDS } from "../src/lib/m
  * carry no question material — prompts, answers and explanations stay in the app.
  */
 describe("LESSON_CATALOG (public reading pages)", () => {
-  it("covers all 35 lessons, in course order, across 8 units", () => {
-    expect(LESSON_CATALOG).toHaveLength(8);
+  it("covers all 39 lessons, in course order, across 9 units", () => {
+    expect(LESSON_CATALOG).toHaveLength(9);
     expect(LESSON_CATALOG.flatMap((u) => u.lessons.map((l) => l.id))).toEqual(MICRO_LESSON_IDS);
-    expect(MICRO_LESSON_IDS).toHaveLength(35);
+    expect(MICRO_LESSON_IDS).toHaveLength(39);
   });
 
   it("carries the full reading for every lesson", () => {
@@ -42,9 +42,9 @@ describe("LESSON_CATALOG (public reading pages)", () => {
     expect(first?.lesson.id).toBe(MICRO_LESSON_IDS[0]);
     expect(first?.prev).toBeNull();
     expect(first?.next?.id).toBe(MICRO_LESSON_IDS[1]);
-    const last = findPublicLesson(MICRO_LESSON_IDS[34]!);
+    const last = findPublicLesson(MICRO_LESSON_IDS[38]!);
     expect(last?.next).toBeNull();
-    expect(last?.prev?.id).toBe(MICRO_LESSON_IDS[33]);
+    expect(last?.prev?.id).toBe(MICRO_LESSON_IDS[37]);
     expect(findPublicLesson("no-such-lesson")).toBeNull();
   });
 });

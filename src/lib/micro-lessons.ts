@@ -117,6 +117,72 @@ type LessonSpec = {
   slots: ({ from: "pool" | "lesson"; kind: string; count: number } | { from: "authored"; questionId: string })[];
 };
 
+/**
+ * The entry unit (JCE-195, design phase 2): before any statement is read, the reader meets companies
+ * themselves — what a company sells, how big it is, what its sales are made of and where, and how the
+ * current year is moving. Its material is the comparison pool the twelve-step course (JCE-072) already
+ * draws from, re-bound as the main course's lowest rung, so the course now starts one level below the
+ * profit map: a first-time reader's first questions are about companies, not about the names of the
+ * stages. The questions are the pool's own, with their citations; the unit adds only its prose.
+ */
+const UNIT_ZERO: { id: string; title: string; level: string; intro: string; lessons: LessonSpec[] } = {
+  id: "meeting-companies",
+  title: "会社と出会う：何を売っている会社か",
+  level: "入門級（前段）",
+  intro: "決算書の読み方の前に、会社そのものと出会う単元です。何を売っている会社か、大きさはどれくらいか、売上の中身と広がりはどうか——実在の上場企業の事業の説明と印字値で確かめます。ここで出会った会社が、この先の単元で読む表の主になります。",
+  lessons: [
+    {
+      id: "what-they-sell",
+      title: "その会社は、何を売っているか",
+      minutes: 5,
+      body: [
+        "会社を読む最初の一歩は、「何を売っている会社か」を言葉で言えることです。有価証券報告書の「事業の内容」には、会社自身の言葉で事業が書かれています。名前を知っている会社でも、実際に何を売っているかは、読んでみると意外なことがあります。",
+        "ここでは、事業の説明から、その会社を見分けます。説明文の核になる事業の言葉——何を作り、何を売り、誰に届けているか——を拾うのが、この読み方です。",
+      ],
+      slots: [
+        { from: "pool", kind: "describe", count: 2 },
+      ],
+    },
+    {
+      id: "how-big",
+      title: "大きさを比べる：売上と利益",
+      minutes: 5,
+      body: [
+        "会社の大きさは、売上と利益の印字値で比べられます。1社だけの数字では「大きい」も「小さい」も言えませんが、2社を並べると、大きさの感覚がつかめます。",
+        "比べるときに大切なのは、同じ期の数字同士を並べることです。ここでは金額そのものを覚えるのではなく、並べて比べる読み方を確かめます。",
+      ],
+      slots: [
+        { from: "pool", kind: "revenue", count: 2 },
+      ],
+    },
+    {
+      id: "sales-inside-out",
+      title: "売上の内訳と広がり",
+      minutes: 6,
+      body: [
+        "売上は、1つの数字であると同時に、中身に分かれています。事業別の内訳を見ると、会社の売上の重心——いちばん大きな事業——が分かります。重心の事業が何かで、その会社の決算の読みどころが変わります。",
+        "舞台の広がりも、売上から読めます。国内だけの会社と、売上の半分が海外の会社では、為替や海外の景気の影響の受け方が違います。内訳と広がり——この2つが、会社の姿の輪郭です。",
+      ],
+      slots: [
+        { from: "pool", kind: "segment", count: 1 },
+        { from: "pool", kind: "overseas", count: 1 },
+      ],
+    },
+    {
+      id: "this-years-move",
+      title: "いまの動きを見る",
+      minutes: 6,
+      body: [
+        "通期の決算を待たなくても、会社の「いま」は四半期の数字で読めます。四半期は、1年を4つに分けた期間の決算で、決算短信で発表されます。",
+        "四半期の読み方で大切なのは、比べる相手です。直前の四半期と比べると季節の波に惑わされるため、前年の同じ時期と比べます。この比べ方は、後の単元で実物の表を読むときにも、そのまま使います。",
+      ],
+      slots: [
+        { from: "pool", kind: "quarterly", count: 2 },
+      ],
+    },
+  ],
+};
+
 const UNIT_ONE: { id: string; title: string; level: string; intro: string; lessons: LessonSpec[] } = {
   id: "five-profits",
   title: "利益は5つある：P/Lの骨格",
@@ -132,6 +198,7 @@ const UNIT_ONE: { id: string; title: string; level: string; intro: string; lesso
         "読み方のコツは、最下段だけを見ないことです。どの段で増えたのか、どの段で減ったのか。まず地図——各段が何を測っているか——を押さえてから、実在の会社の表で確かめます。",
       ],
       slots: [
+        { from: "authored", questionId: "diagram-first-step" },
         { from: "authored", questionId: "diff-revenue-gross" },
         { from: "lesson", kind: "relation-stages", count: 1 },
         { from: "lesson", kind: "label-reading", count: 1 },
@@ -662,7 +729,7 @@ const UNIT_EIGHT: { id: string; title: string; level: string; intro: string; les
   ],
 };
 
-const UNITS = [UNIT_ONE, UNIT_TWO, UNIT_THREE, UNIT_FOUR, UNIT_FIVE, UNIT_SIX, UNIT_SEVEN, UNIT_EIGHT];
+const UNITS = [UNIT_ZERO, UNIT_ONE, UNIT_TWO, UNIT_THREE, UNIT_FOUR, UNIT_FIVE, UNIT_SIX, UNIT_SEVEN, UNIT_EIGHT];
 
 /**
  * Every lesson id in the course, derived from the unit specs above — the single source the static
@@ -790,8 +857,8 @@ const fromAuthored = (questionId: string): MicroQuestion | undefined => {
 };
 
 /**
- * The course: eight units bound to questions (the JCE-090 rebuild, graded into four levels and
- * extended with the two analysis units in JCE-145; the `plannedLessons` form remains for
+ * The course: nine units bound to questions (the JCE-090 rebuild, graded into four levels,
+ * extended with the two analysis units in JCE-145 and opened by the entry unit in JCE-195; the `plannedLessons` form remains for
  * any future unit whose structure is fixed before its lessons are written). Within a generated slot,
  * questions are taken in pool order, preferring an industry the lesson has not used yet, and no question
  * is bound to two lessons. A slot the pools cannot fill leaves the lesson shorter — never padded with a

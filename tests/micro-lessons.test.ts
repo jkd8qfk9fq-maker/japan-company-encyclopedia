@@ -639,7 +639,7 @@ const lessonQ = (id: string, kind: LessonQuestion["kind"]): LessonQuestion => ({
 });
 
 describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-145", () => {
-  const pool: QuizQuestion[] = [poolQ("dsc-1", "describe"), poolQ("dsc-2", "describe"), poolQ("dec-1", "decompose"), poolQ("dec-2", "decompose")];
+  const pool: QuizQuestion[] = [poolQ("dsc-1", "describe"), poolQ("dsc-2", "describe"), poolQ("dsc-3", "describe"), poolQ("dsc-4", "describe"), poolQ("rev-1", "revenue"), poolQ("rev-2", "revenue"), poolQ("seg-1", "segment"), poolQ("ovs-1", "overseas"), poolQ("qrt-1", "quarterly"), poolQ("qrt-2", "quarterly"), poolQ("dec-1", "decompose"), poolQ("dec-2", "decompose")];
   const lessonPool: LessonQuestion[] = [
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => lessonQ(`rs-${n}`, "relation-stages")),
     ...[1, 2, 3, 4, 5, 6].map((n) => lessonQ(`lr-${n}`, "label-reading")),
@@ -661,8 +661,9 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
   const units = buildMicroCourse(pool, lessonPool);
   const allQuestions = units.flatMap((u) => u.lessons.flatMap((l) => l.questions));
 
-  it("binds eight units of 35 lessons, in the order the stumbling points are resolved", () => {
+  it("binds nine units of 39 lessons, in the order the stumbling points are resolved", () => {
     expect(units.map((u) => u.id)).toEqual([
+      "meeting-companies",
       "five-profits",
       "why-net-moves",
       "consolidated-yardstick",
@@ -672,12 +673,12 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
       "reading-changes",
       "reading-business-and-cash",
     ]);
-    expect(units.map((u) => u.lessons.length)).toEqual([5, 4, 4, 5, 5, 4, 4, 4]);
+    expect(units.map((u) => u.lessons.length)).toEqual([4, 5, 4, 4, 5, 5, 4, 4, 4]);
     for (const unit of units) expect(unit.plannedLessons).toHaveLength(0);
   });
 
   it("grades the units into four levels, the way bookkeeping study climbs its grades (JCE-145)", () => {
-    expect(units.map((u) => u.level)).toEqual(["入門級", "入門級", "基礎級", "基礎級", "基礎級", "実践級", "分析級", "分析級"]);
+    expect(units.map((u) => u.level)).toEqual(["入門級（前段）", "入門級", "入門級", "基礎級", "基礎級", "基礎級", "実践級", "分析級", "分析級"]);
   });
 
   it("gives every lesson at least two questions, and uses no question twice", () => {
@@ -705,8 +706,14 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
   it("binds the kept questions and none of the retired ones", () => {
     const kinds = allQuestions.map((q) => q.kind);
     expect(kinds.filter((k) => k === "segment-top")).toHaveLength(3); // kept, and now also the analysis units' weight-reading material
-    expect(kinds.filter((k) => k === "describe")).toHaveLength(2); // kept, as the finale's business-reading material
-    for (const retired of ["figure", "shares", "employees", "overseas-ratio", "quarterly-progress", "revenue", "segment", "overseas", "quarterly", "find-row"]) {
+    expect(kinds.filter((k) => k === "describe")).toHaveLength(4); // the entry unit's meeting material (2) and the finale's business-reading material (2)
+    // The comparison-pool kinds retired from the main course in JCE-145 return at the entry rung only
+    // (JCE-195): meeting companies comes before reading their statements.
+    expect(kinds.filter((k) => k === "revenue")).toHaveLength(2);
+    expect(kinds.filter((k) => k === "segment")).toHaveLength(1);
+    expect(kinds.filter((k) => k === "overseas")).toHaveLength(1);
+    expect(kinds.filter((k) => k === "quarterly")).toHaveLength(2);
+    for (const retired of ["figure", "shares", "employees", "overseas-ratio", "quarterly-progress", "find-row"]) {
       expect(kinds).not.toContain(retired);
     }
   });
@@ -719,8 +726,20 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     expect(STRUCTURE_QUESTIONS.map((q) => q.id)).toEqual(expect.arrayContaining(["order-pl-stages", "order-bs-sections", "order-tax-steps"]));
   });
 
-  it("binds the analysis readings into the two new units (JCE-145)", () => {
+  it("opens with the entry unit and calibrates the first lesson's first question (JCE-195)", () => {
     const byId = new Map(units.flatMap((u) => u.lessons).map((l) => [l.id, l]));
+    // The entry unit binds the comparison pool, one kind per lesson, in its own order.
+    expect(byId.get("what-they-sell")?.questions.map((q) => q.kind)).toEqual(["describe", "describe"]);
+    expect(byId.get("how-big")?.questions.map((q) => q.kind)).toEqual(["revenue", "revenue"]);
+    expect(byId.get("sales-inside-out")?.questions.map((q) => q.kind)).toEqual(["segment", "overseas"]);
+    expect(byId.get("this-years-move")?.questions.map((q) => q.kind)).toEqual(["quarterly", "quarterly"]);
+    // The first lesson of the profit map now opens with the diagram-confirmation question — the shape
+    // of the stages, recognised against the picture — before the question that names the difference.
+    expect(byId.get("pl-map")?.questions.map((q) => q.id).slice(0, 2)).toEqual(["diagram-first-step", "diff-revenue-gross"]);
+    expect(byId.get("pl-map")?.questions.map((q) => q.kind)).toEqual(["stage-diff", "stage-diff", "relation-stages", "label-reading"]);
+  });
+
+  it("binds the analysis readings into the two new units (JCE-145)", () => {    const byId = new Map(units.flatMap((u) => u.lessons).map((l) => [l.id, l]));
     expect(byId.get("reading-margin-shift")?.questions.map((q) => q.kind)).toEqual(["margin-shift", "margin-shift"]);
     expect(byId.get("which-stage-moved")?.questions.map((q) => q.kind)).toEqual(["stage-driver", "stage-driver"]);
     expect(byId.get("toward-prediction")?.questions.map((q) => q.kind)).toEqual(["decompose", "decompose", "stage-driver"]);
@@ -731,8 +750,8 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
   it("concentrates the predict-first questions where a clue exists — the consolidated unit and the finale", () => {
     const predictFirst = new Set(["growth-revenue", "growth-profit", "growth-employees", "quarterly-direction"]);
     const byUnit = units.map((u) => u.lessons.flatMap((l) => l.questions.map((q) => q.kind)));
-    expect(byUnit[2]!.some((k) => predictFirst.has(k))).toBe(true);
-    expect(byUnit[5]!.some((k) => predictFirst.has(k))).toBe(true);
+    expect(byUnit[3]!.some((k) => predictFirst.has(k))).toBe(true);
+    expect(byUnit[6]!.some((k) => predictFirst.has(k))).toBe(true);
     // Every bound direction question carries its clue through the binding.
     for (const q of allQuestions) if (predictFirst.has(q.kind)) expect(q.clue).toBeDefined();
   });
@@ -743,26 +762,28 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     // The authored structure questions bind without any pool: in the balance-sheet unit, the lessons
     // whose slots are all authored keep their two questions, and a lesson with generated slots keeps
     // only its authored questions — never padded.
-    const thinUnit4 = new Map(thin[3]!.lessons.map((l) => [l.id, l.questions.length]));
+    const thinUnit4 = new Map(thin[4]!.lessons.map((l) => [l.id, l.questions.length]));
     expect(thinUnit4.get("flow-and-stock")).toBe(1);
     expect(thinUnit4.get("left-and-right")).toBe(2);
     expect(thinUnit4.get("current-or-fixed")).toBe(2);
     expect(thinUnit4.get("assets-not-cash")).toBe(2);
     expect(thinUnit4.get("find-all-borrowings")).toBe(2);
     // A generated slot the pools cannot fill leaves the lesson shorter — never padded.
-    expect(thin[0]!.lessons[0]!.questions.map((q) => q.id)).toEqual(["diff-revenue-gross"]);
+    expect(thin[1]!.lessons[0]!.questions.map((q) => q.id)).toEqual(["diagram-first-step", "diff-revenue-gross"]);
+    // The entry unit's lessons are all pool-bound, so with empty pools they bind nothing at all.
+    expect(thin[0]!.lessons.every((l) => l.questions.length === 0)).toBe(true);
   });
 
-  it("derives MICRO_LESSON_IDS from the same specs the course binds — all 35 lessons, in course order", () => {
+  it("derives MICRO_LESSON_IDS from the same specs the course binds — all 39 lessons, in course order", () => {
     // The static export pre-renders /learn/lesson/[lesson-id] from this list (generateStaticParams). If it
     // drifted from the specs, a lesson would silently vanish from the export — the JCE-088 deploy failure.
-    expect(MICRO_LESSON_IDS).toHaveLength(35);
+    expect(MICRO_LESSON_IDS).toHaveLength(39);
     expect(MICRO_LESSON_IDS).toEqual(units.flatMap((u) => u.lessons.map((l) => l.id)));
   });
 });
 
 describe("buildMicroCourse — the JCE-091 learn block", () => {
-  const pool: QuizQuestion[] = [poolQ("dsc-1", "describe"), poolQ("dsc-2", "describe"), poolQ("dec-1", "decompose"), poolQ("dec-2", "decompose")];
+  const pool: QuizQuestion[] = [poolQ("dsc-1", "describe"), poolQ("dsc-2", "describe"), poolQ("dsc-3", "describe"), poolQ("dsc-4", "describe"), poolQ("rev-1", "revenue"), poolQ("rev-2", "revenue"), poolQ("seg-1", "segment"), poolQ("ovs-1", "overseas"), poolQ("qrt-1", "quarterly"), poolQ("qrt-2", "quarterly"), poolQ("dec-1", "decompose"), poolQ("dec-2", "decompose")];
   const lessonPool: LessonQuestion[] = [
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => lessonQ(`rs-${n}`, "relation-stages")),
     ...[1, 2, 3, 4, 5, 6].map((n) => lessonQ(`lr-${n}`, "label-reading")),
@@ -788,7 +809,7 @@ describe("buildMicroCourse — the JCE-091 learn block", () => {
     expect(Object.keys(LESSON_GUIDES).sort()).toEqual([...MICRO_LESSON_IDS].sort());
   });
 
-  it("gives all 35 lessons the full learn block: stumbling point, concept prose, guided reading", () => {
+  it("gives all 39 lessons the full learn block: stumbling point, concept prose, guided reading", () => {
     // The learn block is authored per lesson, so it is present even when the pools are empty.
     for (const unit of buildMicroCourse([], [])) {
       for (const lesson of unit.lessons) {
@@ -837,7 +858,7 @@ describe("buildMicroCourse — the JCE-091 learn block", () => {
     // left-and-right binds two authored questions — no company table exists — so its walkthrough reads
     // the balance sheet's form itself, and carries no company citation.
     const thin = buildMicroCourse([], []);
-    const leftRight = thin[3]!.lessons.find((l) => l.id === "left-and-right")!;
+    const leftRight = thin[4]!.lessons.find((l) => l.id === "left-and-right")!;
     expect(leftRight.guideTable).toBeDefined();
     expect(leftRight.guideCite).toBeUndefined();
     // A lesson whose questions never carry a table and which authors no excerpt walks through in prose.
