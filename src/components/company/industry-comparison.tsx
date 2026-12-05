@@ -8,8 +8,9 @@ import { PREMIUM_FEATURES_OPEN } from "@/lib/premium-open";
 
 /**
  * 業界比較 (JCE-043), drawn on the server: where the company's printed figures sit among its industry's released
- * companies — a rank out of N and the industry median for each ratio, with ▲▼ against the median (a position, not
- * a verdict), the company's share of the industry's revenue, and its own five-year index beside the industry's.
+ * companies — a rank out of N and the industry median for each ratio, with ▲▼ against the median (▲ above /
+ * ▼ below — a position, not a verdict and not a change; JCE-205), the company's share of the industry's revenue,
+ * and its own five-year index beside the industry's.
  * The same visual grammar as the industry figures: cards, ▲▼, a small line chart; no data colour on text.
  */
 
@@ -81,7 +82,7 @@ export function IndustryComparisonBlock({ comparison }: { comparison: Comparison
         </div>
       )}
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
-        <T m={{ ja: "比較の相手は、この百科事典に掲載された同じ業界の会社だけです（上場企業すべてではありません）。計算値は有価証券報告書に印字された数値の割り算で、中央値は各社の値を並べた真ん中の値です。▲▼は中央値との差で、良し悪しの判定ではありません。", en: "Comparisons are only with companies in the same industry listed in this encyclopedia (not all listed companies). Computed values are divisions of figures printed in annual securities reports, and the median is the middle value when companies' figures are lined up in order. ▲▼ show the difference from the median, not a judgment of good or bad." }} />
+        <T m={{ ja: "比較の相手は、この百科事典に掲載された同じ業界の会社だけです（上場企業すべてではありません）。計算値は有価証券報告書に印字された数値の割り算で、中央値は各社の値を並べた真ん中の値です。▲は中央値を上回る、▼は下回る印で（増減ではありません）、良し悪しの判定ではありません。", en: "Comparisons are only with companies in the same industry listed in this encyclopedia (not all listed companies). Computed values are divisions of figures printed in annual securities reports, and the median is the middle value when companies' figures are lined up in order. ▲ marks a value above the median and ▼ below it (a position, not a change), not a judgment of good or bad." }} />
       </p>
     </div>
   );

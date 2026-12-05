@@ -18,7 +18,8 @@ function ChangeNote({ records, index, pick, scoped }: { records: FinancialRecord
   if (change === null) return null;
   return (
     <span className="block text-[0.6875rem] text-muted-foreground">
-      {change >= 0 ? "▲" : "▼"}
+      {/* JCE-205: the printed convention — ▲ only for a negative change, no mark for a positive one. */}
+      {change < 0 ? "▲" : ""}
       {Math.abs(change * 100).toFixed(1)}%
     </span>
   );
@@ -231,7 +232,7 @@ export function FinancialSection({ company }: { company: Company }) {
           >
             <T m={{ ja: "CSVでダウンロード", en: "Download as CSV" }} />
           </a>
-          <span className="ml-2"><T m={{ ja: "円単位・印字どおりの値。各値の下は前期比（計算値）。", en: "Values in yen, as printed. Below each value is the year-on-year change (computed)." }} /></span>
+          <span className="ml-2"><T m={{ ja: "円単位・印字どおりの値。各値の下は前期比（計算値。▲はマイナスの印で、プラスのときは印を付けません）。", en: "Values in yen, as printed. Below each value is the year-on-year change (computed; ▲ marks a negative change, a positive change carries no mark)." }} /></span>
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="figures w-full min-w-[46rem] border-collapse text-sm">

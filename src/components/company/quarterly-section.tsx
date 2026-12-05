@@ -6,7 +6,8 @@ import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 
-const change = (v: number | null) => (v === null ? null : `${v >= 0 ? "▲" : "▼"}${Math.abs(v * 100).toFixed(1)}%`);
+// 前年同期比 in the printed Japanese convention (JCE-205): ▲ + absolute value for a negative change only.
+const change = (v: number | null) => (v === null ? null : `${v < 0 ? "▲" : ""}${Math.abs(v * 100).toFixed(1)}%`);
 const SOURCE_NOTE = { "edinet-db": "決算短信（EDINET DB）", hanki: "半期報告書", yuho: "有価証券報告書" } as const;
 
 /**
@@ -48,7 +49,7 @@ export function QuarterlySection({ view, sources }: { view: QuarterlyView; sourc
         ))}
       </dl>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
-        <T m={{ ja: "前年同期比は計算値：今期の累計 ÷ 前期の同じ時点の累計 − 1（前期が0以下のときは付けません）。▲▼は増減の向きで、良し悪しではありません。純利益は親会社株主（所有者）に帰属する純利益。通期の行は前期の有価証券報告書の数値です。", en: "Year-on-year change is computed: current cumulative total ÷ cumulative total at the same point in the previous fiscal year − 1 (not shown when the previous fiscal year is 0 or less). ▲▼ show the direction of change, not good or bad. Net income is net income attributable to owners of the parent. Full-year rows use figures from the previous fiscal year's annual securities report." }} />
+        <T m={{ ja: "前年同期比は計算値：今期の累計 ÷ 前期の同じ時点の累計 − 1（前期が0以下のときは付けません）。▲は前年同期比がマイナスの印（決算短信などと同じ表記）で、プラスのときは印を付けません。増減の向きを示すだけで、良し悪しではありません。純利益は親会社株主（所有者）に帰属する純利益。通期の行は前期の有価証券報告書の数値です。", en: "Year-on-year change is computed: current cumulative total ÷ cumulative total at the same point in the previous fiscal year − 1 (not shown when the previous fiscal year is 0 or less). ▲ marks a negative change (the same convention as Japanese earnings releases); a positive change carries no mark. The marks show the direction of change only, not good or bad. Net income is net income attributable to owners of the parent. Full-year rows use figures from the previous fiscal year's annual securities report." }} />
       </p>
       {view.usesEdinetDb && (
         <div className="mt-3 rounded-md border border-border bg-card p-3 text-xs leading-5 text-muted-foreground">
