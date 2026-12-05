@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyView } from "@/components/company/company-view";
 import { RecordView } from "@/components/company/record-view";
-import { companyRepository } from "@/lib/repositories";
+import { companyRepository, revisionRepository } from "@/lib/repositories";
 import { toPlainText } from "@/lib/rich-text";
 import { OG_IMAGES, SITE_NAME, siteUrl } from "@/lib/site";
 
@@ -51,6 +51,10 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[com
   const company = await companyRepository.get((await params)["company-id"]);
   if (!company) notFound();
 
+  // JCE-201: the entry's correction record, shown with its sources — the same narrow read the
+  // report page makes (listCorrectionsForTarget), never the full revision list.
+  const corrections = await revisionRepository.listCorrectionsForTarget("company", company.id);
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Corporation",
@@ -70,7 +74,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[com
       />
       <RecordView companyId={company.id} />
 
-      <CompanyView company={company} />
+      <CompanyView company={company} corrections={corrections} />
     </article>
   );
 }
