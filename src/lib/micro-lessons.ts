@@ -118,7 +118,7 @@ type LessonSpec = {
 };
 
 /**
- * The entry unit (JCE-195, design phase 2): before any statement is read, the reader meets companies
+ * The entry unit (JCE-199, design phase 2): before any statement is read, the reader meets companies
  * themselves — what a company sells, how big it is, what its sales are made of and where, and how the
  * current year is moving. Its material is the comparison pool the twelve-step course (JCE-072) already
  * draws from, re-bound as the main course's lowest rung, so the course now starts one level below the
@@ -858,7 +858,7 @@ const fromAuthored = (questionId: string): MicroQuestion | undefined => {
 
 /**
  * The course: nine units bound to questions (the JCE-090 rebuild, graded into four levels,
- * extended with the two analysis units in JCE-145 and opened by the entry unit in JCE-195; the `plannedLessons` form remains for
+ * extended with the two analysis units in JCE-145 and opened by the entry unit in JCE-199; the `plannedLessons` form remains for
  * any future unit whose structure is fixed before its lessons are written). Within a generated slot,
  * questions are taken in pool order, preferring an industry the lesson has not used yet, and no question
  * is bound to two lessons. A slot the pools cannot fill leaves the lesson shorter — never padded with a
