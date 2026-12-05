@@ -375,6 +375,30 @@
       "sourceIds": [
         "yuho-2026"
       ]
+    },
+    {
+      "companyId": "es-con-japan",
+      "relationship": "subsidiary",
+      "description": "連結子会社である。2026年3月31日現在の議決権の所有割合は51.0％で、有価証券報告書は関係内容を『当社グループの不動産事業強化に向けた資本業務提携』と書いている。",
+      "sourceIds": [
+        "yuho-2026"
+      ]
+    },
+    {
+      "companyId": "toenec",
+      "relationship": "affiliate",
+      "description": "持分法適用関連会社である。2026年3月31日現在の議決権の所有割合は44.6％で、前連結会計年度に株式の一部売却により連結子会社ではなくなった。",
+      "sourceIds": [
+        "yuho-2026"
+      ]
+    },
+    {
+      "companyId": "aichi-electric",
+      "relationship": "affiliate",
+      "description": "持分法適用関連会社である。2026年3月31日現在の議決権の所有割合は24.8％で、役員の兼任等がある。",
+      "sourceIds": [
+        "yuho-2026"
+      ]
     }
   ],
   "sources": [
@@ -430,10 +454,7 @@
   "status": {
     "state": "needs-attention",
     "notes": [
-      "relatedCompanies: TAXONOMY: relationship: 中部電力→㈱JERA / 実際の関係=持分法適用関連会社（関連当事者情報の印字で所有直接50.0%、2026年3月期に連結子会社が電力を1,259,728百万円購入、報告セグメントのひとつ） / 理由: RELATIONSHIP_KINDS に親会社・子会社・関連会社・株主といった資本関係の値が無く、business-partner で代用すると対等な業務提携に読めて、50.0%の持分と売上高の連結除外という実態を落とす。非上場のため本百科事典に id も無く、登録するか別の表示（ページ上の専用の欄など）にするか人の判断が必要",
-      "relatedCompanies: TAXONOMY: relationship: 中部電力→㈱エスコン（es-con-japan） / 実際の関係=連結子会社（議決権51.0%、有報提出会社、有報の関係内容は「当社グループの不動産事業強化に向けた資本業務提携」） / 理由: 資本関係（親会社・子会社）を表す値が既存の relationship に無い。business-partner は対等な協業や取引の向きが不明な取引関係の値で、過半を持つ連結子会社を結ぶと読者に誤解を与える",
-      "relatedCompanies: TAXONOMY: relationship: 中部電力→㈱トーエネック（toenec） / 実際の関係=持分法適用関連会社（議決権44.6%、有報提出会社。前連結会計年度に株式の一部売却で連結子会社でなくなった） / 理由: 資本関係を表す relationship の値が無く、有報の関係内容欄は空欄で取引も書かれていないため business-partner にも当てはめられない",
-      "relatedCompanies: TAXONOMY: relationship: 中部電力→愛知電機㈱（aichi-electric） / 実際の関係=持分法適用関連会社（議決権24.8%、有報提出会社、役員の兼任等「有」） / 理由: 資本関係を表す relationship の値が無く、有報は取引内容を書いていない（関係内容欄は「―」）ため business-partner にも当てはめられない"
+      "relatedCompanies: 株式会社JERAは当社の持分法適用関連会社で、当社の所有割合は直接50.0％である。2026年3月期に当社の連結子会社は、JERAから電力を1,259,728百万円購入した。"
     ]
   },
   "updatedAt": "2026-12-04",
