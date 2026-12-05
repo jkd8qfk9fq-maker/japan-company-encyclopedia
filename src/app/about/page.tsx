@@ -52,6 +52,42 @@ export default function AboutPage() {
         ))}
       </ol>
 
+      {/* 検証の手順と訂正の実例（JCE-201）。手順は既存の実装（日次の開示確認、転記と XBRL の突合、
+          計算値の式の明示、訂正の適用と修正履歴）に即して書き、実例は改訂記録と原典で確認できたものだけを載せる。 */}
+      <section id="verification" aria-labelledby="verification-heading" className="mt-16 scroll-mt-28">
+        <h2 id="verification-heading" className="font-serif text-xl font-semibold">検証のしかた</h2>
+        <div className="prose-ja mt-4 space-y-4">
+          <p>
+            掲載した数字が原資料と一致し続けるよう、次の4つの手順で確かめています。
+          </p>
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>
+              <strong>検知</strong>：EDINET に出た開示を毎日確認し、新しい有価証券報告書・半期報告書と、訂正の書類（訂正有価証券報告書・訂正半期報告書）を見つけます。
+            </li>
+            <li>
+              <strong>転記</strong>：数字は、有価証券報告書の「主要な経営指標等の推移」などに印字された値をそのまま転記し、XBRL の値と突き合わせてから載せます。
+            </li>
+            <li>
+              <strong>突合</strong>：「計算値」は印字された値だけから計算し、計算の定義（式）を各ページの出典欄に書きます。四半期の数値は、半期報告書・有価証券報告書の数値と照合してから載せます。
+            </li>
+            <li>
+              <strong>訂正適用</strong>：会社が訂正の書類を出したら、掲載内容を訂正後の内容に差し替えます。数字が変わらない訂正でも、出典は訂正の書類に移します。直した内容は、企業のページとレポートの「修正履歴」に残します。
+            </li>
+          </ol>
+          <p>訂正を適用した実例です。</p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li>
+              <Link href="/companies/fuji-nihon" className="link-ink">フジ日本</Link>
+              の平均年間給与に、8,759,000,000円という値が入っていました。有価証券報告書の印字は8,759千円（8,759,000円）で、掲載値はその1,000倍でした。2026年11月、推測で直すことはせず、いったん空欄にしました。その後、原資料の「従業員の状況」を確認し、8,759,000円を掲載しました。
+            </li>
+            <li>
+              <Link href="/companies/zeria-pharmaceutical" className="link-ink">ゼリア新薬工業</Link>
+              は、2026年11月25日に訂正半期報告書を提出しました。半期の数字そのものは変わりませんでしたが、掲載している半期データの出典を、もとの半期報告書から訂正半期報告書に差し替えました（2026年11月29日）。数字が変わらない訂正でも、根拠は新しい書類に移します。
+            </li>
+          </ul>
+        </div>
+      </section>
+
       {/* 公共データ利用規約（PDL 1.0）が求める表示：提供元と URL、規約の名称と原文の URL、編集・加工したことと
           その主体、国が作成したものそのものではないこと。文言は docs/source-terms.md の案A（JCE-036）。 */}
       <section id="data" aria-labelledby="data-heading" className="mt-16 scroll-mt-28">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
+import type { Revision } from "@/types/revision";
 import { companyRepository, headquartersRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
@@ -56,7 +57,7 @@ import { L } from "@/components/i18n/label";
  * list everything rests on. Every section after the hero appears only when the entry has its data, so a thin
  * entry is a short page, not a page of empty frames.
  */
-export async function CompanyView({ company }: { company: Company }) {
+export async function CompanyView({ company, corrections = [] }: { company: Company; corrections?: Revision[] }) {
   // Only released companies: a tie to an unreleased entry has no page to link to, and would be a dead box.
   const outgoingCompanies = new Map(
     (await companyRepository.getMany(company.relatedCompanies.map((r) => r.companyId))).map((c) => [c.id, c]),
@@ -365,6 +366,28 @@ export async function CompanyView({ company }: { company: Company }) {
       {company.sources.length > 0 && (
         <CompanySection id="sources" eyebrow="Sources" title={<T m={{ ja: "出典", en: "Sources" }} />} className="border-t border-foreground">
           <SourceIndex company={company} hasInbound={inbound.length > 0} />
+          {/* JCE-201: the correction record and the way to report an error sit with the sources they are about —
+              the same corrections the report's provenance block shows (JCE-083), read by the caller through
+              listCorrectionsForTarget. No corrections on record, nothing is drawn; the history is never
+              written for show. The report link goes to /contact?company=…, the route the hero uses: /report
+              is the server build's form and does not exist on the static production site (JCE-054). */}
+          {corrections.length > 0 && (
+            <div className="mt-10">
+              <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground"><T m={{ ja: "修正履歴", en: "Revision history" }} /></h3>
+              <ul className="mt-2 space-y-1.5 text-sm leading-6">
+                {corrections.map((r) => (
+                  <li key={r.id} className="figures">
+                    <F s={formatDateJa(r.changedAt.slice(0, 10))} />：<L s={r.summary} />
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground"><T m={{ ja: "掲載内容を訂正したときの記録です。訂正は上書きで消さず、事実と内容をここに残します。", en: "A record of corrections made to published content. Corrections are not overwritten; the facts and details are kept here." }} /></p>
+            </div>
+          )}
+          <p className="mt-8 text-sm leading-6">
+            <span data-l="ja">出典や掲載内容に誤りを見つけたら、<Link href={`/contact?company=${company.id}`} className="link-ink">誤りを報告</Link>からお知らせください。</span>
+            <span data-l="en">If you find an error in these sources or in the content above, let us know via <Link href={`/contact?company=${company.id}`} className="link-ink">Report an error</Link>.</span>
+          </p>
         </CompanySection>
       )}
 
