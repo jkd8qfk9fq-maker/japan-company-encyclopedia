@@ -66,6 +66,8 @@ export type PredictionRecord = {
 
 export type CompanyPredictionData = {
   name: string;
+  /** The filing's own name for the company, for the contact form's prefilled company field (JCE-193). */
+  officialName?: string;
   /** Annual records only, oldest first. A prediction is about the next annual filing, never a quarter. */
   records: PredictionRecord[];
   /** The sources the records rest on, by id — titles only, for the citation under a check. */
@@ -106,6 +108,7 @@ export function predictionDataFor(company: Company, options: { explain?: boolean
   for (const s of company.sources) if (usedIds.has(s.id)) sources[s.id] = s.title;
   return {
     name: company.name,
+    officialName: company.officialName,
     records: records.map((r) => ({
       fiscalYear: r.fiscalYear,
       periodEnd: r.periodEnd,

@@ -116,6 +116,25 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
     ),
   },
   {
+    id: "contact-signup",
+    title: "お知らせの登録（フォームで登録した場合のみ）",
+    body: (
+      <>
+        <p>
+          診断の結果の受け取り・予測した会社の決算のお知らせ・学習の続きのお知らせを希望する場合に限り、任意でメールアドレスを登録できます。登録は Google フォームで受け付け、集めるのはメールアドレスだけです（予測した会社の決算のお知らせでは、どの会社の決算か分かるよう、その会社の名前もあわせて受け取ります）。フォームでの情報の扱いには、Google のプライバシーポリシーも適用されます。
+        </p>
+        <p className="mt-3">
+          受け取ったメールアドレスは、登録した目的のお知らせを送るためだけに使います。診断の結果の受け取りは1回だけ、予測した会社の決算のお知らせはその会社の次の決算まで、学習の続きのお知らせは週に1回程度です。宛先の一覧は運営者の手元でのみ管理し、公開リポジトリ（git）には含めません。広告や第三者への提供には使いません。
+        </p>
+        <p className="mt-3">
+          配信を止めたいときは、お知らせのメールへの返信や
+          <Link href="/contact" className="link-ink">お問い合わせ</Link>
+          でご連絡ください。ご連絡を受けたら、宛先の一覧から外します。
+        </p>
+      </>
+    ),
+  },
+  {
     id: "sync",
     title: "別の端末への引き継ぎ（使った場合のみ）",
     body: (
@@ -226,7 +245,7 @@ export default function PrivacyPage() {
         Privacy
       </p>
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">プライバシーポリシー</h1>
-      <p className="mt-6 text-sm text-muted-foreground">制定日：2026年11月8日 / 改定日：2026年11月16日（お問い合わせの受け付け方法）</p>
+      <p className="mt-6 text-sm text-muted-foreground">制定日：2026年11月8日 / 改定日：2026年12月5日（お知らせの登録の追加）</p>
       <ol className="mt-12 border-t border-foreground">
         {SECTIONS.map((section, i) => (
           <li key={section.id} id={section.id} className="grid gap-3 border-b border-border py-8 md:grid-cols-[4rem_1fr]">

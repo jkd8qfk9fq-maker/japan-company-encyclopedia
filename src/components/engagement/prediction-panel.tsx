@@ -12,6 +12,8 @@ import {
 } from "@/lib/predictions";
 import { predictionsStore, recordPrediction, completeFirstCourse } from "@/lib/storage/stores";
 import { trackEvent } from "@/lib/analytics/runtime";
+import { TrackedLink } from "@/components/analytics/tracked-link";
+import { CONTACT_PURPOSE_EARNINGS, contactSignupUrl } from "@/lib/contact-signup";
 import { formatYen } from "@/lib/utils/format";
 import { F } from "@/components/i18n/figure";
 
@@ -161,6 +163,24 @@ export function PredictionPanel({ companyId, data }: { companyId: string; data: 
           </p>
         )}
       </div>
+
+      {/* JCE-193 (解決案4, point ②): once a prediction for this company stands — the moment right
+          after it is saved included — the reader may leave an email address to be told when this
+          company's next filing arrives. A small link out to the one contact form, the purpose and
+          this company's official name prefilled; the panel asks for and stores nothing itself,
+          and a reader who never predicts never sees it. The click is counted by name only. */}
+      {current.length > 0 && (
+        <p className="mt-4 text-sm leading-6 text-muted-foreground">
+          予測を記録しました。{data.name}の次の決算が出たら、メールで知らせることもできます（任意・メールアドレスだけ）。
+          <TrackedLink
+            href={contactSignupUrl(CONTACT_PURPOSE_EARNINGS, data.officialName ?? data.name)}
+            event="contact_given"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            決算が出たらメールで知らせる
+          </TrackedLink>
+        </p>
+      )}
 
       {past.length > 0 && (
         <div className="mt-5 grid gap-3">
