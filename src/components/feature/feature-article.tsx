@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Clock } from "lucide-react";
 import { AdSlot } from "@/components/ads/ad-slot";
+import { DiagnosisCta } from "@/components/article/diagnosis-cta";
 import { RichText } from "@/components/rich-text/rich-text";
 import { SourceList } from "@/components/sources/source-list";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
@@ -287,6 +288,11 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
             )}
           </aside>
         )}
+
+        {/* JCE-204: the same quiet destination the articles end with — the shared DiagnosisCta,
+            so a feature no longer closes as read-and-done. It sits at the end of the body column,
+            before 「次に読む特集」, and its click counts into the same article_to_diagnosis event. */}
+        <DiagnosisCta />
       </div>
 
       {others.length > 0 && (
