@@ -13,6 +13,8 @@ import { dueReviewIds } from "@/lib/review-queue";
 import { buildReviewSession, pickEasyVariation, REVIEW_SESSION_LIMIT } from "@/lib/review-session";
 import { jstToday, markReviewSubstituted, microProgressStore, predictionsStore, recordMicroAnswer, recordMicroLessonDone } from "@/lib/storage/stores";
 import { trackEvent } from "@/lib/analytics/runtime";
+import { TrackedLink } from "@/components/analytics/tracked-link";
+import { CONTACT_PURPOSE_LEARNING, contactSignupUrl } from "@/lib/contact-signup";
 import { loadLessons, loadPredictions, loadReviewPool } from "./load";
 import { LearnButton, ProgressRing } from "./learn-ui";
 import { F } from "@/components/i18n/figure";
@@ -509,6 +511,16 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
             )}
             <p className="text-center text-sm">
               <Link href="/learn" className="underline underline-offset-2" style={{ color: LEARN.muted }}>学習ホームで記録を見る</Link>
+            </p>
+            {/* JCE-193 (解決案4, point ③): on the completion screen only, the reader may leave an
+                email address to be told about the next lessons and review timing. A small link
+                out to the one contact form, the purpose prefilled; the player asks for and
+                stores nothing itself. The click is counted by name only. */}
+            <p className="text-center text-sm leading-6" style={{ color: LEARN.muted }}>
+              続きのレッスンと復習のタイミングを、メールで知らせることもできます（任意・メールアドレスだけ）。
+              <TrackedLink href={contactSignupUrl(CONTACT_PURPOSE_LEARNING)} event="contact_given" className="underline underline-offset-2">
+                学習の続きをメールで知らせる
+              </TrackedLink>
             </p>
           </CompleteShell>
         );
