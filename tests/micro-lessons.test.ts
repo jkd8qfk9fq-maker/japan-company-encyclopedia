@@ -708,7 +708,7 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     expect(kinds.filter((k) => k === "segment-top")).toHaveLength(3); // kept, and now also the analysis units' weight-reading material
     expect(kinds.filter((k) => k === "describe")).toHaveLength(4); // the entry unit's meeting material (2) and the finale's business-reading material (2)
     // The comparison-pool kinds retired from the main course in JCE-145 return at the entry rung only
-    // (JCE-195): meeting companies comes before reading their statements.
+    // (JCE-196): meeting companies comes before reading their statements.
     expect(kinds.filter((k) => k === "revenue")).toHaveLength(2);
     expect(kinds.filter((k) => k === "segment")).toHaveLength(1);
     expect(kinds.filter((k) => k === "overseas")).toHaveLength(1);
@@ -726,7 +726,7 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     expect(STRUCTURE_QUESTIONS.map((q) => q.id)).toEqual(expect.arrayContaining(["order-pl-stages", "order-bs-sections", "order-tax-steps"]));
   });
 
-  it("opens with the entry unit and calibrates the first lesson's first question (JCE-195)", () => {
+  it("opens with the entry unit and calibrates the first lesson's first question (JCE-196)", () => {
     const byId = new Map(units.flatMap((u) => u.lessons).map((l) => [l.id, l]));
     // The entry unit binds the comparison pool, one kind per lesson, in its own order.
     expect(byId.get("what-they-sell")?.questions.map((q) => q.kind)).toEqual(["describe", "describe"]);
