@@ -85,6 +85,12 @@ export function MyCollection() {
       <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
         <T m={{ ja: "フォロー（保存）した企業の一覧です。企業ページの「フォロー」から増やせます。", en: "The companies you follow (save). Add more from the Follow button on any company page." }} />
       </p>
+      {/* JCE-203 (解決案6): the loop back is already automatic — a followed company's new filing,
+          once read into the site, is what the prediction panel on its page checks a left
+          prediction against. This line only says so, here where the followed companies stand. */}
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+        <T m={{ ja: "フォローした会社の新しい決算がこのサイトに載れば、その会社のページで、置いておいた予測の答え合わせが見られます。", en: "When a followed company's new filing is read into this site, that company's page shows the answer check for any prediction you left there." }} />
+      </p>
 
       {account?.email && sync === "ok" && (
         <p role="status" className="mt-3 text-sm leading-6">

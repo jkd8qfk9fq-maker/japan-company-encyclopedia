@@ -80,6 +80,11 @@ function ScreenFigure({ src, alt, width, height, caption }: { src: string; alt: 
   );
 }
 
+// JCE-203 (解決案6): the manual-operation caveats in this table and in the digest section below
+// are worded as what they are during the β — something the operator runs by hand, company by
+// company, for the readers who came first — without changing the facts (the digest is checked
+// and sent company by company; the prediction round is one company a week, β readers first)
+// or the ○/△ marks themselves.
 const COMPARISON: { label: string; free: string; premium: string }[] = [
   { label: "上場企業の会社ページ（事業・財務・歴史・つながり）を出典つきで読む", free: "○", premium: "○" },
   { label: "決算の読み方を、実在企業の数字で1回3〜5分ずつ学ぶ（分析訓練）", free: "○", premium: "○" },
@@ -89,8 +94,8 @@ const COMPARISON: { label: string; free: string; premium: string }[] = [
   { label: "出会った会社の記録と実績（マイ企業図鑑のコレクション）を、ログインするだけで端末をまたいで引き継ぐ", free: "×", premium: "○" },
   { label: "1社の数字を9つの視点で分解して読み、3つの問い（儲かっているか／何が稼いでいるか／何に力を入れているか）への答えを文章で読む（「この会社の今」）", free: "×", premium: "○" },
   { label: "分解した分析を、印刷・PDFで手元に残す", free: "×", premium: "○" },
-  { label: "決算発表のタイミングで、見ている会社の決算に気づける（決算定期便）", free: "×", premium: "○（手動運用を含む）" },
-  { label: "決算の前に自分の予想を置き、発表後に答え合わせをする", free: "△（週1社の手動運用に招待制で参加できる場合のみ）", premium: "△（同左・β参加者を優先）" },
+  { label: "決算発表のタイミングで、見ている会社の決算に気づける（決算定期便）", free: "×", premium: "○（β期間中は運営者が1社ずつ確認して届けます）" },
+  { label: "決算の前に自分の予想を置き、発表後に答え合わせをする", free: "△（週1社の先行体験。β参加者を優先して案内します）", premium: "△（同左）" },
 ];
 
 export default function PremiumPage() {
@@ -176,10 +181,10 @@ export default function PremiumPage() {
         </h2>
         <div className="prose-ja mt-4 space-y-4">
           <p>
-            決算定期便は、決算発表のタイミングで、見ている会社の新しい決算に気づける仕組みです。プレミアムでは、定期便をメールでもお届けし、新しい機能やレッスンを先行してご案内します（お届けには手動の運用を含みます）。
+            決算定期便は、決算発表のタイミングで、見ている会社の新しい決算に気づける仕組みです。プレミアムでは、定期便をメールでもお届けし、新しい機能やレッスンを先行してご案内します（β期間中は、運営者が1社ずつ確認してお届けします）。
           </p>
           <p>
-            決算の前に自分の予想を置き、発表後に答え合わせをする「予測と答え合わせ」は、現在は週1社の手動運用で、β参加者を優先して案内しています。
+            決算の前に自分の予想を置き、発表後に答え合わせをする「予測と答え合わせ」は、現在は週1社の先行体験として、β参加者を優先して案内しています。
           </p>
         </div>
       </section>

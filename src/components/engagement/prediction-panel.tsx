@@ -168,10 +168,14 @@ export function PredictionPanel({ companyId, data }: { companyId: string; data: 
           after it is saved included — the reader may leave an email address to be told when this
           company's next filing arrives. A small link out to the one contact form, the purpose and
           this company's official name prefilled; the panel asks for and stores nothing itself,
-          and a reader who never predicts never sees it. The click is counted by name only. */}
+          and a reader who never predicts never sees it. The click is counted by name only.
+          JCE-203 (解決案6): the same paragraph now also says, up front, that the answer check
+          itself appears here automatically once the filing is read in — the mechanism is the
+          existing verifyPrediction; only the saying of it is new, folded into this one place so
+          the panel does not carry the same promise twice. */}
       {current.length > 0 && (
         <p className="mt-4 text-sm leading-6 text-muted-foreground">
-          予測を記録しました。{data.name}の次の決算が出たら、メールで知らせることもできます（任意・メールアドレスだけ）。
+          予測を記録しました。発表後に開示がこのサイトに載れば、この場所に答え合わせが表示されます。{data.name}の次の決算が出たら、メールで知らせることもできます（任意・メールアドレスだけ）。
           <TrackedLink
             href={contactSignupUrl(CONTACT_PURPOSE_EARNINGS, data.officialName ?? data.name)}
             event="contact_given"
