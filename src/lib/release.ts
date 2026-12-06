@@ -1,7 +1,8 @@
 import releasedWithNotesJson from "@/data/released-with-notes.json";
 import releasedWithPrintedBlanksJson from "@/data/released-with-printed-blanks.json";
+import releasedFiguresOnlyJson from "@/data/released-figures-only.json";
 import { checkCompany, type ContentContext } from "@/lib/content/integrity";
-import { parseContent, releasedWithNotesSchema, releasedWithPrintedBlanksSchema } from "@/lib/content/schemas";
+import { parseContent, releasedWithNotesSchema, releasedWithPrintedBlanksSchema, releasedFiguresOnlySchema } from "@/lib/content/schemas";
 import type { Company } from "@/types/company";
 
 /**
@@ -27,21 +28,58 @@ const releasedWithPrintedBlanks = new Set(
 const PRINTED_BLANK_PROBLEM_PREFIX = "財務: 確認できない数値（空欄）";
 
 /**
+ * Figures-only entries released as figures-only pages (JCE-211): formerly listed companies whose delisting a
+ * primary source confirms, published with their figures and sources and no written sections. The map value is
+ * the delisting date (ISO) when JPX's delisted list gives one. An explicit list, like JCE-057.
+ */
+const releasedFiguresOnly = new Map(
+  parseContent(releasedFiguresOnlySchema, releasedFiguresOnlyJson, "src/data/released-figures-only.json").companies.map(
+    (c) => [c.id, c.delistedOn] as const,
+  ),
+);
+
+/** The integrity problem a figures-only entry raises when read as `published` (JCE-211 waives only this). */
+const FIGURES_ONLY_PROBLEM_PREFIX = "一文の説明がありません";
+
+/**
+ * The public note of a released figures-only page (JCE-211): a fixed form — the delisting fact and date when a
+ * primary source confirms one, that the page carries figures only, and the filing the figures rest on (the
+ * latest period's 有価証券報告書). Nothing about the company's business or history is stated, because none is
+ * written for these entries.
+ */
+export function figuresOnlyNoteText(company: Pick<Company, "financials">, delistedOn?: string): string {
+  const latest = company.financials.reduce((a, b) => (b.periodEnd > a.periodEnd ? b : a));
+  const date = delistedOn
+    ? `（${Number(delistedOn.slice(0, 4))}年${Number(delistedOn.slice(5, 7))}月${Number(delistedOn.slice(8, 10))}日に上場廃止）`
+    : "";
+  return `かつて上場していた企業です${date}。このページは財務数値のみを掲載しています。数値は${latest.fiscalYear}の有価証券報告書に基づきます。`;
+}
+
+/**
  * The release line: what a reader of the public site can see. A company is released when its page
  * has been written and passed the gates (`published`), or when it is a `needs-attention` entry on the reviewed list
- * of JCE-057 — its page then shows the notes. `figures-only` and the other `needs-attention` entries stay in the
- * repository and in the admin editor, but have no public page — they are not listed, not searched, not in the
- * sitemap, not linked from another company, and their URL is a 404.
+ * of JCE-057 — its page then shows the notes — or a `figures-only` entry on the reviewed list of JCE-211, whose
+ * page shows its figures and the fixed release note. Unlisted `figures-only` and the other `needs-attention`
+ * entries stay in the repository and in the admin editor, but have no public page — they are not listed, not
+ * searched, not in the sitemap, not linked from another company, and their URL is a 404.
  */
 export function isReleased(company: Pick<Company, "id" | "status">): boolean {
   return (
     company.status.state === "published" ||
-    (company.status.state === "needs-attention" && (releasedWithNotes.has(company.id) || releasedWithPrintedBlanks.has(company.id)))
+    (company.status.state === "needs-attention" && (releasedWithNotes.has(company.id) || releasedWithPrintedBlanks.has(company.id))) ||
+    (company.status.state === "figures-only" && releasedFiguresOnly.has(company.id))
   );
 }
 
-/** The notes of a released needs-attention entry, as a reader sees them (JCE-057, JCE-212); none for any other entry. */
-export function publicNotes(company: Pick<Company, "id" | "status">): string[] {
+/**
+ * The notes of a released entry, as a reader sees them: the entry's own notes for a released needs-attention
+ * entry (JCE-057, JCE-212), the fixed composed note for a released figures-only entry (JCE-211); none otherwise.
+ */
+export function publicNotes(company: Pick<Company, "id" | "status" | "financials">): string[] {
+  if (company.status.state === "figures-only") {
+    if (!releasedFiguresOnly.has(company.id) || company.financials.length === 0) return [];
+    return [figuresOnlyNoteText(company, releasedFiguresOnly.get(company.id))];
+  }
   if (company.status.state !== "needs-attention" || (!releasedWithNotes.has(company.id) && !releasedWithPrintedBlanks.has(company.id))) return [];
   // The editors' notes start with the section they concern ("businessModel: …"): the reader needs the fact, not the
   // field name. One fact written against two sections appears once.
@@ -69,9 +107,13 @@ export function releaseReadiness(company: Company, context: ContentContext): Rea
   const checked = checkCompany({ ...company, status: { state: "published" } }, context);
   // JCE-212: for an entry on the printed-blanks list, the blank problem is the filing's own printed "－",
   // accepted by that decision — it is the only problem the list waives; everything else still counts.
+  // JCE-211: for an entry on the figures-only list, the missing description is the definition of the tier,
+  // waived the same way; every other problem (a blank figure, a bad citation) still counts.
   const problems = releasedWithPrintedBlanks.has(company.id)
     ? checked.filter((p) => !p.startsWith(PRINTED_BLANK_PROBLEM_PREFIX))
-    : checked;
+    : releasedFiguresOnly.has(company.id)
+      ? checked.filter((p) => !p.startsWith(FIGURES_ONLY_PROBLEM_PREFIX))
+      : checked;
   const notes = company.status.state === "needs-attention" ? company.status.notes : [];
   return { ready: problems.length === 0 && notes.length === 0, problems, notes };
 }

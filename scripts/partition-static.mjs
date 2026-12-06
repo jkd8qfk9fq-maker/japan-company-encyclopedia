@@ -31,6 +31,7 @@ const OUT = join(root, "out");
 const COMPANIES_DIR = join(root, "src", "data", "companies");
 const NOTED_FILE = join(root, "src", "data", "released-with-notes.json");
 const PRINTED_BLANKS_FILE = join(root, "src", "data", "released-with-printed-blanks.json");
+const FIGURES_ONLY_FILE = join(root, "src", "data", "released-figures-only.json");
 const HOST = "kigyo-hyakka.com";
 
 // Sizing knobs (env overridable for tests). The Free plan rejects a Worker version over 20,000 files;
@@ -52,10 +53,12 @@ function countFiles(dir) {
   return n;
 }
 
-// --- The released set, mirroring src/lib/release.ts: published, plus needs-attention listed by JCE-057 / JCE-212. ---
+// --- The released set, mirroring src/lib/release.ts: published, plus needs-attention listed by JCE-057 / JCE-212,
+// --- plus figures-only listed by JCE-211. ---
 if (!existsSync(OUT)) fail("./out がありません。先に `npm run build:static` を実行してください。");
 const noted = new Set(JSON.parse(readFileSync(NOTED_FILE, "utf8")).companies ?? []);
 for (const id of JSON.parse(readFileSync(PRINTED_BLANKS_FILE, "utf8")).companies ?? []) noted.add(id);
+const figuresOnly = new Set((JSON.parse(readFileSync(FIGURES_ONLY_FILE, "utf8")).companies ?? []).map((c) => c.id));
 const allIds = new Set();
 const releasedIds = new Set();
 for (const file of readdirSync(COMPANIES_DIR)) {
@@ -64,7 +67,7 @@ for (const file of readdirSync(COMPANIES_DIR)) {
   const id = entry.id || file.replace(/\.json$/, "");
   allIds.add(id);
   const state = entry.status?.state;
-  if (state === "published" || (state === "needs-attention" && noted.has(id))) releasedIds.add(id);
+  if (state === "published" || (state === "needs-attention" && noted.has(id)) || (state === "figures-only" && figuresOnly.has(id))) releasedIds.add(id);
 }
 
 // --- Assign every entry of out/companies/ to its owning company. ---

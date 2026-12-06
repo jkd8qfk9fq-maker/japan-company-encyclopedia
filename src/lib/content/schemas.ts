@@ -454,6 +454,18 @@ export const releasedWithNotesSchema = z.strictObject({
  */
 export const releasedWithPrintedBlanksSchema = releasedWithNotesSchema;
 
+/**
+ * JCE-211: the figures-only entries released as figures-only pages — identity, listings, figures and sources,
+ * with no written sections. Each entry carries the delisting date when a primary source (JPX's list of delisted
+ * stocks) confirms one; the public note is composed in src/lib/release.ts, not stored per company.
+ */
+export const releasedFiguresOnlySchema = z.strictObject({
+  decision: text,
+  decidedAt: isoDate,
+  rule: text,
+  companies: z.array(z.strictObject({ id: kebab, delistedOn: isoDate.optional() })),
+});
+
 /** Parse or throw an error that names the file and the exact field. */
 export function parseContent<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
   const result = schema.safeParse(value);
