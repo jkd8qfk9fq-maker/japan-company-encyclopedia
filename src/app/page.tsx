@@ -122,14 +122,14 @@ export default async function HomePage() {
           <section aria-labelledby="home-course" className="relative mt-4 min-h-56 overflow-hidden rounded-2xl border border-border md:min-h-64">
             {/* Gemini illustration (operator's Plus account, 2026-12-06; prompt in the market-expansion
                 goal files). The left half is empty by design, for the headline. */}
-            <Image src={diagnosisBanner} alt="" fill placeholder="blur" sizes="(min-width: 80rem) 76rem, 100vw" className="object-cover object-right" priority />
-            <span className="absolute inset-0 bg-gradient-to-r from-illustration/85 via-illustration/30 to-transparent md:from-transparent md:via-transparent" aria-hidden />
-            <div className="relative max-w-md p-5 md:p-7">
+            <Image src={diagnosisBanner} alt="" fill placeholder="blur" sizes="(min-width: 80rem) 76rem, 100vw" className="object-cover object-[78%_center] md:object-right" priority />
+            <span className="absolute inset-0 bg-gradient-to-r from-illustration via-illustration/75 to-transparent md:from-illustration/40 md:via-transparent" aria-hidden />
+            <div className="relative max-w-[64%] p-5 md:max-w-md md:p-7">
               <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-illustration-accent/70"><T m={{ ja: "企業タイプ診断 ・ 3分", en: "COMPANY TYPE QUIZ · 3 MINUTES" }} /></p>
               <h2 id="home-course" className="mt-1.5 text-xl leading-snug font-bold text-illustration-foreground md:text-2xl">
                 <T m={{ ja: "あなたに近い会社は？", en: "Which company is close to you?" }} />
               </h2>
-              <p className="mt-1.5 text-sm text-illustration-foreground/80">
+              <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-illustration-foreground/80 md:text-sm">
                 <T m={{ ja: "16の質問 → 近い会社を1社 → 3つの問いと予測まで。", en: "16 questions → one company close to you → its three questions and a prediction." }} />
               </p>
               <p className="mt-4">
