@@ -42,8 +42,12 @@ export function QuarterlySection({ view, sources }: { view: QuarterlyView; sourc
               <L s={p.label} />
               <span className="mt-0.5 block text-[0.6875rem] text-muted-foreground">{SOURCE_NOTE[(p.source ?? p.priorSource)!]}</span>
             </dt>
-            <Figure name="売上" now={p.revenue} prior={p.priorRevenue} delta={p.revenueChange} pending={p.key !== "fy"} />
-            <Figure name="純利益" now={p.netIncome} prior={p.priorNetIncome} delta={p.netIncomeChange} pending={p.key !== "fy" && p.revenue === null} />
+            {/* A missing current figure in this view always means 未発表 (JCE-207): the quarter is not out yet, or —
+                on the 通期 row — the annual securities report for the year in progress is not yet filed. The Q3 row
+                already said so; the 通期 row showed "—" for the same thing. Net income keeps "—" only where the
+                period itself is published but prints no net income line — "not printed" is not "not yet out". */}
+            <Figure name="売上" now={p.revenue} prior={p.priorRevenue} delta={p.revenueChange} pending />
+            <Figure name="純利益" now={p.netIncome} prior={p.priorNetIncome} delta={p.netIncomeChange} pending={p.key === "fy" || p.revenue === null} />
           </div>
         ))}
       </dl>
