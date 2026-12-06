@@ -4,7 +4,8 @@ import { features } from "@/data/features";
 import { terms } from "@/data/terms";
 import releasedWithNotesJson from "@/data/released-with-notes.json";
 import releasedWithPrintedBlanksJson from "@/data/released-with-printed-blanks.json";
-import { isReleased, publicNotes, releaseReadiness } from "@/lib/release";
+import releasedFiguresOnlyJson from "@/data/released-figures-only.json";
+import { figuresOnlyNoteText, isReleased, publicNotes, releaseReadiness } from "@/lib/release";
 import { companyRepository } from "@/lib/repositories";
 
 /**
@@ -16,8 +17,9 @@ import { companyRepository } from "@/lib/repositories";
 // JSON modules are `unknown` (JCE-076); only the company id list is read here.
 const releasedWithNotes = releasedWithNotesJson as { companies: string[] };
 const releasedWithPrintedBlanks = releasedWithPrintedBlanksJson as { companies: string[] };
+const releasedFiguresOnly = releasedFiguresOnlyJson as { companies: { id: string; delistedOn?: string }[] };
 
-const unreleased = companies.find((c) => c.status.state === "figures-only");
+const unreleased = companies.find((c) => c.status.state === "figures-only" && !releasedFiguresOnly.companies.some((x) => x.id === c.id));
 const released = companies.find((c) => c.status.state === "published");
 
 describe("release line", () => {
@@ -113,14 +115,54 @@ describe("release readiness", () => {
   });
 
   it("shows a released entry's notes without the editors' section names, each fact once", () => {
-    const fake = { id: releasedWithNotes.companies[0]!, status: { state: "needs-attention" as const, notes: ["businessModel: 同じ事実。", "businessStructure: 同じ事実。", "history: 別の事実。"] } };
+    const fake = { id: releasedWithNotes.companies[0]!, status: { state: "needs-attention" as const, notes: ["businessModel: 同じ事実。", "businessStructure: 同じ事実。", "history: 別の事実。"] }, financials: [] };
     expect(publicNotes(fake)).toEqual(["同じ事実。", "別の事実。"]);
-    expect(publicNotes({ id: "not-on-the-list", status: { state: "needs-attention", notes: ["x"] } })).toEqual([]);
-    expect(publicNotes({ id: fake.id, status: { state: "published" } })).toEqual([]);
+    expect(publicNotes({ id: "not-on-the-list", status: { state: "needs-attention", notes: ["x"] }, financials: [] })).toEqual([]);
+    expect(publicNotes({ id: fake.id, status: { state: "published" }, financials: [] })).toEqual([]);
+  });
+
+  it("releases the JCE-211 figures-only entries with figures complete and the fixed note shown", () => {
+    for (const { id, delistedOn } of releasedFiguresOnly.companies) {
+      const c = companies.find((x) => x.id === id);
+      expect(c, id).toBeDefined();
+      expect(c!.status.state, id).toBe("figures-only");
+      expect(isReleased(c!), id).toBe(true);
+      // The figures are the whole page: every year must carry both printed figures, read from a filing.
+      expect(c!.financials.length, id).toBeGreaterThan(0);
+      for (const f of c!.financials) {
+        expect(f.revenue, `${id} ${f.fiscalYear}`).not.toBeNull();
+        expect(f.netIncome, `${id} ${f.fiscalYear}`).not.toBeNull();
+        for (const sid of f.sourceIds) {
+          expect(c!.sources.find((s) => s.id === sid)?.title ?? "", `${id}: financial source is a filing`).toContain("有価証券報告書");
+        }
+      }
+      // Everything but the missing description itself passes the published rules unchanged.
+      expect(releaseReadiness(c!, context).problems, id).toEqual([]);
+      // The reader is told the company was listed, that the page is figures only, and the filing behind them.
+      const notes = publicNotes(c!);
+      expect(notes, id).toHaveLength(1);
+      expect(notes[0], id).toContain("かつて上場していた企業です");
+      expect(notes[0], id).toContain("このページは財務数値のみを掲載しています");
+      expect(notes[0], id).toContain("有価証券報告書に基づきます");
+      if (delistedOn) {
+        const ymd = `${Number(delistedOn.slice(0, 4))}年${Number(delistedOn.slice(5, 7))}月${Number(delistedOn.slice(8, 10))}日`;
+        expect(notes[0], id).toContain(`${ymd}に上場廃止`);
+      }
+    }
+  });
+
+  it("composes the figures-only note with and without a delisting date", () => {
+    const fin = [{ fiscalYear: "2025年2月期", periodEnd: "2025-02-28" }, { fiscalYear: "2024年2月期", periodEnd: "2024-02-29" }] as never[];
+    expect(figuresOnlyNoteText({ financials: fin }, "2025-07-17")).toBe(
+      "かつて上場していた企業です（2025年7月17日に上場廃止）。このページは財務数値のみを掲載しています。数値は2025年2月期の有価証券報告書に基づきます。",
+    );
+    expect(figuresOnlyNoteText({ financials: fin })).toBe(
+      "かつて上場していた企業です。このページは財務数値のみを掲載しています。数値は2025年2月期の有価証券報告書に基づきます。",
+    );
   });
 
   it("says what a figures-only entry still lacks, instead of calling it ready", () => {
-    const draft = companies.find((c) => c.status.state === "figures-only")!;
+    const draft = companies.find((c) => c.status.state === "figures-only" && !releasedFiguresOnly.companies.some((x) => x.id === c.id))!;
     const result = releaseReadiness(draft, context);
     expect(result.ready).toBe(false);
     expect(result.problems.join(" ")).toContain("一文の説明がありません");
