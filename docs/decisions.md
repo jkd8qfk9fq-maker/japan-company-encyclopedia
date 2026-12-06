@@ -3419,3 +3419,7 @@ JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認�
 ## JCE-220 — 2026-12-06: 数値のみページの段階公開 第8弾（20社）
 
 JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した20社を数値のみページとして公開する：suido-kiko-kaisha、sumiken-mitsui-road、sumitomo-densetsu、sumitomo-mitsui-construction、sumitomo-riko、sunautas、sunday、sunny-side-up-group、super-value、tac、takara-bio、tanaka-chemical、techno-mathematical、technopro-holdings、tenma、the-furukawa-battery、the-global、the-kodensha、the-nippon-road、toho-system-science。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
+
+## JCE-221 — 2026-12-06: 数値のみページの段階公開 第9弾（15社）
+
+JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した15社を数値のみページとして公開する：toho-titanium、toin、tokyo-individualized-educational-institute、topcon、torii-pharmaceutical、toyo-construction、toyo-innovex、toyota-industries-6201、trust、uuum、v-cube、vario-secure、wacul、watt-mann、wavelock-holdings。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
