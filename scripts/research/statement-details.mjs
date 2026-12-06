@@ -25,7 +25,7 @@
  * does not touch `updatedAt`; the batch is recorded in docs/decisions.md instead. Each company
  * prints one machine-readable result line (BULK-RESULT …) for the batch log.
  *
- * History extension (JCE-222): `--extend-history` adds the older years of the five-year record
+ * History extension (JCE-223): `--extend-history` adds the older years of the five-year record
  * (the 3rd–5th latest) to entries that already hold statements, reading the older 有価証券報告書
  * themselves — a filing carries its current and prior year, so the filings of two and four years
  * ago fill the gap. Candidates are found from EDINET's day indexes (scanned once into a compact
@@ -746,7 +746,7 @@ function balanceSheetBackfill(ids, write) {
 }
 
 
-/* ---------- history extension (JCE-222) ---------- */
+/* ---------- history extension (JCE-223) ---------- */
 
 const HISTORY_TODAY = "2026-12-06";
 
