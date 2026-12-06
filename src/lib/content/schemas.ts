@@ -8,6 +8,7 @@ import type { Revision } from "@/types/revision";
 import type { Source } from "@/types/source";
 import type { Term } from "@/types/term";
 import type { WebsiteData } from "@/types/website";
+import type { DisclosureData } from "@/types/disclosure";
 import type { Indicator, IndustryIndicators } from "@/types/indicator";
 
 /**
@@ -438,6 +439,24 @@ export const websitesSchema = z.strictObject({
   companies: z.record(kebab, z.strictObject({ url: z.string().regex(/^https?:\/\/[a-z0-9.-]+\/$/), sourceId: kebab })),
 });
 
+/** JCE-224: recent EDINET filings per company, generated from the documents list; titles verbatim. */
+export const disclosuresSchema = z.strictObject({
+  source: text,
+  generatedAt: isoDate,
+  windowDays: z.number().int().positive(),
+  companies: z.record(
+    kebab,
+    z.array(
+      z.strictObject({
+        docId: z.string().regex(/^S[0-9A-Z]{7}$/, "EDINET の書類 ID（S100XXXX）である必要があります"),
+        submittedAt: isoDate,
+        docTypeCode: z.enum(["120", "130", "140", "150", "160", "170", "180", "190"]),
+        title: text,
+      }),
+    ),
+  ),
+});
+
 /** JCE-057: the needs-attention entries released with their notes shown — an explicit, reviewed list. */
 export const releasedWithNotesSchema = z.strictObject({
   decision: text,
@@ -504,6 +523,7 @@ export type SchemaAgreement = [
   Assert<Equals<z.infer<typeof companySchema>, Company>>,
   Assert<Equals<z.infer<typeof headquartersSchema>, HeadquartersData>>,
   Assert<Equals<z.infer<typeof websitesSchema>, WebsiteData>>,
+  Assert<Equals<z.infer<typeof disclosuresSchema>, DisclosureData>>,
   Assert<Equals<z.infer<typeof industrySchema>, Industry>>,
   Assert<Equals<z.infer<typeof termSchema>, Term>>,
   Assert<Equals<z.infer<typeof featureSchema>, Feature>>,

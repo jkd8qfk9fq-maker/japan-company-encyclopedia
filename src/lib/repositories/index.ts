@@ -5,6 +5,7 @@
 export {
   articleRepository,
   companyRepository,
+  disclosureRepository,
   featureRepository,
   headquartersRepository,
   industryRepository,
