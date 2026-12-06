@@ -6,6 +6,7 @@ import type { Industry } from "@/types/industry";
 import type { Revision, RevisionTargetType } from "@/types/revision";
 import type { Term } from "@/types/term";
 import type { Website } from "@/types/website";
+import type { Disclosure } from "@/types/disclosure";
 
 /**
  * The only way the UI reads content.
@@ -86,6 +87,13 @@ export interface WebsiteRepository {
   locator(): Promise<string>;
   /** The company's own website, or null when its filing prints none of its own. */
   get(companyId: string): Promise<Website | null>;
+}
+
+export interface DisclosureRepository {
+  /** The company's recent EDINET filings, newest first; empty when none fall in the generated window. */
+  list(companyId: string): Promise<Disclosure[]>;
+  /** YYYY-MM-DD the filing list was generated from EDINET. */
+  generatedAt(): Promise<string>;
 }
 
 /** Reference translations (JCE-128): only ones that match their entry's current text and pass the checks. */

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { companyRepository, headquartersRepository, websiteRepository } from "@/lib/repositories";
+import { companyRepository, disclosureRepository, headquartersRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -29,6 +29,7 @@ import { IndustryComparisonBlock } from "./industry-comparison";
 import { QuarterlySection } from "./quarterly-section";
 import { PremiumGate } from "./premium-gate";
 import { HistoryTimeline } from "./history-timeline";
+import { DisclosureTimeline } from "./disclosure-timeline";
 import { PerspectivesSection } from "./perspectives-section";
 import { RelatedCompanies, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
 import { SectionTabs, type SectionLink } from "@/components/navigation/section-tabs";
@@ -95,6 +96,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   ];
   // The reader's own prediction and its check (JCE-083), drawn for every entry that has a year to predict from.
   const prediction = predictionDataFor(company, { explain: true });
+  // 開示 (JCE-225): recent EDINET filings from the generated list; empty when none fall in the window.
+  const disclosures = await disclosureRepository.list(company.id);
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
   const tieKindCounts = new Map<RelationshipKind, number>();
@@ -111,6 +114,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
     ...(company.perspectives ? [{ id: "perspectives", label: <T m={{ ja: "戦略と強み", en: "Strategy and strengths" }} /> }] : []),
     { id: "financials", label: <T m={{ ja: "財務", en: "Financials" }} /> },
+    ...(disclosures.length > 0 ? [{ id: "disclosures", label: <T m={{ ja: "開示", en: "Filings" }} /> }] : []),
     ...(company.history.length > 0 ? [{ id: "history", label: <T m={{ ja: "歴史", en: "History" }} /> }] : []),
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
     ...(company.sources.length > 0 ? [{ id: "sources", label: <T m={{ ja: "出典", en: "Sources" }} /> }] : []),
@@ -344,6 +348,17 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         {/* JCE-126: the premium report's card that sat here (JCE-073) is removed — its entrance is now the
             band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
       </CompanySection>
+
+      {disclosures.length > 0 && (
+        <CompanySection
+          id="disclosures"
+          eyebrow="Filings"
+          title={<T m={{ ja: "直近の開示", en: "Recent filings" }} />}
+          lead={<T m={{ ja: "この会社がEDINETに提出した書類を新しい順に並べています。書類名は提出時の表示のままで、選ぶと原文PDFが開きます。", en: "Documents this company has filed on EDINET, newest first. Titles are shown as filed; select one to open the original PDF." }} />}
+        >
+          <DisclosureTimeline disclosures={disclosures} generatedAt={await disclosureRepository.generatedAt()} />
+        </CompanySection>
+      )}
 
       {company.history.length > 0 && (
         <CompanySection
