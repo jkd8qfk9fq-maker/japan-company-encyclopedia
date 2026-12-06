@@ -15,6 +15,13 @@
  * Without --apply nothing under src/data is written. With --apply the entry, its new source and a Revision are
  * written — never git. The EDINET key and the day-index cache are those of refresh-financials; this script is
  * run from the same workflow (tests/single-detector.test.ts), not from a schedule of its own.
+ *
+ * One run works through more than the newest filing (JCE-206): a 訂正 (170) that corrects a half the entry
+ * holds is also read, even when a newer 半期報告書 has since become the newest filing for the company.
+ * Reading only the newest filing made such a correction unreachable once the next half-year report arrived —
+ * the lane never cited it, and the Step 4 proof (JCE-106) counted it as a detection leak forever
+ * (kanefusa, relo-group and senkon-logistics, November 2026). The queue is worked oldest first, so the
+ * newest filing's reading still wins wherever two filings print the same half differently.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -173,6 +180,60 @@ export function newestHalfYearReports(dir = indexDir(), onlyAfter = "") {
   return best;
 }
 
+/**
+ * Every 半期報告書 (160) and 訂正 (170) per 4-digit securities code in the cached day indexes, oldest first
+ * (withdrawn filings excluded). `newestHalfYearReports` keeps only the newest per code; the lane also needs
+ * the corrections the newest filing has since covered over (JCE-206).
+ * @returns {Map<string, { docID: string, docTypeCode: string, submitted: string, submittedAt: string, periodEnd: string, filerName: string }[]>}
+ */
+export function halfYearFilings(dir = indexDir()) {
+  const byCode = new Map();
+  if (!existsSync(dir)) return byCode;
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.endsWith(".json")) continue;
+    for (const row of JSON.parse(readFileSync(join(dir, file), "utf8")).results ?? []) {
+      if (!HALF_YEAR_REPORT.has(row.docTypeCode) || !row.secCode) continue;
+      if (row.withdrawalStatus && row.withdrawalStatus !== "0") continue;
+      const code = row.secCode.slice(0, 4);
+      const list = byCode.get(code) ?? [];
+      if (!list.some((f) => f.docID === row.docID)) {
+        list.push({ docID: row.docID, docTypeCode: row.docTypeCode, submittedAt: row.submitDateTime, submitted: row.submitDateTime.slice(0, 10), periodEnd: row.periodEnd ?? "", filerName: row.filerName ?? "" });
+      }
+      byCode.set(code, list);
+    }
+  }
+  for (const list of byCode.values()) list.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  return byCode;
+}
+
+/**
+ * The filings one run of the lane works through for a company, oldest first (JCE-206): the newest filing,
+ * plus every 訂正 (170) the entry does not cite yet that can still correct a half in reach of the entry.
+ * A correction is in reach when it was submitted no earlier than the start of the oldest half the entry
+ * holds — or, for an entry holding no half yet, within the year before the newest filing's fiscal year end:
+ * the two halves the newest filing brings were first filed inside that span, so a correction of either can
+ * sit there. Whether a correction really touches a held half is decided by reading it (planInterim only
+ * replaces the halves it covers); this list only decides what is worth reading.
+ */
+export function filingsToProcess(entry, filings) {
+  if (!filings?.length) return [];
+  const newest = filings[filings.length - 1];
+  const cited = new Set();
+  for (const s of entry.sources ?? []) {
+    if (s.docId) cited.add(s.docId);
+    const fromUrl = /(S[0-9A-Z]{7})\.pdf/.exec(s.url ?? "")?.[1];
+    if (fromUrl) cited.add(fromUrl);
+  }
+  const held = entry.interimFinancials ?? [];
+  const floor = held.length
+    ? held.reduce((m, h) => (h.periodStart && h.periodStart < m ? h.periodStart : m), held[0].periodStart)
+    : newest.periodEnd
+      ? `${Number(newest.periodEnd.slice(0, 4)) - 1}${newest.periodEnd.slice(4)}`
+      : newest.submitted;
+  const corrections = filings.filter((f) => f.docTypeCode === "170" && f.docID !== newest.docID && !cited.has(f.docID) && f.submitted >= floor);
+  return [...corrections, newest].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+}
+
 /** `--all`: the published companies. `loadEntries` (jobs.mjs) gives each entry's status as `tier`. */
 export const allTargets = (/** @type {{ id: string, tier: string }[]} */ entries) => entries.filter((e) => e.tier === "published").map((e) => e.id);
 
@@ -240,45 +301,78 @@ function run(args, env = {}) {
   execFileSync("node", args, { stdio: "pipe", env: { ...process.env, ...env } });
 }
 
-/** One company: find, read, plan and (with --apply) write. Never throws; the outcome says what happened. */
-export async function refreshInterim(id, { apply, newest, today, root = process.cwd() }) {
+/**
+ * One company: find, read, plan and (with --apply) write. Never throws; the outcome says what happened.
+ * The filings are worked oldest first (filingsToProcess): usually just the newest one, plus any 訂正 the
+ * entry does not cite yet (JCE-206). The halves and sources are threaded through each filing's plan, so a
+ * later filing's reading replaces an earlier one's wherever they print the same half differently, and one
+ * Revision at the end names every filing that changed something.
+ */
+export async function refreshInterim(id, { apply, newest, today, root = process.cwd(), all = null }) {
   const entryPath = join(root, "src/data/companies", `${id}.json`);
   const entryText = readFileSync(entryPath, "utf8");
   const entry = JSON.parse(entryText);
   const base = { id, name: entry.name };
   const filing = newest.get(entry.code);
   if (!filing) return { ...base, result: "none", detail: "半期報告書が索引にない" };
+  const queue = filingsToProcess(entry, all?.get(entry.code) ?? [filing]);
   // Up to date only when the newest half AND the same half a year earlier are both held: a half registered without
-  // its previous year (as the first import of 2026-11-14 did) is read again until the pair is complete.
+  // its previous year (as the first import of 2026-11-14 did) is read again until the pair is complete. The shortcut
+  // stands only when nothing else is queued — an uncited 訂正 is worked even when the newest half is complete.
   const held = latestHalf(entry);
   const yearBefore = held ? `${Number(held.slice(0, 4)) - 1}${held.slice(4)}` : "";
   const paired = held !== "" && (entry.interimFinancials ?? []).some((/** @type {any} */ h) => h.periodEnd === yearBefore);
-  if (paired && filing.periodEnd && filing.periodEnd <= held && filing.docTypeCode !== "170") return { ...base, result: "current", detail: `${held} まで登録済み` };
-  let extracted;
-  let rows = [];
-  try {
-    const zip = await downloadDocument(filing.docID, 5);
-    rows = readCsvRows(zip);
-    extracted = extractInterim(rows, { docID: filing.docID, sourceId: "pending" });
-  } catch (error) {
-    return { ...base, result: "failed", detail: `読み取れない: ${String(error?.message ?? error).slice(0, 200)}` };
+  if (queue.length === 1 && paired && filing.periodEnd && filing.periodEnd <= held && filing.docTypeCode !== "170") return { ...base, result: "current", detail: `${held} まで登録済み` };
+  let halvesNow = entry.interimFinancials ?? [];
+  let sourcesNow = entry.sources ?? [];
+  /** @type {{ filing: any, source: any, plan: any, extracted: any, rows: any[] }[]} */
+  const done = [];
+  /** @type {string[]} */
+  const failures = [];
+  for (const item of queue) {
+    let extracted;
+    let rows = [];
+    try {
+      const zip = await downloadDocument(item.docID, 5);
+      rows = readCsvRows(zip);
+      extracted = extractInterim(rows, { docID: item.docID, sourceId: "pending" });
+    } catch (error) {
+      failures.push(`読み取れない: ${String(error?.message ?? error).slice(0, 200)}`);
+      continue;
+    }
+    if (!extracted) {
+      failures.push(`半期の売上高の行が見つからない（docID ${item.docID}。主要な経営指標の要素@文脈: ${summaryContexts(rows).join(", ") || "なし"}）`);
+      continue;
+    }
+    // The source is named after the half the filing itself states, then cited by both halves read from it.
+    const source = sourceFor(item, today, extracted.current.periodEnd);
+    for (const half of [extracted.current, extracted.prior]) if (half) half.sourceIds = [source.id];
+    const plan = planInterim({ sources: sourcesNow, interimFinancials: halvesNow }, extracted, item, source);
+    halvesNow = plan.next;
+    sourcesNow = plan.sources;
+    done.push({ filing: item, source, plan, extracted, rows });
   }
-  if (!extracted) return { ...base, result: "failed", detail: `半期の売上高の行が見つからない（docID ${filing.docID}。主要な経営指標の要素@文脈: ${summaryContexts(rows).join(", ") || "なし"}）` };
-  // The source is named after the half the filing itself states, then cited by both halves read from it.
-  const source = sourceFor(filing, today, extracted.current.periodEnd);
-  for (const half of [extracted.current, extracted.prior]) if (half) half.sourceIds = [source.id];
-  const plan = planInterim(entry, extracted, filing, source);
-  if (plan.added.length + plan.replaced.length === 0) return { ...base, result: "current", detail: "新しい半期はない" };
-  // The halves this run changes, in their new form: the added ones, plus the new readings that replaced held ones.
-  const replacedEnds = new Set(plan.replaced.map((h) => h.periodEnd));
-  const changed = plan.next.filter((h) => plan.added.includes(h) || replacedEnds.has(h.periodEnd));
-  const halves = changed.map((h) => `${h.fiscalYear} ${h.period}`).join("・");
-  const verb = plan.added.length > 0 && plan.replaced.length > 0 ? "追加・差し替え" : plan.added.length > 0 ? "追加" : "差し替え";
-  // Without the previous year's half there is no 前年同期比; say which contexts the filing's summary rows did carry.
-  const priorNote = extracted.prior ? "" : `（前年の半期なし。要素@文脈: ${summaryContexts(rows).join(", ")}）`;
-  if (!apply) return { ...base, result: "would-update", detail: `${halves} を${verb}（出典 ${source.id}、docID ${filing.docID}）${priorNote}`, added: plan.added };
+  const changed = done.filter((d) => d.plan.added.length + d.plan.replaced.length > 0);
+  if (changed.length === 0) {
+    if (failures.length) return { ...base, result: "failed", detail: failures.join("／") };
+    return { ...base, result: "current", detail: "新しい半期はない" };
+  }
+  // What each filing changed, in the wording a single-filing run has always used.
+  const segments = changed.map((d) => {
+    // The halves this filing changes, in their new form: the added ones, plus the new readings that replaced held ones.
+    const replacedEnds = new Set(d.plan.replaced.map((h) => h.periodEnd));
+    const changedHalves = d.plan.next.filter((h) => d.plan.added.includes(h) || replacedEnds.has(h.periodEnd));
+    const halves = changedHalves.map((h) => `${h.fiscalYear} ${h.period}`).join("・");
+    const verb = d.plan.added.length > 0 && d.plan.replaced.length > 0 ? "追加・差し替え" : d.plan.added.length > 0 ? "追加" : "差し替え";
+    // Without the previous year's half there is no 前年同期比; say which contexts the filing's summary rows did carry.
+    const priorNote = d.extracted.prior ? "" : `（前年の半期なし。要素@文脈: ${summaryContexts(d.rows).join(", ")}）`;
+    return { ...d, changedHalves, halves, verb, text: `${halves} を${verb}（出典 ${d.source.id}、docID ${d.filing.docID}）${priorNote}` };
+  });
+  const added = segments.flatMap((s) => s.plan.added);
+  const detail = segments.map((s) => s.text).join("／") + (failures.length ? `／${failures.join("／")}` : "");
+  if (!apply) return { ...base, result: "would-update", detail, added };
 
-  const next = { ...entry, interimFinancials: plan.next, sources: plan.sources, updatedAt: today };
+  const next = { ...entry, interimFinancials: halvesNow, sources: sourcesNow, updatedAt: today };
   assertMachineWrite(entry, next, "interim-financials");
   const stagedRelative = `pipeline/staging/${id}.json`;
   const stagedPath = join(root, stagedRelative);
@@ -294,28 +388,38 @@ export async function refreshInterim(id, { apply, newest, today, root = process.
   const revisionBase = `${today}-company-${id}-interim-added`;
   let revisionId = revisionBase;
   for (let n = 2; existsSync(join(root, "src/data/revisions", `${revisionId}.json`)); n++) revisionId = `${revisionBase}-${n}`;
-  const docLabel = filing.docTypeCode === "170" ? "訂正半期報告書" : "半期報告書";
-  const revision = {
-    id: revisionId,
-    targetType: "company",
-    targetId: id,
-    changedAt: today,
-    reason: plan.added.length > 0 && plan.replaced.length > 0
-      ? `${docLabel}が提出されたため、半期の財務データを追加し、既存の半期を新しい値に差し替えた（五年の年次データと解説は変更していない）`
-      : plan.added.length > 0
-        ? `${docLabel}が提出されたため、半期の財務データを追加した（五年の年次データと解説は変更していない）`
-        : "訂正半期報告書が提出されたため、半期の財務データを訂正の値に差し替えた（五年の年次データと解説は変更していない）",
-    summary: plan.added.length > 0 && plan.replaced.length > 0
-      ? `${docLabel}（docID ${filing.docID}、提出 ${filing.submitted}）により ${halves} を追加・差し替え`
-      : plan.added.length > 0
-        ? `${docLabel}（docID ${filing.docID}、提出 ${filing.submitted}）から ${halves} を追加`
-        : `訂正半期報告書（docID ${filing.docID}、提出 ${filing.submitted}）により ${halves} を差し替え`,
-    before: plan.replaced.length ? plan.replaced : undefined,
-    after: changed,
-  };
+  const totalAdded = segments.reduce((n, s) => n + s.plan.added.length, 0);
+  const totalReplaced = segments.reduce((n, s) => n + s.plan.replaced.length, 0);
+  // The Revision's before/after are the entry's own readings, not any one filing's: the halves any filing
+  // replaced, as they stood before this run, and as they stand now that the whole queue has been worked.
+  const replacedEnds = new Set(segments.flatMap((s) => s.plan.replaced.map((h) => h.periodEnd)));
+  const changedEnds = new Set([...replacedEnds, ...segments.flatMap((s) => s.plan.added.map((h) => h.periodEnd))]);
+  const before = (entry.interimFinancials ?? []).filter((h) => replacedEnds.has(h.periodEnd));
+  const after = halvesNow.filter((h) => changedEnds.has(h.periodEnd));
+  const revision = segments.length === 1
+    ? (() => {
+        const s = segments[0];
+        const docLabel = s.filing.docTypeCode === "170" ? "訂正半期報告書" : "半期報告書";
+        return {
+          reason: totalAdded > 0 && totalReplaced > 0
+            ? `${docLabel}が提出されたため、半期の財務データを追加し、既存の半期を新しい値に差し替えた（五年の年次データと解説は変更していない）`
+            : totalAdded > 0
+              ? `${docLabel}が提出されたため、半期の財務データを追加した（五年の年次データと解説は変更していない）`
+              : "訂正半期報告書が提出されたため、半期の財務データを訂正の値に差し替えた（五年の年次データと解説は変更していない）",
+          summary: totalAdded > 0 && totalReplaced > 0
+            ? `${docLabel}（docID ${s.filing.docID}、提出 ${s.filing.submitted}）により ${s.halves} を追加・差し替え`
+            : totalAdded > 0
+              ? `${docLabel}（docID ${s.filing.docID}、提出 ${s.filing.submitted}）から ${s.halves} を追加`
+              : `訂正半期報告書（docID ${s.filing.docID}、提出 ${s.filing.submitted}）により ${s.halves} を差し替え`,
+        };
+      })()
+    : {
+        reason: `半期報告書・訂正半期報告書が提出されたため、半期の財務データを${totalAdded > 0 && totalReplaced > 0 ? "追加し、既存の半期を新しい値に差し替えた" : totalAdded > 0 ? "追加した" : "訂正の値に差し替えた"}（五年の年次データと解説は変更していない）`,
+        summary: segments.map((s) => `${s.filing.docTypeCode === "170" ? "訂正半期報告書" : "半期報告書"}（docID ${s.filing.docID}、提出 ${s.filing.submitted}）により ${s.halves} を${s.verb}`).join("／"),
+      };
   writeFileSync(entryPath, `${JSON.stringify(next, null, 2)}\n`);
-  writeFileSync(join(root, "src/data/revisions", `${revisionId}.json`), `${JSON.stringify(revision, null, 2)}\n`);
-  return { ...base, result: "updated", detail: `${halves} を${verb}（改訂記録 ${revisionId}）`, added: plan.added };
+  writeFileSync(join(root, "src/data/revisions", `${revisionId}.json`), `${JSON.stringify({ id: revisionId, targetType: "company", targetId: id, changedAt: today, ...revision, before: before.length ? before : undefined, after }, null, 2)}\n`);
+  return { ...base, result: "updated", detail: `${segments.map((s) => `${s.halves} を${s.verb}`).join("／")}（改訂記録 ${revisionId}）`, added };
 }
 
 if (process.argv[1]?.endsWith("interim-financials.mjs")) {
@@ -332,9 +436,10 @@ if (process.argv[1]?.endsWith("interim-financials.mjs")) {
   }
   const today = jstToday();
   const newest = newestHalfYearReports();
+  const all = halfYearFilings();
   const outcomes = [];
   for (const id of ids) {
-    const outcome = await refreshInterim(id, { apply: flag("apply"), newest, today });
+    const outcome = await refreshInterim(id, { apply: flag("apply"), newest, today, all });
     outcomes.push(outcome);
     console.log(`${outcome.id}: ${outcome.result} — ${outcome.detail}`);
   }
