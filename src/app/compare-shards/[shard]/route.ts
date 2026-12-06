@@ -10,11 +10,13 @@ export const dynamic = "force-static";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return Array.from({ length: COMPARE_SHARDS }, (_, shard) => ({ shard: String(shard) }));
+  // The tool fetches /compare-shards/{n}.json (JCE-149); the static file must carry the .json suffix,
+  // or the export writes extensionless files and every shard fetch 404s in production.
+  return Array.from({ length: COMPARE_SHARDS }, (_, shard) => ({ shard: `${shard}.json` }));
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ shard: string }> }) {
-  const shard = Number((await params).shard);
+  const shard = Number((await params).shard.replace(/\.json$/, ""));
   const [companies, industries] = await Promise.all([companyRepository.list(), industryRepository.list()]);
   const names = new Map<string, string>(industries.map((i) => [i.id, i.name]));
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
