@@ -38,8 +38,12 @@ const releasedFiguresOnly = new Map(
   ),
 );
 
-/** The integrity problem a figures-only entry raises when read as `published` (JCE-211 waives only this). */
-const FIGURES_ONLY_PROBLEM_PREFIX = "一文の説明がありません";
+/**
+ * The integrity problems a figures-only entry raises when read as `published` by definition — no written
+ * description, and no industry classification (classifying is a judgement nobody has made for these entries).
+ * JCE-211 waives exactly these two; every other problem still counts.
+ */
+const FIGURES_ONLY_PROBLEM_PREFIXES = ["一文の説明がありません", "業界: 主な業界をちょうど1つ選んでください"];
 
 /**
  * The public note of a released figures-only page (JCE-211): a fixed form — the delisting fact and date when a
@@ -107,12 +111,13 @@ export function releaseReadiness(company: Company, context: ContentContext): Rea
   const checked = checkCompany({ ...company, status: { state: "published" } }, context);
   // JCE-212: for an entry on the printed-blanks list, the blank problem is the filing's own printed "－",
   // accepted by that decision — it is the only problem the list waives; everything else still counts.
-  // JCE-211: for an entry on the figures-only list, the missing description is the definition of the tier,
-  // waived the same way; every other problem (a blank figure, a bad citation) still counts.
+  // JCE-211: for an entry on the figures-only list, the missing description and the missing industry
+  // classification are the definition of the tier, waived the same way; every other problem (a blank
+  // figure, a bad citation, a statement that disagrees with the five-year record) still counts.
   const problems = releasedWithPrintedBlanks.has(company.id)
     ? checked.filter((p) => !p.startsWith(PRINTED_BLANK_PROBLEM_PREFIX))
     : releasedFiguresOnly.has(company.id)
-      ? checked.filter((p) => !p.startsWith(FIGURES_ONLY_PROBLEM_PREFIX))
+      ? checked.filter((p) => !FIGURES_ONLY_PROBLEM_PREFIXES.some((prefix) => p.startsWith(prefix)))
       : checked;
   const notes = company.status.state === "needs-attention" ? company.status.notes : [];
   return { ready: problems.length === 0 && notes.length === 0, problems, notes };
