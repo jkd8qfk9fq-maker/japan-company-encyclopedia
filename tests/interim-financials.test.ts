@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allTargets, extractInterim, latestHalf, planInterim, sourceFor, summaryContexts } from "../scripts/pipeline/interim-financials.mjs";
+import { allTargets, extractInterim, filingsToProcess, latestHalf, planInterim, sourceFor, summaryContexts } from "../scripts/pipeline/interim-financials.mjs";
 import { loadEntries } from "../scripts/pipeline/jobs.mjs";
 import type { InterimRecord } from "../src/types/company";
 
@@ -150,6 +150,64 @@ describe("planInterim", () => {
   it("knows the newest half an entry holds", () => {
     expect(latestHalf({})).toBe("");
     expect(latestHalf({ interimFinancials: [x.prior, x.current] })).toBe("2025-09-30");
+  });
+});
+
+describe("filingsToProcess (JCE-206)", () => {
+  const filing = (docID: string, docTypeCode: string, submitted: string, periodEnd = "") => ({
+    docID,
+    docTypeCode,
+    submitted,
+    submittedAt: `${submitted} 10:00`,
+    periodEnd,
+    filerName: "x",
+  });
+  const heldEntry = {
+    sources: [{ id: "hanki-202609", docId: "S100NEWEST" }],
+    interimFinancials: [
+      { periodStart: "2025-04-01", periodEnd: "2025-09-30" },
+      { periodStart: "2026-04-01", periodEnd: "2026-09-30" },
+    ],
+  };
+
+  it("works just the newest filing when no uncited correction is in reach", () => {
+    const filings = [filing("S100OLD160", "160", "2025-11-14"), filing("S100NEWEST", "160", "2026-11-13")];
+    expect(filingsToProcess(heldEntry, filings).map((f) => f.docID)).toEqual(["S100NEWEST"]);
+  });
+
+  it("adds an uncited 訂正 that a newer 半期報告書 has covered over, oldest first", () => {
+    const filings = [
+      filing("S100AMND1", "170", "2026-11-09"),
+      filing("S100AMND2", "170", "2026-11-10"),
+      filing("S100NEWEST", "160", "2026-11-13"),
+    ];
+    expect(filingsToProcess(heldEntry, filings).map((f) => f.docID)).toEqual(["S100AMND1", "S100AMND2", "S100NEWEST"]);
+  });
+
+  it("skips a correction the entry already cites, and one older than the oldest held half", () => {
+    const entry = { ...heldEntry, sources: [...heldEntry.sources, { id: "hanki-202509-teisei-s100amnd1", docId: "S100AMND1" }] };
+    const filings = [
+      filing("S100ANCIENT", "170", "2024-11-01"),
+      filing("S100AMND1", "170", "2026-11-09"),
+      filing("S100NEWEST", "160", "2026-11-13"),
+    ];
+    expect(filingsToProcess(entry, filings).map((f) => f.docID)).toEqual(["S100NEWEST"]);
+  });
+
+  it("does not queue the newest filing twice when it is itself a 訂正", () => {
+    const filings = [filing("S100OLD160", "160", "2026-11-10"), filing("S100AMND", "170", "2026-11-12")];
+    expect(filingsToProcess(heldEntry, filings).map((f) => f.docID)).toEqual(["S100AMND"]);
+  });
+
+  it("for an entry holding no half, reaches corrections of the halves the newest filing brings", () => {
+    const empty = { sources: [], interimFinancials: [] };
+    const filings = [
+      filing("S100ANCIENT", "170", "2024-05-01"),
+      filing("S100AMND", "170", "2026-11-09"),
+      filing("S100NEWEST", "160", "2026-11-30", "2027-03-31"),
+    ];
+    expect(filingsToProcess(empty, filings).map((f) => f.docID)).toEqual(["S100AMND", "S100NEWEST"]);
+    expect(filingsToProcess(empty, [])).toEqual([]);
   });
 });
 
