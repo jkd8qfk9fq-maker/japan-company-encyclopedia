@@ -4,6 +4,8 @@ import { RichText } from "@/components/rich-text/rich-text";
 import { PredictionPanel } from "@/components/engagement/prediction-panel";
 import { predictionDataFor } from "@/lib/predictions";
 import { reportMetrics, type ReportMetric } from "@/lib/report-metrics";
+import { segmentChange } from "@/lib/segment-change";
+import { periodComparisons } from "@/lib/period-change";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { companyAnalysis } from "@/lib/company-analysis";
 import { financialSummary, type SummaryKey } from "@/lib/financial-summary";
@@ -17,6 +19,7 @@ import { MeaningGate, ReportChapterGate, ReportFullOnly } from "./analysis-gate"
 import { CompanyAnalysisSection, MeaningBlock, MeaningEntrance } from "./company-analysis";
 import { DataProvenance } from "./data-provenance";
 import { ReportPrintButton } from "./report-print-button";
+import { ReportChangeTracker } from "./report-change-tracker";
 import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-charts";
 import styles from "./company-report.module.css";
 import { T } from "@/components/i18n/t";
@@ -199,6 +202,10 @@ export function CompanyReport({
   const change = (v: number | null) => (v === null ? null : `前期比 ${percentChange(v)}`);
 
   const segmentParts = company.segmentRevenue?.items.map((i) => ({ name: businessNames.get(i.businessId) ?? i.businessId, amount: i.amount })) ?? [];
+  // JCE-205: the segment note's two years side by side, and the change-point switch over the printed
+  // series — both computed from registered figures only, both absent whole where their conditions fail.
+  const segChange = segmentChange(company);
+  const changeOptions = periodComparisons(records);
   const regionParts = company.regionalRevenue?.items.map((i) => ({ name: i.region, amount: i.amount })) ?? [];
   const positioned = layer.metrics.filter((m) => m.industry);
 
@@ -394,6 +401,7 @@ export function CompanyReport({
                       <T m={{ ja: "金額は有価証券報告書の「主要な経営指標等の推移」に印字されたとおり。項目名は最新期の有報の表記です。表は横にスクロールできます。", en: "Amounts are as printed in the \"Key management indicators\" section of the annual securities report. Item names follow the latest fiscal year's report. The table scrolls horizontally." }} />
                     </p>
                   </Fold>
+                  {changeOptions.length > 0 && <ReportChangeTracker options={changeOptions} />}
                   </ReportChapterGate>
                 </Chapter>
               )}
@@ -430,6 +438,69 @@ export function CompanyReport({
                       )}
                     </div>
                   </Fold>
+                  {segChange && (
+                    <div className="mt-4 rounded-xl border border-border bg-card p-4 md:p-5">
+                      <h3 className="font-serif text-base font-semibold">
+                        <span data-l="ja">事業別の構成の変化（前期との比較）</span><span data-l="en">Change in the business mix (against the prior year)</span>
+                      </h3>
+                      <div className="mt-3 overflow-x-auto">
+                        <table className="w-full border-collapse text-sm">
+                          <caption className="sr-only"><T m={{ ja: "事業別の金額と構成比の2期比較（構成比とその変化は計算値）", en: "Two-year comparison of amounts and shares by business (shares and their change are computed values)" }} /></caption>
+                          <thead>
+                            <tr className="border-b border-foreground/40 text-left">
+                              <th scope="col" className="sticky left-0 bg-card py-2 pr-3 font-medium whitespace-nowrap"><T m={{ ja: "事業", en: "Business" }} /></th>
+                              <th scope="col" className="figures py-2 pr-3 text-right font-medium whitespace-nowrap"><F s={segChange.currentFiscalYear} /></th>
+                              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "構成比", en: "Share" }} /></th>
+                              <th scope="col" className="figures py-2 pr-3 text-right font-medium whitespace-nowrap"><F s={segChange.previousFiscalYear} /></th>
+                              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "構成比", en: "Share" }} /></th>
+                              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "構成比の変化", en: "Share change" }} /></th>
+                              {segChange.profitLabel && (
+                                <th scope="col" className="py-2 text-right font-medium whitespace-nowrap">
+                                  <span data-l="ja"><L s={segChange.profitLabel} />率（<F s={segChange.currentFiscalYear} />）</span><span data-l="en"><L s={segChange.profitLabel} /> margin (<F s={segChange.currentFiscalYear} />)</span>
+                                </th>
+                              )}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {segChange.rows.map((row) => (
+                              <tr key={row.businessId} className="border-b border-border/70">
+                                <th scope="row" className="sticky left-0 bg-card py-1.5 pr-3 text-left font-normal whitespace-nowrap"><L s={row.name} /></th>
+                                <td className="figures py-1.5 pr-3 text-right whitespace-nowrap"><F s={formatYen(row.currentAmount)} /></td>
+                                <td className="figures py-1.5 pr-3 text-right whitespace-nowrap">{percent(row.currentShare)}</td>
+                                <td className="figures py-1.5 pr-3 text-right whitespace-nowrap"><F s={formatYen(row.previousAmount)} /></td>
+                                <td className="figures py-1.5 pr-3 text-right whitespace-nowrap">{percent(row.previousShare)}</td>
+                                <td className="figures py-1.5 pr-3 text-right whitespace-nowrap">
+                                  {`${row.shareChange > 0 ? "+" : row.shareChange < 0 ? "−" : ""}${Math.abs(row.shareChange * 100).toFixed(1)}`}
+                                  <span className="text-xs text-muted-foreground"> <T m={{ ja: "ポイント", en: "pts" }} /></span>
+                                </td>
+                                {segChange.profitLabel && (
+                                  <td className="figures py-1.5 text-right whitespace-nowrap">{row.margin === null ? "—" : percent(row.margin)}</td>
+                                )}
+                              </tr>
+                            ))}
+                            <tr className="border-b border-border/70 font-medium">
+                              <th scope="row" className="sticky left-0 bg-card py-1.5 pr-3 text-left whitespace-nowrap"><T m={{ ja: "合計", en: "Total" }} /></th>
+                              <td className="figures py-1.5 pr-3 text-right whitespace-nowrap"><F s={formatYen(segChange.currentTotal)} /></td>
+                              <td className="figures py-1.5 pr-3 text-right whitespace-nowrap">100.0%</td>
+                              <td className="figures py-1.5 pr-3 text-right whitespace-nowrap"><F s={formatYen(segChange.previousTotal)} /></td>
+                              <td className="figures py-1.5 pr-3 text-right whitespace-nowrap">100.0%</td>
+                              <td className="figures py-1.5 pr-3 text-right whitespace-nowrap">—</td>
+                              {segChange.profitLabel && <td className="figures py-1.5 text-right whitespace-nowrap">—</td>}
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                        <span data-l="ja">金額は両期とも有価証券報告書のセグメント情報の印字値で、前期の金額は同じ有報の前期欄によります。構成比は各期の事業別の<L s={segChange.label} />の合計に対する割合、構成比の変化はその差で、いずれも計算値です。
+                        {segChange.profitLabel && <> <L s={segChange.profitLabel} />率は最新期のセグメント情報の印字値から計算した値です。前期のセグメント利益は登録していないため、利益率の変化は示していません。</>}
+                        {segChange.oneSided > 0 && <> 片方の期にだけある事業（{segChange.oneSided}件）はこの表に含めていません（各期の合計には含まれます）。</>}
+                        表は横にスクロールできます。
+                      </span><span data-l="en">Amounts for both years are printed values from the segment information of the annual securities report; the prior year&apos;s amounts are from the prior-year column of the same filing. Shares are each business&apos;s proportion of that year&apos;s segment total, and the share change is their difference — both computed values.
+                        {segChange.profitLabel && <> The {segChange.profitLabel} margin is computed from the printed values of the latest year&apos;s segment information. The prior year&apos;s segment profit is not registered, so no margin change is shown.</>}
+                        {segChange.oneSided > 0 && <> Businesses present in only one of the two years ({segChange.oneSided}) are not in this table (they are included in each year&apos;s total).</>}
+                        The table scrolls horizontally.</span></p>
+                    </div>
+                  )}
                   </ReportChapterGate>
                 </Chapter>
               )}
