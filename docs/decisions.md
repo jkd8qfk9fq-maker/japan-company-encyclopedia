@@ -3407,3 +3407,7 @@ JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認�
 ## JCE-217 — 2026-12-06: 数値のみページの段階公開 第5弾（20社）
 
 JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した20社を数値のみページとして公開する：maezawa-industries、maezawa-kasei-industries、mamezo-digital-holdings、mandom、maruwn、matsuya-r-and-d、mcj、mediaseek、medical-data-vision、medpeer、mitsubishi-logisnext、mitsubishi-shokuhin、mutoh-holdings、naigai-trans-line、nakano-refrigerators、narumiya-international、newtech、nihon-chouzai、nippon-antenna、nippon-concept。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
+
+## JCE-218 — 2026-12-06: 数値のみページの段階公開 第6弾（20社）
+
+JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した20社を数値のみページとして公開する：nippon-koshuha-steel、nippon-pallet-pool、nishimoto、nissei-plastic-industrial、nissin、nms-holdings、nousouken、olympic-group、oricon、outlookconsulting、pacific-industrial、pacific-systems、paltac、paramount-bed-holdings、paris-miki-holdings、pixelcompanyz、r-and-d-computer、raksul、rarejob、rezil。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
