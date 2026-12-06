@@ -193,7 +193,15 @@ export function ValueChainFlow({ chain, companyName }: { chain: ValueChain; comp
 
         {chain.suppliers.length === 0 && (
           // Said, not left blank: an absent column would read as "buys nothing" rather than "not established".
-          <p className="relative mt-6 text-xs leading-6 text-muted-foreground"><T m={{ ja: "調達先は、有価証券報告書から一般的な呼び名で確かめられたものがまだないため描いていません。", en: "Suppliers are not shown because none have yet been confirmed under a common name from the annual securities report." }} /></p>
+          // Folded (JCE-207): the note stands on almost every page, so as a standing paragraph it read as a
+          // declaration that the page could not be drawn. The words themselves are unchanged.
+          <details className="group relative mt-6">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-xs text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
+              <T m={{ ja: "調達先について", en: "About suppliers" }} />
+            </summary>
+            <p className="text-xs leading-6 text-muted-foreground"><T m={{ ja: "調達先は、有価証券報告書から一般的な呼び名で確かめられたものがまだないため描いていません。", en: "Suppliers are not shown because none have yet been confirmed under a common name from the annual securities report." }} /></p>
+          </details>
         )}
         <ul aria-label="線の種類" className="relative mt-6 hidden flex-wrap justify-end gap-x-6 gap-y-1 text-xs text-muted-foreground md:flex">
           <li className="flex items-center gap-2"><span data-l="ja"><span aria-hidden className="h-0 w-8 border-t-[1.5px] border-ink" />モノの流れ（調達・製品・サービス）</span><span data-l="en"><span aria-hidden className="h-0 w-8 border-t-[1.5px] border-ink" />Flow of goods (procurement, products, services)</span></li>
