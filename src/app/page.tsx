@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ChartColumn, Compass, Layers, Network, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
-import { INDUSTRY_IMAGES } from "@/assets/industries";
+import diagnosisBanner from "@/assets/home/diagnosis-banner.jpg";
 import { CompanyMark } from "@/components/company/company-mark";
 import { SearchSuggest } from "@/components/search/search-suggest";
 import { T } from "@/components/i18n/t";
@@ -11,16 +11,18 @@ import { JapanMap, JapanMapLegend } from "@/components/region/japan-map";
 import { ReaderTrail } from "@/components/company/reader-trail";
 import { FeaturedCompanyCard } from "@/components/home/featured-company-card";
 import { CourseStartLink } from "@/components/home/course-start-link";
+import { HomeGateway } from "@/components/home/home-gateway";
+import { SaveStarButton } from "@/components/home/save-star-button";
+import { buildHomeIndustries } from "@/lib/home-gateway";
 import { toCompanySummary } from "@/lib/company-summary";
 import { toPlainText } from "@/lib/rich-text";
 import { featuredCompanies, recentlyUpdated, shortDate } from "@/lib/home";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { PREFECTURES } from "@/lib/prefectures";
 import { companiesByPrefecture } from "@/lib/regions";
-import { companyRepository, featureRepository, industryRepository, termRepository } from "@/lib/repositories";
+import { companyRepository, featureRepository, termRepository } from "@/lib/repositories";
 import { MICRO_LESSON_IDS } from "@/lib/micro-lessons";
 import { SITE_DESCRIPTION, SITE_NAME, TRAINING_APP_NAME } from "@/lib/site";
-import { INDUSTRY_IDS } from "@/types/company";
 import { L } from "@/components/i18n/label";
 
 /** 企業タイプ診断, a separate YUGENQ service (the DISCOVER feed links to it too). */
@@ -28,9 +30,6 @@ const SHINDAN_URL = "https://shindan.kigyo-hyakka.com/";
 
 /** The free-trial survey form (YUGENQ account): the 無料の分析体験 entry point, also linked from Instagram. */
 const TRIAL_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSei-pGt3NT9g_eH_1ZfABzO418OrbfqSSYo2F5Z8H4HxNT7lQ/viewform";
-
-/** A figure tile of the home strip: a stretched link makes the whole tile open the list it counts. */
-const TILE = "relative bg-card/90 px-3 py-2.5 backdrop-blur transition-colors hover:bg-muted";
 
 /** The doors into the services (JCE-087), as a compact icon grid since the 2026-11-23 redesign. */
 const SERVICE_DOORS: { label: Message; note: Message; href: string; icon: LucideIcon; external?: boolean }[] = [
@@ -58,36 +57,25 @@ function SectionTitle({ id, children }: { id: string; children: React.ReactNode 
 }
 
 /**
- * The front page. Since JCE-087 the first screen carries no slogan: a compact search, the doors into the
- * encyclopedia's tools, and the site's counts as one line — then the one first walk, the 初回3分コース
- * into the diagnosis (JCE-188: the single main door; 分析訓練 and DISCOVER stand below it as the other
- * entrances), and three columns of reading. Everything shown is
- * something the site has: the reference's market-cap filters, fiscal-year filters, compare tool, logos,
- * saved-companies link and market-wide chart are not built and are left out rather than drawn as dead
- * controls. No stock data, no rankings (CLAUDE.md invariant 4).
+ * The front page. Since the operator's 2026-12-06 spec the first screen is visual: a compact search, the
+ * diagnosis banner (JCE-188's one first walk), then the gateway — eight parent tiles over the twenty
+ * industries, a 就活生 / 投資・NISA mode switch, three comparison cards, a VS pair and theme cards, with
+ * ★ saving to the followed lists. Cards carry short headings and figures only; sources and formulas sit
+ * behind the ⓘ line. Below stand the service doors, 分析訓練, DISCOVER, the map and reading. Everything
+ * shown is something the site has, computed from printed filing figures; no stock data, no dividend
+ * yield, no pay breakdown the filings do not print (CLAUDE.md invariants 1 and 4).
  */
 export default async function HomePage() {
-  const [companies, features, researchedIndustries, terms, regions] = await Promise.all([
+  const [companies, features, terms, regions] = await Promise.all([
     companyRepository.list(),
     featureRepository.list(),
-    industryRepository.list(),
     termRepository.list(),
     companiesByPrefecture(),
   ]);
   const summaries = companies.map(toCompanySummary);
-  // D10: counts of what the entries actually hold, never an estimate of readers or use.
-  const sourceCount = companies.reduce((acc, c) => acc + c.sources.length, 0);
-  const yearCount = companies.reduce((acc, c) => acc + c.financials.length, 0);
   const featured = featuredCompanies(companies);
   const recent = recentlyUpdated(companies);
-
-  const researched = new Set(researchedIndustries.map((i) => i.id));
-  const industries = INDUSTRY_IDS.map((id) => ({
-    id,
-    ...INDUSTRY_LABELS[id],
-    count: summaries.filter((c) => c.industries.some((i) => i.id === id)).length,
-  })).filter((i) => i.count > 0 || researched.has(i.id));
-  const topIndustries = [...industries].sort((a, b) => b.count - a.count).slice(0, 8);
+  const homeIndustries = buildHomeIndustries(companies);
   const prefecturesWithCompanies = PREFECTURES.filter((p) => regions.counts[p.id] > 0);
   const topPrefectures = [...prefecturesWithCompanies].sort((a, b) => regions.counts[b.id] - regions.counts[a.id]).slice(0, 6);
 
@@ -95,10 +83,6 @@ export default async function HomePage() {
   const examples = featured.length > 0 ? featured : recent;
   // The swiped row: the largest written companies (featuredCompanies orders by revenue as printed).
   const spotlight = featuredCompanies(companies, 8);
-  // Ties written in the released entries, each counted once from the side that records it.
-  const tieCount = companies.reduce((acc, c) => acc + c.relatedCompanies.length, 0);
-  const latestUpdate = recent[0]?.updatedAt ?? null;
-
   // What to read next: features when there are any, otherwise the glossary.
   const reading =
     features.length > 0
@@ -109,13 +93,12 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* OPENING (JCE-154): no hero. The headline, the sub-line and the night photograph are gone at the
-          operator's instruction — the service is a SaaS its readers already understand, so the page opens
-          with working content instead of a promise: the search first, then the site's own figures as a
-          strip of tiles — the place a market ticker would sit on a finance site. Never a share price or
-          index (invariant 4): only counts of what the encyclopedia holds, each computed from the entries. */}
-      <section aria-label="検索と数字 / Search and figures" className="border-b border-border">
-        <div className="mx-auto max-w-7xl px-4 pt-4 pb-4 md:px-8 md:pt-6 md:pb-6">
+      {/* OPENING (operator spec 2026-12-06): search, then the diagnosis banner, then the visual gateway —
+          parent tiles, the job/invest mode switch, comparison cards, VS and theme cards. The counts strip
+          and the source line left the home page; what each figure is sits behind the gateway's ⓘ line.
+          The banner illustration was generated with Gemini on the operator's Plus account. */}
+      <section aria-label="検索 / Search">
+        <div className="mx-auto max-w-7xl px-4 pt-4 md:px-8 md:pt-6">
           <div className="max-w-2xl">
             <SearchSuggest id="home-search" variant="hero" />
           </div>
@@ -134,58 +117,33 @@ export default async function HomePage() {
             </div>
           )}
 
-          {/* D10 counts as tiles: still counted from the entries themselves, never readers or use. */}
-          <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-4">
-            <div className={TILE}>
-              <dt className="text-[0.6875rem] text-muted-foreground"><T m={{ ja: "掲載企業", en: "Companies" }} /></dt>
-              <dd className="figures mt-0.5 text-xl leading-tight font-semibold">
-                {companies.length.toLocaleString("ja-JP")}
-                <span className="ml-0.5 text-xs font-normal text-muted-foreground"><T m={{ ja: "社", en: "" }} /></span>
-              </dd>
-              <Link href="/companies" className="absolute inset-0">
-                <span className="sr-only"><T m={{ ja: "掲載企業の一覧へ", en: "All companies" }} /></span>
-              </Link>
+          {/* The one first walk (JCE-188) as the diagnosis banner: the course button stands its marker in
+              the reader's browser, so the company page it leads to can show the way (FirstCourseBand). */}
+          <section aria-labelledby="home-course" className="relative mt-4 min-h-56 overflow-hidden rounded-2xl border border-border md:min-h-64">
+            {/* Gemini illustration (operator's Plus account, 2026-12-06; prompt in the market-expansion
+                goal files). The left half is empty by design, for the headline. */}
+            <Image src={diagnosisBanner} alt="" fill placeholder="blur" sizes="(min-width: 80rem) 76rem, 100vw" className="object-cover object-right" priority />
+            <span className="absolute inset-0 bg-gradient-to-r from-illustration/85 via-illustration/30 to-transparent md:from-transparent md:via-transparent" aria-hidden />
+            <div className="relative max-w-md p-5 md:p-7">
+              <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-illustration-accent/70"><T m={{ ja: "企業タイプ診断 ・ 3分", en: "COMPANY TYPE QUIZ · 3 MINUTES" }} /></p>
+              <h2 id="home-course" className="mt-1.5 text-xl leading-snug font-bold text-illustration-foreground md:text-2xl">
+                <T m={{ ja: "あなたに近い会社は？", en: "Which company is close to you?" }} />
+              </h2>
+              <p className="mt-1.5 text-sm text-illustration-foreground/80">
+                <T m={{ ja: "16の質問 → 近い会社を1社 → 3つの問いと予測まで。", en: "16 questions → one company close to you → its three questions and a prediction." }} />
+              </p>
+              <p className="mt-4">
+                <CourseStartLink href={SHINDAN_URL} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-illustration-accent px-5 py-2 text-sm font-bold text-white transition-transform hover:translate-x-0.5">
+                  <T m={{ ja: "診断をはじめる", en: "Start the quiz" }} />
+                  <ArrowRight className="size-4" aria-hidden />
+                </CourseStartLink>
+              </p>
             </div>
-            <div className={TILE}>
-              <dt className="text-[0.6875rem] text-muted-foreground"><T m={{ ja: "業界", en: "Industries" }} /></dt>
-              <dd className="figures mt-0.5 text-xl leading-tight font-semibold">
-                {industries.length}
-                <span className="ml-0.5 text-xs font-normal text-muted-foreground"><T m={{ ja: "分類", en: "" }} /></span>
-              </dd>
-              <Link href="/industries" className="absolute inset-0">
-                <span className="sr-only"><T m={{ ja: "業界の一覧へ", en: "All industries" }} /></span>
-              </Link>
-            </div>
-            <div className={TILE}>
-              <dt className="text-[0.6875rem] text-muted-foreground"><T m={{ ja: "企業のつながり", en: "Company ties" }} /></dt>
-              <dd className="figures mt-0.5 text-xl leading-tight font-semibold">
-                {tieCount.toLocaleString("ja-JP")}
-                <span className="ml-0.5 text-xs font-normal text-muted-foreground"><T m={{ ja: "本", en: "" }} /></span>
-              </dd>
-              <Link href="/network" className="absolute inset-0">
-                <span className="sr-only"><T m={{ ja: "企業ネットワークへ", en: "Company network" }} /></span>
-              </Link>
-            </div>
-            <div className={TILE}>
-              <dt className="text-[0.6875rem] text-muted-foreground"><T m={{ ja: "最新の更新", en: "Last update" }} /></dt>
-              <dd className="figures mt-0.5 text-xl leading-tight font-semibold">
-                {latestUpdate ? shortDate(latestUpdate) : "—"}
-              </dd>
-              <Link href="/digest" className="absolute inset-0">
-                <span className="sr-only"><T m={{ ja: "今週の開示へ", en: "This week's filings" }} /></span>
-              </Link>
-            </div>
-          </dl>
-          <p className="mt-2 text-[0.6875rem] text-muted-foreground">
-            <T
-              m={{
-                ja: `出典にした資料 ${sourceCount.toLocaleString("ja-JP")}件・転記した決算 ${yearCount.toLocaleString("ja-JP")}期分（有価証券報告書・EDINET などの一次資料）`,
-                en: `${sourceCount.toLocaleString("en-US")} source documents, ${yearCount.toLocaleString("en-US")} fiscal years transcribed (annual securities reports, EDINET and other primary sources)`,
-              }}
-            />
-          </p>
+          </section>
         </div>
       </section>
+
+      <HomeGateway industries={homeIndustries} />
 
       {/* The largest written companies, swiped sideways: a dense card each — mark, name, code, industry, one line. */}
       {examples.length > 0 && (
@@ -202,8 +160,8 @@ export default async function HomePage() {
               {spotlight.map((c) => {
                 const primary = c.industries.find((i) => i.primary) ?? c.industries[0];
                 return (
-                  <li key={c.id} className="w-[82%] shrink-0 snap-start md:w-auto">
-                    <Link href={`/companies/${c.id}`} className="flex h-full gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40">
+                  <li key={c.id} className="relative w-[82%] shrink-0 snap-start md:w-auto">
+                    <Link href={`/companies/${c.id}`} className="flex h-full gap-3 rounded-2xl border border-border bg-card p-3 pr-12 transition-colors hover:border-foreground/40">
                       <CompanyMark name={c.name} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
@@ -216,6 +174,9 @@ export default async function HomePage() {
                         <span className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{c.description ? toPlainText(c.description) : ""}</span>
                       </span>
                     </Link>
+                    <span className="absolute top-2 right-2">
+                      <SaveStarButton companyId={c.id} companyName={c.name} />
+                    </span>
                   </li>
                 );
               })}
@@ -248,40 +209,12 @@ export default async function HomePage() {
         </ul>
       </nav>
 
-      {/* The one first walk (JCE-188): the 初回3分コース. The first visit has a single main door — the
-          diagnosis — and the course button stands its marker in the reader's browser, so the company
-          page it leads to can show the way (FirstCourseBand). The diagnosis answers stay on the
-          diagnosis site; nothing about them reaches this page. */}
-      <section aria-labelledby="home-course" className="border-b border-border bg-paper">
-        <div className="mx-auto max-w-7xl px-4 py-5 md:px-8 md:py-6">
-          <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-muted-foreground"><T m={{ ja: "初回コース ・ 3分", en: "FIRST COURSE · 3 MINUTES" }} /></p>
-          <h2 id="home-course" className="mt-1 text-[1.0625rem] leading-snug font-semibold md:text-[1.25rem]">
-            <T m={{ ja: "まずは診断から。あなたに近い会社を1社開いて、3つの問いと予測まで。", en: "Start with the quiz. Open one company close to you, through its three questions to a prediction." }} />
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            <T m={{ ja: "16の質問（約1分）→ 近い会社を1社 → その会社の「3つの問い」→ 次の決算への予測1つ。回答はブラウザの外に送られません。", en: "16 questions (about a minute) → one company close to you → its three questions → one prediction of its next results. Your answers never leave your browser." }} />
-          </p>
-          <p className="mt-4">
-            <CourseStartLink href={SHINDAN_URL} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-foreground px-5 py-2 text-sm font-semibold text-background transition-transform hover:translate-x-0.5">
-              <T m={{ ja: "企業タイプ診断ではじめる（3分）", en: "Start with the company type quiz (3 min)" }} />
-              <ArrowRight className="size-4" aria-hidden />
-            </CourseStartLink>
-          </p>
-        </div>
-      </section>
-
-      {/* The other doors (JCE-188): what a returning reader uses stays on the page, one step down and
-          under its own heading, so the first screen carries one main door instead of three in parallel. */}
-      <div className="mx-auto max-w-7xl px-4 pt-5 md:px-8" aria-hidden>
-        <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-muted-foreground"><T m={{ ja: "ほかの入口", en: "OTHER ENTRANCES" }} /></p>
-      </div>
-
       {/* The second pillar (JCE-108): 分析訓練, the training app — the course, the daily question, the week's
           filings and the review queue in one place, instead of four separate rows here. */}
       <section aria-labelledby="home-training" className="border-b border-border">
         <Link href="/learn" className="group mx-auto flex max-w-7xl items-center gap-4 px-4 py-5 md:px-8 md:py-6">
           <div className="min-w-0 flex-1">
-            <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-[#3fa91c]"><T m={{ ja: `${TRAINING_APP_NAME} ・ 学習アプリ`, en: "TRAINING · LEARNING APP" }} /></p>
+            <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-growth"><T m={{ ja: `${TRAINING_APP_NAME} ・ 学習アプリ`, en: "TRAINING · LEARNING APP" }} /></p>
             <h2 id="home-training" className="mt-1 text-[1.0625rem] leading-snug font-semibold md:text-[1.25rem]">
               <T m={{ ja: "決算を、予想してから読む。有報が読めるようになる、1日5分。", en: "Predict the results, then read them. Five minutes a day to read a filing (in Japanese)." }} />
             </h2>
@@ -294,7 +227,7 @@ export default async function HomePage() {
               />
             </p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#2e7d12] px-4 py-2 text-sm font-semibold text-white transition-transform group-hover:translate-x-0.5">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-growth px-4 py-2 text-sm font-semibold text-white transition-transform group-hover:translate-x-0.5">
             <T m={{ ja: "はじめる", en: "Start" }} />
             <ArrowRight className="size-4" aria-hidden />
           </span>
@@ -354,41 +287,6 @@ export default async function HomePage() {
             </figcaption>
           </figure>
         </div>
-      </section>
-
-      {/* WHAT: industries, each with its photograph. Ordered by how many companies the encyclopedia has in them. */}
-      <section aria-labelledby="home-industries" className="mx-auto max-w-7xl px-4 pt-10 md:px-8 md:pt-20">
-        <div className="flex items-baseline justify-between gap-4">
-          <SectionTitle id="home-industries"><T m={{ ja: "業界から探す", en: "Browse by industry" }} /></SectionTitle>
-          <Link href="/industries" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm text-ink">
-            <T m={{ ja: "すべての業界を見る", en: "All industries" }} />
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
-        </div>
-        <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {topIndustries.map((industry) => (
-            <li key={industry.id}>
-              <Link href={`/industries/${industry.id}`} className="group block overflow-hidden rounded-md border border-border bg-card">
-                <span className="relative block aspect-[16/10] bg-muted">
-                  <Image
-                    src={INDUSTRY_IMAGES[industry.id]}
-                    alt=""
-                    fill
-                    placeholder="blur"
-                    sizes="(min-width: 40rem) 18rem, 50vw"
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </span>
-                <span className="flex flex-col gap-0.5 px-3 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
-                  <span className="font-serif text-[0.9375rem] font-semibold group-hover:underline group-hover:underline-offset-4">
-                    <T m={{ ja: industry.name, en: industry.nameEn }} />
-                  </span>
-                  <span className="figures text-xs text-muted-foreground"><T m={{ ja: `${industry.count}社`, en: `${industry.count} companies` }} /></span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
       </section>
 
       {/* WHO: companies with their numbers, and what to read next. */}

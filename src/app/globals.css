@@ -18,6 +18,9 @@
   --color-seal: var(--seal);
   --color-navy: var(--navy);
   --color-growth: var(--growth);
+  --color-illustration: var(--illustration);
+  --color-illustration-foreground: var(--illustration-foreground);
+  --color-illustration-accent: var(--illustration-accent);
 
   --font-sans: var(--font-noto-sans-jp), "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
   --font-serif: var(--font-noto-serif-jp), "Hiragino Mincho ProN", "Yu Mincho", serif;
@@ -73,6 +76,14 @@
    */
   --navy: oklch(0.29 0.07 258);
   --growth: oklch(0.6 0.13 165);
+  /*
+   * The home illustration surface (JCE-224): the Gemini banner and parent tiles are light art in both
+   * themes, so text and chips sitting on them use these fixed tokens instead of theme colours, which
+   * would flip to light-on-light in dark mode. One place defines them; components never hard-code hex.
+   */
+  --illustration: #e6f2ff;
+  --illustration-foreground: #0b2a4a;
+  --illustration-accent: #0056a3;
 
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
