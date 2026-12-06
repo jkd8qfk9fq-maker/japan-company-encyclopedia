@@ -16,7 +16,7 @@ const DOC_TYPE_LABEL: Record<string, { ja: string; en: string }> = {
 };
 
 /**
- * 開示 (JCE-224): the company's recent EDINET filings, newest first — submitted date, the filing's own
+ * 開示 (JCE-225): the company's recent EDINET filings, newest first — submitted date, the filing's own
  * description verbatim, and a link to the original PDF on EDINET. No rewriting, no summary, no judgement:
  * what the company filed and when, so a reader can see its latest moves and open the source in one tap.
  * Rendered only when the generated list holds filings for the company.

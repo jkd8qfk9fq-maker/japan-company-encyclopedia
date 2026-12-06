@@ -1,5 +1,5 @@
 /**
- * 開示タイムライン (JCE-224): each company's recent EDINET filings — 有価証券報告書・半期報告書・
+ * 開示タイムライン (JCE-225): each company's recent EDINET filings — 有価証券報告書・半期報告書・
  * 臨時報告書 and their corrections — as submitted date + the filing's own description + a link to the
  * original on EDINET, written to src/data/disclosures.json for the company page's 開示 section.
  *

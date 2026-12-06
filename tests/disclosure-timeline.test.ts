@@ -6,7 +6,7 @@ import disclosuresJson from "@/data/disclosures.json";
 import { disclosuresSchema, parseContent } from "@/lib/content/schemas";
 
 /**
- * 開示タイムライン (JCE-224): the generation keeps only the filing kinds the section shows, drops
+ * 開示タイムライン (JCE-225): the generation keeps only the filing kinds the section shows, drops
  * withdrawn filings and companies outside the register, and the committed data stays sorted, capped
  * and attached to real entries.
  */

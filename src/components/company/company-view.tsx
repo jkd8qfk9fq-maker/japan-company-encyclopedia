@@ -96,7 +96,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   ];
   // The reader's own prediction and its check (JCE-083), drawn for every entry that has a year to predict from.
   const prediction = predictionDataFor(company, { explain: true });
-  // 開示 (JCE-224): recent EDINET filings from the generated list; empty when none fall in the window.
+  // 開示 (JCE-225): recent EDINET filings from the generated list; empty when none fall in the window.
   const disclosures = await disclosureRepository.list(company.id);
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).

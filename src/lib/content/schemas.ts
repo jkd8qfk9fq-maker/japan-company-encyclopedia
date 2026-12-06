@@ -439,7 +439,7 @@ export const websitesSchema = z.strictObject({
   companies: z.record(kebab, z.strictObject({ url: z.string().regex(/^https?:\/\/[a-z0-9.-]+\/$/), sourceId: kebab })),
 });
 
-/** JCE-224: recent EDINET filings per company, generated from the documents list; titles verbatim. */
+/** JCE-225: recent EDINET filings per company, generated from the documents list; titles verbatim. */
 export const disclosuresSchema = z.strictObject({
   source: text,
   generatedAt: isoDate,
