@@ -3387,3 +3387,7 @@ JCE-106 の30日実証の週次再照合（2026-12-06）で検知漏れ1件（�
 4. **段階公開**：データの追加は本 PR と分けた登録バッチ（10〜20社程度）で行い、各バッチで本リストへ追記する。
 
 **やらないこと**：推測の沿革・事業文の作成、本文なし公開の一般ルール化（対象は本リストに列挙した会社に閉じる）、数値の変更。
+
+## JCE-213 — 2026-12-06: 数値のみページの段階公開 第1弾（20社）
+
+JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した20社を数値のみページとして公開する：aeon-delight、aeon-mall、agp、aidemy、aiful、ajis、alleanza-holdings、alphax-food-system、anshin-guarantor-service、aohata、aqualine、art-vivant、ascot、ashimori-industry、asnova、bbd-initiative、beenos、bemap、br-holdings、brainpad。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
