@@ -52,7 +52,7 @@ function countFiles(dir) {
   return n;
 }
 
-// --- The released set, mirroring src/lib/release.ts: published, plus needs-attention listed by JCE-057 / JCE-207. ---
+// --- The released set, mirroring src/lib/release.ts: published, plus needs-attention listed by JCE-057 / JCE-212. ---
 if (!existsSync(OUT)) fail("./out がありません。先に `npm run build:static` を実行してください。");
 const noted = new Set(JSON.parse(readFileSync(NOTED_FILE, "utf8")).companies ?? []);
 for (const id of JSON.parse(readFileSync(PRINTED_BLANKS_FILE, "utf8")).companies ?? []) noted.add(id);

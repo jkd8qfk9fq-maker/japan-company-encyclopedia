@@ -86,7 +86,7 @@ describe("release readiness", () => {
     }
   });
 
-  it("releases the printed-blank entries of JCE-207, whose blanks are the filing's own printed dashes", () => {
+  it("releases the printed-blank entries of JCE-212, whose blanks are the filing's own printed dashes", () => {
     const byId = new Map(companies.map((c) => [c.id, c]));
     expect(new Set(releasedWithPrintedBlanks.companies).size).toBe(releasedWithPrintedBlanks.companies.length);
     for (const id of releasedWithPrintedBlanks.companies) {

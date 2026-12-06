@@ -447,7 +447,7 @@ export const releasedWithNotesSchema = z.strictObject({
 });
 
 /**
- * JCE-207: the needs-attention entries released although their five-year table has blanks — every blank is the
+ * JCE-212: the needs-attention entries released although their five-year table has blanks — every blank is the
  * filing's own printed "－" (no revenue booked yet, a first consolidated year that prints the balance sheet
  * only, a year with no business), never an extraction gap, and the notes state the reason as a fact.
  * Same list shape as JCE-057.
