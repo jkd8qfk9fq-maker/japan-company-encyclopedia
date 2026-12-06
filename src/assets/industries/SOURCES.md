@@ -27,6 +27,7 @@ Unsplash（https://unsplash.com）の写真で、Unsplash License のもとで�
 | `machinery.jpg` | https://images.unsplash.com/photo-1513828583688-c52646db42da |
 | `human-resources.jpg` | https://images.unsplash.com/photo-1521737604893-d14cc237f11d |
 | `funeral-memorial.jpg` | https://images.unsplash.com/photo-1545569341-9eb8b30979d9 |
+| `life-services.jpg` | https://images.unsplash.com/photo-1562322140-8baeececf3df （取得日 2026-12-06） |
 | `stage-design.jpg` | https://images.unsplash.com/photo-1581094794329-c8112a89af12 |
 | `stage-front-end.jpg` | https://images.unsplash.com/photo-1581093450021-4a7360e9a6b5 |
 | `stage-back-end.jpg` | https://images.unsplash.com/photo-1581092918056-0c4c3acd3789 |

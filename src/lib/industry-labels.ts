@@ -27,4 +27,5 @@ export const INDUSTRY_LABELS: Record<IndustryId, { name: string; nameEn: string;
   machinery: { name: "機械", nameEn: "Machinery", reading: "きかい" },
   "human-resources": { name: "人材サービス", nameEn: "Human Resources", reading: "じんざいさーびす" },
   "funeral-memorial": { name: "葬祭・供養関連", nameEn: "Funeral & Memorial Services", reading: "そうさい・くようかんれん" },
+  "life-services": { name: "生活サービス（理美容）", nameEn: "Life Services (Hair & Beauty)", reading: "せいかつさーびす" },
 };

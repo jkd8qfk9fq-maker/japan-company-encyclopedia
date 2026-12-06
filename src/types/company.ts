@@ -29,13 +29,17 @@ export const INDUSTRY_IDS = [
   "entertainment",
   // Added 2026-10-02, each for a company the pipeline could not place and had to approximate:
   // 機械 (a-one-seimitsu, filed under electronics) and 人材サービス (tryt, filed under it).
-  // Candidates seen only once or only as a minor segment (環境, 宿泊, 理美容, 印刷, 楽器, 外食)
+  // Candidates seen only once or only as a minor segment (環境, 宿泊, 印刷, 楽器, 外食)
   // are deliberately NOT here yet — see pipeline/analysis/taxonomy/report.md.
   "machinery",
   "human-resources",
   // Added 2026-10-15 by the operator's decision, for a-tie (永代供養墓の募集代行・寺院コンサルティング);
   // the 有報 itself names its market 墓地・葬儀・仏壇のライフエンディング市場, which no earlier id described.
   "funeral-memorial",
+  // Added 2026-12-06 by the operator's decision (JCE-210), for ab-and-company (美容室チェーン Agu.),
+  // whose revenue is mostly hairdressing services, not retail goods. The id is scoped to 理美容 only —
+  // it is not a general life-services bucket (宿泊・外食 stay out, as above).
+  "life-services",
 ] as const;
 
 export type IndustryId = (typeof INDUSTRY_IDS)[number];

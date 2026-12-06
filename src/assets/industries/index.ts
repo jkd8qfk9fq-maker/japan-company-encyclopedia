@@ -22,6 +22,7 @@ import entertainment from "./entertainment.jpg";
 import machinery from "./machinery.jpg";
 import humanResources from "./human-resources.jpg";
 import funeralMemorial from "./funeral-memorial.jpg";
+import lifeServices from "./life-services.jpg";
 
 /**
  * Images for the industry pages: one photograph per industry (the 仕組み tab, and as a thumbnail wherever the
@@ -53,6 +54,7 @@ export const INDUSTRY_IMAGES: Record<IndustryId, StaticImageData> = {
   "machinery": machinery,
   "human-resources": humanResources,
   "funeral-memorial": funeralMemorial,
+  "life-services": lifeServices,
 };
 
 export { STAGE_IMAGES } from "./stages";
