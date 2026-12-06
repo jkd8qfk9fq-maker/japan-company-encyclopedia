@@ -300,7 +300,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
       {/* Step 3b: VS — two industries, gauges face to face. */}
       <section aria-labelledby="home-gateway-vs" className="mt-8 rounded-2xl border border-border bg-card p-4 md:p-6">
         <h2 id="home-gateway-vs" className="text-xl font-bold">
-          <T m={{ ja: "業界対決", en: "Head to head" }} />
+          <T m={{ ja: "業界比較", en: "Compare industries" }} />
         </h2>
         <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           {([0, 1] as const).map((side) => (
@@ -325,7 +325,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             </span>
           ))}
           <span className="col-start-2 row-start-1 text-sm font-bold text-muted-foreground" aria-hidden>
-            VS
+            と
           </span>
         </div>
         <div key={mode} className="mt-4 grid animate-in gap-4 fade-in duration-300">
@@ -355,6 +355,12 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             );
           })}
         </div>
+        <p className="mt-5 text-center">
+          <Link href="/compare" className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-5 text-sm font-bold hover:border-foreground">
+            <T m={{ ja: "企業を比べてみる", en: "Compare companies" }} />
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </p>
       </section>
 
       {/* Step 3c: theme cards into the features. */}
