@@ -171,51 +171,55 @@ export function CompareTool() {
           企業のページの「見比べる」からも追加できます。
         </p>
       ) : (
-        <section aria-label="見比べ" className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] border-collapse text-sm">
-            <caption className="sr-only">{shown.map((r) => r.name).join("・")}の見比べ</caption>
-            <thead>
-              <tr className="border-b border-border text-left">
-                <th scope="col" className="w-40 py-3 pr-3 text-xs font-medium text-muted-foreground">項目</th>
-                {shown.map((r) => (
-                  <th key={r.id} scope="col" className="py-3 pr-3 align-bottom">
-                    <Link href={`/companies/${r.id}`} className="font-medium underline-offset-2 hover:underline">{r.name}</Link>
-                    <span className="block text-xs font-normal text-muted-foreground">{r.industry ?? "—"}・{r.fiscalYear ?? "決算期なし"}</span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {METRICS.map((m) => {
-                const values = shown.map((r) => r[m.key]);
-                const shares = barShares(values);
-                return (
-                  <tr key={m.key} className="border-b border-border align-top">
-                    <th scope="row" className="py-3 pr-3 text-left font-medium">
-                      {m.label}
-                      <span className="mt-0.5 block text-xs font-normal leading-5 text-muted-foreground">{m.note(shown)}</span>
-                    </th>
-                    {values.map((v, i) => (
-                      <td key={shown[i]!.id} className="py-3 pr-3">
-                        {v === null ? (
-                          <span className="text-muted-foreground">データなし</span>
-                        ) : (
-                          <>
-                            <span className="figures">{m.format(v)}</span>
-                            {m.key === "growth5y" && shown[i]!.growthFrom && <span className="block text-xs text-muted-foreground">{shown[i]!.growthFrom}から</span>}
-                            <span className="mt-1.5 block h-2 rounded-full bg-muted" aria-hidden>
-                              <span className={v < 0 ? "block h-2 rounded-full bg-seal" : "block h-2 rounded-full bg-navy"} style={{ width: `${Math.max(2, shares[i]! * 100)}%` }} />
-                            </span>
-                          </>
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="mt-3 text-xs leading-6 text-muted-foreground">{METRIC_DEFINITIONS}</p>
+        <section aria-label="見比べ" className="rounded-2xl border border-border bg-card px-4 py-2 md:px-8">
+          {/* Apple-style comparison (operator direction 2026-12-06): company columns stay pinned at the top,
+              each figure is one centred section with the value large and a bar under it, so the eye compares
+              across a row instead of reading a table. */}
+          <div
+            className="sticky top-16 z-10 grid gap-3 border-b border-border bg-card py-4"
+            style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
+          >
+            {shown.map((r) => (
+              <div key={r.id} className="text-center">
+                <Link href={`/companies/${r.id}`} className="text-base font-bold underline-offset-2 hover:underline md:text-lg">
+                  {r.name}
+                </Link>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {r.industry ?? "—"}・{r.fiscalYear ?? "決算期なし"}
+                </span>
+              </div>
+            ))}
+          </div>
+          {METRICS.map((m) => {
+            const values = shown.map((r) => r[m.key]);
+            const shares = barShares(values);
+            return (
+              <div key={m.key} className="border-b border-border py-5 last:border-b-0">
+                <p className="text-center text-xs font-bold text-muted-foreground">
+                  {m.label}
+                  <span className="ml-2 font-normal">{m.note(shown)}</span>
+                </p>
+                <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+                  {values.map((v, i) => (
+                    <div key={shown[i]!.id} className="grid content-start gap-1.5 text-center">
+                      {v === null ? (
+                        <span className="text-sm text-muted-foreground">データなし</span>
+                      ) : (
+                        <>
+                          <span className="figures text-xl font-bold break-all md:text-2xl">{m.format(v)}</span>
+                          {m.key === "growth5y" && shown[i]!.growthFrom && <span className="text-xs text-muted-foreground">{shown[i]!.growthFrom}から</span>}
+                          <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+                            <span className={v < 0 ? "block h-full rounded-full bg-destructive" : "block h-full rounded-full bg-ink"} style={{ width: `${Math.max(2, shares[i]! * 100)}%` }} />
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          <p className="py-4 text-xs leading-6 text-muted-foreground">{METRIC_DEFINITIONS}</p>
         </section>
       )}
 
