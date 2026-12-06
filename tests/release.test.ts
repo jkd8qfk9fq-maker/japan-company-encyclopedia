@@ -3,6 +3,7 @@ import { companies } from "@/data/companies";
 import { features } from "@/data/features";
 import { terms } from "@/data/terms";
 import releasedWithNotesJson from "@/data/released-with-notes.json";
+import releasedWithPrintedBlanksJson from "@/data/released-with-printed-blanks.json";
 import { isReleased, publicNotes, releaseReadiness } from "@/lib/release";
 import { companyRepository } from "@/lib/repositories";
 
@@ -14,6 +15,7 @@ import { companyRepository } from "@/lib/repositories";
 
 // JSON modules are `unknown` (JCE-076); only the company id list is read here.
 const releasedWithNotes = releasedWithNotesJson as { companies: string[] };
+const releasedWithPrintedBlanks = releasedWithPrintedBlanksJson as { companies: string[] };
 
 const unreleased = companies.find((c) => c.status.state === "figures-only");
 const released = companies.find((c) => c.status.state === "published");
@@ -78,6 +80,32 @@ describe("release readiness", () => {
         // Nothing missing or doubtful, and no editors' working language, on a public page.
         expect(n, id).not.toMatch(/取得できな|補う必要|確認が必要|確認する必要|人の確認|要確認|確認できな|undefined|見当たりません|不一致|一致しな|未確認|判断できな/);
         // Nor a filing that contradicts itself, or a question the filing leaves open (いずれ = "each", not a gap).
+        expect(n, id).not.toMatch(/食い違|整合し|分からな|わからな|特定でき|矛盾|齟齬|(?<!い)ずれ/);
+        expect(n, id).not.toMatch(/financialNotes|TAXONOMY|証拠パック|エントリー|リサーチログ|sourceId|書くこと|を確認すること|確認してほしい|してください|すること(。|$|\s)|^[A-Za-z]+:/);
+      }
+    }
+  });
+
+  it("releases the printed-blank entries of JCE-207, whose blanks are the filing's own printed dashes", () => {
+    const byId = new Map(companies.map((c) => [c.id, c]));
+    expect(new Set(releasedWithPrintedBlanks.companies).size).toBe(releasedWithPrintedBlanks.companies.length);
+    for (const id of releasedWithPrintedBlanks.companies) {
+      const c = byId.get(id);
+      expect(c, `${id} is registered`).toBeDefined();
+      expect(c!.status.state, id).toBe("needs-attention");
+      expect(isReleased(c!), id).toBe(true);
+      // The list exists for entries whose five-year table really has a blank — a company without one
+      // belongs on the JCE-057 list instead, and a company on both lists would make the exception ambiguous.
+      expect(c!.financials.some((f) => f.revenue === null || f.netIncome === null), `${id}: has a printed blank`).toBe(true);
+      expect(releasedWithNotes.companies, id).not.toContain(id);
+      // Everything but the printed blank itself passes the published rules unchanged.
+      expect(releaseReadiness(c!, context).problems, id).toEqual([]);
+      const notes = publicNotes(c!);
+      expect(notes.length, id).toBeGreaterThan(0);
+      // The reader is told why the cell is empty, in the filing's terms.
+      expect(notes.some((n) => n.includes("－") || n.includes("空欄")), `${id}: a note states the blank`).toBe(true);
+      for (const n of notes) {
+        expect(n, id).not.toMatch(/取得できな|補う必要|確認が必要|確認する必要|人の確認|要確認|確認できな|undefined|見当たりません|不一致|一致しな|未確認|判断できな/);
         expect(n, id).not.toMatch(/食い違|整合し|分からな|わからな|特定でき|矛盾|齟齬|(?<!い)ずれ/);
         expect(n, id).not.toMatch(/financialNotes|TAXONOMY|証拠パック|エントリー|リサーチログ|sourceId|書くこと|を確認すること|確認してほしい|してください|すること(。|$|\s)|^[A-Za-z]+:/);
       }
