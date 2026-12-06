@@ -446,6 +446,14 @@ export const releasedWithNotesSchema = z.strictObject({
   companies: z.array(kebab),
 });
 
+/**
+ * JCE-207: the needs-attention entries released although their five-year table has blanks — every blank is the
+ * filing's own printed "－" (no revenue booked yet, a first consolidated year that prints the balance sheet
+ * only, a year with no business), never an extraction gap, and the notes state the reason as a fact.
+ * Same list shape as JCE-057.
+ */
+export const releasedWithPrintedBlanksSchema = releasedWithNotesSchema;
+
 /** Parse or throw an error that names the file and the exact field. */
 export function parseContent<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
   const result = schema.safeParse(value);

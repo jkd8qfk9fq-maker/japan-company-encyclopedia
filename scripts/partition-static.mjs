@@ -30,6 +30,7 @@ const root = process.cwd();
 const OUT = join(root, "out");
 const COMPANIES_DIR = join(root, "src", "data", "companies");
 const NOTED_FILE = join(root, "src", "data", "released-with-notes.json");
+const PRINTED_BLANKS_FILE = join(root, "src", "data", "released-with-printed-blanks.json");
 const HOST = "kigyo-hyakka.com";
 
 // Sizing knobs (env overridable for tests). The Free plan rejects a Worker version over 20,000 files;
@@ -51,9 +52,10 @@ function countFiles(dir) {
   return n;
 }
 
-// --- The released set, mirroring src/lib/release.ts: published, plus needs-attention listed by JCE-057. ---
+// --- The released set, mirroring src/lib/release.ts: published, plus needs-attention listed by JCE-057 / JCE-207. ---
 if (!existsSync(OUT)) fail("./out がありません。先に `npm run build:static` を実行してください。");
 const noted = new Set(JSON.parse(readFileSync(NOTED_FILE, "utf8")).companies ?? []);
+for (const id of JSON.parse(readFileSync(PRINTED_BLANKS_FILE, "utf8")).companies ?? []) noted.add(id);
 const allIds = new Set();
 const releasedIds = new Set();
 for (const file of readdirSync(COMPANIES_DIR)) {
