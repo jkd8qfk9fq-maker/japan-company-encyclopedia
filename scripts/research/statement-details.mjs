@@ -25,6 +25,18 @@
  * does not touch `updatedAt`; the batch is recorded in docs/decisions.md instead. Each company
  * prints one machine-readable result line (BULK-RESULT …) for the batch log.
  *
+ * History extension (JCE-223): `--extend-history` adds the older years of the five-year record
+ * (the 3rd–5th latest) to entries that already hold statements, reading the older 有価証券報告書
+ * themselves — a filing carries its current and prior year, so the filings of two and four years
+ * ago fill the gap. Candidates are found from EDINET's day indexes (scanned once into a compact
+ * filing map in the cache), matched by EDINETコード (証券コード only where the entry has none),
+ * and for each original filing only its latest 訂正有価証券報告書 — the document of record — is
+ * read; a year that fails the same gates as above is reported with its reason and not written,
+ * and the next candidate filing (e.g. the following year's 前期欄, whose comparative column is
+ * restated) may still supply it. Purely additive: existing blocks, `updatedAt` and revisions are
+ * untouched (the JCE-097/098 bulk precedent), and each filing actually read is added to the
+ * entry's `sources` so the block's docId resolves. One HIST-RESULT line per company.
+ *
  * Cash flow (JCE-102): the same reading also takes the two cash-flow rows the analysis layer's
  * C2 module rests on — the operating-cash-flow total and the filer's own acquisition-of-fixed-assets
  * outflow — into `cashFlowStatement`. The operating total is kept only where it agrees exactly with
@@ -34,9 +46,9 @@
  * bulk precedent), one CF-RESULT line per company. Extra cache roots may be named in
  * RESEARCH_CACHE_FALLBACKS (colon-separated) — the pipeline keeps more than one evidence cache.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cacheDir, downloadDocument, readCsvRows } from "./edinet.mjs";
+import { cacheDir, documentsOn, downloadDocument, readCsvRows } from "./edinet.mjs";
 
 const root = process.cwd();
 const TODAY = "2026-11-23";
@@ -733,12 +745,244 @@ function balanceSheetBackfill(ids, write) {
   }
 }
 
+
+/* ---------- history extension (JCE-223) ---------- */
+
+const HISTORY_TODAY = "2026-12-06";
+
+/**
+ * The compact filing map: every 有価証券報告書 / 訂正有価証券報告書 row with a securities code in
+ * the scanned window, kept in the cache so the day indexes are walked once. A map that already
+ * covers the asked window is reused as-is; otherwise the whole window is scanned (the day
+ * indexes themselves are cached, so a rescan costs only the days never fetched).
+ */
+async function filingMap(from, to) {
+  const file = join(cacheDir(), "statements-history-filings.json");
+  if (existsSync(file)) {
+    try {
+      const cached = JSON.parse(readFileSync(file, "utf8"));
+      if (cached.coveredFrom <= from && cached.coveredTo >= to) return cached.rows;
+    } catch { /* unreadable: rebuild below */ }
+  }
+  const rows = [];
+  let days = 0;
+  for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
+    const date = d.toISOString().slice(0, 10);
+    const day = await documentsOn(date);
+    for (const row of day.results ?? []) {
+      if (row.docTypeCode !== "120" && row.docTypeCode !== "130") continue;
+      if (!row.secCode && !row.edinetCode) continue;
+      if (row.withdrawalStatus && row.withdrawalStatus !== "0") continue;
+      rows.push({
+        docID: row.docID,
+        parentDocID: row.parentDocID ?? null,
+        docTypeCode: row.docTypeCode,
+        edinetCode: row.edinetCode ?? null,
+        secCode: row.secCode ?? null,
+        filerName: row.filerName ?? "",
+        periodEnd: row.periodEnd ?? null,
+        submitDateTime: row.submitDateTime ?? "",
+        docDescription: row.docDescription ?? "",
+        csvFlag: row.csvFlag ?? null,
+      });
+    }
+    if (++days % 200 === 0) console.error(`# filing index scan: ${days} days (${date}), ${rows.length} annual reports`);
+  }
+  writeFileSync(file, JSON.stringify({ coveredFrom: from, coveredTo: to, rows }));
+  console.error(`# filing index scan done: ${days} days, ${rows.length} annual reports`);
+  return rows;
+}
+
+/**
+ * One filing's two years read against the entry's records. Returns a block per year that passes
+ * every gate, and a reason per year that does not. The gates are exactly the main mode's:
+ * required rows present, checkYear exact against the five-year record, cash flow only where it
+ * cross-checks. Nothing is repaired or approximated.
+ */
+function readFilingYears(rows, filing, recordsByEnd, wantedEnds) {
+  const built = new Map();
+  const reasons = [];
+  const current = recordsByEnd.get(filing.periodEnd);
+  const sorted = [...recordsByEnd.values()].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+  const prior = current ? sorted[sorted.indexOf(current) - 1] : null;
+  for (const { ctx, rec } of [{ ctx: "Prior1Year", rec: prior }, { ctx: "CurrentYear", rec: current }]) {
+    if (!rec || !wantedEnds.has(rec.periodEnd)) continue;
+    let pl, bs, durMap;
+    try {
+      durMap = contextRows(rows, `${ctx}Duration`);
+      pl = buildLines(durMap, PL_SLOTS, "pl");
+      bs = buildLines(contextRows(rows, `${ctx}Instant`), BS_SLOTS, "bs");
+    } catch (error) {
+      reasons.push(`${rec.fiscalYear}: 読み取り失敗 — ${error.message}`);
+      continue;
+    }
+    const missing = [];
+    if (one(pl, "revenue") === null) missing.push("売上（にあたる行）");
+    if (one(pl, "operating-income") === null && one(pl, "ordinary-income") === null) missing.push("営業利益・経常利益");
+    if (one(pl, "net-income-attributable-to-parent") === null && one(pl, "net-income") === null) missing.push("純利益");
+    if (one(bs, "total-assets") === null) missing.push("総資産");
+    if (one(bs, "total-net-assets") === null) missing.push("純資産");
+    if (missing.length > 0) {
+      reasons.push(`${rec.fiscalYear}: 必須の行が読めない — ${missing.join("・")}`);
+      continue;
+    }
+    const problems = checkYear(pl, bs, rec);
+    if (problems.length > 0) {
+      reasons.push(`${rec.fiscalYear}: 照合不一致 — ${problems.join("／")}`);
+      continue;
+    }
+    const cf = buildCashFlow(durMap, rec.accountingStandard);
+    if (!cf.lines) reasons.push(`${rec.fiscalYear}: CFは付けない — ${cf.reason}`);
+    built.set(rec.periodEnd, {
+      fiscalYear: rec.fiscalYear,
+      periodEnd: rec.periodEnd,
+      accountingStandard: rec.accountingStandard,
+      docId: filing.docID,
+      incomeStatement: pl,
+      balanceSheet: bs,
+      ...(cf.lines ? { cashFlowStatement: cf.lines } : {}),
+      sourceIds: [], // filled by the caller with the source of the filing actually read
+    });
+  }
+  return { built, reasons };
+}
+
+async function extendHistory(ids, write, scanFrom, scanTo) {
+  const filings = await filingMap(scanFrom, scanTo);
+  const byEdinet = new Map();
+  const bySec = new Map();
+  for (const row of filings) {
+    if (row.edinetCode) byEdinet.set(row.edinetCode, [...(byEdinet.get(row.edinetCode) ?? []), row]);
+    if (row.secCode) bySec.set(row.secCode, [...(bySec.get(row.secCode) ?? []), row]);
+  }
+  for (const id of ids) {
+    const entryPath = join(root, "src/data/companies", `${id}.json`);
+    const entry = JSON.parse(readFileSync(entryPath, "utf8"));
+    const blocks = entry.financialStatements ?? [];
+    if (blocks.length === 0) {
+      console.log(`HIST-RESULT ${id} no-statements`);
+      continue;
+    }
+    const records = [...entry.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+    const recordsByEnd = new Map(records.map((r) => [r.periodEnd, r]));
+    const have = new Set(blocks.map((s) => s.periodEnd));
+    const wanted = new Set(records.map((r) => r.periodEnd).filter((end) => !have.has(end)));
+    if (wanted.size === 0) {
+      console.log(`HIST-RESULT ${id} already-complete years=${blocks.length}`);
+      continue;
+    }
+    const mine = (entry.edinetCode ? byEdinet.get(entry.edinetCode) : bySec.get(`${entry.code}0`)) ?? [];
+    // Group by original filing; the document of record is its latest correction (amendments.mjs).
+    const groups = new Map();
+    for (const row of mine) {
+      const key = row.docTypeCode === "130" && row.parentDocID ? row.parentDocID : row.docID;
+      const prev = groups.get(key);
+      if (!prev || row.submitDateTime > prev.submitDateTime) groups.set(key, row);
+    }
+    const candidates = [...groups.values()].filter((f) => f.periodEnd && recordsByEnd.has(f.periodEnd));
+    const coverage = (f) => {
+      const idx = records.findIndex((r) => r.periodEnd === f.periodEnd);
+      return [f.periodEnd, records[idx - 1]?.periodEnd].filter((end) => end && wanted.has(end)).length;
+    };
+    const added = [];
+    const reasons = [];
+    const usedFilings = [];
+    const tried = new Set();
+    while (wanted.size > 0) {
+      const next = candidates
+        .filter((f) => !tried.has(f.docID) && coverage(f) > 0)
+        .sort((a, b) => coverage(b) - coverage(a) || b.periodEnd.localeCompare(a.periodEnd) || b.submitDateTime.localeCompare(a.submitDateTime))[0];
+      if (!next) break;
+      tried.add(next.docID);
+      if (next.csvFlag !== "1") {
+        reasons.push(`${next.periodEnd}期の有報 ${next.docID}: XBRL（CSV）が提供されていない`);
+        continue;
+      }
+      let zip;
+      try {
+        zip = await downloadDocument(next.docID, 5);
+      } catch (error) {
+        reasons.push(`${next.periodEnd}期の有報 ${next.docID}: 取得失敗 — ${error.message}`);
+        continue;
+      }
+      if (!zip) {
+        reasons.push(`${next.periodEnd}期の有報 ${next.docID}: CSVを取得できない`);
+        continue;
+      }
+      let rows;
+      try {
+        rows = readCsvRows(zip);
+      } catch (error) {
+        reasons.push(`${next.periodEnd}期の有報 ${next.docID}: CSVを読めない — ${error.message}`);
+        continue;
+      }
+      const { built, reasons: yearReasons } = readFilingYears(rows, next, recordsByEnd, wanted);
+      reasons.push(...yearReasons);
+      if (built.size > 0) {
+        usedFilings.push(next);
+        for (const [end, block] of built) {
+          added.push(block);
+          wanted.delete(end);
+        }
+      }
+    }
+    for (const end of wanted) reasons.push(`${recordsByEnd.get(end).fiscalYear}: 採用できる有報がない`);
+    if (added.length > 0 && write) {
+      const sources = [...entry.sources];
+      for (const filing of usedFilings) {
+        let source = sources.find((s) => s.docId === filing.docID || (s.url ?? "").includes(filing.docID));
+        if (!source) {
+          let sourceId = `yuho-${filing.periodEnd.slice(0, 4)}`;
+          if (sources.some((s) => s.id === sourceId)) sourceId = `${sourceId}-${filing.docID.toLowerCase()}`;
+          source = {
+            id: sourceId,
+            title: filing.docDescription,
+            publisher: filing.filerName,
+            url: `https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${filing.docID}.pdf`,
+            publishedAt: filing.submitDateTime.slice(0, 10),
+            accessedAt: HISTORY_TODAY,
+            docId: filing.docID,
+            asOf: filing.periodEnd,
+          };
+          sources.push(source);
+        }
+        for (const block of added) if (block.docId === filing.docID) block.sourceIds = [source.id];
+      }
+      const nextBlocks = [...blocks, ...added].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+      writeFileSync(entryPath, `${JSON.stringify({ ...entry, sources, financialStatements: nextBlocks }, null, 2)}\n`);
+    }
+    const years = [...blocks, ...added].map((s) => s.fiscalYear).sort();
+    console.log(
+      `HIST-RESULT ${id} added=${added.length} total=${blocks.length + added.length} years=${years.join("|")}` +
+        (reasons.length > 0 ? ` reasons=${reasons.join("／")}` : ""),
+    );
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const write = args.includes("--write");
   const bulk = args.includes("--bulk");
-  const ids = args.filter((a) => !a.startsWith("--"));
+  const option = (name, fallback) => {
+    const i = args.indexOf(name);
+    return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
+  };
+  let ids = args.filter((a, i) => !a.startsWith("--") && !["--ids-file", "--scan-from", "--scan-to"].includes(args[i - 1]));
+  if (args.includes("--ids-file")) {
+    ids = readFileSync(option("--ids-file"), "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  }
+  if (args.includes("--all-targets")) {
+    ids = readdirSync(join(root, "src/data/companies"))
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => f.slice(0, -5))
+      .filter((id) => (JSON.parse(readFileSync(join(root, "src/data/companies", `${id}.json`), "utf8")).financialStatements ?? []).length > 0)
+      .sort();
+  }
   if (ids.length === 0) throw new Error("company id を1つ以上指定してください");
+  if (args.includes("--extend-history")) {
+    await extendHistory(ids, write, option("--scan-from", "2020-09-01"), option("--scan-to", "2026-12-05"));
+    return;
+  }
   if (args.includes("--cashflow-extras")) {
     await cashflowExtrasBackfill(ids, write, args.includes("--fetch"));
     return;

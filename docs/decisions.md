@@ -3396,6 +3396,24 @@ JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認�
 
 JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した20社を数値のみページとして公開する：c-i-medical、canon-electronics、carenet、carta-holdings、circulation、cocolonet、cre、daido-kogyo、daiseki-eco-solution、daiwa-tsushin、designone-japan、digital-holdings、draft、dvx、e-grand、econavista、encho、fast-fitness-japan、forum-engineering、founder-s-consultants-holdings。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
 
+## JCE-223 — 2026-12-06: 詳細財務諸表（financialStatements）の5期拡張（全社バッチ）
+
+運営者指示（2026-12-06「詳細諸表を5期に拡張してから」「最初から全社バッチで進める」）。ホーム新UI（JCE-213）の投資モードで、売上高→営業利益→純利益→営業CFの流れを5期の推移で見せる前提として、詳細財務諸表が最大2期しかない状態を解消する。
+
+**背景（実測 2026-12-06）**: financialStatements を持つのは2,454社（2期2,339社・1期115社）、持たない会社は1,516社。financials（5期表）が5期あるのは対象中2,236社で、明細は financials にある年度しか持てない（integrity の担保）ため、5期揃う上限は2,236社。不足している年度は合計6,975年分（2,363社）。
+
+**設計判断**:
+1. **対象は明細を既に持つ2,454社のみ**。明細の無い1,516社への新規付与は範囲外（別途判断）。
+2. **古い有報そのものを読む**。有報XBRL（EDINET type=5 CSV）には当期と前期が入るため、2年前・4年前の有報（および翌期有報の前期欄）から3〜5期前を埋める。候補の特定は EDINET 日次索引の走査（2020-09-01〜2026-12-05）で作る書類マップから、EDINETコード（無い会社は証券コード）で突合する。取り下げ済み書類は除く。
+3. **訂正は最新を正とする**。原本ごとに最新の訂正有価証券報告書だけを読み、古い訂正や原本へは降りない（amendments.mjs の document of record の原則）。その書類で照合に落ちた年度は、翌期有報の前期欄（再表示後の比較欄）を次候補としてよい。
+4. **検証ゲートは一切弱めない**。既存の statement-details.mjs の必須行チェック・checkYear（financials との完全一致＋段階算術）・CF照合（経営指標等との完全一致）をそのまま使う。落ちた会社・年度は書かず、理由をバッチログ（HIST-RESULT）に残す。遡及修正で古い有報の値が financials と食い違う年度は不採用になる——それが正しい挙動である。
+5. **純粋追加**。既存ブロック・updatedAt・改訂記録は変更しない（JCE-097/098 のバルク前例）。実際に読んだ有報は出典（sources）に追加し、ブロックの docId と sourceIds がそれを指す。
+6. **実装**: statement-details.mjs に --extend-history モードを追加（書類マップの構築・候補選択・追加のみの書き込み）。バッチは分割コミットし、集計（5期揃った社数・期数分布・失敗理由）は本記録に追記する。
+
+**やらないこと**: 明細の無い会社への新規付与、financials 自体の変更、照合ゲートの緩和、推測による補完。
+
+**実測結果（2026-12-06、全社バッチ完了）**: 対象2,454社中、年度を追加できたのは2,224社・合計6,027年分。期数分布は 1期115社・2期2,339社 → 1期72社・2期164社・3期193社・4期280社・5期1,745社。financials が5期ある2,236社中1,745社（78%）が明細も5期揃った。不足年度は6,975年分から944年分へ減った。追加0社の139社と残り944年分の主な理由は、照合不一致（売上295件・流動資産＋固定資産≠総資産258件など。遡及修正や百万円単位の financials との差異で、ゲートどおり不採用）と必須行が読めない20件。CFだけ付けられなかった年度は105件（P/L・B/Sは採用）。既存ブロック・出典・他フィールドが不変更であることは origin/main との全件比較で確認した（違反0件）。
+（番号は当初 JCE-215 として採番したが、バッチ実行中に並行レーンが JCE-215〜222 を使用したため JCE-223 へ振り直した。バッチのコミットメッセージは旧番号のままである。）
 ## JCE-215 — 2026-12-06: 数値のみページの段階公開 第3弾（20社）
 
 JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した20社を数値のみページとして公開する：freund、friendly、ftgroup、fuji-7605、fuji-kosan、fuji-oil-5017、fuji-soft、fujitec、fujitsu-general、giftee、global-information、gmo-tech、golf-digest-online、hagiwara-electric-holdings、heian-ceremony-service、hino-motors-7205、hisamitsu-pharmaceutical、hogy-medical、i-net、imagica-group。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
