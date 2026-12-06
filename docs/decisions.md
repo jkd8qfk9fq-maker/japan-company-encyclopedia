@@ -3423,3 +3423,7 @@ JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認�
 ## JCE-221 — 2026-12-06: 数値のみページの段階公開 第9弾（15社）
 
 JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した15社を数値のみページとして公開する：toho-titanium、toin、tokyo-individualized-educational-institute、topcon、torii-pharmaceutical、toyo-construction、toyo-innovex、toyota-industries-6201、trust、uuum、v-cube、vario-secure、wacul、watt-mann、wavelock-holdings。各社の上場廃止日は released-figures-only.json に記録し、公開注記に表示する。数値・出典は変更しない。
+
+## JCE-222 — 2026-12-06: 数値のみページの段階公開 第10弾（1社、掲載3,888社に到達）
+
+JCE-211 の形式で、上場廃止を JPX の上場廃止銘柄一覧で確認した1社（welcia-holdings、上場廃止日は released-figures-only.json に記録）を数値のみページとして公開する。本バッチで掲載は3,888社に到達する（第9弾時点の社数実測で、サイトマップの企業URL数には企業一覧ページ自体が含まれていたため実数は1社少なく、到達に1社不足していた）。数値・出典は変更しない。段階公開はここで止める。
