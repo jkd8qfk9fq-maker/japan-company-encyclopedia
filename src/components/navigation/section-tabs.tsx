@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
+import { currentSectionIndex } from "@/lib/scrollspy";
 
 export type SectionLink = { id: string; label: React.ReactNode };
 
@@ -89,17 +90,18 @@ export function SectionTabs({
   useEffect(() => {
     if (isTabbed) return;
     const elements = sections.map((s) => document.getElementById(s.id)).filter((el): el is HTMLElement => el !== null);
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]) setActive(visible[0].target.id);
-      },
-      // A section counts as current once it reaches the upper third of the viewport.
-      { rootMargin: "-20% 0px -65% 0px" },
-    );
+    // A section counts as current once its top reaches the upper third of the viewport. The observer
+    // band is only the trigger; the current section is recomputed from every section's position,
+    // because landing on a section by its tab leaves the previous section's tail inside the band and
+    // picking the topmost changed entry kept the highlight on 財務 while 開示 filled the screen.
+    const update = () => {
+      if (elements.length === 0) return;
+      const tops = elements.map((el) => el.getBoundingClientRect().top);
+      setActive(elements[currentSectionIndex(tops, window.innerHeight * 0.35)].id);
+    };
+    const observer = new IntersectionObserver(update, { rootMargin: "-20% 0px -65% 0px" });
     elements.forEach((el) => observer.observe(el));
+    update();
     return () => observer.disconnect();
   }, [sections, isTabbed]);
 
