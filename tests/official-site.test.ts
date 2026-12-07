@@ -33,6 +33,16 @@ describe("parseRobots / robotsAllows", () => {
     expect(robotsAllows(robots.disallow, "/business/item")).toBe(true);
     expect(robotsAllows(robots.disallow, "/all/page")).toBe(true);
   });
+
+  it("treats /*.exe$ as an extension rule, not a whole-site block (aiphone regression)", () => {
+    const robots = parseRobots(
+      "User-agent: *\nDisallow: /*.exe$\nDisallow: /*?s=*\nDisallow: /ir/news.html\nAllow: /ir/news.html\n",
+    );
+    expect(robotsAllows(robots.disallow, "/", robots.allow)).toBe(true);
+    expect(robotsAllows(robots.disallow, "/products/item/", robots.allow)).toBe(true);
+    expect(robotsAllows(robots.disallow, "/files/setup.exe", robots.allow)).toBe(false);
+    expect(robotsAllows(robots.disallow, "/ir/news.html", robots.allow)).toBe(true);
+  });
 });
 
 describe("catalogCandidates", () => {
