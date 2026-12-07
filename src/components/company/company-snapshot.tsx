@@ -50,7 +50,7 @@ function TrendChart({ records }: { records: FinancialRecord[] }) {
       <figcaption className="flex items-baseline justify-between gap-2 text-[0.6875rem] text-muted-foreground">
         <span className="flex items-center gap-2.5">
           <span className="inline-flex items-center gap-1">
-            <span aria-hidden className="size-2 rounded-[2px] bg-(--chart-revenue)" />
+            <span aria-hidden className="size-2 rounded-xs bg-(--chart-revenue)" />
             <L s={last.revenueLabel} />
           </span>
           <span className="inline-flex items-center gap-1">
@@ -126,7 +126,7 @@ function QuarterlyTrendChart({ trend }: { trend: QuarterlyTrend }) {
       <figcaption className="flex items-baseline justify-between gap-2 text-[0.6875rem] text-muted-foreground">
         <span className="flex items-center gap-2.5">
           <span className="inline-flex items-center gap-1">
-            <span aria-hidden className="size-2 rounded-[2px] bg-(--chart-revenue)" />
+            <span aria-hidden className="size-2 rounded-xs bg-(--chart-revenue)" />
             <L s={trend.revenueLabel} />
           </span>
           <span className="inline-flex items-center gap-1">

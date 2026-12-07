@@ -30,6 +30,21 @@ const METRICS: Metric[] = [
   { key: "overseas", label: "海外売上高比率", note: () => "計算値", format: (v) => `${v}%` },
 ];
 
+/**
+ * A figure with its unit as a separate inline block, so a narrow phone column wraps between the
+ * number and the unit (50兆6,850／億円) instead of inside the unit (50兆6,850億／円) as break-all did.
+ */
+function FigureText({ text }: { text: string }) {
+  const match = text.match(/^(.*?)(億円|万円|円|人|倍|%)$/);
+  if (!match) return <>{text}</>;
+  return (
+    <>
+      <span className="inline-block">{match[1]}</span>
+      <span className="inline-block">{match[2]}</span>
+    </>
+  );
+}
+
 /** The computed figures' formulas, stated once under the table instead of inside every row heading (JCE-149). */
 const METRIC_DEFINITIONS =
   "計算値の定義：純利益率＝純利益 ÷ 売上高（同じ期）。5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高。海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計。";
@@ -184,8 +199,10 @@ export function CompareTool() {
                 <Link href={`/companies/${r.id}`} className="text-base font-bold underline-offset-2 hover:underline md:text-lg">
                   {r.name}
                 </Link>
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  {r.industry ?? "—"}・{r.fiscalYear ?? "決算期なし"}
+                <span className="mt-0.5 block text-xs break-keep text-muted-foreground">
+                  <span className="block sm:inline">{r.industry ?? "—"}</span>
+                  <span className="hidden sm:inline">・</span>
+                  <span className="block sm:inline">{r.fiscalYear ?? "決算期なし"}</span>
                 </span>
               </div>
             ))}
@@ -206,7 +223,9 @@ export function CompareTool() {
                         <span className="text-sm text-muted-foreground">データなし</span>
                       ) : (
                         <>
-                          <span className="figures text-xl font-bold break-all md:text-2xl">{m.format(v)}</span>
+                          <span className="figures text-lg leading-snug font-bold break-keep sm:text-xl md:text-2xl">
+                            <FigureText text={m.format(v)} />
+                          </span>
                           {m.key === "growth5y" && shown[i]!.growthFrom && <span className="text-xs text-muted-foreground">{shown[i]!.growthFrom}から</span>}
                           <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
                             <span className={v < 0 ? "block h-full rounded-full bg-destructive" : "block h-full rounded-full bg-ink"} style={{ width: `${Math.max(2, shares[i]! * 100)}%` }} />

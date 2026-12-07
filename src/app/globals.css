@@ -21,6 +21,9 @@
   --color-illustration: var(--illustration);
   --color-illustration-foreground: var(--illustration-foreground);
   --color-illustration-accent: var(--illustration-accent);
+  /* The one brand colour (JCE-230): utilities read --brand, defined once in :root below. */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
 
   --font-sans: var(--font-noto-sans-jp), "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
   --font-serif: var(--font-noto-serif-jp), "Hiragino Mincho ProN", "Yu Mincho", serif;
@@ -47,10 +50,42 @@
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
 
+  /*
+   * Corner radius scale (JCE-230): every step derives from the single --radius in :root, so the whole
+   * scale moves together. The multipliers reproduce the values the site already rendered with —
+   * xs/sm/md/lg/xl as before, and 2xl/3xl/4xl at Tailwind's defaults (1rem/1.5rem/2rem at --radius
+   * 0.5rem), which were previously implicit and outside the token system. rounded-2xl is the 16px
+   * card corner of the operator's ui.md spec (JCE-224). No arbitrary rounded-[…] values in components.
+   */
+  --radius-xs: calc(var(--radius) * 0.25);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
+
+  /*
+   * Shadow scale (JCE-230): geometry matches Tailwind's defaults the site already used; the colour is
+   * the house navy-black instead of neutral black, and .dark deepens it (a neutral-black shadow is
+   * invisible on the navy night theme). Values live in :root/.dark as --shadow-*-value.
+   */
+  --shadow-sm: var(--shadow-sm-value);
+  --shadow-md: var(--shadow-md-value);
+  --shadow-lg: var(--shadow-lg-value);
+  --shadow-xl: var(--shadow-xl-value);
+  --shadow-2xl: var(--shadow-2xl-value);
+
+  /*
+   * Spacing (JCE-230): the 0.25rem base every p-/m-/gap- step multiplies, stated explicitly instead of
+   * inherited silently, plus the page shell's two semantic measures. --page-gutter widens at the md
+   * breakpoint in :root, so px-gutter replaces the px-4 md:px-8 pair; max-w-page is the 80rem shell
+   * width (formerly max-w-7xl). Both reproduce the previous values exactly.
+   */
+  --spacing: 0.25rem;
+  --spacing-gutter: var(--page-gutter);
+  --container-page: 80rem;
 }
 
 /*
@@ -83,7 +118,14 @@
    */
   --illustration: #e6f2ff;
   --illustration-foreground: #0b2a4a;
-  --illustration-accent: #0056a3;
+  /*
+   * The brand colour (JCE-230, operator ui.md primary #0056A3): this is its single definition.
+   * Components use bg-brand / text-brand; the illustration accent derives from it so the banner
+   * artwork and the brand can never drift apart. Fixed in both themes, like the illustration surface.
+   */
+  --brand: #0056a3;
+  --brand-foreground: #ffffff;
+  --illustration-accent: var(--brand);
 
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
@@ -126,8 +168,24 @@
   --segment-6: #9aa0a6;
   --radius: 0.5rem;
 
+  /* Shadow values (see the scale in @theme): Tailwind geometry, navy-black colour. */
+  --shadow-sm-value: 0 1px 3px 0 oklch(0.18 0.03 262 / 10%), 0 1px 2px -1px oklch(0.18 0.03 262 / 10%);
+  --shadow-md-value: 0 4px 6px -1px oklch(0.18 0.03 262 / 10%), 0 2px 4px -2px oklch(0.18 0.03 262 / 10%);
+  --shadow-lg-value: 0 10px 15px -3px oklch(0.18 0.03 262 / 10%), 0 4px 6px -4px oklch(0.18 0.03 262 / 10%);
+  --shadow-xl-value: 0 20px 25px -5px oklch(0.18 0.03 262 / 10%), 0 8px 10px -6px oklch(0.18 0.03 262 / 10%);
+  --shadow-2xl-value: 0 25px 50px -12px oklch(0.18 0.03 262 / 25%);
+
+  /* Page shell gutter: px-4 on a phone, px-8 from md up (the pair px-gutter replaces). */
+  --page-gutter: 1rem;
+
   /* Sticky offsets: the section tab bar sits under the header. */
   --header-height: 4.25rem;
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --page-gutter: 2rem;
+  }
 }
 
 .dark {
@@ -173,6 +231,13 @@
   --segment-4: #b58df0;
   --segment-5: #e0c25b;
   --segment-6: #9aa6b8;
+
+  /* Same shadow geometry, deeper: at the light theme's 10% a shadow disappears into the navy night. */
+  --shadow-sm-value: 0 1px 3px 0 oklch(0 0 0 / 35%), 0 1px 2px -1px oklch(0 0 0 / 35%);
+  --shadow-md-value: 0 4px 6px -1px oklch(0 0 0 / 35%), 0 2px 4px -2px oklch(0 0 0 / 35%);
+  --shadow-lg-value: 0 10px 15px -3px oklch(0 0 0 / 40%), 0 4px 6px -4px oklch(0 0 0 / 40%);
+  --shadow-xl-value: 0 20px 25px -5px oklch(0 0 0 / 45%), 0 8px 10px -6px oklch(0 0 0 / 45%);
+  --shadow-2xl-value: 0 25px 50px -12px oklch(0 0 0 / 55%);
 }
 
 @layer base {

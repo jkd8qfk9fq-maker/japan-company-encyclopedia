@@ -149,7 +149,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
     setCompareIds((current) => [id, ...current.filter((c) => c !== id)].slice(0, 3));
 
   return (
-    <div className="mx-auto max-w-7xl px-4 md:px-8">
+    <div className="mx-auto max-w-page px-gutter">
       {/* Step 1: eight parent tiles; tapping one opens its industries. */}
       <section aria-labelledby="home-gateway-industries" className="pt-6">
         <h2 id="home-gateway-industries" className="text-xl font-bold">
@@ -302,9 +302,11 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
         <h2 id="home-gateway-vs" className="text-xl font-bold">
           <T m={{ ja: "業界比較", en: "Compare industries" }} />
         </h2>
-        <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        {/* On a phone the two selects stack: side by side each is ~150px and the longer industry names
+            (IT・ソフトウェア, 電機・エレクトロニクス) were cut off (390px check). */}
+        <div className="mt-3 grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
           {([0, 1] as const).map((side) => (
-            <span key={side} className={cn(side === 1 && "col-start-3")}>
+            <span key={side} className={cn("min-w-0", side === 1 && "sm:col-start-3")}>
               <label className="sr-only" htmlFor={`home-vs-${side}`}>
                 {side === 0 ? "左の業界" : "右の業界"}
               </label>
@@ -324,7 +326,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
               </select>
             </span>
           ))}
-          <span className="col-start-2 row-start-1 text-sm font-bold text-muted-foreground" aria-hidden>
+          <span className="text-center text-sm font-bold text-muted-foreground sm:col-start-2 sm:row-start-1" aria-hidden>
             と
           </span>
         </div>

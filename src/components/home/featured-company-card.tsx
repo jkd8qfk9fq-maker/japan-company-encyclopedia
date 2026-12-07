@@ -67,11 +67,11 @@ export function FeaturedCompanyCard({ company }: { company: Company }) {
           <p className="text-xs font-semibold text-muted-foreground">業績推移</p>
           <ul className="flex items-center gap-4 text-xs text-muted-foreground" aria-hidden>
             <li className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-[2px]" style={{ background: "var(--chart-revenue)" }} />
+              <span className="size-2.5 rounded-xs" style={{ background: "var(--chart-revenue)" }} />
               売上高
             </li>
             <li className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-[2px]" style={{ background: "var(--chart-net-income)" }} />
+              <span className="size-2.5 rounded-xs" style={{ background: "var(--chart-net-income)" }} />
               純利益
             </li>
           </ul>

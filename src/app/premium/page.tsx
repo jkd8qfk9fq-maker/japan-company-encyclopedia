@@ -63,7 +63,7 @@ function PhoneFrame() {
         alt="スマートフォンでの企業レポートの実際の画面（ミスミグループ本社）"
         width={780}
         height={1100}
-        className="block w-full rounded-[1rem]"
+        className="block w-full rounded-2xl"
       />
     </div>
   );
