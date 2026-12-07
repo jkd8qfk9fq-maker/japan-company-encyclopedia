@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState} from "react";
+import { useEffect, useRef, useState} from "react";
+import { currentSectionIndex} from "@/lib/scrollspy";
 import { FavoriteButton} from "@/components/company/favorite-button";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
 import { formatDateJa, formatYen} from "@/lib/utils/format";
@@ -212,6 +213,47 @@ const hc = data.humanCapital;
 const fin = data.financials;
 const latestRow = fin?.rows[fin.rows.length - 1];
 
+// §2-2 + section jump nav, pinned under the site header (operator request
+// 2026-12-07: 選択肢は上の方で). Only sections that render get a chip.
+const sectionDefs = [
+hc && { id: "preview-human", label: "給与・人的資本", lead: mode === "job"? 1: 3},
+data.segments && { id: "preview-segments", label: "事業・収益構造", lead: 2},
+fin && { id: "preview-financials", label: "財務推移", lead: mode === "job"? 3: 1},
+data.peers && { id: "preview-peers", label: "競合比較", lead: 4},
+data.network && { id: "preview-network", label: "つながり", lead: 5},
+data.filings && { id: "preview-filings", label: "一次資料", lead: 6},
+].filter((x): x is { id: string; label: string; lead: number} => Boolean(x))
+.sort((a, b) => a.lead - b.lead);
+const [activeSection, setActiveSection] = useState<string | undefined>(undefined);
+const chipListRef = useRef<HTMLUListElement>(null);
+const sectionKey = sectionDefs.map((x) => x.id).join(",");
+useEffect(() => {
+const elements = sectionKey.split(",").filter(Boolean)
+.map((id) => document.getElementById(id))
+.filter((el): el is HTMLElement => el !== null);
+if (elements.length === 0) return;
+// Same rule as SectionTabs: recompute from every section's position, never
+// from the observer's changed entries alone, so landing by chip cannot leave
+// the highlight on the previous section (JCE-225 follow-up).
+const update = () => {
+const tops = elements.map((el) => el.getBoundingClientRect().top);
+setActiveSection(elements[currentSectionIndex(tops, window.innerHeight * 0.35)].id);
+};
+const observer = new IntersectionObserver(update, { rootMargin: "-20% 0px -65% 0px"});
+elements.forEach((el) => observer.observe(el));
+update();
+return () => observer.disconnect();
+}, [sectionKey]);
+useEffect(() => {
+const list = chipListRef.current;
+const chip = list?.querySelector<HTMLElement>(`[data-section="${activeSection}"]`);
+if (!list || !chip) return;
+const chipBox = chip.getBoundingClientRect();
+const listBox = list.getBoundingClientRect();
+if (chipBox.left < listBox.left) list.scrollBy({ left: chipBox.left - listBox.left - 12});
+else if (chipBox.right > listBox.right) list.scrollBy({ left: chipBox.right - listBox.right + 12});
+}, [activeSection]);
+
 return (
 <div className={styles.page}>
 <div className={styles.previewBand}>
@@ -246,33 +288,34 @@ return (
 <FavoriteButton companyId={data.id} companyName={data.name} />
 </div>
 
-{/* §2-2 モード切替 */}
+</header>
+
+
+{/* §2-2 モード切替＋セクション選択（上部固定） */}
+<div className={styles.stickyBar}>
 <div className={styles.modeTabs} role="tablist" aria-label="表示モード">
-<button
-type="button"
-role="tab"
-aria-selected={mode === "job"}
-className={styles.modeTab}
-onClick={() => setMode("job")}
->
-就活生向け
-</button>
-<button
-type="button"
-role="tab"
-aria-selected={mode === "investor"}
-className={styles.modeTab}
-onClick={() => setMode("investor")}
->
-投資家向け
-</button>
+<button type="button" role="tab" aria-selected={mode === "job"} className={styles.modeTab} onClick={() => setMode("job")}>就活生向け</button>
+<button type="button" role="tab" aria-selected={mode === "investor"} className={styles.modeTab} onClick={() => setMode("investor")}>投資家向け</button>
+</div>
+<nav aria-label="このページの項目" className={styles.chipNav}>
+<ul ref={chipListRef} className={styles.chipList}>
+{sectionDefs.map((section) => (
+<li key={section.id} className={styles.chipItem}>
+<a href={`#${section.id}`} data-section={section.id}
+aria-current={activeSection === section.id? "true": undefined}
+className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: styles.chip}>
+{section.label}
+</a>
+</li>
+))}
+</ul>
+</nav>
 </div>
 <p className={styles.modeNote}>
 {mode === "job"
 ? "給与・勤続などの人的資本を先に表示しています。全セクションはこのまま下にあります。"
 : "財務推移と収益構造を先に表示しています。全セクションはこのまま下にあります。"}
 </p>
-</header>
 
 {/* 着目指標サマリー（モードで切替） */}
 <div className={styles.summaryStrip} aria-label="主要指標">
@@ -346,7 +389,7 @@ onClick={() => setMode("investor")}
 <div className={styles.sections} data-mode={mode}>
 {/* §2-3 人的資本・処遇ファクト */}
 {hc && (
-<section className={`${styles.section} ${styles.orderHuman}`} aria-label="給与・待遇・人的資本">
+<section id="preview-human" className={`${styles.section} ${styles.orderHuman}`} aria-label="給与・待遇・人的資本">
 <div className={styles.sectionHead}>
 <h2 className={styles.sectionTitle}>給与・待遇・人的資本</h2>
 <span className={styles.sectionPeriod}>対象期：{hc.fiscalYear}（提出会社）</span>
@@ -421,7 +464,7 @@ medianText={`${hc.tenureMedianYears.toFixed(1)}年`}
 
 {/* §2-4 事業内容・収益構造 */}
 {data.segments && (
-<section className={`${styles.section} ${styles.orderSegments}`} aria-label="事業内容・収益構造">
+<section id="preview-segments" className={`${styles.section} ${styles.orderSegments}`} aria-label="事業内容・収益構造">
 <div className={styles.sectionHead}>
 <h2 className={styles.sectionTitle}>事業内容・収益構造</h2>
 <span className={styles.sectionPeriod}>対象期：{data.segments.fiscalYear}</span>
@@ -506,7 +549,7 @@ data.segments.items.reduce(
 
 {/* §2-5 財務推移 */}
 {fin && (
-<section className={`${styles.section} ${styles.orderFinancials}`} aria-label="財務推移">
+<section id="preview-financials" className={`${styles.section} ${styles.orderFinancials}`} aria-label="財務推移">
 <div className={styles.sectionHead}>
 <h2 className={styles.sectionTitle}>財務推移</h2>
 <span className={styles.sectionPeriod}>
@@ -555,7 +598,7 @@ data.segments.items.reduce(
 
 {/* §2-6 業界・競合比較 */}
 {data.peers && (
-<section className={`${styles.section} ${styles.orderPeers}`} aria-label="業界・競合比較">
+<section id="preview-peers" className={`${styles.section} ${styles.orderPeers}`} aria-label="業界・競合比較">
 <div className={styles.sectionHead}>
 <h2 className={styles.sectionTitle}>業界・競合比較</h2>
 <span className={styles.sectionPeriod}>
@@ -608,7 +651,7 @@ row.name
 
 {/* §2-7 企業間ネットワーク */}
 {data.network && (
-<section className={`${styles.section} ${styles.orderNetwork}`} aria-label="企業間ネットワーク">
+<section id="preview-network" className={`${styles.section} ${styles.orderNetwork}`} aria-label="企業間ネットワーク">
 <div className={styles.sectionHead}>
 <h2 className={styles.sectionTitle}>企業間ネットワーク</h2>
 <span className={styles.sectionPeriod}>関係{data.network.items.length}件</span>
@@ -636,7 +679,7 @@ row.name
 
 {/* §2-8 一次資料 */}
 {data.filings && (
-<section className={`${styles.section} ${styles.orderFilings}`} aria-label="有価証券報告書・一次資料">
+<section id="preview-filings" className={`${styles.section} ${styles.orderFilings}`} aria-label="有価証券報告書・一次資料">
 <div className={styles.sectionHead}>
 <h2 className={styles.sectionTitle}>有価証券報告書・一次資料</h2>
 <span className={styles.sectionPeriod}>EDINET提出書類</span>

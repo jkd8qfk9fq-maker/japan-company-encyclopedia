@@ -133,8 +133,8 @@
 .summaryStrip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.75rem;
   border: 1px solid var(--border);
-  border-top: 0;
   background: var(--card);
 }
 
@@ -624,4 +624,87 @@
 .table { min-width: 30rem; font-size: 0.75rem; }
 .table th, .table td { padding: 0.4375rem 0.625rem; }
 .compareRow { grid-template-columns: 4.75rem minmax(0, 1fr) 5.75rem; }
+}
+
+/* --- Sticky mode + section bar (operator request 2026-12-07) --- */
+.stickyBar {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.stickyBar .modeTabs {
+  margin-top: 0;
+  flex: none;
+}
+
+.stickyBar .modeTab {
+  padding: 0.4375rem 1rem;
+  min-height: 2.5rem;
+}
+
+.chipNav {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.chipList {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chipList::-webkit-scrollbar {
+  display: none;
+}
+
+.chipItem {
+  flex: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.chip:hover {
+  border-color: var(--foreground);
+}
+
+.chipActive {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+
+/* Anchor landings clear the site header plus the sticky bar (two rows on a phone). */
+.section {
+  scroll-margin-top: calc(var(--header-height) + 8rem);
+}
+
+@media (min-width: 768px) {
+  .section {
+    scroll-margin-top: calc(var(--header-height) + 4.5rem);
+  }
 }
