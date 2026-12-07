@@ -38,7 +38,7 @@ export function FavoriteButton({
       className={cn(
         "inline-flex min-h-11 items-center gap-2 border px-4 text-sm transition-colors",
         editorial
-          ? "rounded-[0.25rem] font-serif tracking-[0.04em]"
+          ? "rounded-xs font-serif tracking-[0.04em]"
           : "rounded-full",
         saved ? "border-foreground bg-foreground text-background" : "border-border text-foreground hover:border-foreground",
       )}
