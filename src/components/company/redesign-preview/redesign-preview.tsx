@@ -1,0 +1,673 @@
+"use client";
+
+import Link from "next/link";
+import { useState} from "react";
+import { FavoriteButton} from "@/components/company/favorite-button";
+import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
+import { formatDateJa, formatYen} from "@/lib/utils/format";
+import type { PreviewData} from "./preview-data";
+import styles from "./redesign-preview.module.css";
+
+/**
+* Company-detail redesign preview (operator spec 2026-12-07). Eight sections,
+* printed filing figures only, every chart paired with its table, every section
+* carrying its source. Deliberate departures from the mock, per the operator's
+* corrections: no culture quadrant / review axis, no 平均残業時間 (not printed in
+* the filing), no 業界内順位 — the industry comparison is a median bar whose
+* legend swatch is the same token as the bar. The mode tabs reorder the lead
+* group and swap the summary strip; all sections stay on the page in both modes.
+*/
+
+type Mode = "job" | "investor";
+
+const grouped = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0});
+
+/** 億円, ▲ for minus — the disclosure sign convention used across the site. */
+function oku(value: number | null): string {
+if (value === null) return "—";
+const sign = value < 0? "▲": "";
+return `${sign}${grouped.format(Math.round(Math.abs(value) / 100_000_000))}`;
+}
+
+function percent(value: number | null, digits = 1): string {
+if (value === null) return "—";
+const sign = value < 0? "▲": "";
+return `${sign}${Math.abs(value).toFixed(digits)}%`;
+}
+
+function signedPercent(value: number | null): string {
+if (value === null) return "—";
+return value < 0? `▲${Math.abs(value).toFixed(1)}%`: `+${value.toFixed(1)}%`;
+}
+
+function manYen(value: number | null): string {
+if (value === null) return "—";
+return `${value.toLocaleString("ja-JP", { maximumFractionDigits: 1})}万円`;
+}
+
+function CompareBars({
+companyLabel,
+companyValue,
+companyText,
+medianLabel,
+medianValue,
+medianText,
+}: {
+companyLabel: string;
+companyValue: number;
+companyText: string;
+medianLabel: string;
+medianValue: number;
+medianText: string;
+}) {
+const max = Math.max(companyValue, medianValue);
+return (
+<div>
+<div className={styles.compareBars}>
+<div className={styles.compareRow}>
+<span>{companyLabel}</span>
+<div className={styles.compareTrack}>
+<div className={styles.compareFillCompany} style={{ width: `${(companyValue / max) * 100}%`}} />
+</div>
+<span className={styles.compareValue}>{companyText}</span>
+</div>
+<div className={styles.compareRow}>
+<span>{medianLabel}</span>
+<div className={styles.compareTrack}>
+<div className={styles.compareFillMedian} style={{ width: `${(medianValue / max) * 100}%`}} />
+</div>
+<span className={styles.compareValue}>{medianText}</span>
+</div>
+</div>
+<div className={styles.legend} aria-hidden>
+<span className={styles.legendItem}>
+<span className={styles.swatchCompany} />
+{companyLabel}
+</span>
+<span className={styles.legendItem}>
+<span className={styles.swatchMedian} />
+{medianLabel}
+</span>
+</div>
+</div>
+);
+}
+
+function FinancialChart({ data}: { data: NonNullable<PreviewData["financials"]>}) {
+const rows = data.rows;
+const width = 720;
+const height = 260;
+const padLeft = 64;
+const padRight = 64;
+const padTop = 16;
+const padBottom = 34;
+const plotW = width - padLeft - padRight;
+const plotH = height - padTop - padBottom;
+const revenues = rows.map((r) => r.revenue?? 0);
+const profits = rows.map((r) => r.profit?? 0);
+const revMax = Math.max(...revenues, 1);
+const profitMax = Math.max(...profits, 1);
+const profitMin = Math.min(...profits, 0);
+const slot = plotW / rows.length;
+const barW = Math.min(slot * 0.52, 64);
+const yRev = (v: number) => padTop + plotH - (v / revMax) * plotH;
+const yProfit = (v: number) =>
+padTop + plotH - ((v - profitMin) / (profitMax - profitMin || 1)) * plotH;
+const linePoints = rows
+.map((r, i) => `${padLeft + slot * i + slot / 2},${yProfit(r.profit?? 0)}`)
+.join(" ");
+const axisOku = (v: number) => grouped.format(Math.round(v / 100_000_000));
+
+return (
+<div className={styles.chartCard}>
+<p className={styles.chartTitle}>
+{data.revenueLabel}と{data.profitLabel?? "利益"}の推移（直近{rows.length}期）
+</p>
+<p className={styles.chartUnit}>
+単位：億円。棒は{data.revenueLabel}（左軸）、折れ線は{data.profitLabel?? "利益"}（右軸）。対象は
+{rows[0]?.fiscalYear}〜{rows[rows.length - 1]?.fiscalYear}、数値は下の表と連動しています。
+</p>
+<svg
+className={styles.chartSvg}
+viewBox={`0 0 ${width} ${height}`}
+role="img"
+aria-label={`${data.revenueLabel}と${data.profitLabel?? "利益"}の${rows.length}期推移グラフ。数値は直下の表にあります。`}
+>
+{[0, 0.5, 1].map((f) => (
+<g key={f}>
+<line
+x1={padLeft}
+x2={width - padRight}
+y1={padTop + plotH * (1 - f)}
+y2={padTop + plotH * (1 - f)}
+stroke="var(--border)"
+strokeWidth={f === 0? 1.5: 1}
+/>
+<text className={styles.axisText} x={padLeft - 8} y={padTop + plotH * (1 - f) + 3} textAnchor="end">
+{axisOku(revMax * f)}
+</text>
+<text className={styles.axisText} x={width - padRight + 8} y={padTop + plotH * (1 - f) + 3}>
+{axisOku(profitMin + (profitMax - profitMin) * f)}
+</text>
+</g>
+))}
+{rows.map((row, i) => (
+<g key={row.fiscalYear}>
+{row.revenue!== null && (
+<rect
+x={padLeft + slot * i + (slot - barW) / 2}
+y={yRev(row.revenue)}
+width={barW}
+height={padTop + plotH - yRev(row.revenue)}
+fill="var(--chart-revenue)"
+/>
+)}
+<text
+className={styles.yearText}
+x={padLeft + slot * i + slot / 2}
+y={height - 12}
+textAnchor="middle"
+>
+{row.fiscalYear.replace("年", "/").replace("月期", "")}
+</text>
+</g>
+))}
+{data.profitLabel && (
+<>
+<polyline points={linePoints} fill="none" stroke="var(--chart-net-income)" strokeWidth={2} />
+{rows.map((row, i) =>
+row.profit!== null? (
+<rect
+key={row.fiscalYear}
+x={padLeft + slot * i + slot / 2 - 3.5}
+y={yProfit(row.profit) - 3.5}
+width={7}
+height={7}
+fill="var(--chart-net-income)"
+/>
+): null,
+)}
+</>
+)}
+</svg>
+<div className={styles.legend}>
+<span className={styles.legendItem}>
+<span className={styles.swatchRevenue} />
+{data.revenueLabel}（左軸）
+</span>
+{data.profitLabel && (
+<span className={styles.legendItem}>
+<span className={styles.swatchProfit} />
+{data.profitLabel}（右軸）
+</span>
+)}
+</div>
+</div>
+);
+}
+
+export function RedesignPreview({ data}: { data: PreviewData}) {
+const [mode, setMode] = useState<Mode>("job");
+const hc = data.humanCapital;
+const fin = data.financials;
+const latestRow = fin?.rows[fin.rows.length - 1];
+
+return (
+<div className={styles.page}>
+<div className={styles.previewBand}>
+<strong>プレビュー</strong>
+<span>企業詳細ページ再設計（2026-12-07仕様）— 本番ページとは別の確認用ページです</span>
+<span>
+実データ：{data.name}（{data.code}）／最終更新 {formatDateJa(data.updatedAt)}
+</span>
+</div>
+
+{/* §2-1 企業基本情報 */}
+<header className={styles.header}>
+<nav className={styles.breadcrumb} aria-label="パンくずリスト">
+<Link href="/companies">企業一覧</Link>
+{data.industryName && (
+<>
+{" / "}
+<span>{data.industryName}</span>
+</>
+)}
+</nav>
+<div className={styles.headerMain}>
+<div>
+<h1 className={styles.companyName}>{data.officialName}</h1>
+<p className={styles.metaLine}>
+証券コード <span className={styles.code}>{data.code}</span>
+{data.listingsLabel && <>｜{data.listingsLabel}</>}
+{data.industryName && <>｜{data.industryName}</>}
+</p>
+{data.description && <p className={styles.description}>{data.description}</p>}
+</div>
+<FavoriteButton companyId={data.id} companyName={data.name} />
+</div>
+
+{/* §2-2 モード切替 */}
+<div className={styles.modeTabs} role="tablist" aria-label="表示モード">
+<button
+type="button"
+role="tab"
+aria-selected={mode === "job"}
+className={styles.modeTab}
+onClick={() => setMode("job")}
+>
+就活生向け
+</button>
+<button
+type="button"
+role="tab"
+aria-selected={mode === "investor"}
+className={styles.modeTab}
+onClick={() => setMode("investor")}
+>
+投資家向け
+</button>
+</div>
+<p className={styles.modeNote}>
+{mode === "job"
+? "給与・勤続などの人的資本を先に表示しています。全セクションはこのまま下にあります。"
+: "財務推移と収益構造を先に表示しています。全セクションはこのまま下にあります。"}
+</p>
+</header>
+
+{/* 着目指標サマリー（モードで切替） */}
+<div className={styles.summaryStrip} aria-label="主要指標">
+{mode === "job"? (
+<>
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>平均年間給与（提出会社）</p>
+<p className={styles.summaryValue}>{hc? manYen(hc.salaryManYen): "—"}</p>
+<p className={styles.summarySub}>{hc? `${hc.fiscalYear} 有価証券報告書`: "未収録"}</p>
+</div>
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>平均勤続年数（提出会社）</p>
+<p className={styles.summaryValue}>{hc?.tenureLabel?? "—"}</p>
+<p className={styles.summarySub}>{hc? `${hc.fiscalYear} 有価証券報告書`: "未収録"}</p>
+</div>
+{hc?.employeesConsolidated != null ? (
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>従業員数（連結）</p>
+<p className={styles.summaryValue}>{grouped.format(hc.employeesConsolidated)}人</p>
+<p className={styles.summarySub}>{hc.consolidatedFiscalYear ?? ""}</p>
+</div>
+) : (
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>業界中央値・平均年間給与</p>
+<p className={styles.summaryValue}>{hc ? manYen(hc.salaryMedianManYen) : "—"}</p>
+<p className={styles.summarySub}>{hc ? `${hc.industryName} ${hc.salaryMedianMembers}社（各社最新期）` : ""}</p>
+</div>
+)}
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>従業員数（提出会社）</p>
+<p className={styles.summaryValue}>
+{hc?.employeesFilingCompany!= null? `${grouped.format(hc.employeesFilingCompany)}人`: "—"}
+</p>
+<p className={styles.summarySub}>{hc? `${hc.fiscalYear} 有価証券報告書`: "未収録"}</p>
+</div>
+</>
+): (
+<>
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>{fin?.revenueLabel?? "売上高"}（最新期）</p>
+<p className={styles.summaryValue}>{latestRow? formatYen(latestRow.revenue?? 0): "—"}</p>
+<p className={styles.summarySub}>
+{latestRow? `${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.revenueYoYPercent)}`: ""}
+</p>
+</div>
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>{fin?.profitLabel?? "利益"}（最新期）</p>
+<p className={styles.summaryValue}>{latestRow?.profit!= null? formatYen(latestRow.profit): "—"}</p>
+<p className={styles.summarySub}>
+{latestRow? `${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.profitYoYPercent)}`: ""}
+</p>
+</div>
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>{fin?.netIncomeLabel?? "純利益"}（最新期）</p>
+<p className={styles.summaryValue}>
+{latestRow?.netIncome!= null? formatYen(latestRow.netIncome): "—"}
+</p>
+<p className={styles.summarySub}>{latestRow?.fiscalYear?? ""}</p>
+</div>
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>純利益率（計算値）</p>
+<p className={styles.summaryValue}>{percent(latestRow?.netMarginPercent?? null)}</p>
+<p className={styles.summarySub}>
+{fin? `${fin.netIncomeLabel} ÷ ${fin.revenueLabel}（${latestRow?.fiscalYear}）`: ""}
+</p>
+</div>
+</>
+)}
+</div>
+
+<div className={styles.sections} data-mode={mode}>
+{/* §2-3 人的資本・処遇ファクト */}
+{hc && (
+<section className={`${styles.section} ${styles.orderHuman}`} aria-label="給与・待遇・人的資本">
+<div className={styles.sectionHead}>
+<h2 className={styles.sectionTitle}>給与・待遇・人的資本</h2>
+<span className={styles.sectionPeriod}>対象期：{hc.fiscalYear}（提出会社）</span>
+</div>
+<p className={styles.lead}>
+有価証券報告書に印字された数値だけを載せています。業界との比較は順位ではなく、
+{hc.industryName}の掲載企業{hc.industryMembers}社の中央値との並置です。
+</p>
+<div className={styles.cardGrid}>
+<div className={styles.card}>
+<p className={styles.cardTitle}>平均年間給与</p>
+<p className={styles.bigFigure}>
+{hc.salaryManYen!== null? hc.salaryManYen.toLocaleString("ja-JP", { maximumFractionDigits: 1}): "—"}
+<span className={styles.unit}>万円</span>
+</p>
+<p className={styles.figureNote}>{hc.fiscalYear}・提出会社</p>
+{hc.salaryManYen!== null && hc.salaryMedianManYen!== null && (
+<CompareBars
+companyLabel="当社"
+companyValue={hc.salaryManYen}
+companyText={manYen(hc.salaryManYen)}
+medianLabel="業界中央値"
+medianValue={hc.salaryMedianManYen}
+medianText={manYen(hc.salaryMedianManYen)}
+/>
+)}
+<p className={styles.figureNote}>
+業界中央値：{hc.industryName}で平均年間給与を印字する{hc.salaryMedianMembers}社の中央値（各社最新期）
+</p>
+</div>
+<div className={styles.card}>
+<p className={styles.cardTitle}>平均勤続年数・従業員数</p>
+<p className={styles.bigFigure}>
+{hc.tenureLabel?? "—"}
+<span className={styles.unit}>平均勤続</span>
+</p>
+<p className={styles.figureNote}>{hc.fiscalYear}・提出会社</p>
+{hc.tenureYears!== null && hc.tenureMedianYears!== null && (
+<CompareBars
+companyLabel="当社"
+companyValue={hc.tenureYears}
+companyText={`${hc.tenureYears.toFixed(1)}年`}
+medianLabel="業界中央値"
+medianValue={hc.tenureMedianYears}
+medianText={`${hc.tenureMedianYears.toFixed(1)}年`}
+/>
+)}
+<div className={styles.factList}>
+<div className={styles.factRow}>
+<span>従業員数（提出会社）</span>
+<span className={styles.factValue}>
+{hc.employeesFilingCompany!== null? `${grouped.format(hc.employeesFilingCompany)}人`: "—"}
+</span>
+</div>
+{hc.employeesConsolidated !== null && (
+<div className={styles.factRow}>
+<span>従業員数（連結{hc.consolidatedFiscalYear? `・${hc.consolidatedFiscalYear}`: ""}）</span>
+<span className={styles.factValue}>
+{hc.employeesConsolidated!== null? `${grouped.format(hc.employeesConsolidated)}人`: "—"}
+</span>
+</div>
+)}
+</div>
+<p className={styles.figureNote}>
+業界中央値：{hc.industryName}で平均勤続年数を印字する{hc.tenureMedianMembers}社の中央値（各社最新期）
+</p>
+</div>
+</div>
+<p className={styles.sourceNote}>{hc.sourceNote}</p>
+</section>
+)}
+
+{/* §2-4 事業内容・収益構造 */}
+{data.segments && (
+<section className={`${styles.section} ${styles.orderSegments}`} aria-label="事業内容・収益構造">
+<div className={styles.sectionHead}>
+<h2 className={styles.sectionTitle}>事業内容・収益構造</h2>
+<span className={styles.sectionPeriod}>対象期：{data.segments.fiscalYear}</span>
+</div>
+<p className={styles.lead}>
+セグメント別の{data.segments.label}と構成比（計算値：各セグメント ÷ 合計）です。
+{data.segments.profitLabel &&
+`セグメント利益は同注記が報告する${data.segments.profitLabel}で、利益率はセグメント利益 ÷ セグメント売上高（内部取引含む）の計算値です。`}
+</p>
+<div className={styles.card}>
+<div className={styles.segmentRows}>
+{data.segments.items.map((item) => (
+<div key={item.name}>
+<div className={styles.segmentHead}>
+<span className={styles.segmentName}>{item.name}</span>
+<span className={styles.segmentFigures}>
+{oku(item.amount)}億円（{percent(item.sharePercent)}）
+{item.profit!== null &&
+`／${data.segments!.profitLabel} ${oku(item.profit)}億円（利益率 ${percent(item.profitMarginPercent)}）`}
+</span>
+</div>
+<div className={styles.segmentTrack}>
+<div className={styles.segmentFill} style={{ width: `${item.sharePercent}%`}} />
+</div>
+</div>
+))}
+</div>
+</div>
+<div className={styles.tableWrap}>
+<table className={styles.table}>
+<caption>
+セグメント別{data.segments.label}（単位：億円、▲はマイナス）。構成比は計算値。
+{data.segments.previousFiscalYear &&
+`前期は同じ有価証券報告書のセグメント注記が併記する${data.segments.previousFiscalYear}の数値です。`}
+</caption>
+<thead>
+<tr>
+<th scope="col">セグメント</th>
+<th scope="col">{data.segments.fiscalYear}</th>
+<th scope="col">構成比</th>
+{data.segments.previousFiscalYear && <th scope="col">{data.segments.previousFiscalYear}</th>}
+{data.segments.profitLabel && <th scope="col">{data.segments.profitLabel}</th>}
+{data.segments.profitLabel && <th scope="col">利益率（計算値）</th>}
+</tr>
+</thead>
+<tbody>
+{data.segments.items.map((item) => (
+<tr key={item.name}>
+<td>{item.name}</td>
+<td>{oku(item.amount)}</td>
+<td>{percent(item.sharePercent)}</td>
+{data.segments!.previousFiscalYear && <td>{oku(item.previousAmount)}</td>}
+{data.segments!.profitLabel && <td>{oku(item.profit)}</td>}
+{data.segments!.profitLabel && <td>{percent(item.profitMarginPercent)}</td>}
+</tr>
+))}
+<tr>
+<td>合計</td>
+<td>{oku(data.segments.total)}</td>
+<td>100.0%</td>
+{data.segments.previousFiscalYear && (
+<td>
+{oku(
+data.segments.items.reduce(
+(acc, i) => acc + (i.previousAmount?? 0),
+0,
+),
+)}
+</td>
+)}
+{data.segments.profitLabel && (
+<td>{oku(data.segments.items.reduce((acc, i) => acc + (i.profit?? 0), 0))}</td>
+)}
+{data.segments.profitLabel && <td>—</td>}
+</tr>
+</tbody>
+</table>
+</div>
+<p className={styles.sourceNote}>{data.segments.sourceNote}</p>
+</section>
+)}
+
+{/* §2-5 財務推移 */}
+{fin && (
+<section className={`${styles.section} ${styles.orderFinancials}`} aria-label="財務推移">
+<div className={styles.sectionHead}>
+<h2 className={styles.sectionTitle}>財務推移</h2>
+<span className={styles.sectionPeriod}>
+対象期：{fin.rows[0]?.fiscalYear}〜{latestRow?.fiscalYear}（連結）
+</span>
+</div>
+<p className={styles.lead}>
+有価証券報告書「主要な経営指標等の推移」の印字値をそのまま並べています。利益の行は報告書が印字する
+{fin.profitLabel?? "利益"}で、純利益率は{fin.netIncomeLabel} ÷ {fin.revenueLabel}の計算値です。
+</p>
+<FinancialChart data={fin} />
+<div className={styles.tableWrap}>
+<table className={styles.table}>
+<caption>
+財務推移の数値表（単位：億円、▲はマイナス）。前期比と純利益率は印字値からの計算値です。
+</caption>
+<thead>
+<tr>
+<th scope="col">対象期</th>
+<th scope="col">{fin.revenueLabel}</th>
+<th scope="col">前期比</th>
+{fin.profitLabel && <th scope="col">{fin.profitLabel}</th>}
+{fin.profitLabel && <th scope="col">前期比</th>}
+<th scope="col">{fin.netIncomeLabel}</th>
+<th scope="col">純利益率（計算値）</th>
+</tr>
+</thead>
+<tbody>
+{fin.rows.map((row) => (
+<tr key={row.fiscalYear}>
+<td>{row.fiscalYear}</td>
+<td>{oku(row.revenue)}</td>
+<td>{signedPercent(row.revenueYoYPercent)}</td>
+{fin.profitLabel && <td>{oku(row.profit)}</td>}
+{fin.profitLabel && <td>{signedPercent(row.profitYoYPercent)}</td>}
+<td>{oku(row.netIncome)}</td>
+<td>{percent(row.netMarginPercent)}</td>
+</tr>
+))}
+</tbody>
+</table>
+</div>
+<p className={styles.sourceNote}>{fin.sourceNote}</p>
+</section>
+)}
+
+{/* §2-6 業界・競合比較 */}
+{data.peers && (
+<section className={`${styles.section} ${styles.orderPeers}`} aria-label="業界・競合比較">
+<div className={styles.sectionHead}>
+<h2 className={styles.sectionTitle}>業界・競合比較</h2>
+<span className={styles.sectionPeriod}>
+{data.peers.industryName}・掲載{data.peers.industryMembers}社
+</span>
+</div>
+<p className={styles.lead}>
+同じ業界で最新期の売上規模が近い会社を機械的に並べています（当社と、その前後）。
+単位と計算式をそろえ、各社の対象期を明記しています。優劣の判定ではありません。
+</p>
+<div className={styles.tableWrap}>
+<table className={styles.table}>
+<caption>
+売上高は各社最新期の印字値（単位：億円）。純利益率＝純利益 ÷ 売上高、自己資本比率＝純資産 ÷
+総資産（いずれも計算値）。平均年間給与は提出会社の印字値です。
+</caption>
+<thead>
+<tr>
+<th scope="col">会社</th>
+<th scope="col">対象期</th>
+<th scope="col">売上高（億円）</th>
+<th scope="col">純利益率（計算値）</th>
+<th scope="col">平均年間給与</th>
+<th scope="col">自己資本比率（計算値）</th>
+</tr>
+</thead>
+<tbody>
+{data.peers.rows.map((row) => (
+<tr key={row.id} className={row.isSelf? styles.selfRow: undefined}>
+<td>
+{row.isSelf? (
+row.name
+): (
+<Link href={`/companies/${row.id}`}>{row.name}</Link>
+)}
+</td>
+<td>{row.fiscalYear}</td>
+<td>{oku(row.revenue)}</td>
+<td>{percent(row.netMarginPercent)}</td>
+<td>{manYen(row.salaryManYen)}</td>
+<td>{percent(row.equityRatioPercent)}</td>
+</tr>
+))}
+</tbody>
+</table>
+</div>
+<p className={styles.sourceNote}>{data.peers.sourceNote}</p>
+</section>
+)}
+
+{/* §2-7 企業間ネットワーク */}
+{data.network && (
+<section className={`${styles.section} ${styles.orderNetwork}`} aria-label="企業間ネットワーク">
+<div className={styles.sectionHead}>
+<h2 className={styles.sectionTitle}>企業間ネットワーク</h2>
+<span className={styles.sectionPeriod}>関係{data.network.items.length}件</span>
+</div>
+<p className={styles.lead}>
+有価証券報告書に書かれた関係だけを並べています。取引の金額は報告書にないため、関係の大きさは示しません。
+</p>
+<div className={styles.networkList}>
+{data.network.items.map((item, i) => (
+<div className={styles.networkItem} key={`${item.id}-${item.kindLabel}-${i}`}>
+<div className={styles.networkHead}>
+<Link href={`/companies/${item.id}`} className={styles.networkName}>
+{item.name}
+</Link>
+<span className={styles.kindTag}>{item.kindLabel}</span>
+{item.inbound && <span className={styles.kindTag}>ほかの会社の項目に記載</span>}
+</div>
+<p className={styles.networkDesc}>{item.description}</p>
+</div>
+))}
+</div>
+<p className={styles.sourceNote}>{data.network.sourceNote}</p>
+</section>
+)}
+
+{/* §2-8 一次資料 */}
+{data.filings && (
+<section className={`${styles.section} ${styles.orderFilings}`} aria-label="有価証券報告書・一次資料">
+<div className={styles.sectionHead}>
+<h2 className={styles.sectionTitle}>有価証券報告書・一次資料</h2>
+<span className={styles.sectionPeriod}>EDINET提出書類</span>
+</div>
+<p className={styles.lead}>
+直近の開示は提出日と書類名（提出時の表示のまま）で、選ぶとEDINETの原文PDFが開きます。
+このページの数値の出典資料も下に並べています。
+</p>
+{data.filings.disclosures.length > 0 && (
+<div className={styles.card}>
+<DisclosureTimeline disclosures={data.filings.disclosures} generatedAt={data.filings.generatedAt} />
+</div>
+)}
+{data.filings.sources.length > 0 && (
+<div className={styles.sourceList}>
+{data.filings.sources.map((source) => (
+<div className={styles.sourceItem} key={`${source.title}-${source.url}`}>
+<a href={source.url} target="_blank" rel="noreferrer">
+{source.title}
+</a>
+<span className={styles.sourcePublisher}>{source.publisher}</span>
+</div>
+))}
+</div>
+)}
+<p className={styles.sourceNote}>
+出典：EDINET（金融庁）提出書類一覧および各資料の原文。書類名・数値は提出時の表示のままです。
+</p>
+</section>
+)}
+</div>
+</div>
+);
+}

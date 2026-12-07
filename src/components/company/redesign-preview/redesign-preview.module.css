@@ -1,0 +1,627 @@
+/*
+ * Company-detail redesign preview (operator spec 2026-12-07).
+ * Editorial Financial Intelligence within the existing token system: the deep
+ * navy is --navy / the dark theme's background, accents are --ink and the chart
+ * series tokens, borders are --border. No glow, no background grid, no gradient
+ * decoration; density comes from rules, type hierarchy and tabular numerals.
+ * Light and dark both work because every colour is a token.
+ */
+
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem 4rem;
+}
+
+.previewBand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.previewBand strong {
+  color: var(--foreground);
+  letter-spacing: 0.08em;
+}
+
+/* --- Header summary band (spec §2-1) --- */
+.header {
+  margin-top: 1.25rem;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--navy);
+  background: var(--card);
+  padding: 1.25rem 1.25rem 1rem;
+}
+
+.breadcrumb {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  letter-spacing: 0.04em;
+}
+
+.breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.headerMain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+}
+
+.companyName {
+  font-family: var(--font-heading);
+  font-size: clamp(1.625rem, 5vw, 2.375rem);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.metaLine {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.metaLine .code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.description {
+  margin-top: 0.625rem;
+  max-width: 44rem;
+  font-size: 0.9375rem;
+  line-height: 1.8;
+}
+
+/* --- Mode tabs (spec §2-2) --- */
+.modeTabs {
+  display: flex;
+  gap: 0;
+  margin-top: 1.25rem;
+  border: 1px solid var(--border);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.modeTab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  padding: 0.625rem 1.25rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.modeTab + .modeTab {
+  border-left: 1px solid var(--border);
+}
+
+.modeTab[aria-selected="true"] {
+  color: var(--foreground);
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+  background: var(--muted);
+}
+
+.modeNote {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+/* Summary strip: the mode's headline figures. Both groups stay in the DOM;
+   the inactive one is hidden, every section below stays reachable. */
+.summaryStrip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-top: 0;
+  background: var(--card);
+}
+
+@media (min-width: 768px) {
+  .summaryStrip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.summaryCell {
+  padding: 0.875rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.summaryCell:nth-child(-n + 2) {
+  border-top: 0;
+}
+
+@media (min-width: 768px) {
+  .summaryCell {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+  .summaryCell:first-child {
+    border-left: 0;
+  }
+}
+
+.summaryLabel {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+}
+
+.summaryValue {
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.summarySub {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+/* --- Sections --- */
+.sections {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Mode changes which group leads; nothing is removed (spec §2-2). */
+.sections[data-mode="job"] .orderHuman { order: 1; }
+.sections[data-mode="job"] .orderSegments { order: 2; }
+.sections[data-mode="job"] .orderFinancials { order: 3; }
+.sections[data-mode="investor"] .orderFinancials { order: 1; }
+.sections[data-mode="investor"] .orderSegments { order: 2; }
+.sections[data-mode="investor"] .orderHuman { order: 3; }
+.orderPeers { order: 4; }
+.orderNetwork { order: 5; }
+.orderFilings { order: 6; }
+
+.section {
+  margin-top: 2.25rem;
+  border-top: 2px solid var(--foreground);
+  padding-top: 0.875rem;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sectionTitle {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  border-left: 4px solid var(--ink);
+  padding-left: 0.625rem;
+  line-height: 1.4;
+}
+
+.sectionPeriod {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.lead {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.8;
+  color: var(--muted-foreground);
+  max-width: 52rem;
+}
+
+.sourceNote {
+  margin-top: 0.75rem;
+  font-size: 0.6875rem;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+
+.card {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 1rem 1.125rem;
+}
+
+.cardGrid {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 768px) {
+  .cardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cardGrid .card {
+  margin-top: 0;
+}
+
+.cardTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.bigFigure {
+  margin-top: 0.5rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.bigFigure .unit {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  margin-left: 0.25rem;
+}
+
+.figureNote {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+/* Comparison bars: company vs industry median. The legend swatches use the
+   exact same token as the bars they name (spec §3-3). */
+.compareBars {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.compareRow {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 6.5rem;
+  gap: 0.625rem;
+  align-items: center;
+  font-size: 0.75rem;
+}
+
+.compareTrack {
+  height: 0.625rem;
+  background: var(--muted);
+  position: relative;
+}
+
+.compareFillCompany {
+  height: 100%;
+  background: var(--ink);
+}
+
+.compareFillMedian {
+  height: 100%;
+  background: var(--muted-foreground);
+  opacity: 0.55;
+}
+
+.compareValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  margin-top: 0.625rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+
+.swatchCompany,
+.swatchMedian,
+.swatchRevenue,
+.swatchProfit {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+}
+
+.swatchCompany { background: var(--ink); }
+.swatchMedian { background: var(--muted-foreground); opacity: 0.55; }
+.swatchRevenue { background: var(--chart-revenue); }
+.swatchProfit { background: var(--chart-net-income); }
+
+.factList {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0;
+}
+
+.factRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.factRow:first-child {
+  border-top: 0;
+}
+
+.factValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Segment composition bars */
+.segmentRows {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.875rem;
+}
+
+.segmentHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.875rem;
+}
+
+.segmentName {
+  font-weight: 600;
+}
+
+.segmentFigures {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.segmentTrack {
+  margin-top: 0.375rem;
+  height: 0.875rem;
+  background: var(--muted);
+}
+
+.segmentFill {
+  height: 100%;
+  background: var(--ink);
+}
+
+/* Tables linked to charts (spec §1, §3-2) */
+.tableWrap {
+  margin-top: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  min-width: 34rem;
+}
+
+.table caption {
+  text-align: left;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table th {
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  letter-spacing: 0.04em;
+}
+
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+  font-family: inherit;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tr.selfRow td {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+.table a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.table a:hover {
+  text-decoration: underline;
+}
+
+/* Chart */
+.chartCard {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 1rem 1.125rem 0.75rem;
+}
+
+.chartTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.chartUnit {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+.chartSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.5rem;
+}
+
+.axisText {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  fill: var(--muted-foreground);
+}
+
+.yearText {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  fill: var(--foreground);
+}
+
+/* Network list */
+.networkList {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.networkItem {
+  padding: 0.875rem 1.125rem;
+  border-top: 1px solid var(--border);
+}
+
+.networkItem:first-child {
+  border-top: 0;
+}
+
+.networkHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  align-items: baseline;
+}
+
+.networkName {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.networkName:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.kindTag {
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--border);
+  padding: 0.125rem 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.networkDesc {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.8;
+  color: var(--muted-foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sourceList {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.sourceItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  padding: 0.625rem 1.125rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.sourceItem:first-child {
+  border-top: 0;
+}
+
+.sourceItem a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sourceItem a:hover {
+  text-decoration: underline;
+}
+
+.sourcePublisher {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 767px) {
+.table { min-width: 30rem; font-size: 0.75rem; }
+.table th, .table td { padding: 0.4375rem 0.625rem; }
+.compareRow { grid-template-columns: 4.75rem minmax(0, 1fr) 5.75rem; }
+}
