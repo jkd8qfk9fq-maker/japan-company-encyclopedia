@@ -10,6 +10,7 @@ import type { Term } from "@/types/term";
 import type { WebsiteData } from "@/types/website";
 import type { DisclosureData } from "@/types/disclosure";
 import type { BrandCatalogData } from "@/types/brand-catalog";
+import type { AnnouncementData } from "@/types/announcement";
 import type { Indicator, IndustryIndicators } from "@/types/indicator";
 
 /**
@@ -475,6 +476,25 @@ export const brandCatalogSchema = z.strictObject({
   ),
 });
 
+/** JCE-227 stage 3: announcement headlines from each company's own site (feed or IR page), verbatim. */
+export const announcementsSchema = z.strictObject({
+  source: text,
+  generatedAt: isoDate,
+  companies: z.record(
+    kebab,
+    z.strictObject({
+      source: z.enum(["rss", "ir-page"]),
+      items: z.array(
+        z.strictObject({
+          date: isoDate,
+          title: text,
+          url: z.string().regex(/^https?:\/\//),
+        }),
+      ),
+    }),
+  ),
+});
+
 /** JCE-057: the needs-attention entries released with their notes shown — an explicit, reviewed list. */
 export const releasedWithNotesSchema = z.strictObject({
   decision: text,
@@ -543,6 +563,7 @@ export type SchemaAgreement = [
   Assert<Equals<z.infer<typeof websitesSchema>, WebsiteData>>,
   Assert<Equals<z.infer<typeof disclosuresSchema>, DisclosureData>>,
   Assert<Equals<z.infer<typeof brandCatalogSchema>, BrandCatalogData>>,
+  Assert<Equals<z.infer<typeof announcementsSchema>, AnnouncementData>>,
   Assert<Equals<z.infer<typeof industrySchema>, Industry>>,
   Assert<Equals<z.infer<typeof termSchema>, Term>>,
   Assert<Equals<z.infer<typeof featureSchema>, Feature>>,

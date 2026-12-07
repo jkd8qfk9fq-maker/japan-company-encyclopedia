@@ -3,6 +3,7 @@
  * static modules.
  */
 export {
+  announcementRepository,
   articleRepository,
   brandCatalogRepository,
   companyRepository,

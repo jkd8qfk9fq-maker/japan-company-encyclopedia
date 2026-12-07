@@ -14,7 +14,8 @@ import {
   trimTitleBreadcrumb,
 } from "../scripts/pipeline/official-site.mjs";
 import brandCatalogJson from "@/data/brand-catalog.json";
-import { brandCatalogSchema, parseContent } from "@/lib/content/schemas";
+import announcementsJson from "@/data/announcements.json";
+import { announcementsSchema, brandCatalogSchema, parseContent } from "@/lib/content/schemas";
 
 /**
  * 公式サイト由来の情報 (JCE-227): stage 2 brand catalog and stage 3 announcement headlines, both
@@ -134,6 +135,25 @@ describe("src/data/brand-catalog.json", () => {
       expect(items.length).toBeLessThanOrEqual(9);
       expect(new Set(items.map((i) => i.url)).size).toBe(items.length);
       expect(new Set(items.map((i) => i.title)).size).toBe(items.length);
+    }
+  });
+});
+
+describe("src/data/announcements.json", () => {
+  const data = parseContent(announcementsSchema, announcementsJson, "src/data/announcements.json");
+  const knownIds = new Set(
+    readdirSync(join(process.cwd(), "src", "data", "companies"))
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => f.slice(0, -5)),
+  );
+
+  it("attaches headlines only to registered companies, three to eight each, newest first", () => {
+    for (const [companyId, entry] of Object.entries(data.companies)) {
+      expect(knownIds.has(companyId), companyId).toBe(true);
+      expect(entry.items.length).toBeGreaterThanOrEqual(3);
+      expect(entry.items.length).toBeLessThanOrEqual(8);
+      const dates = entry.items.map((i) => i.date);
+      expect(dates).toEqual([...dates].sort().reverse());
     }
   });
 });
