@@ -143,7 +143,7 @@ export function FinancialBars({
               <span className="h-3.5">
                 {v !== null && (
                   <span
-                    className="block h-full rounded-[2px]"
+                    className="block h-full rounded-xs"
                     style={{
                       width: `${Math.max(2, (Math.abs(v) / maxAbs) * 100)}%`,
                       // A loss is the same length as a profit of that size, drawn as an outline: no red, no green.

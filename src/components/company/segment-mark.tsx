@@ -33,7 +33,7 @@ export function SegmentMark({ index }: { index: number }) {
     <span aria-hidden className="figures inline-flex shrink-0 items-center gap-1.5 font-sans text-xs font-semibold text-muted-foreground">
       {segmentTone(index) && (
         // Text never sits on the colour: a swatch beside the number keeps contrast the same in light and dark.
-        <span className="size-2.5 rounded-[2px]" style={{ background: segmentTone(index) }} />
+        <span className="size-2.5 rounded-xs" style={{ background: segmentTone(index) }} />
       )}
       {String(index + 1).padStart(2, "0")}
     </span>

@@ -296,7 +296,7 @@ export function JapanMapLegend() {
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground" aria-label="色の目安">
       {MAP_STEPS.map((step) => (
         <li key={step.from} className="flex items-center gap-1.5">
-          <span aria-hidden className="size-3 rounded-[2px] bg-ink" style={{ opacity: step.opacity }} />
+          <span aria-hidden className="size-3 rounded-xs bg-ink" style={{ opacity: step.opacity }} />
           {step.label}
         </li>
       ))}

@@ -183,7 +183,7 @@ export function CompanyHero({
                 >
                   <span
                     aria-hidden
-                    className="size-2.5 rounded-[2px] border border-foreground/15"
+                    className="size-2.5 rounded-xs border border-foreground/15"
                     style={{ background: segmentTone(index) }}
                   />
                   <ContentText text={business.shortName ?? business.name} />
