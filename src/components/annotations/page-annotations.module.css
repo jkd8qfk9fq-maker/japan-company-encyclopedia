@@ -1,0 +1,45 @@
+/*
+ * Consolidated page annotations (operator instruction 2026-12-08): one quiet
+ * block at the very bottom of the page. Small muted type, a single rule
+ * above it, no card or background — present for verification, out of the
+ * normal reading path. Colours are the shared tokens, so light and dark
+ * both work without per-page styling.
+ */
+
+.annotations {
+  margin-top: 3.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+}
+
+.group {
+  margin-top: 1rem;
+}
+
+.groupTitle {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.notes {
+  margin-top: 0.25rem;
+  list-style: none;
+}
+
+.note {
+  font-size: 0.75rem;
+  line-height: 1.7;
+}
+
+.note + .note {
+  margin-top: 0.125rem;
+}

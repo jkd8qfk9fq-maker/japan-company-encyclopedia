@@ -7,6 +7,7 @@ import { pickIndustryImage} from "@/assets/industries/variants";
 import { useEffect, useRef, useState, type ReactNode} from "react";
 import { currentSectionIndex} from "@/lib/scrollspy";
 import { FavoriteButton} from "@/components/company/favorite-button";
+import { PageAnnotations, type AnnotationGroup} from "@/components/annotations/page-annotations";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
 import { formatDateJa, formatYen} from "@/lib/utils/format";
 import type { PreviewData} from "./preview-data";
@@ -14,8 +15,10 @@ import styles from "./redesign-preview.module.css";
 
 /**
 * Company-detail redesign preview (operator spec 2026-12-07). Eight sections,
-* printed filing figures only, every chart paired with its table, every section
-* carrying its source. Deliberate departures from the mock, per the operator's
+* printed filing figures only, every chart paired with its table. Annotations
+* (source lines, target periods, formulas, image captions) are consolidated
+* at the very bottom of the page (operator instruction 2026-12-08), grouped by
+* section in PageAnnotations; the body carries no notes. Deliberate departures from the mock, per the operator's
 * corrections: no culture quadrant / review axis, no 平均残業時間 (not printed in
 * the filing), no 業界内順位 — the industry comparison is a median bar whose
 * legend swatch is the same token as the bar. The mode tabs reorder the lead
@@ -141,10 +144,6 @@ return (
 <div className={styles.chartCard}>
 <p className={styles.chartTitle}>
 {data.revenueLabel}と{data.profitLabel?? "利益"}の推移（直近{rows.length}期）
-</p>
-<p className={styles.chartUnit}>
-単位：億円。棒は{data.revenueLabel}（左軸）、折れ線は{data.profitLabel?? "利益"}（右軸）。対象は
-{rows[0]?.fiscalYear}〜{rows[rows.length - 1]?.fiscalYear}、数値は下の表と連動しています。
 </p>
 <svg
 className={styles.chartSvg}
@@ -388,6 +387,103 @@ if (chipBox.left < listBox.left) list.scrollBy({ left: chipBox.left - listBox.le
 else if (chipBox.right > listBox.right) list.scrollBy({ left: chipBox.right - listBox.right + 12});
 }, [activeSection]);
 
+// 注釈の集約 (operator instruction 2026-12-08: システム全体で注釈を一番下に
+// まとめてユーザーは基本見えないところに配置). Every source line, target-
+// period note, formula definition and image caption that used to sit inside
+// the sections above is collected here, grouped under its section name, and
+// rendered once at the very bottom by the shared PageAnnotations block.
+// The tap-to-open detailed explanations stay in their sections — they are
+// explanations, not annotations.
+const annotationGroups: AnnotationGroup[] = [
+{
+id: "annotations-overview",
+title: "概要",
+notes: [
+...(data.images.industries.length > 0
+? [`背景画像は${data.images.industries.map((i) => i.name).join("・")}業界のイメージです。同社の設備ではありません。`]
+: []),
+...(data.profileSourceNote? [data.profileSourceNote]: []),
+],
+},
+...(data.images.stages.length > 0
+? [{
+id: "annotations-work",
+title: "事業領域",
+notes: [`「当社の分類」は、${data.industryName}の構造の中で当社が置かれた分類です。`],
+}]
+: []),
+...(hc
+? [{
+id: "annotations-human",
+title: "給与・待遇・人的資本",
+notes: [
+`対象期：${hc.fiscalYear}（提出会社）。有価証券報告書に印字された数値だけを載せています。業界との比較は順位ではなく、${hc.industryName}の掲載企業${hc.industryMembers}社の中央値との並置です。`,
+`業界中央値（平均年間給与）：${hc.industryName}で平均年間給与を印字する${hc.salaryMedianMembers}社の中央値（各社最新期）。`,
+`業界中央値（平均勤続年数）：${hc.industryName}で平均勤続年数を印字する${hc.tenureMedianMembers}社の中央値（各社最新期）。`,
+hc.sourceNote,
+],
+}]
+: []),
+...(data.segments
+? [{
+id: "annotations-segments",
+title: "事業内容・収益構造",
+notes: [
+`対象期：${data.segments.fiscalYear}。セグメント別の${data.segments.label}と構成比（計算値：各セグメント ÷ 合計）です。${data.segments.profitLabel? `セグメント利益は同注記が報告する${data.segments.profitLabel}で、利益率はセグメント利益 ÷ セグメント売上高（内部取引含む）の計算値です。`: ""}`,
+`表の単位は億円、▲はマイナス。構成比は計算値です。${data.segments.previousFiscalYear? `前期は同じ有価証券報告書のセグメント注記が併記する${data.segments.previousFiscalYear}の数値です。`: ""}`,
+data.segments.sourceNote,
+],
+}]
+: []),
+...(fin
+? [{
+id: "annotations-financials",
+title: "財務推移",
+notes: [
+`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（連結）。有価証券報告書「主要な経営指標等の推移」の印字値をそのまま並べています。利益の行は報告書が印字する${fin.profitLabel?? "利益"}で、純利益率は${fin.netIncomeLabel} ÷ ${fin.revenueLabel}の計算値です。`,
+`グラフの単位は億円。棒は${fin.revenueLabel}（左軸）、折れ線は${fin.profitLabel?? "利益"}（右軸）で、数値は表と連動しています。`,
+"表の単位は億円、▲はマイナス。前期比と純利益率は印字値からの計算値です。",
+fin.sourceNote,
+],
+}]
+: []),
+...(data.peers
+? [{
+id: "annotations-peers",
+title: "業界・競合比較",
+notes: [
+`同じ業界で最新期の売上規模が近い会社を機械的に並べています（当社と、その前後）。単位と計算式をそろえ、各社の対象期を明記しています。優劣の判定ではありません。`,
+"売上高は各社最新期の印字値（単位：億円）。純利益率＝純利益 ÷ 売上高、自己資本比率＝純資産 ÷ 総資産（いずれも計算値）。平均年間給与は提出会社の印字値です。",
+data.peers.sourceNote,
+],
+}]
+: []),
+...(data.network
+? [{
+id: "annotations-network",
+title: "企業間ネットワーク",
+notes: [
+"有価証券報告書に書かれた関係だけを並べています。取引の金額は報告書にないため、関係の大きさは示しません。図の区分は登録された関係の種類からの機械的な振り分けで、件数は一覧と一致します。",
+"サムネイル写真は相手の会社の業界のイメージです。その会社の施設・製品ではありません。",
+data.network.sourceNote,
+],
+}]
+: []),
+...(data.filings
+? [{
+id: "annotations-filings",
+title: "有価証券報告書・一次資料",
+notes: [
+"直近の開示は提出日と書類名（提出時の表示のまま）で、選ぶとEDINETの原文PDFが開きます。このページの数値の出典資料も並べています。",
+...(data.filings.disclosures.length > 0
+? [`出典：EDINET（金融庁）提出書類一覧（${formatDateJa(data.filings.generatedAt)}取得）。書類名はEDINETの表示のままで、リンク先は原文PDFです。`]
+: []),
+"出典：EDINET（金融庁）提出書類一覧および各資料の原文。書類名・数値は提出時の表示のままです。",
+],
+}]
+: []),
+];
+
 return (
 <div className={styles.page}>
 <div className={styles.previewBand}>
@@ -464,11 +560,6 @@ className={stage.placed? `${styles.positionChip} ${styles.positionChipPlaced}`: 
 </ul>
 </div>
 )}
-{data.images.industries.length > 0 && (
-<p className={styles.heroCaption}>
-※ 背景画像は{data.images.industries.map((i) => i.name).join("・")}業界のイメージです。同社の設備ではありません。
-</p>
-)}
 </div>
 </div>
 {data.profile.length > 0 && (
@@ -482,7 +573,6 @@ className={stage.placed? `${styles.positionChip} ${styles.positionChipPlaced}`: 
 </div>
 ))}
 </div>
-<p className={styles.sourceNote}>{data.profileSourceNote}</p>
 </>
 )}
 </header>
@@ -508,11 +598,6 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 </ul>
 </nav>
 </div>
-<p className={styles.modeNote}>
-{mode === "job"
-? "給与・勤続などの人的資本を先に表示しています。全セクションはこのまま下にあります。"
-: "財務推移と収益構造を先に表示しています。全セクションはこのまま下にあります。"}
-</p>
 
 {/* 着目指標サマリー（モードで切替） */}
 <div className={styles.summaryStrip} aria-label="主要指標">
@@ -602,9 +687,6 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 </article>
 ))}
 </div>
-<p className={styles.photoCaption}>
-「当社の分類」は、{data.industryName}の構造の中で当社が置かれた分類です。
-</p>
 <DetailDisclosure id="preview-work-detail" label="事業内容を詳しく見る">
 {data.description && <p>{data.description}</p>}
 <p>
@@ -641,10 +723,6 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 <h2 className={styles.sectionTitle}>給与・待遇・人的資本</h2>
 <span className={styles.sectionPeriod}>対象期：{hc.fiscalYear}（提出会社）</span>
 </div>
-<p className={styles.lead}>
-有価証券報告書に印字された数値だけを載せています。業界との比較は順位ではなく、
-{hc.industryName}の掲載企業{hc.industryMembers}社の中央値との並置です。
-</p>
 <div className={styles.cardGrid}>
 <div className={styles.card}>
 <p className={styles.cardTitle}>平均年間給与</p>
@@ -652,7 +730,6 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 {hc.salaryManYen!== null? hc.salaryManYen.toLocaleString("ja-JP", { maximumFractionDigits: 1}): "—"}
 <span className={styles.unit}>万円</span>
 </p>
-<p className={styles.figureNote}>{hc.fiscalYear}・提出会社</p>
 {hc.salaryManYen!== null && hc.salaryMedianManYen!== null && (
 <CompareBars
 companyLabel="当社"
@@ -663,9 +740,6 @@ medianValue={hc.salaryMedianManYen}
 medianText={manYen(hc.salaryMedianManYen)}
 />
 )}
-<p className={styles.figureNote}>
-業界中央値：{hc.industryName}で平均年間給与を印字する{hc.salaryMedianMembers}社の中央値（各社最新期）
-</p>
 </div>
 <div className={styles.card}>
 <p className={styles.cardTitle}>平均勤続年数・従業員数</p>
@@ -673,7 +747,6 @@ medianText={manYen(hc.salaryMedianManYen)}
 {hc.tenureLabel?? "—"}
 <span className={styles.unit}>平均勤続</span>
 </p>
-<p className={styles.figureNote}>{hc.fiscalYear}・提出会社</p>
 {hc.tenureYears!== null && hc.tenureMedianYears!== null && (
 <CompareBars
 companyLabel="当社"
@@ -700,12 +773,8 @@ medianText={`${hc.tenureMedianYears.toFixed(1)}年`}
 </div>
 )}
 </div>
-<p className={styles.figureNote}>
-業界中央値：{hc.industryName}で平均勤続年数を印字する{hc.tenureMedianMembers}社の中央値（各社最新期）
-</p>
 </div>
 </div>
-<p className={styles.sourceNote}>{hc.sourceNote}</p>
 <DetailDisclosure id="preview-human-detail" label="給与・勤続の読み方を詳しく見る">
 <p>
 平均年間給与・平均勤続年数・従業員数（提出会社）は、{hc.fiscalYear}の有価証券報告書
@@ -738,11 +807,6 @@ medianText={`${hc.tenureMedianYears.toFixed(1)}年`}
 <h2 className={styles.sectionTitle}>事業内容・収益構造</h2>
 <span className={styles.sectionPeriod}>対象期：{data.segments.fiscalYear}</span>
 </div>
-<p className={styles.lead}>
-セグメント別の{data.segments.label}と構成比（計算値：各セグメント ÷ 合計）です。
-{data.segments.profitLabel &&
-`セグメント利益は同注記が報告する${data.segments.profitLabel}で、利益率はセグメント利益 ÷ セグメント売上高（内部取引含む）の計算値です。`}
-</p>
 <div className={styles.card}>
 <div className={styles.segmentRows}>
 {data.segments.items.map((item) => (
@@ -763,12 +827,7 @@ medianText={`${hc.tenureMedianYears.toFixed(1)}年`}
 </div>
 </div>
 <div className={styles.tableWrap}>
-<table className={styles.table}>
-<caption>
-セグメント別{data.segments.label}（単位：億円、▲はマイナス）。構成比は計算値。
-{data.segments.previousFiscalYear &&
-`前期は同じ有価証券報告書のセグメント注記が併記する${data.segments.previousFiscalYear}の数値です。`}
-</caption>
+<table className={styles.table} aria-label="セグメント別の金額と構成比の表">
 <thead>
 <tr>
 <th scope="col">セグメント</th>
@@ -812,7 +871,6 @@ data.segments.items.reduce(
 </tbody>
 </table>
 </div>
-<p className={styles.sourceNote}>{data.segments.sourceNote}</p>
 <DetailDisclosure id="preview-segments-detail" label="セグメントの見方を詳しく見る">
 <p>
 セグメントは、会社が有価証券報告書のセグメント注記で報告する事業の区分です。
@@ -851,16 +909,9 @@ data.segments.items.reduce(
 対象期：{fin.rows[0]?.fiscalYear}〜{latestRow?.fiscalYear}（連結）
 </span>
 </div>
-<p className={styles.lead}>
-有価証券報告書「主要な経営指標等の推移」の印字値をそのまま並べています。利益の行は報告書が印字する
-{fin.profitLabel?? "利益"}で、純利益率は{fin.netIncomeLabel} ÷ {fin.revenueLabel}の計算値です。
-</p>
 <FinancialChart data={fin} />
 <div className={styles.tableWrap}>
-<table className={styles.table}>
-<caption>
-財務推移の数値表（単位：億円、▲はマイナス）。前期比と純利益率は印字値からの計算値です。
-</caption>
+<table className={styles.table} aria-label="財務推移の数値表">
 <thead>
 <tr>
 <th scope="col">対象期</th>
@@ -887,7 +938,6 @@ data.segments.items.reduce(
 </tbody>
 </table>
 </div>
-<p className={styles.sourceNote}>{fin.sourceNote}</p>
 <DetailDisclosure id="preview-financials-detail" label="財務推移の読み方を詳しく見る">
 <p>
 数値は有価証券報告書「主要な経営指標等の推移」に印字された連結の数値を、そのまま並べたものです。
@@ -923,16 +973,8 @@ data.segments.items.reduce(
 {data.peers.industryName}・掲載{data.peers.industryMembers}社
 </span>
 </div>
-<p className={styles.lead}>
-同じ業界で最新期の売上規模が近い会社を機械的に並べています（当社と、その前後）。
-単位と計算式をそろえ、各社の対象期を明記しています。優劣の判定ではありません。
-</p>
 <div className={styles.tableWrap}>
-<table className={styles.table}>
-<caption>
-売上高は各社最新期の印字値（単位：億円）。純利益率＝純利益 ÷ 売上高、自己資本比率＝純資産 ÷
-総資産（いずれも計算値）。平均年間給与は提出会社の印字値です。
-</caption>
+<table className={styles.table} aria-label="業界・競合比較の表">
 <thead>
 <tr>
 <th scope="col">会社</th>
@@ -963,7 +1005,6 @@ row.name
 </tbody>
 </table>
 </div>
-<p className={styles.sourceNote}>{data.peers.sourceNote}</p>
 <DetailDisclosure id="preview-peers-detail" label="比較の前提を詳しく見る">
 <p>
 並べている会社は、{data.peers.industryName}の掲載企業{data.peers.industryMembers}社の中から、
@@ -992,10 +1033,6 @@ row.name
 <h2 className={styles.sectionTitle}>企業間ネットワーク</h2>
 <span className={styles.sectionPeriod}>関係{data.network.items.length}件</span>
 </div>
-<p className={styles.lead}>
-有価証券報告書に書かれた関係だけを並べています。取引の金額は報告書にないため、関係の大きさは示しません。
-図の区分は登録された関係の種類からの機械的な振り分けで、件数は下の一覧と一致します。
-</p>
 <NetworkDiagram name={data.name} items={data.network.items} />
 <div className={styles.networkList}>
 {data.network.items.map((item, i) => (
@@ -1021,14 +1058,10 @@ className={styles.photoFill}
 {item.inbound && <span className={styles.kindTag}>ほかの会社の項目に記載</span>}
 </div>
 <p className={styles.networkDesc}>{item.description}</p>
-{item.industryName && (
-<p className={styles.networkIndustry}>写真：{item.industryName}のイメージ</p>
-)}
 </div>
 </div>
 ))}
 </div>
-<p className={styles.sourceNote}>{data.network.sourceNote}</p>
 <DetailDisclosure id="preview-network-detail" label="関係の説明を詳しく見る">
 <p>
 ここに並ぶのは、有価証券報告書に書かれた関係だけです。取引の金額や割合は報告書に
@@ -1057,13 +1090,9 @@ className={styles.photoFill}
 <h2 className={styles.sectionTitle}>有価証券報告書・一次資料</h2>
 <span className={styles.sectionPeriod}>EDINET提出書類</span>
 </div>
-<p className={styles.lead}>
-直近の開示は提出日と書類名（提出時の表示のまま）で、選ぶとEDINETの原文PDFが開きます。
-このページの数値の出典資料も下に並べています。
-</p>
 {data.filings.disclosures.length > 0 && (
 <div className={styles.card}>
-<DisclosureTimeline disclosures={data.filings.disclosures} generatedAt={data.filings.generatedAt} />
+<DisclosureTimeline disclosures={data.filings.disclosures} generatedAt={data.filings.generatedAt} hideSourceNote />
 </div>
 )}
 {data.filings.sources.length > 0 && (
@@ -1078,14 +1107,11 @@ className={styles.photoFill}
 ))}
 </div>
 )}
-<p className={styles.sourceNote}>
-出典：EDINET（金融庁）提出書類一覧および各資料の原文。書類名・数値は提出時の表示のままです。
-</p>
 <DetailDisclosure id="preview-filings-detail" label="出典・対象期の詳細を見る">
 <p>
 このページの数値は、すべて有価証券報告書などの一次資料に印字された値か、
 印字値同士の計算値（構成比・前期比・利益率など、式を併記したもの）です。
-各セクションの末尾に出典資料名を、見出しの右に対象期を表示しています。
+出典資料名はページ最下部の「注釈・出典」にまとめて、対象期は各セクション見出しの右に表示しています。
 </p>
 <p>
 「直近の開示」は、EDINET（金融庁の開示システム）に提出された書類を、提出日と
@@ -1101,12 +1127,14 @@ className={styles.photoFill}
 )}
 <p>
 資料に印字されていない数値は、推測や外部の推計で補わず、このページには表示しません。
-写真は業界のイメージ写真で、出典は各写真のキャプションのとおりです。
+写真は業界のイメージ写真で、その旨はページ最下部の「注釈・出典」にまとめています。
 </p>
 </DetailDisclosure>
 </section>
 )}
 </div>
+
+<PageAnnotations groups={annotationGroups} />
 
 {bottomTabs.length >= 2 && (
 <nav className={styles.bottomTabs} aria-label="主要区分">
