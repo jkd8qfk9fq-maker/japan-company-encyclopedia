@@ -49,7 +49,8 @@ describe("buildCompanyDetailData", () => {
           !["supplier", "customer", "business-partner"].includes(i.kind),
       ),
     ).toBe(true);
-  });
+    // First call loads the whole released-company index; CI needs more than 5s.
+  }, 30_000);
 
   it("omits the segment section for トヨタ自動車, whose entry has no segment note", async () => {
     const company = await companyRepository.get("toyota");
@@ -67,7 +68,7 @@ describe("buildCompanyDetailData", () => {
     expect(data.profile[0].value).toBe("1937年");
     expect(data.humanCapital?.employeesConsolidated).toBe(390927);
     expect(data.financials?.revenueLabel).toBe("営業収益");
-  });
+  }, 30_000);
 
   it("assembles a figures-only entry without inventing sections", async () => {
     const company = await companyRepository.get("aeon-delight");
@@ -82,7 +83,7 @@ describe("buildCompanyDetailData", () => {
     expect(data.humanCapital).toBeNull();
     expect(data.peers).toBeNull();
     expect(data.financials?.rows.length).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe("industry image pools", () => {
@@ -98,7 +99,7 @@ describe("industry image pools", () => {
       pickIndustryImage("electronics", "yokogawa-electric"),
     );
     const picks = new Set(
-      Array.from({ length: 60 }, (_, i) => pickIndustryImage("electronics", `company-${i}`).src),
+      Array.from({ length: 60 }, (_, i) => pickIndustryImage("electronics", `company-${i}`)),
     );
     expect(picks.size).toBeGreaterThan(3);
   });
