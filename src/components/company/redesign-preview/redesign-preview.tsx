@@ -436,7 +436,12 @@ className={styles.heroPhoto}
 {data.listingsLabel && <><span aria-hidden>/</span>{data.listingsLabel}</>}
 {data.industryName && <><span aria-hidden>/</span>{data.industryName}</>}
 </p>
-{data.description && <p className={styles.description}>{data.description}</p>}
+{/* 事業概要は折りたたみ「事業内容を詳しく見る」の冒頭にあるため、
+ヒーローでは省いて圧縮する（2026-12-08指示）。工程・分類が未登録で
+その折りたたみ自体が出ない会社だけ、概要が消えないようここに残す。 */}
+{data.description && data.images.stages.length === 0 && (
+<p className={styles.description}>{data.description}</p>
+)}
 {data.images.stages.length > 0 && (
 <div
 className={styles.positionMap}
