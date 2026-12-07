@@ -32,6 +32,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { spawn } from "node:child_process";
 
 export const USER_AGENT =
   "Mozilla/5.0 (compatible; KigyoHyakkaBot/1.0; +https://kigyo-hyakka.com/)";
@@ -218,6 +219,7 @@ export function cleanText(html) {
 /** robots.txt → { disallow: string[] (path prefixes for * / KigyoHyakkaBot), sitemaps: string[]}. Pure. */
 export function parseRobots(text) {
   const disallow = [];
+  const allow = [];
   const sitemaps = [];
   let applies = false;
   for (const rawLine of String(text ?? "").split(/\r?\n/)) {
@@ -235,18 +237,41 @@ export function parseRobots(text) {
         value.toLowerCase() === "kigyo hyakkabot/1.0";
     } else if (field === "disallow" && applies && value) {
       disallow.push(value);
+    } else if (field === "allow" && applies && value) {
+      allow.push(value);
     } else if (field === "sitemap" && value) {
       sitemaps.push(value);
     }
   }
-  return { disallow, sitemaps };
+  return { disallow, allow, sitemaps };
 }
 
-export function robotsAllows(disallow, pathname) {
-  return !disallow.some((prefix) => {
-    const clean = prefix.replace(/\*.*$/, "");
-    return clean && pathname.startsWith(clean);
-  });
+/**
+ * robots.txt path matching with * wildcards and $ end anchors. A rule like /*.exe$ must block
+ * only .exe paths — truncating at the * would leave "/" and block the whole site (the bug that
+ * marked most companies top-unreachable in the first full crawl, found 2026-12-07 via aiphone).
+ * Allow wins over Disallow when its pattern is at least as long (the usual longest-match rule).
+ */
+export function robotsAllows(disallow, pathname, allow = []) {
+  const matches = (pattern) => {
+    if (!pattern) return false;
+    const anchored = pattern.endsWith("$");
+    const body = anchored ? pattern.slice(0, -1) : pattern;
+    const regex = new RegExp(
+      "^" +
+        body
+          .split("*")
+          .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+          .join(".*") +
+        (anchored ? "$" : ""),
+    );
+    return regex.test(pathname);
+  };
+  const longest = (patterns) =>
+    patterns.filter(matches).reduce((max, p) => Math.max(max, p.length), -1);
+  const disallowed = longest(disallow);
+  if (disallowed < 0) return true;
+  return longest(allow) >= disallowed;
 }
 
 /** <loc> URLs of a sitemap (or sitemap index). Pure. */
@@ -747,10 +772,111 @@ function decodeBody(buffer, contentType) {
   return best?.text ?? head;
 }
 
+/**
+ * Raw GET with redirects. Default transport is fetch; OFFICIAL_SITE_TRANSPORT=curl switches to a
+ * curl subprocess for environments whose egress proxy hangs Node's fetch while curl passes
+ * (measured 2026-12-07 in the Muse VM: fetch timed out on every host, curl returned 200).
+ */
+async function fetchRaw(url, maxBytes) {
+  if (process.env.OFFICIAL_SITE_TRANSPORT === "curl") {
+    return new Promise((resolve) => {
+      const child = spawn("curl", [
+        "-sS",
+        "-L",
+        "--max-redirs",
+        "5",
+        "--max-time",
+        String(Math.ceil(TIMEOUT_MS / 1000)),
+        "-A",
+        USER_AGENT,
+        "-H",
+        "accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5",
+        "-w",
+        "\n__META__%{http_code}\t%{url_effective}\t%{content_type}",
+        url,
+      ]);
+      const chunks = [];
+      let total = 0;
+      let capped = false;
+      child.stdout.on("data", (chunk) => {
+        total += chunk.length;
+        if (total <= maxBytes + 4096) chunks.push(chunk);
+        else if (!capped) {
+          capped = true;
+          child.kill();
+        }
+      });
+      child.on("error", () => resolve(null));
+      child.on("close", () => {
+        const raw = Buffer.concat(chunks);
+        const marker = raw.lastIndexOf("\n__META__");
+        if (marker === -1) {
+          if (raw.length === 0) return resolve(null);
+          return resolve({
+            status: 200,
+            finalUrl: url,
+            contentType: null,
+            buffer: raw.subarray(0, maxBytes),
+          });
+        }
+        const [status, finalUrl, contentType] = raw
+          .subarray(marker + 9)
+          .toString("utf-8")
+          .split("\t");
+        resolve({
+          status: Number(status) || 0,
+          finalUrl: finalUrl || url,
+          contentType: contentType || null,
+          buffer: raw.subarray(0, Math.min(marker, maxBytes)),
+        });
+      });
+    });
+  }
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        "user-agent": USER_AGENT,
+        accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5",
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+      if (total >= maxBytes) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+  } catch {
+    if (chunks.length === 0) return null;
+  }
+  return {
+    status: response.status,
+    finalUrl: response.url,
+    contentType: response.headers.get("content-type"),
+    buffer: Buffer.concat(chunks.map((c) => Buffer.from(c))),
+  };
+}
+
 class CompanyCrawler {
   constructor(siteUrl) {
     this.site = new URL(siteUrl);
     this.disallow = [];
+    this.allow = [];
     this.blocked = false;
     this.requests = 0;
   }
@@ -758,51 +884,20 @@ class CompanyCrawler {
   async fetchText(url, maxBytes = 2_000_000) {
     if (this.blocked) return null;
     const target = new URL(url);
-    if (!robotsAllows(this.disallow, target.pathname)) return null;
+    if (!robotsAllows(this.disallow, target.pathname, this.allow)) return null;
     if (this.requests > 0)
       await new Promise((r) => setTimeout(r, REQUEST_PAUSE_MS));
     this.requests += 1;
-    let response;
-    try {
-      response = await fetch(target, {
-        headers: {
-          "user-agent": USER_AGENT,
-          accept:
-            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5",
-        },
-        redirect: "follow",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch {
-      return null;
-    }
-    if (response.status === 403 || response.status === 429) {
+    const fetched = await fetchRaw(target.href, maxBytes);
+    if (!fetched) return null;
+    if (fetched.status === 403 || fetched.status === 429) {
       this.blocked = true;
       return null;
     }
-    if (!response.ok) return null;
-    const reader = response.body?.getReader();
-    if (!reader) return null;
-    const chunks = [];
-    let total = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        total += value.length;
-        if (total >= maxBytes) {
-          await reader.cancel().catch(() => {});
-          break;
-        }
-      }
-    } catch {
-      if (chunks.length === 0) return null;
-    }
-    const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+    if (fetched.status < 200 || fetched.status >= 300) return null;
     return {
-      text: decodeBody(buffer, response.headers.get("content-type")),
-      finalUrl: response.url,
+      text: decodeBody(fetched.buffer, fetched.contentType),
+      finalUrl: fetched.finalUrl,
     };
   }
 
@@ -820,8 +915,9 @@ class CompanyCrawler {
     );
     const parsed = robots
       ? parseRobots(robots.text)
-      : { disallow: [], sitemaps: [] };
+      : { disallow: [], allow: [], sitemaps: [] };
     this.disallow = parsed.disallow;
+    this.allow = parsed.allow ?? [];
 
     let top = await this.fetchText(this.site.href, 1_500_000);
     if (!top && !this.blocked) {
