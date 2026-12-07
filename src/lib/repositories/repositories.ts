@@ -8,6 +8,7 @@ import type { Term } from "@/types/term";
 import type { Website } from "@/types/website";
 import type { Disclosure } from "@/types/disclosure";
 import type { BrandCatalogItem } from "@/types/brand-catalog";
+import type { CompanyAnnouncements } from "@/types/announcement";
 
 /**
  * The only way the UI reads content.
@@ -101,6 +102,13 @@ export interface BrandCatalogRepository {
   /** The company's brand/service/product pages as its official site lists them; empty when none qualify. */
   list(companyId: string): Promise<BrandCatalogItem[]>;
   /** YYYY-MM-DD the catalog was generated from the official sites. */
+  generatedAt(): Promise<string>;
+}
+
+export interface AnnouncementRepository {
+  /** The company's own announcement headlines, newest first; null when none qualify. */
+  get(companyId: string): Promise<CompanyAnnouncements | null>;
+  /** YYYY-MM-DD the headlines were generated from the official sites. */
   generatedAt(): Promise<string>;
 }
 

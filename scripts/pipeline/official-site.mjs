@@ -387,11 +387,14 @@ export function parseOgp(html) {
   return { title: title || null, description: description || null };
 }
 
+const UNUSABLE_TITLE = /削除禁止|削除移動禁止|よくあるご質問|会社概要|役員紹介|行動規範|产品|事业|介绍|一覧$|受賞$|導入事例$|カタログ$/;
+
 export function isUsableCatalogTitle(title) {
   if (!title || title.length < 2 || title.length > 120) return false;
   if (GENERIC_TITLES.has(title.toLowerCase()) || GENERIC_TITLES.has(title))
     return false;
   if (/404|ページが見つかりません|not found/i.test(title)) return false;
+  if (UNUSABLE_TITLE.test(title)) return false;
   return true;
 }
 
@@ -561,7 +564,7 @@ export function cleanHeadline(title) {
     );
     if (cleaned === before) break;
   }
-  return cleaned.trim();
+  return cleaned.replace(/\s*(記事を読む|続きを読む|詳細を見る|もっと見る)\s*$/u, "").trim();
 }
 
 function anchorsIn(html, baseUrl) {
@@ -1013,11 +1016,12 @@ async function main() {
     .filter((f) => f.endsWith(".json"))
     .sort()) {
     const cached = JSON.parse(readFileSync(join(CACHE_DIR, file), "utf8"));
-    if (cached.brand?.length >= 3) brandCompanies[cached.id] = cached.brand;
+    const usableBrand = (cached.brand ?? []).filter((item) => isUsableCatalogTitle(item.title));
+    if (usableBrand.length >= 3) brandCompanies[cached.id] = usableBrand;
     if (cached.announcements?.length >= 3) {
       announcementCompanies[cached.id] = {
         source: cached.announcementSource,
-        items: cached.announcements,
+        items: cached.announcements.map((item) => ({ ...item, title: cleanHeadline(item.title) })),
       };
       if (cached.announcementSource === "rss") rssCount += 1;
       else irCount += 1;
