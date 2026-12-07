@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AnalyticsSettingsButton } from "@/components/analytics/analytics-consent";
 import { featureRepository, termRepository } from "@/lib/repositories";
 import { SITE_NAME, SITE_NAME_EN } from "@/lib/site";
+import { BTOB_INQUIRY_FORM_URL } from "@/lib/support";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { T } from "@/components/i18n/t";
 
 export async function SiteFooter() {
@@ -48,6 +50,8 @@ export async function SiteFooter() {
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/about"><T m={{ ja: "このサービスについて", en: "About this site" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/help"><T m={{ ja: "使い方・よくある質問", en: "Help and FAQ" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/contact"><T m={{ ja: "お問い合わせ・誤りの報告", en: "Contact and error reports" }} /></Link></li>
+            {/* 企業・学校の受け皿（JCE-228）。法人向けページは作らず、専用フォームへの1行だけを置く。 */}
+            <li><TrackedLink className="inline-flex min-h-11 items-center hover:underline" href={BTOB_INQUIRY_FORM_URL} event="btob_inquiry_click"><T m={{ ja: "企業・学校の方へ", en: "For companies and schools" }} /></TrackedLink></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/terms-of-use"><T m={{ ja: "利用規約", en: "Terms of use" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/tokushoho"><T m={{ ja: "特定商取引法に基づく表記", en: "Legal notice (tokushoho)" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/privacy"><T m={{ ja: "プライバシーポリシー", en: "Privacy policy" }} /></Link></li>

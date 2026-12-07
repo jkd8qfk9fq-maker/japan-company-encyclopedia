@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { ADS_ENABLED } from "@/components/ads/ad-slot";
 import Link from "next/link";
 import { SITE_NAME } from "@/lib/site";
+import { BTOB_INQUIRY_FORM_URL } from "@/lib/support";
+import { TrackedLink } from "@/components/analytics/tracked-link";
+import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
 
 export const metadata: Metadata = {
@@ -151,6 +154,25 @@ export default function AboutPage() {
             分析訓練（β）は開発中のサービスです。機能の追加・変更があります。
           </p>
         </div>
+      </section>
+
+      {/* 企業・学校の受け皿（JCE-228）。法人向けページや商品の説明は作らず、専用フォームへの1行だけを置く。 */}
+      <section id="for-organizations" aria-labelledby="for-organizations-heading" className="mt-16 scroll-mt-28">
+        <h2 id="for-organizations-heading" className="font-serif text-xl font-semibold">
+          <T m={{ ja: "企業・学校の方へ", en: "For companies and schools" }} />
+        </h2>
+        <p className="prose-ja mt-4">
+          <T
+            m={{
+              ja: "採用や授業など、企業・学校でこの百科事典の活用に関心がある方は、",
+              en: "If your company or school is interested in using this encyclopedia, for hiring, classes or anything else, please tell us through ",
+            }}
+          />
+          <TrackedLink href={BTOB_INQUIRY_FORM_URL} event="btob_inquiry_click" className="link-ink">
+            <T m={{ ja: "専用のフォーム", en: "the dedicated form" }} />
+          </TrackedLink>
+          <T m={{ ja: "からお知らせください。", en: "." }} />
+        </p>
       </section>
 
       <p className="mt-16 text-muted-foreground">
