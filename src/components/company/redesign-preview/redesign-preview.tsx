@@ -235,36 +235,36 @@ const groups = order
 .filter((g) => g.count > 0);
 if (groups.length === 0) return null;
 const width = 720;
-const boxW = Math.min(210, (width - 24) / groups.length - 18);
+const boxW = Math.min(220, (width - 16) / groups.length - 14);
 const centers = groups.map((_, i) => ((i + 0.5) * width) / groups.length);
 return (
 <div className={styles.networkDiagram}>
 <svg
 className={styles.networkSvg}
-viewBox={`0 0 ${width} 154`}
+viewBox={`0 0 ${width} 216`}
 role="img"
 aria-label={`${name}を中心とした企業間ネットワークの図。${groups.map((g) => `${g.group}${g.count}件`).join("、")}。詳細は下の一覧にあります。`}
 >
-<rect x={width / 2 - 132} y={4} width={264} height={50} rx={3} className={styles.networkCenterBox} />
-<text x={width / 2} y={37} textAnchor="middle" className={styles.networkCenterText}>
+<rect x={width / 2 - 190} y={4} width={380} height={74} rx={4} className={styles.networkCenterBox} />
+<text x={width / 2} y={52} textAnchor="middle" className={styles.networkCenterText}>
 {name}
 </text>
 {groups.length === 1 ? (
-<line x1={width / 2} x2={centers[0]} y1={54} y2={102} className={styles.networkLine} />
+<line x1={width / 2} x2={centers[0]} y1={78} y2={142} className={styles.networkLine} />
 ) : (
 <>
-<line x1={width / 2 - 92} x2={centers[0]} y1={54} y2={78} className={styles.networkLine} />
-<line x1={width / 2 + 92} x2={centers[centers.length - 1]} y1={54} y2={78} className={styles.networkLine} />
-<line x1={centers[0]} x2={centers[centers.length - 1]} y1={78} y2={78} className={styles.networkLine} />
+<line x1={width / 2 - 150} x2={centers[0]} y1={78} y2={112} className={styles.networkLine} />
+<line x1={width / 2 + 150} x2={centers[centers.length - 1]} y1={78} y2={112} className={styles.networkLine} />
+<line x1={centers[0]} x2={centers[centers.length - 1]} y1={112} y2={112} className={styles.networkLine} />
 </>
 )}
 {groups.map((g, i) => (
 <g key={g.group}>
 {groups.length > 1 && (
-<line x1={centers[i]} x2={centers[i]} y1={78} y2={102} className={styles.networkLine} />
+<line x1={centers[i]} x2={centers[i]} y1={112} y2={142} className={styles.networkLine} />
 )}
-<rect x={centers[i] - boxW / 2} y={102} width={boxW} height={48} rx={10} className={styles.networkGroupBox} />
-<text x={centers[i]} y={132} textAnchor="middle" className={styles.networkGroupText}>
+<rect x={centers[i] - boxW / 2} y={142} width={boxW} height={70} rx={12} className={styles.networkGroupBox} />
+<text x={centers[i]} y={186} textAnchor="middle" className={styles.networkGroupText}>
 {g.group}
 </text>
 </g>
