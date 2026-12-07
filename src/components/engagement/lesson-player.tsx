@@ -4,18 +4,18 @@ import { Check, Clock, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useLocalStore } from "@/hooks/use-local-store";
-import { courseFraction, LEARN, lessonDone, nextLessonId, POINTS, pointsBreakdown, unitFraction, unitStyle, type UnitStyle } from "@/lib/learning-ui";
+import { courseFraction, LEARN, lessonDone, nextLessonId, POINTS, pointsBreakdown, trackProgress, tracksUnlocked, unitFraction, unitStyle, type UnitStyle } from "@/lib/learning-ui";
 import type { QuestionTable } from "@/lib/lesson-questions";
-import type { MicroLesson, MicroQuestion, MicroUnit } from "@/lib/micro-lessons";
+import type { MicroLesson, MicroQuestion, MicroUnit, SectorTrack } from "@/lib/micro-lessons";
 import { verifyPrediction, type PredictionData } from "@/lib/predictions";
 import { hintsForQuestion } from "@/lib/review-hints";
 import { dueReviewIds } from "@/lib/review-queue";
 import { buildReviewSession, pickEasyVariation, REVIEW_SESSION_LIMIT } from "@/lib/review-session";
-import { jstToday, markReviewSubstituted, microProgressStore, predictionsStore, recordMicroAnswer, recordMicroLessonDone } from "@/lib/storage/stores";
+import { jstToday, markReviewSubstituted, microProgressStore, predictionsStore, recordMicroAnswer, recordMicroLessonDone, recordTrackCompleted, recordTrackStarted } from "@/lib/storage/stores";
 import { trackEvent } from "@/lib/analytics/runtime";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { CONTACT_PURPOSE_LEARNING, contactSignupUrl } from "@/lib/contact-signup";
-import { loadLessons, loadPredictions, loadReviewPool } from "./load";
+import { loadLessons, loadPredictions, loadReviewPool, loadSectorTracks } from "./load";
 import { LearnButton, ProgressRing } from "./learn-ui";
 import { F } from "@/components/i18n/figure";
 import { T } from "@/components/i18n/t";
@@ -641,5 +641,183 @@ function ReviewComplete({ answered, units, verifiedCount, universe, today }: { a
         学習ホームへ戻る
       </Link>
     </CompleteShell>
+  );
+}
+
+/**
+ * One sector track (JCE-229): the overview — five lessons, the graduation conditions as fact counts —
+ * and the same player the main course uses, lesson by lesson. The track opens once the entry unit is
+ * finished (design §2.3); before that the page says so and points back to the path, rather than
+ * letting a first-time reader start mid-air. track_start fires at the first lesson start and
+ * track_complete at the moment the graduation conditions first stand (design §5.2, names only — the
+ * sector is in the page path the analytics guard already cleans, never in a value).
+ */
+export function SectorTrackPlayer({ sectorId }: { sectorId: string }) {
+  const [units, setUnits] = useState<MicroUnit[] | null>(null);
+  const [tracks, setTracks] = useState<SectorTrack[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const progress = useLocalStore(microProgressStore);
+
+  useEffect(() => {
+    Promise.all([loadLessons(), loadSectorTracks()]).then(
+      ([loadedUnits, loadedTracks]) => {
+        setUnits(loadedUnits);
+        setTracks(loadedTracks);
+        // Graduation can be settled outside the track — a concept mastered in the review session —
+        // so it is checked on arrival as well as after each track answer, and recorded once.
+        const track = loadedTracks.find((t) => t.id === sectorId);
+        if (track && trackProgress(track, microProgressStore.get()).graduated && recordTrackCompleted(track.id)) {
+          trackEvent("track_complete");
+        }
+      },
+      () => setFailed(true),
+    );
+  }, [sectorId]);
+
+  if (failed) return <p className="text-sm" style={{ color: LEARN.muted }}>トラックを読み込めませんでした。</p>;
+  if (!units || !tracks) return <p className="text-sm" style={{ color: LEARN.muted }}>トラックを用意しています…</p>;
+
+  const trackIndex = tracks.findIndex((t) => t.id === sectorId);
+  const track = tracks[trackIndex];
+  if (!track) return <p className="text-sm" style={{ color: LEARN.muted }}>そのトラックは見つかりませんでした。</p>;
+  const accent = unitStyle(trackIndex);
+  const state = trackProgress(track, progress);
+  const completedDay = progress.tracks[track.id]?.completed;
+
+  if (!tracksUnlocked(units, progress)) {
+    return (
+      <div>
+        <h2 className="text-2xl font-bold" style={{ color: LEARN.navy }}>{track.title}</h2>
+        <p className="mt-3 text-sm leading-6" style={{ color: LEARN.ink }}>{track.intro}</p>
+        <p className="mt-4 rounded-2xl px-4 py-3 text-sm leading-6" style={{ backgroundColor: LEARN.track, color: LEARN.ink }}>
+          このトラックは、単元「会社と出会う：何を売っている会社か」を終えると開きます。まず会社と出会うところから始めてください。
+        </p>
+        <Link href="/learn" className={`${nextActionClass} mt-4`} style={{ backgroundColor: LEARN.cta, boxShadow: `0 4px 0 ${LEARN.ctaDark}` }}>
+          学習ホームへ
+        </Link>
+      </div>
+    );
+  }
+
+  const selected = track.lessons.find((l) => l.id === selectedId) ?? null;
+  if (selected) {
+    const at = track.lessons.findIndex((l) => l.id === selected.id);
+    const nextLesson = track.lessons[at + 1] ?? null;
+    return (
+      <PlayerRun
+        key={selected.id}
+        steps={lessonSteps(selected)}
+        accent={accent}
+        backHref={`/learn/track/${track.id}`}
+        prefilled
+        onSessionAnswer={() => {
+          const answers = microProgressStore.get().answers;
+          if (selected.questions.every((x) => answers[x.id])) recordMicroLessonDone(selected.id);
+          if (trackProgress(track, microProgressStore.get()).graduated && recordTrackCompleted(track.id)) {
+            trackEvent("track_complete");
+          }
+        }}
+        renderComplete={() => {
+          const now = microProgressStore.get();
+          const answeredHere = selected.questions.filter((x) => now.answers[x.id]);
+          const correctHere = answeredHere.filter((x) => now.answers[x.id]?.correct).length;
+          const after = trackProgress(track, now);
+          return (
+            <CompleteShell title={after.graduated ? "トラック卒業" : "レッスン完了"}>
+              <p className="text-center text-sm leading-6" style={{ color: LEARN.ink }}>
+                {answeredHere.length > 0 && correctHere === answeredHere.length
+                  ? "全問、正しく読めました。"
+                  : correctHere > 0
+                    ? `${answeredHere.length}問中 ${correctHere}問が正解でした。`
+                    : "答え合わせまで終えました。外れた問題は復習キューに入り、間隔をあけて戻ってきます。"}
+              </p>
+              <p className="figures text-center text-sm leading-6" style={{ color: LEARN.muted }}>
+                {track.title}：レッスン {after.doneLessons}／{after.totalLessons} 完了 ・ 読み方の定着 {after.conceptsMastered}／{after.conceptsTotal} ・ 卒業演習 {after.capstoneCorrect}／{after.capstoneTotal} 正解
+                {after.graduated ? "。卒業の条件を満たしました。" : "。卒業には、読み方の定着と卒業演習の2問以上の正解が必要です。"}
+              </p>
+              {nextLesson ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(nextLesson.id)}
+                  className={nextActionClass}
+                  style={{ backgroundColor: LEARN.cta, boxShadow: `0 4px 0 ${LEARN.ctaDark}` }}
+                >
+                  次のレッスンへ：{nextLesson.title}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  className={nextActionClass}
+                  style={{ backgroundColor: LEARN.cta, boxShadow: `0 4px 0 ${LEARN.ctaDark}` }}
+                >
+                  トラックの記録を見る
+                </button>
+              )}
+              <p className="text-center text-sm">
+                <Link href="/learn" className="underline underline-offset-2" style={{ color: LEARN.muted }}>学習ホームへ戻る</Link>
+              </p>
+            </CompleteShell>
+          );
+        }}
+      />
+    );
+  }
+
+  return (
+    <div>
+      <div className="rounded-3xl p-5 text-white" style={{ backgroundColor: accent.main }}>
+        <p className="text-xs font-bold tracking-[0.14em] text-white/85">
+          セクター別トラック ・ レッスン {state.doneLessons}／{state.totalLessons} 完了
+          {completedDay ? ` ・ ${completedDay} に卒業` : ""}
+        </p>
+        <h2 className="mt-1 text-xl font-bold leading-7">{track.title}</h2>
+        <p className="mt-1 text-sm leading-6 text-white/90">{track.intro}</p>
+        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-black/20">
+          <div className="h-full rounded-full bg-white transition-all" style={{ width: `${state.totalLessons ? (state.doneLessons / state.totalLessons) * 100 : 0}%` }} />
+        </div>
+      </div>
+      <p className="figures mt-4 text-sm leading-6" style={{ color: LEARN.muted }}>
+        卒業の条件：トラックで使う読み方の定着（現在 {state.conceptsMastered}／{state.conceptsTotal}）と、卒業演習で3問中2問以上の正解（現在 {state.capstoneCorrect}／{state.capstoneTotal}）。
+        定着は、復習で間隔をあけて正解を重ねると進みます。
+      </p>
+      <ol className="mt-4 grid gap-2.5">
+        {track.lessons.map((lesson, i) => {
+          const done = lessonDone(lesson, progress);
+          const doing = !done && lesson.questions.some((q) => progress.answers[q.id]);
+          return (
+            <li key={lesson.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (recordTrackStarted(track.id)) trackEvent("track_start");
+                  setSelectedId(lesson.id);
+                }}
+                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left"
+                style={{ borderColor: done ? LEARN.line : LEARN.cta, backgroundColor: done ? "#fff" : LEARN.ctaSoft }}
+              >
+                <span
+                  className="grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white"
+                  style={{ backgroundColor: done ? accent.main : LEARN.cta }}
+                  aria-hidden
+                >
+                  {done ? <Check className="size-5" /> : i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold" style={{ color: LEARN.navy }}>{lesson.title}</span>
+                  <span className="figures block text-xs leading-5" style={{ color: LEARN.muted }}>
+                    約{lesson.minutes}分 ・ 問題{lesson.questions.length}問{done ? " ・ 完了" : doing ? " ・ 途中まで進んでいます" : ""}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-5 text-sm">
+        <Link href="/learn" className="underline underline-offset-2" style={{ color: LEARN.muted }}>学習ホームへ戻る</Link>
+      </p>
+    </div>
   );
 }
