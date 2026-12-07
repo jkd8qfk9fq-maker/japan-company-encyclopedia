@@ -765,12 +765,11 @@
   margin-top: 0.875rem;
 }
 
-/* The figure is one panel — photo(s) plus caption — stretched to the text
-   block's height so the two columns share a baseline rhythm. */
+/* Mock elements (operator approval 2026-12-07): the header photograph runs
+   the full width under the summary text, caption below it, no overlaid type.
+   The harmony treatment (saturation, navy tint, token radius) is unchanged. */
 .headerFigure {
-  flex: 1 1 16rem;
-  max-width: 24rem;
-  margin: 0;
+  margin: 1rem 0 0;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
@@ -782,43 +781,65 @@
 .headerPhotos {
   display: grid;
   gap: 2px;
-  flex: 1;
-  min-height: 0;
 }
 
 .headerPhotos:has(> :nth-child(2)) {
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 1fr 1fr;
 }
 
 .headerPhoto {
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 9;
 }
 
-.headerPhotos:has(> :nth-child(2)) .headerPhoto {
-  aspect-ratio: auto;
-  min-height: 8.5rem;
+@media (min-width: 768px) {
+  .headerPhoto {
+    aspect-ratio: 21 / 9;
+  }
 }
 
 .headerFigure .photoCaption {
   padding: 0.4375rem 0.75rem 0.5rem;
 }
 
-@media (min-width: 768px) {
-  .headerMain {
-    align-items: stretch;
-  }
-  .headerPhoto {
-    aspect-ratio: auto;
-    height: 100%;
-    min-height: 10rem;
-  }
+/* 基本情報 strip: 設立・資本金 cells, each only where the entry carries the
+   fact (no placeholder cells). */
+.profileStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
 }
 
-@media (max-width: 767px) {
-  .headerFigure {
-    flex-basis: 100%;
-    max-width: none;
-  }
+.profileCell {
+  padding: 0.75rem 1rem;
+  border-left: 1px solid var(--border);
+}
+
+.profileCell:first-child {
+  border-left: 0;
+}
+
+.profileLabel {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+}
+
+.profileValue {
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.profileSub {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
 }
 
 /* Industry work band: one photograph per structure category. */
@@ -860,18 +881,35 @@
   aspect-ratio: 16 / 10;
 }
 
-.workCaption {
+/* 事業領域 card body: name + the category's own first sentence, under the
+   photograph. The placed card's body carries the ink wash the caption strip
+   had, so photo and text read as one card. */
+.workBody {
+  padding: 0.625rem 0.75rem 0.75rem;
+}
+
+.workTitle {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.625rem;
   align-items: center;
   justify-content: space-between;
-  padding: 0.5625rem 0.75rem 0.625rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
-.workCardPlaced .workCaption {
+.workDesc {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.workCardPlaced .workBody {
   background: color-mix(in oklab, var(--ink) 10%, var(--muted));
 }
 
@@ -918,4 +956,128 @@
   .networkThumb {
     width: 3.5rem;
   }
+}
+
+/* --- 企業間ネットワークの図 (mock elements, operator approval 2026-12-07) --- */
+.networkDiagram {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 1rem 0.75rem 0.75rem;
+}
+
+.networkSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.networkCenterBox {
+  fill: color-mix(in oklab, var(--ink) 12%, var(--card));
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.networkCenterText {
+  font-family: var(--font-heading);
+  font-size: 17px;
+  font-weight: 600;
+  fill: var(--foreground);
+}
+
+.networkLine {
+  stroke: var(--muted-foreground);
+  stroke-width: 1;
+}
+
+.networkGroupBox {
+  fill: var(--muted);
+  stroke: var(--border);
+}
+
+.networkGroupText {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--foreground);
+}
+
+.networkCountText {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  fill: var(--muted-foreground);
+}
+
+/* --- Bottom tab bar (mock elements, operator approval 2026-12-07) ---
+   Phone only: coarse division jump （概要／事業／業績／ネットワーク）. The top
+   sticky bar keeps mode + fine section choice. Height is capped and the page
+   gains matching bottom padding so nothing hides behind it. */
+.bottomTabs {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+
+  .bottomTabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .bottomTab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.25rem;
+    padding: 0.5rem 0.25rem;
+    border-top: 2px solid transparent;
+    border-left: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .bottomTab:first-child {
+    border-left: 0;
+  }
+
+  .bottomTabActive {
+    border-top-color: var(--ink);
+    color: var(--foreground);
+    font-weight: 600;
+    background: var(--muted);
+  }
+}
+
+/* Anchor landings for the divisions the bottom tabs jump to. */
+.header,
+.workBand {
+  scroll-margin-top: calc(var(--header-height) + 8rem);
+}
+
+@media (min-width: 768px) {
+  .header,
+  .workBand {
+    scroll-margin-top: calc(var(--header-height) + 4.5rem);
+  }
+}
+
+/* The diagram SVG scales to the column; on a phone its labels would fall
+   under 7px, so the type grows inside the viewBox instead. */
+@media (max-width: 767px) {
+  .networkCenterText { font-size: 24px; }
+  .networkGroupText { font-size: 21px; }
+  .networkCountText { font-size: 17px; }
 }

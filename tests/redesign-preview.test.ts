@@ -32,6 +32,21 @@ describe("buildPreviewData", () => {
       "electronics/automation-measurement",
     ]);
     expect(data.network?.items.every((i) => i.industryId !== null)).toBe(true);
+    // Mock elements (2026-12-07): profile cells only where the entry carries
+    // the fact （設立 from 沿革, 資本金 from the printed balance sheet; no
+    // 本社所在地 placeholder), stage cards carry the category description,
+    // and network groups follow the registered kind mechanically.
+    expect(data.profile.map((c) => c.label)).toEqual(["設立", "資本金"]);
+    expect(data.profile[0].value).toBe("1920年");
+    expect(data.profile[1].value).toBe("434億円");
+    expect(data.images.stages.every((s) => s.description.endsWith("。"))).toBe(true);
+    expect(
+      data.network?.items.every(
+        (i) =>
+          (["supplier", "customer", "business-partner"].includes(i.kind) && i.group === "取引先") ||
+          !["supplier", "customer", "business-partner"].includes(i.kind),
+      ),
+    ).toBe(true);
   });
 
   it("omits the segment section for トヨタ自動車, whose entry has no segment note", async () => {
@@ -44,6 +59,9 @@ describe("buildPreviewData", () => {
       "automotive/vehicles",
       "automotive/sales-finance",
     ]);
+    // No full statements in the entry, so no 資本金 cell — 設立 alone.
+    expect(data.profile.map((c) => c.label)).toEqual(["設立"]);
+    expect(data.profile[0].value).toBe("1937年");
     expect(data.humanCapital?.employeesConsolidated).toBe(390927);
     expect(data.financials?.revenueLabel).toBe("営業収益");
   });

@@ -2,7 +2,7 @@ import { companyRepository, disclosureRepository, industryRepository} from "@/li
 import { INDUSTRY_LABELS} from "@/lib/industry-labels";
 import { median} from "@/lib/industry-figures";
 import { RELATIONSHIP_LABEL} from "@/components/company/related-companies";
-import type { Company, FinancialRecord, IndustryId} from "@/types/company";
+import type { Company, FinancialRecord, IndustryId, RelationshipKind} from "@/types/company";
 import type { Disclosure} from "@/types/disclosure";
 
 /**
@@ -14,6 +14,8 @@ import type { Disclosure} from "@/types/disclosure";
 * the entry does not carry is null, and the preview draws no section for it.
 */
 
+export type NetworkGroup = "取引先" | "関連企業" | "同業他社" | "その他のつながり";
+
 export type PreviewData = {
 id: string;
 name: string;
@@ -23,6 +25,18 @@ listingsLabel: string;
 industryName: string | null;
 description: string | null;
 updatedAt: string;
+/**
+* 基本情報 strip (mock elements, operator approval 2026-12-07): 設立・本社所在地・
+* 資本金, each cell present only where the registered entry carries the fact —
+* no 「（非公開）」 placeholder. 設立 is the earliest 沿革 event whose own title
+* states a founding (the title is shown beside the year so the basis is visible);
+* 資本金 is the printed 貸借対照表 line of the latest full statements, with its
+* fiscal year. 本社所在地 has no structured field in the entry yet, so it is
+* never drawn rather than guessed.
+*/
+profile: { label: string; value: string; sub: string | null}[];
+/** Source line for the profile strip, null when the strip is empty. */
+profileSourceNote: string | null;
 humanCapital: {
 fiscalYear: string;
 salaryManYen: number | null;
@@ -89,7 +103,16 @@ network: {
 items: {
 id: string;
 name: string;
+kind: RelationshipKind;
 kindLabel: string;
+/**
+* Mock diagram grouping (operator approval 2026-12-07), mechanical from the
+* registered relationship kind only: 取引先 (supplier/customer/business-partner),
+* 関連企業 (parent/subsidiary/affiliate/other-affiliated-company/major-shareholder),
+* 同業他社 (same-industry/competitor). Kinds that fit none of the three
+* (technology/same-business-model) stay その他のつながり — never forced in.
+*/
+group: NetworkGroup;
 description: string;
 inbound: boolean;
 industryId: IndustryId | null;
@@ -107,7 +130,7 @@ sourceNote: string;
 */
 images: {
 industries: { id: IndustryId; name: string; primary: boolean}[];
-stages: { key: string; label: string; placed: boolean}[];
+stages: { key: string; label: string; description: string; placed: boolean}[];
 };
 filings: {
 disclosures: Disclosure[];
@@ -280,12 +303,28 @@ const outgoing = new Map(
 const inbound = (await companyRepository.listRelatingTo(company.id)).filter(
 ({ company: other}) => other.id!== company.id,
 );
-const networkItem = (related: Company, kindLabel: string, description: string, inbound: boolean) => {
+const NETWORK_GROUP: Record<RelationshipKind, NetworkGroup> = {
+supplier: "取引先",
+customer: "取引先",
+"business-partner": "取引先",
+parent: "関連企業",
+subsidiary: "関連企業",
+affiliate: "関連企業",
+"other-affiliated-company": "関連企業",
+"major-shareholder": "関連企業",
+"same-industry": "同業他社",
+competitor: "同業他社",
+technology: "その他のつながり",
+"same-business-model": "その他のつながり",
+};
+const networkItem = (related: Company, kind: RelationshipKind, description: string, inbound: boolean) => {
 const relatedIndustryId = primaryIndustryId(related);
 return {
 id: related.id,
 name: related.name,
-kindLabel,
+kind,
+kindLabel: RELATIONSHIP_LABEL[kind],
+group: NETWORK_GROUP[kind],
 description,
 inbound,
 industryId: relatedIndustryId,
@@ -296,11 +335,11 @@ const networkItems = [
 ...company.relatedCompanies.flatMap((relation) => {
 const related = outgoing.get(relation.companyId);
 return related
-? [networkItem(related, RELATIONSHIP_LABEL[relation.relationship], relation.description, false)]
+? [networkItem(related, relation.relationship, relation.description, false)]
 : [];
 }),
 ...inbound.map(({ company: other, relation}) =>
-networkItem(other, RELATIONSHIP_LABEL[relation.relationship], relation.description, true),
+networkItem(other, relation.relationship, relation.description, true),
 ),
 ];
 const network: PreviewData["network"] =
@@ -335,9 +374,35 @@ primary: ref.primary === true || ref.industryId === industryId,
 stages: (industry?.categories?? []).map((category) => ({
 key: `${industry!.id}/${category.id}`,
 label: category.name,
+// First sentence of the category's own description, for the 事業領域 card.
+description: category.description.split("。")[0] + "。",
 placed: category.companyIds.includes(company.id),
 })),
 };
+
+// --- 基本情報 strip: only facts the entry itself carries (see PreviewData.profile).
+const profile: PreviewData["profile"] = [];
+const founding = [...company.history]
+.sort((a, b) => a.year - b.year)
+.find((event) => event.title.includes("設立"));
+if (founding) {
+profile.push({ label: "設立", value: `${founding.year}年`, sub: founding.title});
+}
+const latestStatements = [...(company.financialStatements?? [])]
+.sort((a, b) => a.periodEnd.localeCompare(b.periodEnd))
+.at(-1);
+const shareCapital = latestStatements?.balanceSheet.find((line) => line.role === "share-capital");
+if (latestStatements && shareCapital) {
+profile.push({
+label: "資本金",
+value: `${(shareCapital.amount / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 1})}億円`,
+sub: `${latestStatements.fiscalYear} 貸借対照表`,
+});
+}
+const profileSourceNote =
+profile.length > 0
+? "出典：設立は沿革の記載、資本金は有価証券報告書（EDINET）の貸借対照表。本社所在地は登録データに項目がないため表示していません。"
+: null;
 
 return {
 id: company.id,
@@ -350,6 +415,8 @@ listingsLabel: company.listings
 industryName,
 description: company.description,
 updatedAt: company.updatedAt,
+profile,
+profileSourceNote,
 humanCapital,
 segments,
 financials,

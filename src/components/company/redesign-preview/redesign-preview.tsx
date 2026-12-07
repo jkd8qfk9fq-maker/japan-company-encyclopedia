@@ -213,6 +213,61 @@ fill="var(--chart-net-income)"
 );
 }
 
+/**
+* 企業間ネットワークの図 (mock elements, operator approval 2026-12-07): the
+* company at the centre, branching to the relationship groups the registered
+* kinds fall into. Only groups with at least one stated relationship are
+* drawn, with the count from the list below; kinds that fit none of the
+* mock's three groups stay その他のつながり rather than being forced in.
+*/
+function NetworkDiagram({
+name,
+items,
+}: {
+name: string;
+items: NonNullable<PreviewData["network"]>["items"];
+}) {
+const order = ["取引先", "関連企業", "同業他社", "その他のつながり"] as const;
+const groups = order
+.map((group) => ({ group, count: items.filter((i) => i.group === group).length}))
+.filter((g) => g.count > 0);
+if (groups.length === 0) return null;
+const width = 720;
+const boxW = Math.min(200, (width - 40) / groups.length - 16);
+const centers = groups.map((_, i) => ((i + 0.5) * width) / groups.length);
+return (
+<div className={styles.networkDiagram}>
+<svg
+className={styles.networkSvg}
+viewBox={`0 0 ${width} 132`}
+role="img"
+aria-label={`${name}を中心とした企業間ネットワークの図。${groups.map((g) => `${g.group}${g.count}件`).join("、")}。詳細は下の一覧にあります。`}
+>
+<rect x={width / 2 - 110} y={4} width={220} height={40} className={styles.networkCenterBox} />
+<text x={width / 2} y={29} textAnchor="middle" className={styles.networkCenterText}>
+{name}
+</text>
+<line x1={width / 2} x2={width / 2} y1={44} y2={64} className={styles.networkLine} />
+{groups.length > 1 && (
+<line x1={centers[0]} x2={centers[centers.length - 1]} y1={64} y2={64} className={styles.networkLine} />
+)}
+{groups.map((g, i) => (
+<g key={g.group}>
+<line x1={centers[i]} x2={centers[i]} y1={64} y2={84} className={styles.networkLine} />
+<rect x={centers[i] - boxW / 2} y={84} width={boxW} height={44} rx={8} className={styles.networkGroupBox} />
+<text x={centers[i]} y={103} textAnchor="middle" className={styles.networkGroupText}>
+{g.group}
+</text>
+<text x={centers[i]} y={120} textAnchor="middle" className={styles.networkCountText}>
+{g.count}件
+</text>
+</g>
+))}
+</svg>
+</div>
+);
+}
+
 export function RedesignPreview({ data}: { data: PreviewData}) {
 const [mode, setMode] = useState<Mode>("job");
 const hc = data.humanCapital;
@@ -231,6 +286,19 @@ data.filings && { id: "preview-filings", label: "一次資料", lead: 6},
 ].filter((x): x is { id: string; label: string; lead: number} => Boolean(x))
 .sort((a, b) => a.lead - b.lead);
 const [activeSection, setActiveSection] = useState<string | undefined>(undefined);
+// Bottom tab bar (mock elements, operator approval 2026-12-07): phone-only jump
+// nav to the four major divisions. The top sticky bar keeps mode + fine section
+// choice; this bar is the coarse division jump, so the two do not duplicate.
+const bottomTabs = [
+{ id: "preview-top", label: "概要", sections: ["preview-human"]},
+(data.segments || data.images.stages.length > 0) && {
+id: data.segments? "preview-segments": "preview-work",
+label: "事業",
+sections: ["preview-segments"],
+},
+fin && { id: "preview-financials", label: "業績", sections: ["preview-financials", "preview-peers"]},
+data.network && { id: "preview-network", label: "ネットワーク", sections: ["preview-network", "preview-filings"]},
+].filter((x): x is { id: string; label: string; sections: string[]} => Boolean(x));
 const chipListRef = useRef<HTMLUListElement>(null);
 const sectionKey = sectionDefs.map((x) => x.id).join(",");
 useEffect(() => {
@@ -271,7 +339,7 @@ return (
 </div>
 
 {/* §2-1 企業基本情報 */}
-<header className={styles.header}>
+<header id="preview-top" className={styles.header}>
 <nav className={styles.breadcrumb} aria-label="パンくずリスト">
 <Link href="/companies">企業一覧</Link>
 {data.industryName && (
@@ -294,6 +362,21 @@ return (
 <FavoriteButton companyId={data.id} companyName={data.name} />
 </div>
 </div>
+</div>
+{data.profile.length > 0 && (
+<>
+<div className={styles.profileStrip}>
+{data.profile.map((cell) => (
+<div key={cell.label} className={styles.profileCell}>
+<p className={styles.profileLabel}>{cell.label}</p>
+<p className={styles.profileValue}>{cell.value}</p>
+{cell.sub && <p className={styles.profileSub}>{cell.sub}</p>}
+</div>
+))}
+</div>
+<p className={styles.sourceNote}>{data.profileSourceNote}</p>
+</>
+)}
 {data.images.industries.length > 0 && (
 <figure className={styles.headerFigure}>
 <div className={styles.headerPhotos}>
@@ -304,20 +387,17 @@ src={INDUSTRY_IMAGES[industry.id]}
 alt=""
 fill
 placeholder="blur"
-sizes="(min-width: 768px) 20rem, 100vw"
+sizes="(min-width: 768px) 72rem, 100vw"
 className={styles.photoFill}
 />
 </div>
 ))}
 </div>
 <figcaption className={styles.photoCaption}>
-{data.images.industries.slice(0, 2).map((i) => i.name).join("・")}
-業界のイメージ写真です。当社の施設・製品ではありません。
+※画像は業界イメージです。同社の設備ではありません。
 </figcaption>
 </figure>
 )}
-</div>
-
 </header>
 
 
@@ -416,27 +496,32 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 )}
 </div>
 
-{/* 業界の仕事（工程・分類のイメージ写真）。当社が置かれた分類に印を付ける。 */}
-{data.images.stages.some((stage) => STAGE_IMAGES[stage.key]) && (
-<section className={styles.workBand} aria-label="業界の仕事">
+{/* 事業領域（モック取込 2026-12-07）: 業界構造の工程・分類をカードで並べ、
+当社が置かれた分類を枠＋タグで強調する。写真は分類のイメージ。 */}
+{data.images.stages.length > 0 && (
+<section id="preview-work" className={styles.workBand} aria-label="事業領域">
 <div className={styles.sectionHead}>
-<h2 className={styles.sectionTitle}>{data.industryName}の仕事</h2>
-<span className={styles.sectionPeriod}>工程・分類のイメージ写真</span>
+<h2 className={styles.sectionTitle}>事業領域</h2>
+<span className={styles.sectionPeriod}>{data.industryName}の工程・分類</span>
 </div>
 <div className={styles.workGrid}>
 {data.images.stages.map((stage) => {
 const image = STAGE_IMAGES[stage.key];
-if (!image) return null;
 return (
-<figure key={stage.key} className={stage.placed? `${styles.workCard} ${styles.workCardPlaced}`: styles.workCard}>
+<article key={stage.key} className={stage.placed? `${styles.workCard} ${styles.workCardPlaced}`: styles.workCard}>
+{image && (
 <div className={styles.workPhoto}>
-<Image src={image} alt="" fill placeholder="blur" sizes="(min-width: 768px) 14rem, 50vw" className={styles.photoFill} />
+<Image src={image} alt="" fill placeholder="blur" sizes="(min-width: 768px) 22rem, 50vw" className={styles.photoFill} />
 </div>
-<figcaption className={styles.workCaption}>
+)}
+<div className={styles.workBody}>
+<p className={styles.workTitle}>
 <span>{stage.label}</span>
 {stage.placed && <span className={styles.placedTag}>当社の分類</span>}
-</figcaption>
-</figure>
+</p>
+<p className={styles.workDesc}>{stage.description}</p>
+</div>
+</article>
 );
 })}
 </div>
@@ -718,7 +803,9 @@ row.name
 </div>
 <p className={styles.lead}>
 有価証券報告書に書かれた関係だけを並べています。取引の金額は報告書にないため、関係の大きさは示しません。
+図の区分は登録された関係の種類からの機械的な振り分けで、件数は下の一覧と一致します。
 </p>
+<NetworkDiagram name={data.name} items={data.network.items} />
 <div className={styles.networkList}>
 {data.network.items.map((item, i) => (
 <div className={styles.networkItem} key={`${item.id}-${item.kindLabel}-${i}`}>
@@ -788,6 +875,26 @@ className={styles.photoFill}
 </section>
 )}
 </div>
+
+{bottomTabs.length >= 2 && (
+<nav className={styles.bottomTabs} aria-label="主要区分">
+{bottomTabs.map((tab) => {
+const active =
+tab.sections.includes(activeSection?? "") ||
+(tab.id === "preview-top" && activeSection === undefined);
+return (
+<a
+key={tab.id}
+href={`#${tab.id}`}
+aria-current={active? "true": undefined}
+className={active? `${styles.bottomTab} ${styles.bottomTabActive}`: styles.bottomTab}
+>
+{tab.label}
+</a>
+);
+})}
+</nav>
+)}
 </div>
 );
 }
