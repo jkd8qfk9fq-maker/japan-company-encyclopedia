@@ -1721,3 +1721,61 @@
   .positionChip { padding-inline: 0.4375rem; font-size: 0.625rem; }
   .positionChips { gap: 0.25rem; }
 }
+
+/* --- Detailed explanations behind a tap (operator instruction 2026-12-08) ---
+   Each section's fuller reading guidance is hidden until the reader taps
+   「詳しく見る」. Closed, the toggle is one slim row so the compressed phone
+   first screen and the section rhythm are unchanged; open, the panel reads
+   at a comfortable size and line-height. Real button + region, so keyboard
+   and screen readers operate it the same way. */
+.detailDisclosure {
+  margin-top: 0.875rem;
+  border-top: 1px solid var(--border);
+}
+.detailToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.125rem;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+.detailToggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.detailChevron {
+  flex: none;
+  font-size: 1.125rem;
+  line-height: 1;
+  transform: rotate(90deg);
+  transition: transform 0.18s ease;
+}
+.detailChevronOpen {
+  transform: rotate(-90deg);
+}
+.detailPanel {
+  padding: 0.25rem 0.125rem 0.875rem;
+  max-width: 52rem;
+  font-size: 0.90625rem;
+  line-height: 1.95;
+  color: var(--foreground);
+}
+.detailPanel p + p {
+  margin-top: 0.75rem;
+}
+@media (max-width: 767px) {
+  .detailDisclosure { margin-top: 0.625rem; }
+  .detailToggle { min-height: 2.625rem; font-size: 0.84375rem; }
+  .detailPanel { font-size: 0.875rem; line-height: 1.9; }
+}

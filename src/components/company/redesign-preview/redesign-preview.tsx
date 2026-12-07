@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { INDUSTRY_IMAGES} from "@/assets/industries";
 import { pickIndustryImage} from "@/assets/industries/variants";
-import { useEffect, useRef, useState} from "react";
+import { useEffect, useRef, useState, type ReactNode} from "react";
 import { currentSectionIndex} from "@/lib/scrollspy";
 import { FavoriteButton} from "@/components/company/favorite-button";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
@@ -284,6 +284,50 @@ aria-label={`${name}を中心とした企業間ネットワークの図。${grou
 );
 }
 
+/**
+* Detailed explanation, hidden until tapped (operator instruction 2026-12-08:
+* 説明をより詳細にして隠してユーザーがタップすると見れる形に). Each section
+* keeps its short lead visible and puts the fuller reading guidance — what the
+* printed item means, how a 計算値 is derived, what the comparison does and
+* does not show — behind a 「詳しく見る」 toggle, so the first screen stays
+* data-first. The panel is a real button + region pair (aria-expanded /
+* aria-controls), keyboard- and screen-reader-operable, and closed panels
+* take no height. The text stays traceable to the registered data, the
+* printed labels and the stated formulas: no judgement vocabulary, no intent
+* attribution, no investment advice.
+*/
+function DetailDisclosure({
+id,
+label,
+children,
+}: {
+id: string;
+label: string;
+children: ReactNode;
+}) {
+const [open, setOpen] = useState(false);
+const panelId = `${id}-panel`;
+return (
+<div className={styles.detailDisclosure}>
+<button
+type="button"
+className={styles.detailToggle}
+aria-expanded={open}
+aria-controls={panelId}
+onClick={() => setOpen((v) => !v)}
+>
+<span>{label}</span>
+<span className={open? `${styles.detailChevron} ${styles.detailChevronOpen}`: styles.detailChevron} aria-hidden>
+›
+</span>
+</button>
+<div id={panelId} role="region" aria-label={label} hidden={!open} className={styles.detailPanel}>
+{children}
+</div>
+</div>
+);
+}
+
 export function RedesignPreview({ data}: { data: PreviewData}) {
 const [mode, setMode] = useState<Mode>("job");
 const hc = data.humanCapital;
@@ -556,6 +600,31 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 <p className={styles.photoCaption}>
 「当社の分類」は、{data.industryName}の構造の中で当社が置かれた分類です。
 </p>
+<DetailDisclosure id="preview-work-detail" label="事業内容を詳しく見る">
+{data.description && <p>{data.description}</p>}
+<p>
+上のカードは、{data.industryName}を工程・分類に分けた業界構造です。
+{data.images.stages.filter((st) => st.placed).length > 0
+? `当社が置かれた分類は「${data.images.stages.filter((st) => st.placed).map((st) => st.label).join("」「")}」で、青い枠と「当社の分類」のタグで示しています。`
+: "当社の分類はまだ登録されていないため、どのカードにも印は付いていません。"}
+分類は業界全体の分け方であり、会社の事業の大きさや順位を示すものではありません。
+</p>
+{data.images.stages.filter((st) => st.placed).map((stage) => (
+<p key={stage.key}>
+「{stage.label}」：{stage.description}
+</p>
+))}
+{data.segments && (
+<p>
+事業の内訳を金額で見る場合は、下の「事業内容・収益構造」で{data.segments.fiscalYear}の
+セグメント別{data.segments.label}と構成比を確認できます。セグメントは会社が有価証券報告書で
+報告する区分で、上の業界構造の分類とは別の分け方です。
+</p>
+)}
+<p>
+ヘッダーの背景写真は{data.industryName}の仕事の種類を示すイメージ写真で、当社の施設・製品ではありません。
+</p>
+</DetailDisclosure>
 </section>
 )}
 
@@ -632,6 +701,28 @@ medianText={`${hc.tenureMedianYears.toFixed(1)}年`}
 </div>
 </div>
 <p className={styles.sourceNote}>{hc.sourceNote}</p>
+<DetailDisclosure id="preview-human-detail" label="給与・勤続の読み方を詳しく見る">
+<p>
+平均年間給与・平均勤続年数・従業員数（提出会社）は、{hc.fiscalYear}の有価証券報告書
+「従業員の状況」に印字された、提出会社単体の数値です。グループ全体（連結）の従業員数とは
+対象が異なるため、連結の数値がある会社では分けて表示しています。
+</p>
+<p>
+平均年間給与は、報告書の記載方法として基準外賃金（残業代など）や賞与を含めた年間の平均です。
+基本給だけの金額ではないため、初任給や月給と直接比べることはできません。
+平均勤続年数は、提出会社の従業員がその会社に勤めている年数の平均です。
+</p>
+<p>
+業界中央値は、{hc.industryName}の掲載企業{hc.industryMembers}社のうち、同じ項目を印字する
+会社（給与{hc.salaryMedianMembers}社・勤続{hc.tenureMedianMembers}社）の中央値です。
+各社の最新期を使うため、会社によって対象期がずれる場合があります。
+バーは当社と中央値の大きさを並べたもので、順位や優劣の判定ではありません。
+</p>
+<p>
+有価証券報告書に印字されていない項目（平均年齢、残業時間、初任給など）は、このページでは
+表示しません。数値がない会社・項目は、推測で補わずに空欄のままにしています。
+</p>
+</DetailDisclosure>
 </section>
 )}
 
@@ -717,6 +808,32 @@ data.segments.items.reduce(
 </table>
 </div>
 <p className={styles.sourceNote}>{data.segments.sourceNote}</p>
+<DetailDisclosure id="preview-segments-detail" label="セグメントの見方を詳しく見る">
+<p>
+セグメントは、会社が有価証券報告書のセグメント注記で報告する事業の区分です。
+区分の切り方は会社ごとに決められているため、他社のセグメントとそのまま比べることはできません。
+対象期は{data.segments.fiscalYear}で、金額は注記に印字された{data.segments.label}です。
+</p>
+<p>
+構成比は計算値で、各セグメントの金額を合計で割った割合です。バーはこの構成比の大きさを
+示しています。セグメントの金額には、同じグループ内の会社同士の取引（内部取引）が含まれる
+場合があり、合計が連結の売上高と一致しないことがあります。
+</p>
+{data.segments.profitLabel && (
+<p>
+{data.segments.profitLabel}は、セグメント注記が報告する利益です。全社共通の費用などの
+調整が入る前の区分ごとの利益のため、合計は連結の営業利益などと一致しない場合があります。
+利益率は{data.segments.profitLabel}をセグメントの売上高（内部取引含む）で割った計算値です。
+</p>
+)}
+{data.segments.previousFiscalYear && (
+<p>
+表の{data.segments.previousFiscalYear}の列は、同じ有価証券報告書のセグメント注記が
+前期分として併記する数値です。区分が変わった会社では、前期の数値も新しい区分に
+組み替えて併記されることがあります。
+</p>
+)}
+</DetailDisclosure>
 </section>
 )}
 
@@ -766,6 +883,29 @@ data.segments.items.reduce(
 </table>
 </div>
 <p className={styles.sourceNote}>{fin.sourceNote}</p>
+<DetailDisclosure id="preview-financials-detail" label="財務推移の読み方を詳しく見る">
+<p>
+数値は有価証券報告書「主要な経営指標等の推移」に印字された連結の数値を、そのまま並べたものです。
+対象は{fin.rows[0]?.fiscalYear}から{latestRow?.fiscalYear}までの{fin.rows.length}期です。
+グラフの棒は{fin.revenueLabel}（左軸）、折れ線は{fin.profitLabel?? "利益"}（右軸）で、
+軸の目盛りが左右で異なるため、棒と線の高さ同士は比べられません。正確な金額は直下の表にあります。
+</p>
+<p>
+利益の行は、報告書が印字する{fin.profitLabel?? "利益"}の表示のままです。
+会計基準や業種によって印字される利益の名前が異なるため、会社ごとに表示が変わります。
+{fin.netIncomeLabel}も報告書の表示のままです。
+</p>
+<p>
+前期比は当期の印字値を前期の印字値と比べた計算値、純利益率は{fin.netIncomeLabel}を
+{fin.revenueLabel}で割った計算値です。金額は億円単位に丸めて表示し、マイナスは
+日本の開示の慣行に合わせて▲で示しています。丸めのため、表の数値から計算し直すと
+前期比や利益率がわずかにずれる場合があります。
+</p>
+<p>
+過去の期の数値は、その期の報告書の印字値です。あとから修正報告書が出た場合の扱いは
+下の「有価証券報告書・一次資料」で原文を確認できます。
+</p>
+</DetailDisclosure>
 </section>
 )}
 
@@ -819,6 +959,24 @@ row.name
 </table>
 </div>
 <p className={styles.sourceNote}>{data.peers.sourceNote}</p>
+<DetailDisclosure id="preview-peers-detail" label="比較の前提を詳しく見る">
+<p>
+並べている会社は、{data.peers.industryName}の掲載企業{data.peers.industryMembers}社の中から、
+最新期の売上高が当社に近い会社を機械的に選んだものです。当社が競合として挙げた会社や、
+事業内容が似ている会社を選んだものではありません。
+</p>
+<p>
+売上高は各社の最新期の印字値で、会社によって対象期（決算の時期）が異なります。
+表の「対象期」の列で、各社の数値がどの期のものかを確認できます。
+純利益率は純利益÷売上高、自己資本比率は純資産÷総資産の計算値で、計算式は全社でそろえています。
+平均年間給与は各社の提出会社単体の印字値です。
+</p>
+<p>
+この表は、単位と計算式をそろえて数値を並べたもので、会社の優劣や将来の見通しを示すものではありません。
+事業の内訳が異なる会社同士では、同じ指標でも意味合いが変わる場合があります。
+各社の詳しい数値は、会社名からその会社のページで確認できます。
+</p>
+</DetailDisclosure>
 </section>
 )}
 
@@ -866,6 +1024,24 @@ className={styles.photoFill}
 ))}
 </div>
 <p className={styles.sourceNote}>{data.network.sourceNote}</p>
+<DetailDisclosure id="preview-network-detail" label="関係の説明を詳しく見る">
+<p>
+ここに並ぶのは、有価証券報告書に書かれた関係だけです。取引の金額や割合は報告書に
+書かれていないため、関係の大きさや重要さは示していません。一覧の並び順も、
+関係の強さの順ではありません。
+</p>
+<p>
+図の区分は、登録された関係の種類からの機械的な振り分けです。「取引先」は仕入先・顧客・
+取引関係、「関連企業」は親会社・子会社・関連会社・その他の関係会社・大株主、
+「同業他社」は同じ業界・競合に当たる関係です。技術のつながりや似たビジネスモデルのように
+この3区分に当てはまらない関係は、無理に振り分けず「その他のつながり」としています。
+</p>
+<p>
+「ほかの会社の項目に記載」と付いた関係は、当社の報告書ではなく、相手の会社の
+有価証券報告書に書かれた関係です。各項目の説明文は、報告書の記載をもとにした概要です。
+サムネイル写真は相手の会社の業界のイメージで、その会社の施設・製品ではありません。
+</p>
+</DetailDisclosure>
 </section>
 )}
 
@@ -900,6 +1076,29 @@ className={styles.photoFill}
 <p className={styles.sourceNote}>
 出典：EDINET（金融庁）提出書類一覧および各資料の原文。書類名・数値は提出時の表示のままです。
 </p>
+<DetailDisclosure id="preview-filings-detail" label="出典・対象期の詳細を見る">
+<p>
+このページの数値は、すべて有価証券報告書などの一次資料に印字された値か、
+印字値同士の計算値（構成比・前期比・利益率など、式を併記したもの）です。
+各セクションの末尾に出典資料名を、見出しの右に対象期を表示しています。
+</p>
+<p>
+「直近の開示」は、EDINET（金融庁の開示システム）に提出された書類を、提出日と
+書類名（提出時の表示のまま）で並べたものです。書類名を選ぶとEDINETの原文PDFが開きます。
+訂正報告書が出ている場合は、訂正の書類も同じ一覧に並びます。
+</p>
+{data.filings.sources.length > 0 && (
+<p>
+下に並ぶ資料の一覧は、このページの数値のもとになった出典資料です。
+数値の根拠を確かめる場合は、対象期の合う資料の原文で、該当する項目
+（「従業員の状況」「主要な経営指標等の推移」セグメント注記など）を確認できます。
+</p>
+)}
+<p>
+資料に印字されていない数値は、推測や外部の推計で補わず、このページには表示しません。
+写真は業界のイメージ写真で、出典は各写真のキャプションのとおりです。
+</p>
+</DetailDisclosure>
 </section>
 )}
 </div>
