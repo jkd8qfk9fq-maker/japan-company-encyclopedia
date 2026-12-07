@@ -1,8 +1,8 @@
-import { companyRepository, disclosureRepository} from "@/lib/repositories";
+import { companyRepository, disclosureRepository, industryRepository} from "@/lib/repositories";
 import { INDUSTRY_LABELS} from "@/lib/industry-labels";
 import { median} from "@/lib/industry-figures";
 import { RELATIONSHIP_LABEL} from "@/components/company/related-companies";
-import type { Company, FinancialRecord} from "@/types/company";
+import type { Company, FinancialRecord, IndustryId} from "@/types/company";
 import type { Disclosure} from "@/types/disclosure";
 
 /**
@@ -86,9 +86,29 @@ equityRatioPercent: number | null;
 sourceNote: string;
 } | null;
 network: {
-items: { id: string; name: string; kindLabel: string; description: string; inbound: boolean}[];
+items: {
+id: string;
+name: string;
+kindLabel: string;
+description: string;
+inbound: boolean;
+industryId: IndustryId | null;
+industryName: string | null;
+}[];
 sourceNote: string;
 } | null;
+/**
+* Photographs (operator request 2026-12-07: 画像を積極的に挿入). Every image is an
+* existing industry photograph (src/assets/industries, Unsplash/Pexels, sources in
+* SOURCES.md beside them): the kind of work an industry does, never this company's
+* own site or product, and captioned as an image wherever it appears. `industries`
+* is the company's registered industries (header), `stages` the primary industry's
+* structure categories with the ones this company is placed in marked.
+*/
+images: {
+industries: { id: IndustryId; name: string; primary: boolean}[];
+stages: { key: string; label: string; placed: boolean}[];
+};
 filings: {
 disclosures: Disclosure[];
 generatedAt: string;
@@ -260,26 +280,28 @@ const outgoing = new Map(
 const inbound = (await companyRepository.listRelatingTo(company.id)).filter(
 ({ company: other}) => other.id!== company.id,
 );
+const networkItem = (related: Company, kindLabel: string, description: string, inbound: boolean) => {
+const relatedIndustryId = primaryIndustryId(related);
+return {
+id: related.id,
+name: related.name,
+kindLabel,
+description,
+inbound,
+industryId: relatedIndustryId,
+industryName: relatedIndustryId? INDUSTRY_LABELS[relatedIndustryId].name: null,
+};
+};
 const networkItems = [
 ...company.relatedCompanies.flatMap((relation) => {
 const related = outgoing.get(relation.companyId);
 return related
-? [{
-id: related.id,
-name: related.name,
-kindLabel: RELATIONSHIP_LABEL[relation.relationship],
-description: relation.description,
-inbound: false,
-}]
+? [networkItem(related, RELATIONSHIP_LABEL[relation.relationship], relation.description, false)]
 : [];
 }),
-...inbound.map(({ company: other, relation}) => ({
-id: other.id,
-name: other.name,
-kindLabel: RELATIONSHIP_LABEL[relation.relationship],
-description: relation.description,
-inbound: true,
-})),
+...inbound.map(({ company: other, relation}) =>
+networkItem(other, RELATIONSHIP_LABEL[relation.relationship], relation.description, true),
+),
 ];
 const network: PreviewData["network"] =
 networkItems.length > 0
@@ -300,6 +322,23 @@ sources: company.sources.map((s) => ({ title: s.title, publisher: s.publisher, u
 }
 : null;
 
+// --- 写真: registered industries for the header, and the primary industry's
+// structure categories for the work band. A company placed in no category
+// still shows the band unmarked; an industry without categories shows none.
+const industry = industryId? await industryRepository.get(industryId): null;
+const images: PreviewData["images"] = {
+industries: company.industries.map((ref) => ({
+id: ref.industryId,
+name: INDUSTRY_LABELS[ref.industryId].name,
+primary: ref.primary === true || ref.industryId === industryId,
+})),
+stages: (industry?.categories?? []).map((category) => ({
+key: `${industry!.id}/${category.id}`,
+label: category.name,
+placed: category.companyIds.includes(company.id),
+})),
+};
+
 return {
 id: company.id,
 name: company.name,
@@ -317,5 +356,6 @@ financials,
 peers,
 network,
 filings,
+images,
 };
 }

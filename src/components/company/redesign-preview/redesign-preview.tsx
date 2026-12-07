@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import { INDUSTRY_IMAGES, STAGE_IMAGES} from "@/assets/industries";
 import { useEffect, useRef, useState} from "react";
 import { currentSectionIndex} from "@/lib/scrollspy";
 import { FavoriteButton} from "@/components/company/favorite-button";
@@ -17,6 +19,10 @@ import styles from "./redesign-preview.module.css";
 * the filing), no 業界内順位 — the industry comparison is a median bar whose
 * legend swatch is the same token as the bar. The mode tabs reorder the lead
 * group and swap the summary strip; all sections stay on the page in both modes.
+* Photographs (operator request 2026-12-07) are the existing industry images
+* only — the kind of work, never this company's site or product — placed beside
+* the text with an イメージ caption, never under overlaid type, and never in the
+* chart/table sections where they would compete with the figures.
 */
 
 type Mode = "job" | "investor";
@@ -276,7 +282,7 @@ return (
 )}
 </nav>
 <div className={styles.headerMain}>
-<div>
+<div className={styles.headerText}>
 <h1 className={styles.companyName}>{data.officialName}</h1>
 <p className={styles.metaLine}>
 証券コード <span className={styles.code}>{data.code}</span>
@@ -284,8 +290,32 @@ return (
 {data.industryName && <>｜{data.industryName}</>}
 </p>
 {data.description && <p className={styles.description}>{data.description}</p>}
-</div>
+<div className={styles.headerAction}>
 <FavoriteButton companyId={data.id} companyName={data.name} />
+</div>
+</div>
+{data.images.industries.length > 0 && (
+<figure className={styles.headerFigure}>
+<div className={styles.headerPhotos}>
+{data.images.industries.slice(0, 2).map((industry) => (
+<div key={industry.id} className={styles.headerPhoto}>
+<Image
+src={INDUSTRY_IMAGES[industry.id]}
+alt=""
+fill
+placeholder="blur"
+sizes="(min-width: 768px) 20rem, 100vw"
+className={styles.photoFill}
+/>
+</div>
+))}
+</div>
+<figcaption className={styles.photoCaption}>
+{data.images.industries.slice(0, 2).map((i) => i.name).join("・")}
+業界のイメージ写真です。当社の施設・製品ではありません。
+</figcaption>
+</figure>
+)}
 </div>
 
 </header>
@@ -385,6 +415,36 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 </>
 )}
 </div>
+
+{/* 業界の仕事（工程・分類のイメージ写真）。当社が置かれた分類に印を付ける。 */}
+{data.images.stages.some((stage) => STAGE_IMAGES[stage.key]) && (
+<section className={styles.workBand} aria-label="業界の仕事">
+<div className={styles.sectionHead}>
+<h2 className={styles.sectionTitle}>{data.industryName}の仕事</h2>
+<span className={styles.sectionPeriod}>工程・分類のイメージ写真</span>
+</div>
+<div className={styles.workGrid}>
+{data.images.stages.map((stage) => {
+const image = STAGE_IMAGES[stage.key];
+if (!image) return null;
+return (
+<figure key={stage.key} className={stage.placed? `${styles.workCard} ${styles.workCardPlaced}`: styles.workCard}>
+<div className={styles.workPhoto}>
+<Image src={image} alt="" fill placeholder="blur" sizes="(min-width: 768px) 14rem, 50vw" className={styles.photoFill} />
+</div>
+<figcaption className={styles.workCaption}>
+<span>{stage.label}</span>
+{stage.placed && <span className={styles.placedTag}>当社の分類</span>}
+</figcaption>
+</figure>
+);
+})}
+</div>
+<p className={styles.photoCaption}>
+写真は{data.industryName}の仕事のイメージで、当社の施設・製品ではありません。「当社の分類」は業界の構造の中で当社が置かれた分類です。
+</p>
+</section>
+)}
 
 <div className={styles.sections} data-mode={mode}>
 {/* §2-3 人的資本・処遇ファクト */}
@@ -662,6 +722,19 @@ row.name
 <div className={styles.networkList}>
 {data.network.items.map((item, i) => (
 <div className={styles.networkItem} key={`${item.id}-${item.kindLabel}-${i}`}>
+{item.industryId && (
+<div className={styles.networkThumb} aria-hidden>
+<Image
+src={INDUSTRY_IMAGES[item.industryId]}
+alt=""
+fill
+placeholder="blur"
+sizes="4.5rem"
+className={styles.photoFill}
+/>
+</div>
+)}
+<div className={styles.networkBody}>
 <div className={styles.networkHead}>
 <Link href={`/companies/${item.id}`} className={styles.networkName}>
 {item.name}
@@ -670,6 +743,10 @@ row.name
 {item.inbound && <span className={styles.kindTag}>ほかの会社の項目に記載</span>}
 </div>
 <p className={styles.networkDesc}>{item.description}</p>
+{item.industryName && (
+<p className={styles.networkIndustry}>写真：{item.industryName}のイメージ</p>
+)}
+</div>
 </div>
 ))}
 </div>

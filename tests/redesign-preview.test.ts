@@ -23,6 +23,15 @@ describe("buildPreviewData", () => {
     expect(data.peers?.rows.some((r) => r.isSelf)).toBe(true);
     expect(data.network?.items.length).toBeGreaterThan(0);
     expect(data.filings?.disclosures.length).toBeGreaterThan(0);
+    // Photographs are the existing industry images, keyed by registered data:
+    // the header industry, the placed structure category, related industries.
+    expect(data.images.industries).toEqual([
+      { id: "electronics", name: "電機・エレクトロニクス", primary: true },
+    ]);
+    expect(data.images.stages.filter((s) => s.placed).map((s) => s.key)).toEqual([
+      "electronics/automation-measurement",
+    ]);
+    expect(data.network?.items.every((i) => i.industryId !== null)).toBe(true);
   });
 
   it("omits the segment section for トヨタ自動車, whose entry has no segment note", async () => {
@@ -30,6 +39,11 @@ describe("buildPreviewData", () => {
     expect(company).not.toBeNull();
     const data = await buildPreviewData(company!);
     expect(data.segments).toBeNull();
+    expect(data.images.industries.map((i) => i.id)).toEqual(["automotive", "finance"]);
+    expect(data.images.stages.filter((s) => s.placed).map((s) => s.key)).toEqual([
+      "automotive/vehicles",
+      "automotive/sales-finance",
+    ]);
     expect(data.humanCapital?.employeesConsolidated).toBe(390927);
     expect(data.financials?.revenueLabel).toBe("営業収益");
   });
