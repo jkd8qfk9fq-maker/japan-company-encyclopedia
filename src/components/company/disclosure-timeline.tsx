@@ -21,7 +21,20 @@ const DOC_TYPE_LABEL: Record<string, { ja: string; en: string }> = {
  * what the company filed and when, so a reader can see its latest moves and open the source in one tap.
  * Rendered only when the generated list holds filings for the company.
  */
-export function DisclosureTimeline({ disclosures, generatedAt }: { disclosures: Disclosure[]; generatedAt: string }) {
+export function DisclosureTimeline({
+  disclosures,
+  generatedAt,
+  hideSourceNote = false,
+}: {
+  disclosures: Disclosure[];
+  generatedAt: string;
+  /**
+   * Suppress the source line under the list. Pages that consolidate every
+   * annotation at the bottom (PageAnnotations, 2026-12-08) set this and
+   * carry the same source text in their annotation block instead.
+   */
+  hideSourceNote?: boolean;
+}) {
   return (
     <div>
       <ol className="divide-y divide-border border-y border-border">
@@ -46,6 +59,7 @@ export function DisclosureTimeline({ disclosures, generatedAt }: { disclosures: 
           </li>
         ))}
       </ol>
+      {!hideSourceNote && (
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
         <span data-l="ja">
           出典: EDINET（金融庁）提出書類一覧（<F s={formatDateJa(generatedAt)} />取得）。書類名はEDINETの表示のままで、リンク先は原文PDFです。
@@ -55,6 +69,7 @@ export function DisclosureTimeline({ disclosures, generatedAt }: { disclosures: 
           shown as EDINET lists them; each link opens the original PDF.
         </span>
       </p>
+      )}
     </div>
   );
 }

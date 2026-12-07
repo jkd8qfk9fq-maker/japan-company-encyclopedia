@@ -1,0 +1,1707 @@
+/*
+ * Company-detail redesign preview (operator spec 2026-12-07).
+ * Editorial Financial Intelligence within the existing token system: the deep
+ * navy is --navy / the dark theme's background, accents are --ink and the chart
+ * series tokens, borders are --border. No glow, no background grid, no gradient
+ * decoration; density comes from rules, type hierarchy and tabular numerals.
+ * Light and dark both work because every colour is a token.
+ */
+
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem 4rem;
+}
+
+
+/* --- Header summary band (spec §2-1) --- */
+.header {
+  margin-top: 1.25rem;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--navy);
+  background: var(--card);
+  padding: 1.25rem 1.25rem 1rem;
+}
+
+.breadcrumb {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  letter-spacing: 0.04em;
+}
+
+.breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.headerMain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+}
+
+.companyName {
+  font-family: var(--font-heading);
+  font-size: clamp(1.625rem, 5vw, 2.375rem);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.metaLine {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.metaLine .code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.shortNameEn {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.12em;
+  opacity: 0.85;
+}
+
+.description {
+  margin-top: 0.625rem;
+  max-width: 44rem;
+  font-size: 0.9375rem;
+  line-height: 1.8;
+}
+
+/* --- Mode tabs (spec §2-2) --- */
+.modeTabs {
+  display: flex;
+  gap: 0;
+  margin-top: 1.25rem;
+  border: 1px solid var(--border);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.modeTab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  padding: 0.625rem 1.25rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.modeTab + .modeTab {
+  border-left: 1px solid var(--border);
+}
+
+.modeTab[aria-selected="true"] {
+  color: var(--foreground);
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+  background: var(--muted);
+}
+
+
+/* Summary strip: the mode's headline figures. Both groups stay in the DOM;
+   the inactive one is hidden, every section below stays reachable. */
+.summaryStrip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+@media (min-width: 768px) {
+  .summaryStrip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.summaryCell {
+  padding: 0.875rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.summaryCell:nth-child(-n + 2) {
+  border-top: 0;
+}
+
+@media (min-width: 768px) {
+  .summaryCell {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+  .summaryCell:first-child {
+    border-left: 0;
+  }
+}
+
+.summaryLabel {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+}
+
+.summaryValue {
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.summarySub {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+/* --- Sections --- */
+.sections {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Mode changes which group leads; nothing is removed (spec §2-2). */
+.sections[data-mode="job"] .orderHuman { order: 1; }
+.sections[data-mode="job"] .orderSegments { order: 2; }
+.sections[data-mode="job"] .orderFinancials { order: 3; }
+.sections[data-mode="investor"] .orderFinancials { order: 1; }
+.sections[data-mode="investor"] .orderSegments { order: 2; }
+.sections[data-mode="investor"] .orderHuman { order: 3; }
+.orderPeers { order: 4; }
+.orderNetwork { order: 5; }
+.orderFilings { order: 6; }
+
+.section {
+  margin-top: 2.25rem;
+  border-top: 2px solid var(--foreground);
+  padding-top: 0.875rem;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sectionTitle {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  border-left: 4px solid var(--ink);
+  padding-left: 0.625rem;
+  line-height: 1.4;
+}
+
+.sectionPeriod {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+
+
+.card {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 1rem 1.125rem;
+}
+
+.cardGrid {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 768px) {
+  .cardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cardGrid .card {
+  margin-top: 0;
+}
+
+.cardTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.bigFigure {
+  margin-top: 0.5rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.bigFigure .unit {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  margin-left: 0.25rem;
+}
+
+
+/* Comparison bars: company vs industry median. The legend swatches use the
+   exact same token as the bars they name (spec §3-3). */
+.compareBars {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.compareRow {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 6.5rem;
+  gap: 0.625rem;
+  align-items: center;
+  font-size: 0.75rem;
+}
+
+.compareTrack {
+  height: 0.625rem;
+  background: var(--muted);
+  position: relative;
+}
+
+.compareFillCompany {
+  height: 100%;
+  background: var(--ink);
+}
+
+.compareFillMedian {
+  height: 100%;
+  background: var(--muted-foreground);
+  opacity: 0.55;
+}
+
+.compareValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  margin-top: 0.625rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+
+.swatchCompany,
+.swatchMedian,
+.swatchRevenue,
+.swatchProfit {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+}
+
+.swatchCompany { background: var(--ink); }
+.swatchMedian { background: var(--muted-foreground); opacity: 0.55; }
+.swatchRevenue { background: var(--chart-revenue); }
+.swatchProfit { background: var(--chart-net-income); }
+
+.factList {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0;
+}
+
+.factRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.factRow:first-child {
+  border-top: 0;
+}
+
+.factValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Segment composition bars */
+.segmentRows {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.875rem;
+}
+
+.segmentHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.875rem;
+}
+
+.segmentName {
+  font-weight: 600;
+}
+
+.segmentFigures {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.segmentTrack {
+  margin-top: 0.375rem;
+  height: 0.875rem;
+  background: var(--muted);
+}
+
+.segmentFill {
+  height: 100%;
+  background: var(--ink);
+}
+
+/* Tables linked to charts (spec §1, §3-2) */
+.tableWrap {
+  margin-top: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  min-width: 34rem;
+}
+
+
+.table th,
+.table td {
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table th {
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  letter-spacing: 0.04em;
+}
+
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+  font-family: inherit;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tr.selfRow td {
+  background: var(--muted);
+  font-weight: 600;
+}
+
+.table a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.table a:hover {
+  text-decoration: underline;
+}
+
+/* Chart */
+.chartCard {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 1rem 1.125rem 0.75rem;
+}
+
+.chartTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+
+.chartSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.5rem;
+}
+
+.axisText {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  fill: var(--muted-foreground);
+}
+
+.yearText {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  fill: var(--foreground);
+}
+
+/* Network list */
+.networkList {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.networkItem {
+  padding: 0.875rem 1.125rem;
+  border-top: 1px solid var(--border);
+}
+
+.networkItem:first-child {
+  border-top: 0;
+}
+
+.networkHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  align-items: baseline;
+}
+
+.networkName {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.networkName:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.kindTag {
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--border);
+  padding: 0.125rem 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.networkDesc {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.8;
+  color: var(--muted-foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sourceList {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.sourceItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  justify-content: space-between;
+  padding: 0.625rem 1.125rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+}
+
+.sourceItem:first-child {
+  border-top: 0;
+}
+
+.sourceItem a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sourceItem a:hover {
+  text-decoration: underline;
+}
+
+.sourcePublisher {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 767px) {
+.table { min-width: 30rem; font-size: 0.75rem; }
+.table th, .table td { padding: 0.4375rem 0.625rem; }
+.compareRow { grid-template-columns: 4.75rem minmax(0, 1fr) 5.75rem; }
+}
+
+/* --- Sticky mode + section bar (operator request 2026-12-07) --- */
+.stickyBar {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.stickyBar .modeTabs {
+  margin-top: 0;
+  flex: none;
+}
+
+.stickyBar .modeTab {
+  padding: 0.4375rem 1rem;
+  min-height: 2.5rem;
+}
+
+.chipNav {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.chipList {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chipList::-webkit-scrollbar {
+  display: none;
+}
+
+.chipItem {
+  flex: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.chip:hover {
+  border-color: var(--foreground);
+}
+
+.chipActive {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+
+/* Anchor landings clear the site header plus the sticky bar (two rows on a phone). */
+.section {
+  scroll-margin-top: calc(var(--header-height) + 8rem);
+}
+
+@media (min-width: 768px) {
+  .section {
+    scroll-margin-top: calc(var(--header-height) + 4.5rem);
+  }
+}
+
+/* --- Photographs (operator requests 2026-12-07) ---
+   Existing industry photographs only, beside the text with an イメージ
+   caption; no overlaid type, no gradient. Harmony pass: every photograph
+   gets the same restrained treatment so saturated stock colours sit inside
+   the navy token system instead of floating on it — saturation pulled back,
+   a navy soft-light tint over the top, one radius (the --radius token), one
+   aspect rhythm (16/10), and captions folded into the figure panel. */
+.photoFill {
+  object-fit: cover;
+  filter: saturate(0.68) contrast(0.97) brightness(1.02);
+}
+
+:global(.dark) .photoFill {
+  filter: saturate(0.68) contrast(0.97) brightness(0.9);
+}
+
+/* Shared photo frame: navy tint + hairline inner ring, radius from token. */
+.headerPhoto,
+.workPhoto,
+.networkThumb {
+  position: relative;
+  overflow: hidden;
+  background: var(--muted);
+  isolation: isolate;
+}
+
+.headerPhoto::after,
+.workPhoto::after,
+.networkThumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--navy);
+  mix-blend-mode: soft-light;
+  opacity: 0.6;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+
+.headerText {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.headerAction {
+  margin-top: 0.875rem;
+}
+
+/* Mock elements (operator approval 2026-12-07): the header photograph runs
+   the full width under the summary text, caption below it, no overlaid type.
+   The harmony treatment (saturation, navy tint, token radius) is unchanged. */
+.headerFigure {
+  margin: 1rem 0 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.headerPhotos {
+  display: grid;
+  gap: 2px;
+}
+
+.headerPhotos:has(> :nth-child(2)) {
+  grid-template-columns: 1fr 1fr;
+}
+
+.headerPhoto {
+  aspect-ratio: 16 / 9;
+}
+
+@media (min-width: 768px) {
+  .headerPhoto {
+    aspect-ratio: 21 / 9;
+  }
+}
+
+
+/* 基本情報 strip: 設立・資本金 cells, each only where the entry carries the
+   fact (no placeholder cells). */
+.profileStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.profileCell {
+  padding: 0.75rem 1rem;
+  border-left: 1px solid var(--border);
+}
+
+.profileCell:first-child {
+  border-left: 0;
+}
+
+.profileLabel {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+}
+
+.profileValue {
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.profileSub {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
+/* Industry work band: one photograph per structure category. */
+.workBand {
+  margin-top: 2.25rem;
+  border-top: 2px solid var(--foreground);
+  padding-top: 0.875rem;
+}
+
+.workGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 768px) {
+  .workGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Photo and caption are one card: same radius as the header panel, the
+   caption strip on the muted surface the header caption sits on. */
+.workCard {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.workCardPlaced {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.workPhoto {
+  aspect-ratio: 16 / 10;
+}
+
+/* 事業領域 card body: name + the category's own first sentence, under the
+   photograph. The placed card's body carries the ink wash the caption strip
+   had, so photo and text read as one card. */
+.workBody {
+  padding: 0.625rem 0.75rem 0.75rem;
+}
+
+.workTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.625rem;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.workDesc {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.workCardPlaced .workBody {
+  background: color-mix(in oklab, var(--ink) 10%, var(--muted));
+}
+
+
+.placedTag {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  padding: 0.0625rem 0.4375rem;
+  white-space: nowrap;
+}
+
+/* Network thumbnails: the related company's industry, not the company. */
+.networkItem {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.networkThumb {
+  flex: none;
+  width: 4.5rem;
+  aspect-ratio: 4 / 3;
+  border-radius: calc(var(--radius) * 0.8);
+}
+
+.networkBody {
+  flex: 1;
+  min-width: 0;
+}
+
+
+@media (max-width: 767px) {
+  .networkThumb {
+    width: 3.5rem;
+  }
+}
+
+/* --- 企業間ネットワークの図 (mock elements, operator approval 2026-12-07) --- */
+.networkDiagram {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 1rem 0.75rem 0.75rem;
+}
+
+.networkSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.networkCenterBox {
+  fill: color-mix(in oklab, var(--ink) 12%, var(--card));
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.networkCenterText {
+  font-family: var(--font-heading);
+  font-size: 17px;
+  font-weight: 600;
+  fill: var(--foreground);
+}
+
+.networkLine {
+  stroke: var(--muted-foreground);
+  stroke-width: 1;
+}
+
+.networkGroupBox {
+  fill: var(--muted);
+  stroke: var(--border);
+}
+
+.networkGroupText {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--foreground);
+}
+
+.networkCountText {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  fill: var(--muted-foreground);
+}
+
+/* --- Bottom tab bar (mock elements, operator approval 2026-12-07) ---
+   Phone only: coarse division jump （概要／事業／業績／ネットワーク）. The top
+   sticky bar keeps mode + fine section choice. Height is capped and the page
+   gains matching bottom padding so nothing hides behind it. */
+.bottomTabs {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+
+  .bottomTabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .bottomTab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.25rem;
+    padding: 0.5rem 0.25rem;
+    border-top: 2px solid transparent;
+    border-left: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .bottomTab:first-child {
+    border-left: 0;
+  }
+
+  .bottomTabActive {
+    border-top-color: var(--ink);
+    color: var(--foreground);
+    font-weight: 600;
+    background: var(--muted);
+  }
+}
+
+/* Anchor landings for the divisions the bottom tabs jump to. */
+.header,
+.workBand {
+  scroll-margin-top: calc(var(--header-height) + 8rem);
+}
+
+@media (min-width: 768px) {
+  .header,
+  .workBand {
+    scroll-margin-top: calc(var(--header-height) + 4.5rem);
+  }
+}
+
+/* The diagram SVG scales to the column; on a phone its labels would fall
+   under 7px, so the type grows inside the viewBox instead. */
+@media (max-width: 767px) {
+  .networkCenterText { font-size: 24px; }
+  .networkGroupText { font-size: 21px; }
+  .networkCountText { font-size: 17px; }
+}
+
+/* --- Mock fidelity pass (operator instruction 2026-12-07) ---
+   The reference mock is an editorial navy page: serif hierarchy throughout,
+   wide breathing room, hairline rules, a square full-width photograph, blue
+   vertical bars with rules running from section titles, text cards for
+   事業領域, and a serif bottom tab bar. Colours stay on the existing tokens
+   so light mode remains coherent; only the geometry and type move. */
+.page {
+  font-family: var(--font-serif);
+  padding-inline: 1rem;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding-inline: 2rem;
+  }
+}
+
+.previewBand {
+  font-family: var(--font-sans);
+}
+
+.header {
+  margin-top: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  align-items: center;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  letter-spacing: 0.05em;
+}
+
+.headerMain {
+  display: block;
+  margin-top: 0;
+}
+
+.industryRow {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1.375rem;
+}
+
+.industryLabel {
+  border-left: 4px solid var(--chart-revenue);
+  padding-left: 0.75rem;
+  font-size: 1rem;
+  line-height: 1.45;
+  letter-spacing: 0.08em;
+}
+
+.headerAction {
+  margin-top: 0;
+  flex: none;
+}
+
+.headerAction button {
+  min-height: 2.5rem;
+  padding-inline: 1rem;
+}
+
+.companyName {
+  margin-top: 0.625rem;
+  font-size: clamp(2.2rem, 9vw, 4rem);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: 0.015em;
+}
+
+.metaLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.625rem;
+  align-items: baseline;
+  margin-top: 0.875rem;
+  padding-bottom: 1.125rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9375rem;
+  color: var(--foreground);
+  letter-spacing: 0.025em;
+}
+
+.metaLine .code {
+  font-family: var(--font-serif);
+}
+
+.description {
+  margin-top: 1.125rem;
+  max-width: 52rem;
+  font-size: clamp(1.125rem, 4.7vw, 1.4375rem);
+  line-height: 1.78;
+  letter-spacing: 0.025em;
+}
+
+.profileStrip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 1.375rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--card) 62%, transparent);
+}
+
+/* A missing fact leaves no placeholder cell: the facts that exist share the
+   strip's full width instead of leaving an empty third behind. */
+.profileStrip:has(> :nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.profileStrip:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.profileCell {
+  padding: 0.875rem 1rem;
+}
+
+.profileLabel {
+  font-size: 0.8125rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.profileValue {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.headerFigure {
+  margin-top: 1.125rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.headerPhotos {
+  gap: 0.5rem;
+}
+
+.headerPhoto {
+  aspect-ratio: 16 / 7;
+  border-radius: 0;
+}
+
+.headerPhoto::after {
+  box-shadow: none;
+}
+
+
+.stickyBar {
+  margin-top: 1.5rem;
+  padding: 0.4375rem 0.625rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--background) 94%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.stickyBar .modeTabs {
+  border: 0;
+}
+
+.stickyBar .modeTab {
+  font-family: var(--font-serif);
+  letter-spacing: 0.04em;
+}
+
+.modeTab + .modeTab {
+  border-left: 0;
+}
+
+.modeTab[aria-selected="true"] {
+  border-bottom-color: var(--chart-revenue);
+  background: transparent;
+}
+
+.chip {
+  min-height: 2.375rem;
+  border-radius: 0.25rem;
+  font-family: var(--font-serif);
+  letter-spacing: 0.03em;
+}
+
+.chipActive {
+  border-color: var(--chart-revenue);
+  background: color-mix(in oklab, var(--chart-revenue) 14%, transparent);
+  color: var(--foreground);
+}
+
+.summaryStrip,
+.card,
+.tableWrap,
+.chartCard,
+.networkList,
+.sourceList {
+  border-radius: 0.375rem;
+  background: color-mix(in oklab, var(--card) 76%, transparent);
+}
+
+.summaryLabel,
+.cardTitle,
+.chartTitle {
+  font-family: var(--font-serif);
+}
+
+.summaryValue,
+.bigFigure {
+  font-family: var(--font-heading);
+}
+
+.section,
+.workBand {
+  margin-top: 3rem;
+  border-top: 0;
+  padding-top: 0;
+}
+
+.sectionHead {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.sectionHead::after {
+  content: "";
+  order: 2;
+  flex: 1 1 2rem;
+  height: 1px;
+  background: var(--border);
+}
+
+.sectionTitle {
+  order: 1;
+  flex: none;
+  border-left: 4px solid var(--chart-revenue);
+  padding-left: 0.8125rem;
+  font-size: clamp(1.5625rem, 6vw, 2.125rem);
+  line-height: 1.35;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+
+.sectionPeriod {
+  order: 3;
+  max-width: 11rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .sectionPeriod {
+    font-size: 0.65625rem;
+  }
+
+  /* The work band's period repeats the industry already named above; on a
+     phone the mock's clean title-and-rule is worth more than the repeat. */
+  .workBand .sectionPeriod {
+    display: none;
+  }
+}
+
+
+.workGrid {
+  gap: 0.75rem;
+  margin-top: 1.375rem;
+}
+
+.workCard {
+  position: relative;
+  border-radius: 0.375rem;
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+  overflow: visible;
+}
+
+.workCardPlaced {
+  border-color: var(--chart-revenue);
+  box-shadow: inset 0 0 0 1px var(--chart-revenue);
+}
+
+.workBody {
+  padding: 1rem;
+}
+
+.workCardPlaced .workBody {
+  padding-top: 1.375rem;
+  background: transparent;
+}
+
+.workTitle {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.025em;
+}
+
+.workDesc {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.8;
+}
+
+.placedTag {
+  position: absolute;
+  top: -0.6875rem;
+  left: 0.75rem;
+  z-index: 1;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chart-revenue);
+  color: var(--illustration-foreground);
+  padding: 0.1875rem 0.625rem;
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+
+.networkDiagram {
+  margin-top: 1.25rem;
+  border: 0;
+  background: transparent;
+  padding: 0.25rem 0 0;
+}
+
+.networkCenterBox {
+  fill: color-mix(in oklab, var(--ink) 16%, var(--card));
+  stroke: var(--chart-revenue);
+  stroke-width: 1.25;
+}
+
+.networkCenterText {
+  font-family: var(--font-serif);
+  font-size: 21px;
+}
+
+.networkGroupBox {
+  fill: color-mix(in oklab, var(--card) 82%, transparent);
+  stroke: var(--border);
+}
+
+.networkGroupText {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.networkThumb {
+  border-radius: 0.25rem;
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom));
+  }
+
+  .bottomTabs {
+    z-index: 50;
+    background: color-mix(in oklab, var(--background) 97%, transparent);
+  }
+
+  .bottomTab {
+    min-height: 4rem;
+    border-top-width: 3px;
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    letter-spacing: 0.05em;
+  }
+
+  .bottomTabActive {
+    border-top-color: var(--chart-revenue);
+    background: color-mix(in oklab, var(--card) 82%, transparent);
+    font-weight: 600;
+  }
+
+  .networkCenterText { font-size: 25px; }
+  .networkGroupText { font-size: 22px; }
+}
+
+/* --- Mock fidelity pass 2 (operator instruction 2026-12-08) ---
+   Measured against the 852px-wide mock, scaled to a 390px phone (x0.458):
+   company name ~40px, summary ~19px/1.5, section titles ~30px, card titles
+   ~20px, photograph 784x188 (4.17:1), profile strip ~51px tall, bottom tabs
+   ~48px with ~17px serif. The preview band and sticky bar shrink to one
+   quiet row each so the mock's first screen reads first. */
+.previewBand {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+  gap: 0.625rem;
+  padding: 0.3125rem 0;
+  font-size: 0.65625rem;
+}
+.previewBand span { overflow: hidden; text-overflow: ellipsis; }
+
+.breadcrumb { padding: 0.6875rem 0; font-size: 0.8125rem; }
+.industryRow { margin-top: 1.125rem; }
+.industryLabel { font-size: 0.96875rem; padding-left: 0.6875rem; }
+.headerAction button { min-height: 2.125rem; padding-inline: 0.875rem; font-size: 0.8125rem; }
+.companyName { margin-top: 0.5rem; font-size: clamp(2.375rem, 10.3vw, 4.25rem); line-height: 1.18; letter-spacing: 0; }
+.metaLine { margin-top: 0.75rem; padding-bottom: 0.9375rem; font-size: 1rem; }
+.description { margin-top: 0.9375rem; font-size: clamp(1.1875rem, 4.9vw, 1.5rem); line-height: 1.52; letter-spacing: 0.01em; }
+
+.profileStrip { margin-top: 1.0625rem; }
+.profileCell { padding: 0.5625rem 0.875rem; }
+.profileLabel { font-size: 0.75rem; color: var(--muted-foreground); }
+.profileValue { margin-top: 0.125rem; font-size: 0.9375rem; }
+.profileSub { display: none; }
+@media (min-width: 768px) { .profileSub { display: block; } }
+
+.headerFigure { margin-top: 0.875rem; }
+.headerPhoto { aspect-ratio: 4.17 / 1; }
+.headerPhotos:has(> :nth-child(2)) .headerPhoto { aspect-ratio: 2.1 / 1; }
+@media (min-width: 768px) {
+  .headerPhoto { aspect-ratio: 3.6 / 1; }
+  .headerPhotos:has(> :nth-child(2)) .headerPhoto { aspect-ratio: 1.9 / 1; }
+}
+
+.stickyBar { margin-top: 1rem; padding: 0.25rem 0.5rem; gap: 0.375rem 0.625rem; }
+.stickyBar .modeTab { min-height: 2rem; padding: 0.25rem 0.75rem; font-size: 0.8125rem; }
+.chip { min-height: 1.875rem; padding: 0 0.625rem; font-size: 0.75rem; }
+.chipList { gap: 0.375rem; }
+
+.section, .workBand { margin-top: 2.625rem; }
+.sectionTitle { font-size: clamp(1.875rem, 7.7vw, 2.375rem); line-height: 1.3; padding-left: 0.75rem; }
+
+.workGrid { gap: 0.625rem; margin-top: 1.125rem; }
+.workCard { border-radius: 0.3125rem; background: var(--card); }
+.workBody { padding: 0.8125rem 0.875rem 0.875rem; }
+.workCardPlaced .workBody { padding-top: 1.125rem; }
+.workTitle { font-size: 1.21875rem; line-height: 1.4; letter-spacing: 0.01em; }
+.workDesc { margin-top: 0.3125rem; font-size: 0.8125rem; line-height: 1.55; -webkit-line-clamp: 2; }
+.placedTag { top: -0.625rem; left: 0.625rem; font-size: 0.65625rem; padding: 0.125rem 0.5625rem; }
+
+.networkDiagram { max-width: 44rem; margin-inline: auto; margin-top: 0.875rem; }
+.networkCenterText { font-size: 30px; }
+.networkGroupText { font-size: 24px; }
+@media (max-width: 767px) {
+  .networkCenterText { font-size: 44px; }
+  .networkGroupText { font-size: 33px; }
+  .bottomTab { min-height: 3rem; font-size: 1.0625rem; }
+  .page { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 767px) {
+  .metaLine { font-size: 0.9375rem; letter-spacing: 0; flex-wrap: nowrap; white-space: nowrap; }
+  .description { font-size: 1.09375rem; line-height: 1.58; }
+  .stickyBar { flex-wrap: nowrap; }
+  .stickyBar .modeTab { padding-inline: 0.5rem; font-size: 0.75rem; white-space: nowrap; }
+}
+
+/* --- Header photograph + industry position map (operator instruction
+   2026-12-08) ---
+   The industry photograph sits behind the company-name block so the industry
+   reads at a glance. This overrides the standing principle against photo
+   headers with overlaid type, by explicit instruction; readability is kept
+   by a dark navy overlay (alpha 0.80 -> 0.68 -> 0.86) under always-white
+   type. Measured worst case (pure-white photograph): white type at the
+   weakest overlay point is 6.6:1, above WCAG AA, in both colour modes —
+   the hero does not follow the page mode. */
+.hero {
+  position: relative;
+  margin-top: 0;
+  margin-inline: -1rem;
+  overflow: hidden;
+  background: #041224;
+  color: #fff;
+}
+@media (min-width: 768px) {
+  .hero { margin-inline: -2rem; }
+}
+.heroPhoto {
+  object-fit: cover;
+  object-position: center 38%;
+  filter: saturate(0.72) brightness(0.88);
+}
+.heroOverlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(4, 18, 36, 0.8) 0%,
+    rgba(4, 18, 36, 0.68) 52%,
+    rgba(4, 18, 36, 0.86) 100%
+  );
+}
+.heroContent {
+  position: relative;
+  padding: 1.375rem 1rem 1.125rem;
+  text-shadow: 0 1px 12px rgba(2, 10, 22, 0.55);
+}
+@media (min-width: 768px) {
+  .heroContent { padding: 2.25rem 2rem 1.5rem; }
+}
+.hero .industryRow { margin-top: 0; }
+.hero .industryLabel { color: #fff; }
+.hero .companyName { color: #fff; }
+.hero .metaLine {
+  color: rgba(255, 255, 255, 0.92);
+  border-bottom-color: rgba(255, 255, 255, 0.35);
+}
+.hero .description { color: #fff; }
+.hero .headerAction button {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(4, 18, 36, 0.45);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+
+/* Industry position mini-map: every structure category of the primary
+   industry as a small chip, this company's category filled — where the
+   company sits in its industry, readable in one glance. Mechanical from the
+   registered placement only; no rank, no score. */
+.positionMap {
+  margin-top: 1.125rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  padding-top: 0.75rem;
+}
+.positionMapLabel {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.85);
+}
+.positionChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+.positionChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  padding: 0.1875rem 0.625rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(4, 18, 36, 0.35);
+  backdrop-filter: blur(4px);
+}
+.positionChipPlaced {
+  border-color: var(--chart-revenue);
+  background: var(--chart-revenue);
+  color: #fff;
+  font-weight: 600;
+}
+.positionHere {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  padding: 0 0.4375rem;
+  font-size: 0.625rem;
+  line-height: 1.7;
+}
+.hero .metaLine .code { color: inherit; }
+
+/* --- Phone hero compression (operator instruction 2026-12-08) ---
+   On a phone the photograph block was more than half the first screen, so
+   the data below it barely showed. Mobile only: tighter padding, type and
+   line-height, position chips in at most two compact rows, and the strips
+   under the hero tightened too, so the profile strip and the headline
+   figures start inside the first screen. The overlay and white type are
+   unchanged, so contrast is unchanged. Desktop is untouched. */
+@media (max-width: 767px) {
+  .previewBand { padding: 0.25rem 0; }
+  .breadcrumb { padding: 0.5rem 0; font-size: 0.75rem; }
+
+  .heroContent { padding: 0.625rem 1rem 0.5rem; }
+  .hero .industryLabel { font-size: 0.8125rem; padding-left: 0.5625rem; letter-spacing: 0.05em; }
+  .hero .headerAction button { min-height: 1.875rem; padding-inline: 0.75rem; font-size: 0.75rem; }
+  .hero .companyName { margin-top: 0.375rem; font-size: 1.75rem; line-height: 1.2; }
+  .hero .metaLine { margin-top: 0.375rem; padding-bottom: 0.375rem; font-size: 0.8125rem; }
+  .hero .description { margin-top: 0.5rem; font-size: 0.9375rem; line-height: 1.55; }
+
+  .positionMap { margin-top: 0.5rem; padding-top: 0.5rem; }
+  .positionMapLabel { font-size: 0.625rem; letter-spacing: 0.05em; }
+  .positionChips { gap: 0.3125rem; margin-top: 0.375rem; }
+  .positionChip { padding: 0.0625rem 0.5rem; font-size: 0.6875rem; line-height: 1.55; }
+  .positionHere { padding: 0 0.375rem; font-size: 0.5625rem; line-height: 1.6; }
+
+
+  /* Data under the hero: pull it into the first screen. */
+  .profileStrip { margin-top: 0.625rem; }
+  .profileCell { padding: 0.5rem 0.875rem; }
+  .stickyBar { margin-top: 0.625rem; }
+  .summaryStrip { margin-top: 0.5rem; }
+  .summaryCell { padding: 0.625rem 0.875rem; }
+  .summaryValue { font-size: 1.125rem; }
+}
+
+@media (max-width: 767px) {
+  /* The mode note repeats what the tabs already say; on a phone the space
+     is worth more as data. */
+  .summaryCell { padding-block: 0.5rem; }
+}
+
+@media (max-width: 767px) {
+  .positionChip { padding-inline: 0.4375rem; font-size: 0.625rem; }
+  .positionChips { gap: 0.25rem; }
+}
+
+/* --- Detailed explanations behind a tap (operator instruction 2026-12-08) ---
+   Each section's fuller reading guidance is hidden until the reader taps
+   「詳しく見る」. Closed, the toggle is one slim row so the compressed phone
+   first screen and the section rhythm are unchanged; open, the panel reads
+   at a comfortable size and line-height. Real button + region, so keyboard
+   and screen readers operate it the same way. */
+.detailDisclosure {
+  margin-top: 0.875rem;
+  border-top: 1px solid var(--border);
+}
+.detailToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.125rem;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+.detailToggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.detailChevron {
+  flex: none;
+  font-size: 1.125rem;
+  line-height: 1;
+  transform: rotate(90deg);
+  transition: transform 0.18s ease;
+}
+.detailChevronOpen {
+  transform: rotate(-90deg);
+}
+.detailPanel {
+  padding: 0.25rem 0.125rem 0.875rem;
+  max-width: 52rem;
+  font-size: 0.90625rem;
+  line-height: 1.95;
+  color: var(--foreground);
+}
+.detailPanel p + p {
+  margin-top: 0.75rem;
+}
+@media (max-width: 767px) {
+  .detailDisclosure { margin-top: 0.625rem; }
+  .detailToggle { min-height: 2.625rem; font-size: 0.84375rem; }
+  .detailPanel { font-size: 0.875rem; line-height: 1.9; }
+}
+
+.networkMore {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.networkMore a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
