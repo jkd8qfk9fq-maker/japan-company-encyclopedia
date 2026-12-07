@@ -50,7 +50,7 @@ const unit = (id: string, lessonIds: string[]): MicroUnit => ({
   })),
 });
 
-const progress = (over: Partial<MicroProgress>): MicroProgress => ({ answers: {}, lessons: {}, review: {}, concepts: {}, ...over });
+const progress = (over: Partial<MicroProgress>): MicroProgress => ({ answers: {}, lessons: {}, review: {}, concepts: {}, tracks: {}, ...over });
 const answer = (day = "2026-11-20") => ({ choice: "a", correct: false, day });
 
 describe("nodeStates", () => {
