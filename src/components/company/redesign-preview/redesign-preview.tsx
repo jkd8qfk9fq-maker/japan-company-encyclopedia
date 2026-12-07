@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { INDUSTRY_IMAGES, STAGE_IMAGES} from "@/assets/industries";
+import { INDUSTRY_IMAGES} from "@/assets/industries";
 import { useEffect, useRef, useState} from "react";
 import { currentSectionIndex} from "@/lib/scrollspy";
 import { FavoriteButton} from "@/components/company/favorite-button";
@@ -22,7 +22,9 @@ import styles from "./redesign-preview.module.css";
 * Photographs (operator request 2026-12-07) are the existing industry images
 * only — the kind of work, never this company's site or product — placed beside
 * the text with an イメージ caption, never under overlaid type, and never in the
-* chart/table sections where they would compete with the figures.
+* chart/table sections where they would compete with the figures. The mock
+* fidelity pass (same day) makes 事業領域 a text-card grid like the mock and
+* keeps photographs in the full-width header and network thumbnails.
 */
 
 type Mode = "job" | "investor";
@@ -233,33 +235,37 @@ const groups = order
 .filter((g) => g.count > 0);
 if (groups.length === 0) return null;
 const width = 720;
-const boxW = Math.min(200, (width - 40) / groups.length - 16);
+const boxW = Math.min(210, (width - 24) / groups.length - 18);
 const centers = groups.map((_, i) => ((i + 0.5) * width) / groups.length);
 return (
 <div className={styles.networkDiagram}>
 <svg
 className={styles.networkSvg}
-viewBox={`0 0 ${width} 132`}
+viewBox={`0 0 ${width} 154`}
 role="img"
 aria-label={`${name}を中心とした企業間ネットワークの図。${groups.map((g) => `${g.group}${g.count}件`).join("、")}。詳細は下の一覧にあります。`}
 >
-<rect x={width / 2 - 110} y={4} width={220} height={40} className={styles.networkCenterBox} />
-<text x={width / 2} y={29} textAnchor="middle" className={styles.networkCenterText}>
+<rect x={width / 2 - 132} y={4} width={264} height={50} rx={3} className={styles.networkCenterBox} />
+<text x={width / 2} y={37} textAnchor="middle" className={styles.networkCenterText}>
 {name}
 </text>
-<line x1={width / 2} x2={width / 2} y1={44} y2={64} className={styles.networkLine} />
-{groups.length > 1 && (
-<line x1={centers[0]} x2={centers[centers.length - 1]} y1={64} y2={64} className={styles.networkLine} />
+{groups.length === 1 ? (
+<line x1={width / 2} x2={centers[0]} y1={54} y2={102} className={styles.networkLine} />
+) : (
+<>
+<line x1={width / 2 - 92} x2={centers[0]} y1={54} y2={78} className={styles.networkLine} />
+<line x1={width / 2 + 92} x2={centers[centers.length - 1]} y1={54} y2={78} className={styles.networkLine} />
+<line x1={centers[0]} x2={centers[centers.length - 1]} y1={78} y2={78} className={styles.networkLine} />
+</>
 )}
 {groups.map((g, i) => (
 <g key={g.group}>
-<line x1={centers[i]} x2={centers[i]} y1={64} y2={84} className={styles.networkLine} />
-<rect x={centers[i] - boxW / 2} y={84} width={boxW} height={44} rx={8} className={styles.networkGroupBox} />
-<text x={centers[i]} y={103} textAnchor="middle" className={styles.networkGroupText}>
+{groups.length > 1 && (
+<line x1={centers[i]} x2={centers[i]} y1={78} y2={102} className={styles.networkLine} />
+)}
+<rect x={centers[i] - boxW / 2} y={102} width={boxW} height={48} rx={10} className={styles.networkGroupBox} />
+<text x={centers[i]} y={132} textAnchor="middle" className={styles.networkGroupText}>
 {g.group}
-</text>
-<text x={centers[i]} y={120} textAnchor="middle" className={styles.networkCountText}>
-{g.count}件
 </text>
 </g>
 ))}
@@ -341,26 +347,27 @@ return (
 {/* §2-1 企業基本情報 */}
 <header id="preview-top" className={styles.header}>
 <nav className={styles.breadcrumb} aria-label="パンくずリスト">
+<Link href="/">ホーム</Link>
+<span aria-hidden>›</span>
 <Link href="/companies">企業一覧</Link>
-{data.industryName && (
-<>
-{" / "}
-<span>{data.industryName}</span>
-</>
-)}
+<span aria-hidden>›</span>
+<span aria-current="page">{data.officialName}</span>
 </nav>
 <div className={styles.headerMain}>
 <div className={styles.headerText}>
+<div className={styles.industryRow}>
+{data.industryName && <p className={styles.industryLabel}>{data.industryName}</p>}
+<div className={styles.headerAction}>
+<FavoriteButton companyId={data.id} companyName={data.name} appearance="editorial" />
+</div>
+</div>
 <h1 className={styles.companyName}>{data.officialName}</h1>
 <p className={styles.metaLine}>
-証券コード <span className={styles.code}>{data.code}</span>
-{data.listingsLabel && <>｜{data.listingsLabel}</>}
-{data.industryName && <>｜{data.industryName}</>}
+<span className={styles.code}>{data.code}</span>
+{data.listingsLabel && <><span aria-hidden>/</span>{data.listingsLabel}</>}
+{data.industryName && <><span aria-hidden>/</span>{data.industryName}</>}
 </p>
 {data.description && <p className={styles.description}>{data.description}</p>}
-<div className={styles.headerAction}>
-<FavoriteButton companyId={data.id} companyName={data.name} />
-</div>
 </div>
 </div>
 {data.profile.length > 0 && (
@@ -394,7 +401,7 @@ className={styles.photoFill}
 ))}
 </div>
 <figcaption className={styles.photoCaption}>
-※画像は業界イメージです。同社の設備ではありません。
+※ 画像は業界イメージです。同社の設備ではありません。
 </figcaption>
 </figure>
 )}
@@ -496,8 +503,8 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 )}
 </div>
 
-{/* 事業領域（モック取込 2026-12-07）: 業界構造の工程・分類をカードで並べ、
-当社が置かれた分類を枠＋タグで強調する。写真は分類のイメージ。 */}
+{/* 事業領域（モック取込 2026-12-07）: 業界構造の工程・分類を、モック通り
+文字カードで並べ、当社が置かれた分類を青枠＋ピルタグで強調する。 */}
 {data.images.stages.length > 0 && (
 <section id="preview-work" className={styles.workBand} aria-label="事業領域">
 <div className={styles.sectionHead}>
@@ -505,28 +512,18 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 <span className={styles.sectionPeriod}>{data.industryName}の工程・分類</span>
 </div>
 <div className={styles.workGrid}>
-{data.images.stages.map((stage) => {
-const image = STAGE_IMAGES[stage.key];
-return (
+{data.images.stages.map((stage) => (
 <article key={stage.key} className={stage.placed? `${styles.workCard} ${styles.workCardPlaced}`: styles.workCard}>
-{image && (
-<div className={styles.workPhoto}>
-<Image src={image} alt="" fill placeholder="blur" sizes="(min-width: 768px) 22rem, 50vw" className={styles.photoFill} />
-</div>
-)}
-<div className={styles.workBody}>
-<p className={styles.workTitle}>
-<span>{stage.label}</span>
 {stage.placed && <span className={styles.placedTag}>当社の分類</span>}
-</p>
+<div className={styles.workBody}>
+<p className={styles.workTitle}>{stage.label}</p>
 <p className={styles.workDesc}>{stage.description}</p>
 </div>
 </article>
-);
-})}
+))}
 </div>
 <p className={styles.photoCaption}>
-写真は{data.industryName}の仕事のイメージで、当社の施設・製品ではありません。「当社の分類」は業界の構造の中で当社が置かれた分類です。
+「当社の分類」は、{data.industryName}の構造の中で当社が置かれた分類です。
 </p>
 </section>
 )}

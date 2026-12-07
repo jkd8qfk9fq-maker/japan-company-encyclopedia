@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellRing } from "lucide-react";
+import { Bell, BellRing, Check, Plus } from "lucide-react";
 import { useLocalStore } from "@/hooks/use-local-store";
 import { pushFavoritesIfEntitled } from "@/lib/account-favorites";
 import { favoritesStore, toggleFavorite } from "@/lib/storage/stores";
@@ -13,9 +13,19 @@ import { T } from "@/components/i18n/t";
  * JCE-174: the toggle also sends the new list to the reader's account when they are signed in with
  * an active plan, so the マイ企業図鑑 stays one list across devices.
  */
-export function FavoriteButton({ companyId, companyName }: { companyId: string; companyName: string }) {
+export function FavoriteButton({
+  companyId,
+  companyName,
+  appearance = "default",
+}: {
+  companyId: string;
+  companyName: string;
+  /** Editorial mock form: square outline, serif label, plus/check mark. */
+  appearance?: "default" | "editorial";
+}) {
   const favorites = useLocalStore(favoritesStore);
   const saved = favorites.includes(companyId);
+  const editorial = appearance === "editorial";
 
   return (
     <button
@@ -26,11 +36,20 @@ export function FavoriteButton({ companyId, companyName }: { companyId: string; 
         void pushFavoritesIfEntitled();
       }}
       className={cn(
-        "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors",
+        "inline-flex min-h-11 items-center gap-2 border px-4 text-sm transition-colors",
+        editorial
+          ? "rounded-[0.25rem] font-serif tracking-[0.04em]"
+          : "rounded-full",
         saved ? "border-foreground bg-foreground text-background" : "border-border text-foreground hover:border-foreground",
       )}
     >
-      {saved ? <BellRing className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
+      {editorial ? (
+        saved ? <Check className="size-4" aria-hidden /> : <Plus className="size-4" aria-hidden />
+      ) : saved ? (
+        <BellRing className="size-4" aria-hidden />
+      ) : (
+        <Bell className="size-4" aria-hidden />
+      )}
       {saved ? <T m={{ ja: "フォロー中", en: "Following" }} /> : <T m={{ ja: "フォロー", en: "Follow" }} />}
       <span className="sr-only"><span data-l="ja">：{companyName}（新しい決算をお知らせに表示）</span><span data-l="en">: {companyName} (new earnings shown in notifications)</span></span>
     </button>
