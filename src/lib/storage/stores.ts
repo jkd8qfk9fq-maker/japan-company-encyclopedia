@@ -305,9 +305,15 @@ export type MicroProgress = {
    * answers and lesson days it does hold are carried over untouched.
    */
   concepts: Record<string, ConceptState>;
+  /**
+   * The sector tracks (JCE-229): the day each track was first started and the day its graduation
+   * conditions were first met. Facts of the reader's own practice, like the lesson days beside them;
+   * a record written before JCE-229 has no tracks key and reads as an empty record.
+   */
+  tracks: Record<string, { started: string; completed?: string }>;
 };
 
-const emptyMicroProgress: MicroProgress = { answers: {}, lessons: {}, review: {}, concepts: {} };
+const emptyMicroProgress: MicroProgress = { answers: {}, lessons: {}, review: {}, concepts: {}, tracks: {} };
 
 const parseConceptState = (value: unknown): ConceptState | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -356,7 +362,16 @@ export const microProgressStore = createStore<MicroProgress>(STORAGE_KEYS.microP
       if (parsed) concepts[id] = parsed;
     }
   }
-  return { answers, lessons, review, concepts };
+  const tracks: MicroProgress["tracks"] = {};
+  if (v.tracks && typeof v.tracks === "object") {
+    for (const [id, s] of Object.entries(v.tracks)) {
+      const x = s as { started?: unknown; completed?: unknown };
+      if (typeof x?.started === "string" && DAY.test(x.started)) {
+        tracks[id] = { started: x.started, ...(typeof x.completed === "string" && DAY.test(x.completed) ? { completed: x.completed } : {}) };
+      }
+    }
+  }
+  return { answers, lessons, review, concepts, tracks };
 });
 
 export type MicroAnswerMeta = {
@@ -419,6 +434,26 @@ export function recordMicroLessonDone(lessonId: string): void {
   const current = microProgressStore.get();
   if (current.lessons[lessonId]) return;
   microProgressStore.set({ ...current, lessons: { ...current.lessons, [lessonId]: jstToday() } });
+}
+
+/** Record a sector track's first start (JCE-229). Returns true only for that first start. */
+export function recordTrackStarted(trackId: string): boolean {
+  const current = microProgressStore.get();
+  if (current.tracks[trackId]) return false;
+  microProgressStore.set({ ...current, tracks: { ...current.tracks, [trackId]: { started: jstToday() } } });
+  return true;
+}
+
+/** Record a sector track's graduation (JCE-229). Returns true only the first time it stands. */
+export function recordTrackCompleted(trackId: string): boolean {
+  const current = microProgressStore.get();
+  const state = current.tracks[trackId];
+  if (state?.completed) return false;
+  microProgressStore.set({
+    ...current,
+    tracks: { ...current.tracks, [trackId]: { started: state?.started ?? jstToday(), completed: jstToday() } },
+  });
+  return true;
 }
 
 export const exploreStepsStore = createStore<number>(STORAGE_KEYS.exploreSteps, 0, (value) =>

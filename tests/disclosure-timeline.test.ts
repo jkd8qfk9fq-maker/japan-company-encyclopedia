@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildDisclosures, filingsFromDay } from "../scripts/pipeline/disclosure-timeline.mjs";
+import {
+  buildDisclosures,
+  filingsFromDay,
+  planDisclosureUpdate,
+  todayJst,
+} from "../scripts/pipeline/disclosure-timeline.mjs";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import disclosuresJson from "@/data/disclosures.json";
@@ -79,6 +84,65 @@ describe("buildDisclosures", () => {
     );
     expect(built.acme).toHaveLength(1);
     expect(built.acme[0].docId).toBe("S100BBBB");
+  });
+});
+
+describe("planDisclosureUpdate (JCE-226 automation)", () => {
+  const filing = (docId: string) => ({
+    docId,
+    submittedAt: "2026-12-01",
+    docTypeCode: "180",
+    title: "臨時報告書",
+  });
+  const previous = {
+    source: "EDINET（金融庁）提出書類一覧",
+    generatedAt: "2026-12-06",
+    windowDays: 400,
+    companies: { acme: [filing("S100AAAA")], beta: [filing("S100BBBB")] },
+  };
+  const options = { days: 400, today: "2026-12-07" };
+
+  it("is idempotent: an unchanged map proposes no rewrite, so generatedAt does not churn", () => {
+    const plan = planDisclosureUpdate(previous, structuredClone(previous.companies), options);
+    expect(plan.changed).toBe(false);
+    expect(plan.output).toBeNull();
+    expect(plan.refused).toBeNull();
+    expect(plan.addedFilings).toBe(0);
+    expect(plan.removedFilings).toBe(0);
+  });
+
+  it("writes only when filings actually changed, and counts the difference", () => {
+    const companies = { acme: [filing("S100CCCC"), filing("S100AAAA")], beta: [filing("S100BBBB")] };
+    const plan = planDisclosureUpdate(previous, companies, options);
+    expect(plan.changed).toBe(true);
+    expect(plan.output?.generatedAt).toBe("2026-12-07");
+    expect(plan.addedFilings).toBe(1);
+    expect(plan.removedFilings).toBe(0);
+    expect(plan.companies).toBe(2);
+    expect(plan.filings).toBe(3);
+  });
+
+  it("refuses a collapsed result instead of overwriting the committed data", () => {
+    const plan = planDisclosureUpdate(previous, { acme: [filing("S100AAAA")] }, options);
+    expect(plan.changed).toBe(false);
+    expect(plan.output).toBeNull();
+    expect(plan.refused).toContain("companies 2 -> 1");
+    const forced = planDisclosureUpdate(previous, { acme: [filing("S100AAAA")] }, { ...options, force: true });
+    expect(forced.changed).toBe(true);
+  });
+
+  it("refuses an empty result, and writes a first generation with no previous file", () => {
+    expect(planDisclosureUpdate(previous, {}, options).refused).not.toBeNull();
+    const first = planDisclosureUpdate(null, { acme: [filing("S100AAAA")] }, options);
+    expect(first.changed).toBe(true);
+    expect(first.companiesBefore).toBe(0);
+  });
+});
+
+describe("todayJst", () => {
+  it("is the JST calendar date, not UTC (a 07:00 JST run is yesterday in UTC)", () => {
+    expect(todayJst(new Date("2026-12-07T22:00:00Z"))).toBe("2026-12-08");
+    expect(todayJst(new Date("2026-12-07T14:59:00Z"))).toBe("2026-12-07");
   });
 });
 

@@ -114,7 +114,7 @@ type LessonSpec = {
   minutes: number;
   body: string[];
   /** Question slots, filled in order. A pool/lesson slot takes questions of a kind; an authored slot names one structure question. */
-  slots: ({ from: "pool" | "lesson"; kind: string; count: number } | { from: "authored"; questionId: string })[];
+  slots: ({ from: "pool" | "lesson"; kind: string; count: number; fallbacks?: string[] } | { from: "authored"; questionId: string })[];
 };
 
 /**
@@ -943,9 +943,15 @@ export const REVIEW_POOL_PER_KIND = 10;
  * the pool is fixed for a given build and small enough to serve beside the course. A question the
  * course bound is never repeated here: the course itself is the session's other supply.
  */
-export function buildReviewPool(pool: QuizQuestion[], lessonPool: LessonQuestion[], course: MicroUnit[]): MicroQuestion[] {
+export function buildReviewPool(pool: QuizQuestion[], lessonPool: LessonQuestion[], course: MicroUnit[], tracks: SectorTrack[] = []): MicroQuestion[] {
   const bound = new Set<string>();
   for (const unit of course) for (const lesson of unit.lessons) for (const q of lesson.questions) bound.add(q.id);
+  // Sector-track questions (JCE-229) join the review universe whole: a track answer enters the same
+  // review queue as a course answer, so the session must be able to serve the question itself when it
+  // comes due, and the track's companies stay in the variation supply after graduation (design §2.4).
+  // They are excluded from the per-kind picks below so no question appears twice in the file.
+  const trackQuestions = tracks.flatMap((track) => track.lessons.flatMap((lesson) => lesson.questions));
+  for (const q of trackQuestions) bound.add(q.id);
 
   const out: MicroQuestion[] = [];
   const takeKind = (source: (QuizQuestion | LessonQuestion)[], convert: (q: never) => MicroQuestion) => {
@@ -980,5 +986,241 @@ export function buildReviewPool(pool: QuizQuestion[], lessonPool: LessonQuestion
     const q = fromAuthored(authored.id);
     if (q) out.push(q);
   }
+  out.push(...trackQuestions);
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sector tracks (JCE-229, design phase 3): the same readings, practised inside one sector.
+//
+// The trial runs two tracks — retail and IT, the two sectors whose registered companies and segment
+// data are thick enough for five lessons of three questions (measured 2026-12-05: retail 311 released
+// companies, IT 532). A track is five lessons in the design's fixed shape: meet the sector's companies
+// (T1), the places where its tables take their shape (T2), one reading repeated across three companies
+// (T3), comparisons inside the sector (T4), and a capstone on companies the track has not used yet
+// (T5). The questions are the pools' own, filtered to the sector and bound after the main course, so
+// no question is bound twice and every figure keeps its citation and period. A slot whose kind the
+// sector's pool cannot fill falls to its named fallback kinds — the lesson stays three questions
+// rather than shrinking, and never pads with a written question.
+//
+// Retail's quarterly records are thin (72 of 311 companies; 190 more hold an interim half only), so
+// the retail T2 reads the year's movement through the pool's quarterly question, whose generator
+// already substitutes the interim half (中間期, from the 半期報告書) where no quarter is held
+// (src/lib/quarterly.ts). The lesson prose says so, so a 中間期 label in the explanation is expected,
+// not a surprise.
+//
+// The prose states no sector fact: it teaches where to look and how to compare, in general terms.
+// Every company fact a reader meets arrives inside a generated question, from the entries, with its
+// source — the same rule the main course keeps.
+
+export type SectorTrack = {
+  /** The sector's industry id — also the track's route segment (/learn/track/<id>). */
+  id: string;
+  title: string;
+  intro: string;
+  lessons: MicroLesson[];
+};
+
+type TrackSpec = { id: string; title: string; intro: string; lessons: LessonSpec[] };
+
+const RETAIL_TRACK: TrackSpec = {
+  id: "retail",
+  title: "小売の読み方トラック",
+  intro: "小売の会社の決算だけを使って、本編の読み方を一巡するトラックです。何を売っている会社か、売上の内訳と利益率、そして中間期の数字まで——同じセクターの会社で繰り返すことで、読み方の型が定着します。問題はすべて、登録企業の印字値と事業の説明から作られています。",
+  lessons: [
+    {
+      id: "retail-track-meet",
+      title: "小売の会社と出会う",
+      minutes: 5,
+      body: [
+        "トラックの最初は、会社と出会うところからです。事業の説明から、その会社が何を売っているかを見分け、2社の売上の大きさを比べます。",
+        "同じ「小売」という分類の中でも、売っているものも大きさも会社ごとに違います。分類の名前で決めつけず、1社ずつ事業の言葉を読むのが、このトラックの出発点です。",
+      ],
+      slots: [
+        { from: "pool", kind: "describe", count: 2, fallbacks: ["revenue"] },
+        { from: "pool", kind: "revenue", count: 1, fallbacks: ["describe"] },
+      ],
+    },
+    {
+      id: "retail-track-form",
+      title: "内訳・利益率・中間期を見る",
+      minutes: 6,
+      body: [
+        "小売の会社を読むときの3つの場所を確かめます。売上の内訳（いちばん大きな事業はどれか）、利益率の変化（額と割合は別のことを語ります）、そして年の途中の動きです。",
+        "年の途中の動きは、四半期の数字で読むのが基本ですが、四半期の記録を持たない会社では、中間期（半期報告書の半年分の数字）で代替します。解説に「中間期」と出てきたら、それは半期の累計を前年の同じ時期と比べた数字です。比べる相手が前年の同じ時期である点は、四半期でも中間期でも同じです。",
+      ],
+      slots: [
+        { from: "lesson", kind: "segment-top", count: 1, fallbacks: ["segment-driver", "relation-stages"] },
+        { from: "lesson", kind: "margin-shift", count: 1, fallbacks: ["relation-stages"] },
+        { from: "pool", kind: "quarterly", count: 1, fallbacks: ["revenue", "segment"] },
+      ],
+    },
+    {
+      id: "retail-track-repeat",
+      title: "同じ読みを3社で繰り返す：利益率の変化",
+      minutes: 6,
+      body: [
+        "ここでは、利益率の変化の読みを、小売の3社で繰り返します。利益の額が増えても、売上がそれ以上に伸びれば利益率は下がります。額と割合を分けて読む型を、会社を替えて3回使います。",
+        "同じ読みを別の会社で使うことが、定着の仕組みです。1社で分かったつもりでも、会社が変わると手が止まる場所が出てきます。その場所が、次の復習の材料になります。",
+      ],
+      slots: [{ from: "lesson", kind: "margin-shift", count: 3, fallbacks: ["relation-stages", "growth-revenue"] }],
+    },
+    {
+      id: "retail-track-compare",
+      title: "小売の中で比べる",
+      minutes: 6,
+      body: [
+        "セクターの中の比較です。いちばん大きな事業が売上に占める割合、売上の大きさ、そして利益の増減が売上の増減と利益率の変化のどちらで動いたか——3つの比べ方を、小売の会社同士で確かめます。",
+        "比べるときは、同じ期の数字同士を並べ、計算値には式が付いていることを確認します。順位を付けるためではなく、会社の姿の違いを読むための比較です。",
+      ],
+      slots: [
+        { from: "pool", kind: "segment", count: 1, fallbacks: ["revenue"] },
+        { from: "pool", kind: "revenue", count: 1, fallbacks: ["describe"] },
+        { from: "pool", kind: "decompose", count: 1, fallbacks: ["segment", "revenue"] },
+      ],
+    },
+    {
+      id: "retail-track-capstone",
+      title: "卒業演習：初めての会社で通して読む",
+      minutes: 7,
+      body: [
+        "仕上げは、このトラックでまだ出会っていない小売の会社で、3つの読みを通して問います。どの事業が全体を動かしたか、投資とお金の流れはどう関係しているか、どの段が利益を動かしたか。",
+        "初めての会社でも同じ順序で読めること——それがこのトラックの卒業の形です。卒業の条件は、この演習で3問中2問以上と、トラックで使った読み方の定着です。条件の進み具合はトラックのページに表示されます。",
+      ],
+      slots: [
+        { from: "lesson", kind: "segment-driver", count: 1, fallbacks: ["segment-top"] },
+        { from: "lesson", kind: "cf-investment", count: 1, fallbacks: ["detail-depreciation", "relation-net-assets"] },
+        { from: "lesson", kind: "stage-driver", count: 1, fallbacks: ["margin-shift", "relation-stages"] },
+      ],
+    },
+  ],
+};
+
+const IT_TRACK: TrackSpec = {
+  id: "it",
+  title: "IT・ソフトウェアの読み方トラック",
+  intro: "IT・ソフトウェアの会社の決算だけを使って、本編の読み方を一巡するトラックです。何を売っている会社か、表の様式と物差し、売上の内訳と利益率——同じセクターの会社で繰り返すことで、読み方の型が定着します。問題はすべて、登録企業の印字値と事業の説明から作られています。",
+  lessons: [
+    {
+      id: "it-track-meet",
+      title: "IT・ソフトウェアの会社と出会う",
+      minutes: 5,
+      body: [
+        "トラックの最初は、会社と出会うところからです。事業の説明から、その会社が何を売っているかを見分け、2社の売上の大きさを比べます。",
+        "同じ「IT・ソフトウェア」という分類の中でも、売っているものも大きさも会社ごとに違います。分類の名前で決めつけず、1社ずつ事業の言葉を読むのが、このトラックの出発点です。",
+      ],
+      slots: [
+        { from: "pool", kind: "describe", count: 2, fallbacks: ["revenue"] },
+        { from: "pool", kind: "revenue", count: 1, fallbacks: ["describe"] },
+      ],
+    },
+    {
+      id: "it-track-form",
+      title: "様式・内訳・利益率を見る",
+      minutes: 6,
+      body: [
+        "表の形を読む場所を確かめます。行の名前が教える物差し（連結か単体か、どの会計基準か）、売上の内訳（いちばん大きな事業はどれか）、そして利益率の変化です。",
+        "物差しが違う表同士をそのまま比べると、増減の理由を取り違えます。まず行の名前で物差しを確認し、それから内訳と割合を読む——この順序を、このセクターの会社の表で確かめます。",
+      ],
+      slots: [
+        { from: "lesson", kind: "label-reading", count: 1, fallbacks: ["relation-stages"] },
+        { from: "lesson", kind: "segment-top", count: 1, fallbacks: ["segment-driver", "relation-stages"] },
+        { from: "lesson", kind: "margin-shift", count: 1, fallbacks: ["relation-stages"] },
+      ],
+    },
+    {
+      id: "it-track-repeat",
+      title: "同じ読みを3社で繰り返す：利益率の変化",
+      minutes: 6,
+      body: [
+        "ここでは、利益率の変化の読みを、IT・ソフトウェアの3社で繰り返します。利益の額が増えても、売上がそれ以上に伸びれば利益率は下がります。額と割合を分けて読む型を、会社を替えて3回使います。",
+        "同じ読みを別の会社で使うことが、定着の仕組みです。1社で分かったつもりでも、会社が変わると手が止まる場所が出てきます。その場所が、次の復習の材料になります。",
+      ],
+      slots: [{ from: "lesson", kind: "margin-shift", count: 3, fallbacks: ["relation-stages", "growth-revenue"] }],
+    },
+    {
+      id: "it-track-compare",
+      title: "IT・ソフトウェアの中で比べる",
+      minutes: 6,
+      body: [
+        "セクターの中の比較です。いちばん大きな事業が売上に占める割合、売上の大きさ、そして利益の増減が売上の増減と利益率の変化のどちらで動いたか——3つの比べ方を、同じセクターの会社同士で確かめます。",
+        "比べるときは、同じ期の数字同士を並べ、計算値には式が付いていることを確認します。順位を付けるためではなく、会社の姿の違いを読むための比較です。",
+      ],
+      slots: [
+        { from: "pool", kind: "segment", count: 1, fallbacks: ["revenue"] },
+        { from: "pool", kind: "revenue", count: 1, fallbacks: ["describe"] },
+        { from: "pool", kind: "decompose", count: 1, fallbacks: ["segment", "revenue"] },
+      ],
+    },
+    {
+      id: "it-track-capstone",
+      title: "卒業演習：初めての会社で通して読む",
+      minutes: 7,
+      body: [
+        "仕上げは、このトラックでまだ出会っていないIT・ソフトウェアの会社で、3つの読みを通して問います。どの事業が全体を動かしたか、投資とお金の流れはどう関係しているか、どの段が利益を動かしたか。",
+        "初めての会社でも同じ順序で読めること——それがこのトラックの卒業の形です。卒業の条件は、この演習で3問中2問以上と、トラックで使った読み方の定着です。条件の進み具合はトラックのページに表示されます。",
+      ],
+      slots: [
+        { from: "lesson", kind: "segment-driver", count: 1, fallbacks: ["segment-top"] },
+        { from: "lesson", kind: "cf-investment", count: 1, fallbacks: ["detail-depreciation", "relation-net-assets"] },
+        { from: "lesson", kind: "stage-driver", count: 1, fallbacks: ["margin-shift", "relation-stages"] },
+      ],
+    },
+  ],
+};
+
+const TRACK_SPECS: TrackSpec[] = [RETAIL_TRACK, IT_TRACK];
+
+/** Every sector track id, derived from the specs — the static export's generateStaticParams reads this. */
+export const SECTOR_TRACK_IDS: string[] = TRACK_SPECS.map((t) => t.id);
+
+/** The public reading catalogue of the tracks: titles, introductions and lesson prose, never questions. */
+export const SECTOR_TRACK_CATALOG: { id: string; title: string; intro: string; lessons: { id: string; title: string; minutes: number; body: string[] }[] }[] =
+  TRACK_SPECS.map((track) => ({
+    id: track.id,
+    title: track.title,
+    intro: track.intro,
+    lessons: track.lessons.map((spec) => ({ id: spec.id, title: spec.title, minutes: spec.minutes, body: spec.body })),
+  }));
+
+/**
+ * Bind the sector tracks to the pools, after the main course: a question the course bound is never
+ * reused here, and no question serves two track lessons. Within a track, companies are not repeated
+ * while the sector's pool can supply a fresh one — which is also what makes the capstone's companies
+ * unseen, as the design asks. The binding is a pure function of the pools, like the course's.
+ */
+export function buildSectorTracks(pool: QuizQuestion[], lessonPool: LessonQuestion[], course: MicroUnit[]): SectorTrack[] {
+  const used = new Set<string>();
+  for (const unit of course) for (const lesson of unit.lessons) for (const q of lesson.questions) used.add(q.id);
+
+  return TRACK_SPECS.map((track) => {
+    const usedCompanies = new Set<string>();
+    const lessons = track.lessons.map((spec): MicroLesson => {
+      const questions: MicroQuestion[] = [];
+      for (const slot of spec.slots) {
+        if (slot.from === "authored") continue; // tracks practise on the sector's companies only
+        let remaining = slot.count;
+        for (const kind of [slot.kind, ...(slot.fallbacks ?? [])]) {
+          if (remaining <= 0) break;
+          const source: (QuizQuestion | LessonQuestion)[] =
+            slot.from === "pool" ? pool.filter((q) => q.kind === kind && q.industry === track.id) : lessonPool.filter((q) => q.kind === kind && q.industry === track.id);
+          const companyOf = (q: QuizQuestion | LessonQuestion) => (slot.from === "pool" ? (q as QuizQuestion).answer : (q as LessonQuestion).companyId);
+          // Fresh companies first, then any company the pool still offers.
+          for (const freshOnly of [true, false]) {
+            for (const q of source) {
+              if (remaining <= 0) break;
+              if (used.has(q.id)) continue;
+              if (freshOnly && usedCompanies.has(companyOf(q))) continue;
+              used.add(q.id);
+              usedCompanies.add(companyOf(q));
+              questions.push(slot.from === "pool" ? fromPool(q as QuizQuestion) : fromLesson(q as LessonQuestion));
+              remaining -= 1;
+            }
+          }
+        }
+      }
+      return { id: spec.id, title: spec.title, minutes: spec.minutes, body: spec.body, guide: [], questions };
+    });
+    return { id: track.id, title: track.title, intro: track.intro, lessons };
+  });
 }

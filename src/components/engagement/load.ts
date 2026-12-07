@@ -2,7 +2,7 @@
 
 import type { ConnectionsData, QuizQuestion, UpdatesData } from "@/lib/engagement-data";
 import type { LearnStep } from "@/lib/learn-course";
-import type { MicroUnit, MicroQuestion } from "@/lib/micro-lessons";
+import type { MicroUnit, MicroQuestion, SectorTrack } from "@/lib/micro-lessons";
 import type { PredictionData } from "@/lib/predictions";
 
 // Not imported from lib/site: that module resolves SITE_URL, which only the server has.
@@ -30,4 +30,5 @@ export const loadQuiz = () => load<QuizQuestion[]>("/quiz.json");
 export const loadLearn = () => load<LearnStep[]>("/learn.json");
 export const loadLessons = () => load<MicroUnit[]>("/lessons.json");
 export const loadReviewPool = () => load<MicroQuestion[]>("/review-pool.json");
+export const loadSectorTracks = () => load<SectorTrack[]>("/sector-tracks.json");
 export const loadPredictions = () => load<PredictionData>("/predictions.json");

@@ -27,7 +27,7 @@ const q = (over: Partial<MicroQuestion> & { id: string }): MicroQuestion => ({
   ...over,
 });
 
-const progress = (over: Partial<MicroProgress>): MicroProgress => ({ answers: {}, lessons: {}, review: {}, concepts: {}, ...over });
+const progress = (over: Partial<MicroProgress>): MicroProgress => ({ answers: {}, lessons: {}, review: {}, concepts: {}, tracks: {}, ...over });
 
 describe("concept mapping", () => {
   it("maps generated kinds to their concept, and authored questions by id", () => {

@@ -15,15 +15,17 @@ import {
   nodeStates,
   nextLessonId,
   pointsBreakdown,
+  trackProgress,
+  tracksUnlocked,
   unitFraction,
   unitStyle,
   type NodeState,
 } from "@/lib/learning-ui";
-import type { MicroLesson, MicroUnit } from "@/lib/micro-lessons";
+import type { MicroLesson, MicroUnit, SectorTrack } from "@/lib/micro-lessons";
 import { METRIC_LABELS, verifyPrediction, type PredictionData } from "@/lib/predictions";
 import { dueReviewIds } from "@/lib/review-queue";
 import { jstToday, microProgressStore, predictionsStore, quizStore } from "@/lib/storage/stores";
-import { loadLessons, loadPredictions } from "./load";
+import { loadLessons, loadPredictions, loadSectorTracks } from "./load";
 import { ProgressRing } from "./learn-ui";
 
 /**
@@ -40,6 +42,7 @@ const OFFSETS = [0, 30, 52, 30, 0];
 
 export function MicroLessons() {
   const [units, setUnits] = useState<MicroUnit[] | null>(null);
+  const [tracks, setTracks] = useState<SectorTrack[]>([]);
   const [predData, setPredData] = useState<PredictionData | null>(null);
   const [failed, setFailed] = useState(false);
   const progress = useLocalStore(microProgressStore);
@@ -51,6 +54,9 @@ export function MicroLessons() {
 
   useEffect(() => {
     loadLessons().then(setUnits, () => setFailed(true));
+    // The sector shelf (JCE-229) is an addition to the path, never a gate on it: if the tracks fail
+    // to load, the shelf simply does not appear and the course stands as before.
+    loadSectorTracks().then(setTracks, () => setTracks([]));
     loadPredictions().then(setPredData, () => setPredData(null));
   }, []);
 
@@ -63,6 +69,7 @@ export function MicroLessons() {
   // Only questions the current course still asks can come back in the review player, so only those are
   // counted as due — the queue in the store can hold ids an earlier course version left behind (M4).
   const questionIds = courseQuestionIds(units);
+  for (const track of tracks) for (const lesson of track.lessons) for (const q of lesson.questions) questionIds.add(q.id);
   const dueCount = dueReviewIds(progress.review, today).filter((id) => questionIds.has(id)).length;
   const nextLesson = units.flatMap((u) => u.lessons).find((l) => l.id === nextId) ?? null;
 
@@ -187,6 +194,49 @@ export function MicroLessons() {
           </section>
         );
       })}
+
+
+      {tracks.length > 0 && (
+        <section aria-label="セクターで学ぶ" className="mt-12">
+          <h3 className="text-xl font-bold" style={{ color: LEARN.navy }}>セクターで学ぶ</h3>
+          <p className="mt-1 text-sm leading-6" style={{ color: LEARN.muted }}>
+            {tracksUnlocked(units, progress)
+              ? "同じ読み方を、1つのセクターの会社だけで一巡するトラックです。5レッスンで、卒業演習はまだ出会っていない会社で問います。"
+              : "同じ読み方を、1つのセクターの会社だけで一巡するトラックです。単元「会社と出会う」を終えると開きます。"}
+          </p>
+          <ul className="mt-4 grid gap-2.5">
+            {tracks.map((track, ti) => {
+              const state = trackProgress(track, progress);
+              const completedDay = progress.tracks[track.id]?.completed;
+              const style = unitStyle(ti);
+              return (
+                <li key={track.id}>
+                  <Link
+                    href={`/learn/track/${track.id}`}
+                    className="flex min-h-14 items-center gap-3 rounded-2xl border-2 px-4 py-3"
+                    style={{ borderColor: LEARN.line, backgroundColor: "#fff" }}
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: style.main }} aria-hidden>
+                      {completedDay ? <Check className="size-5" /> : `${state.doneLessons}/${state.totalLessons}`}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold" style={{ color: LEARN.navy }}>{track.title}</span>
+                      <span className="figures block text-xs leading-5" style={{ color: LEARN.muted }}>
+                        {completedDay
+                          ? `${completedDay} に卒業しました`
+                          : state.doneLessons > 0
+                            ? `レッスン ${state.doneLessons}／${state.totalLessons} 完了 ・ 読み方の定着 ${state.conceptsMastered}／${state.conceptsTotal}`
+                            : "5レッスン ・ 各3問"}
+                      </span>
+                    </span>
+                    <ChevronRight className="size-5 shrink-0" style={{ color: LEARN.muted }} aria-hidden />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {predictions.length > 0 && (
         <section aria-label="予測の検証" className="mt-12">

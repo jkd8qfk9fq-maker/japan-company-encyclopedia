@@ -1,5 +1,6 @@
 import { weekEnd, weekStart } from "@/lib/jst-dates";
-import type { MicroLesson, MicroUnit } from "@/lib/micro-lessons";
+import type { MicroLesson, MicroUnit, SectorTrack } from "@/lib/micro-lessons";
+import { conceptOfQuestion } from "@/lib/review-concepts";
 import type { MicroProgress } from "@/lib/storage/stores";
 
 /**
@@ -150,6 +151,55 @@ export function unitFraction(unit: MicroUnit, progress: MicroProgress): { done: 
 export function courseFraction(units: MicroUnit[], progress: MicroProgress): { done: number; total: number } {
   const parts = units.map((u) => unitFraction(u, progress));
   return { done: parts.reduce((s, p) => s + p.done, 0), total: parts.reduce((s, p) => s + p.total, 0) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sector tracks (JCE-229, design §2.3–§2.4). A track opens once the entry unit (会社と出会う, the main
+// course's lowest rung) is finished. Graduation is two facts together: every reading the track's
+// questions practise has settled (定着, the concept layer's own judgement — the same concept map the
+// main course feeds), and the capstone lesson's three questions were answered with at least two
+// correct on the first answers the record keeps. Nothing here scores a company or combines concepts
+// into a grade; the display is counts of the reader's own practice (JCE-083).
+
+export type TrackProgress = {
+  doneLessons: number;
+  totalLessons: number;
+  /** Correct first answers in the capstone (last) lesson, and how many it asks. */
+  capstoneCorrect: number;
+  capstoneTotal: number;
+  /** Concepts the track practises, and how many of them have settled. */
+  conceptsMastered: number;
+  conceptsTotal: number;
+  graduated: boolean;
+};
+
+export function trackProgress(track: SectorTrack, progress: MicroProgress): TrackProgress {
+  const capstone = track.lessons.at(-1);
+  const capstoneCorrect = capstone ? capstone.questions.filter((q) => progress.answers[q.id]?.correct).length : 0;
+  const conceptIds = new Set<string>();
+  for (const lesson of track.lessons)
+    for (const q of lesson.questions) {
+      const concept = conceptOfQuestion(q);
+      if (concept) conceptIds.add(concept.id);
+    }
+  const conceptsMastered = [...conceptIds].filter((id) => progress.concepts[id]?.mastered).length;
+  return {
+    doneLessons: track.lessons.filter((l) => lessonDone(l, progress)).length,
+    totalLessons: track.lessons.length,
+    capstoneCorrect,
+    capstoneTotal: capstone?.questions.length ?? 0,
+    conceptsMastered,
+    conceptsTotal: conceptIds.size,
+    graduated: conceptIds.size > 0 && conceptsMastered === conceptIds.size && capstoneCorrect >= 2,
+  };
+}
+
+/** The entry unit whose completion opens the sector tracks (design §2.3: レベル1修了）. */
+export const TRACK_UNLOCK_UNIT_ID = "meeting-companies";
+
+export function tracksUnlocked(units: MicroUnit[], progress: MicroProgress): boolean {
+  const unit = units.find((u) => u.id === TRACK_UNLOCK_UNIT_ID);
+  return Boolean(unit && unit.lessons.length > 0 && unit.lessons.every((l) => lessonDone(l, progress)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

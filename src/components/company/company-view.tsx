@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { companyRepository, disclosureRepository, headquartersRepository, websiteRepository } from "@/lib/repositories";
+import { announcementRepository, brandCatalogRepository, companyRepository, disclosureRepository, headquartersRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -30,6 +30,8 @@ import { QuarterlySection } from "./quarterly-section";
 import { PremiumGate } from "./premium-gate";
 import { HistoryTimeline } from "./history-timeline";
 import { DisclosureTimeline } from "./disclosure-timeline";
+import { BrandCatalog } from "./brand-catalog";
+import { CompanyAnnouncements } from "./company-announcements";
 import { PerspectivesSection } from "./perspectives-section";
 import { RelatedCompanies, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
 import { SectionTabs, type SectionLink } from "@/components/navigation/section-tabs";
@@ -98,6 +100,10 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const prediction = predictionDataFor(company, { explain: true });
   // 開示 (JCE-225): recent EDINET filings from the generated list; empty when none fall in the window.
   const disclosures = await disclosureRepository.list(company.id);
+  // 事業・ブランド (JCE-227): pages from the company's own site; empty when none qualify.
+  const brandCatalog = await brandCatalogRepository.list(company.id);
+  // 企業の発表 (JCE-227 stage 3): headlines from the company's own site; null when none qualify.
+  const announcements = await announcementRepository.get(company.id);
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
   const tieKindCounts = new Map<RelationshipKind, number>();
@@ -115,6 +121,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(company.perspectives ? [{ id: "perspectives", label: <T m={{ ja: "戦略と強み", en: "Strategy and strengths" }} /> }] : []),
     { id: "financials", label: <T m={{ ja: "財務", en: "Financials" }} /> },
     ...(disclosures.length > 0 ? [{ id: "disclosures", label: <T m={{ ja: "開示", en: "Filings" }} /> }] : []),
+    ...(brandCatalog.length > 0 ? [{ id: "brand-catalog", label: <T m={{ ja: "ブランド", en: "Brands" }} /> }] : []),
+    ...(announcements ? [{ id: "announcements", label: <T m={{ ja: "発表", en: "Announcements" }} /> }] : []),
     ...(company.history.length > 0 ? [{ id: "history", label: <T m={{ ja: "歴史", en: "History" }} /> }] : []),
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
     ...(company.sources.length > 0 ? [{ id: "sources", label: <T m={{ ja: "出典", en: "Sources" }} /> }] : []),
@@ -357,6 +365,28 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           lead={<T m={{ ja: "この会社がEDINETに提出した書類を新しい順に並べています。書類名は提出時の表示のままで、選ぶと原文PDFが開きます。", en: "Documents this company has filed on EDINET, newest first. Titles are shown as filed; select one to open the original PDF." }} />}
         >
           <DisclosureTimeline disclosures={disclosures} generatedAt={await disclosureRepository.generatedAt()} />
+        </CompanySection>
+      )}
+
+      {brandCatalog.length > 0 && (
+        <CompanySection
+          id="brand-catalog"
+          eyebrow="Official site"
+          title={<T m={{ ja: "事業・ブランド（公式サイト）", en: "Business and brands (official site)" }} />}
+          lead={<T m={{ ja: "公式サイトが事業・ブランド・サービスとして載せているページです。ページ名と説明文は公式サイトの表示のままで、選ぶと公式サイトの各ページが開きます。", en: "Pages the official website lists under its business, brands and services. Names and descriptions are shown as the site prints them; select one to open that page." }} />}
+        >
+          <BrandCatalog items={brandCatalog} generatedAt={await brandCatalogRepository.generatedAt()} />
+        </CompanySection>
+      )}
+
+      {announcements && (
+        <CompanySection
+          id="announcements"
+          eyebrow="Official site"
+          title={<T m={{ ja: "企業の発表（公式サイト）", en: "Company announcements (official site)" }} />}
+          lead={<T m={{ ja: "公式サイトに載った発表の見出しを新しい順に並べています。見出しは公式サイトの表示のままで、選ぶと公式サイトの各発表が開きます。", en: "Headlines of announcements on the official website, newest first. Headlines are shown as the site prints them; select one to open that announcement." }} />}
+        >
+          <CompanyAnnouncements announcements={announcements} generatedAt={await announcementRepository.generatedAt()} />
         </CompanySection>
       )}
 
