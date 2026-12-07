@@ -1554,3 +1554,121 @@
   .stickyBar { flex-wrap: nowrap; }
   .stickyBar .modeTab { padding-inline: 0.5rem; font-size: 0.75rem; white-space: nowrap; }
 }
+
+/* --- Header photograph + industry position map (operator instruction
+   2026-12-08) ---
+   The industry photograph sits behind the company-name block so the industry
+   reads at a glance. This overrides the standing principle against photo
+   headers with overlaid type, by explicit instruction; readability is kept
+   by a dark navy overlay (alpha 0.80 -> 0.68 -> 0.86) under always-white
+   type. Measured worst case (pure-white photograph): white type at the
+   weakest overlay point is 6.6:1, above WCAG AA, in both colour modes —
+   the hero does not follow the page mode. */
+.hero {
+  position: relative;
+  margin-top: 0;
+  margin-inline: -1rem;
+  overflow: hidden;
+  background: #041224;
+  color: #fff;
+}
+@media (min-width: 768px) {
+  .hero { margin-inline: -2rem; }
+}
+.heroPhoto {
+  object-fit: cover;
+  object-position: center 38%;
+  filter: saturate(0.72) brightness(0.88);
+}
+.heroOverlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(4, 18, 36, 0.8) 0%,
+    rgba(4, 18, 36, 0.68) 52%,
+    rgba(4, 18, 36, 0.86) 100%
+  );
+}
+.heroContent {
+  position: relative;
+  padding: 1.375rem 1rem 1.125rem;
+  text-shadow: 0 1px 12px rgba(2, 10, 22, 0.55);
+}
+@media (min-width: 768px) {
+  .heroContent { padding: 2.25rem 2rem 1.5rem; }
+}
+.hero .industryRow { margin-top: 0; }
+.hero .industryLabel { color: #fff; }
+.hero .companyName { color: #fff; }
+.hero .metaLine {
+  color: rgba(255, 255, 255, 0.92);
+  border-bottom-color: rgba(255, 255, 255, 0.35);
+}
+.hero .description { color: #fff; }
+.hero .headerAction button {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(4, 18, 36, 0.45);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+.heroCaption {
+  margin-top: 0.875rem;
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: none;
+}
+
+/* Industry position mini-map: every structure category of the primary
+   industry as a small chip, this company's category filled — where the
+   company sits in its industry, readable in one glance. Mechanical from the
+   registered placement only; no rank, no score. */
+.positionMap {
+  margin-top: 1.125rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  padding-top: 0.75rem;
+}
+.positionMapLabel {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.85);
+}
+.positionChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+.positionChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  padding: 0.1875rem 0.625rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(4, 18, 36, 0.35);
+  backdrop-filter: blur(4px);
+}
+.positionChipPlaced {
+  border-color: var(--chart-revenue);
+  background: var(--chart-revenue);
+  color: #fff;
+  font-weight: 600;
+}
+.positionHere {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  padding: 0 0.4375rem;
+  font-size: 0.625rem;
+  line-height: 1.7;
+}
+.hero .metaLine .code { color: inherit; }

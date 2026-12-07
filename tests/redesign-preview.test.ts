@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companyRepository } from "@/lib/repositories";
 import { buildPreviewData } from "@/components/company/redesign-preview/preview-data";
+import { INDUSTRY_IMAGE_POOLS, pickIndustryImage } from "@/assets/industries/variants";
 
 /**
  * The company-detail redesign preview (operator spec 2026-12-07) is built from
@@ -64,5 +65,25 @@ describe("buildPreviewData", () => {
     expect(data.profile[0].value).toBe("1937年");
     expect(data.humanCapital?.employeesConsolidated).toBe(390927);
     expect(data.financials?.revenueLabel).toBe("営業収益");
+  });
+
+});
+
+describe("industry image pools", () => {
+  it("holds the industry photograph plus its category photographs, 119 in total", () => {
+    const total = Object.values(INDUSTRY_IMAGE_POOLS).reduce((n, pool) => n + pool.length, 0);
+    expect(total).toBe(119);
+    expect(INDUSTRY_IMAGE_POOLS.electronics.length).toBe(7);
+    expect(INDUSTRY_IMAGE_POOLS.automotive.length).toBe(6);
+  });
+
+  it("picks deterministically by company id and spreads across the pool", () => {
+    expect(pickIndustryImage("electronics", "yokogawa-electric")).toBe(
+      pickIndustryImage("electronics", "yokogawa-electric"),
+    );
+    const picks = new Set(
+      Array.from({ length: 60 }, (_, i) => pickIndustryImage("electronics", `company-${i}`).src),
+    );
+    expect(picks.size).toBeGreaterThan(3);
   });
 });

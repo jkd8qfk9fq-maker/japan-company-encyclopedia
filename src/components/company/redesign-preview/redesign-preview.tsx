@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { INDUSTRY_IMAGES} from "@/assets/industries";
+import { pickIndustryImage} from "@/assets/industries/variants";
 import { useEffect, useRef, useState} from "react";
 import { currentSectionIndex} from "@/lib/scrollspy";
 import { FavoriteButton} from "@/components/company/favorite-button";
@@ -20,11 +21,20 @@ import styles from "./redesign-preview.module.css";
 * legend swatch is the same token as the bar. The mode tabs reorder the lead
 * group and swap the summary strip; all sections stay on the page in both modes.
 * Photographs (operator request 2026-12-07) are the existing industry images
-* only — the kind of work, never this company's site or product — placed beside
-* the text with an イメージ caption, never under overlaid type, and never in the
-* chart/table sections where they would compete with the figures. The mock
+* only — the kind of work, never this company's site or product — and never in
+* the chart/table sections where they would compete with the figures. The mock
 * fidelity pass (same day) makes 事業領域 a text-card grid like the mock and
 * keeps photographs in the full-width header and network thumbnails.
+*
+* Header photograph (operator instruction 2026-12-08): the industry photograph
+* now sits behind the company name block so the industry reads at a glance,
+* with the structure-category mini-map marking where this company sits. This
+* overrides the standing design principle against photo headers with overlaid
+* type, by the operator's explicit instruction; readability is kept by a dark
+* navy overlay whose weakest point still holds white type above WCAG AA
+* against a pure-white photograph, in both colour modes. The header image is
+* picked deterministically by company id from the primary industry's pool
+* (src/assets/industries/variants.ts).
 */
 
 type Mode = "job" | "investor";
@@ -353,8 +363,23 @@ return (
 <span aria-hidden>›</span>
 <span aria-current="page">{data.officialName}</span>
 </nav>
-<div className={styles.headerMain}>
-<div className={styles.headerText}>
+<div className={styles.hero}>
+{data.images.industries.length > 0 && (
+<Image
+src={pickIndustryImage(
+(data.images.industries.find((i) => i.primary)?? data.images.industries[0]).id,
+data.id,
+data.images.stages.filter((st) => st.placed).map((st) => st.key),
+)}
+alt=""
+fill
+placeholder="blur"
+sizes="(min-width: 768px) 100vw, 100vw"
+className={styles.heroPhoto}
+/>
+)}
+<div className={styles.heroOverlay} aria-hidden />
+<div className={styles.heroContent}>
 <div className={styles.industryRow}>
 {data.industryName && <p className={styles.industryLabel}>{data.industryName}</p>}
 <div className={styles.headerAction}>
@@ -368,6 +393,33 @@ return (
 {data.industryName && <><span aria-hidden>/</span>{data.industryName}</>}
 </p>
 {data.description && <p className={styles.description}>{data.description}</p>}
+{data.images.stages.length > 0 && (
+<div
+className={styles.positionMap}
+role="img"
+aria-label={`${data.industryName}の工程・分類の中で、当社が置かれた分類は${data.images.stages.filter((st) => st.placed).map((st) => st.label).join("、") || "未登録"}です。`}
+>
+<p className={styles.positionMapLabel}>
+{data.industryName}の工程・分類の中で当社の位置
+</p>
+<ul className={styles.positionChips}>
+{data.images.stages.map((stage) => (
+<li
+key={stage.key}
+className={stage.placed? `${styles.positionChip} ${styles.positionChipPlaced}`: styles.positionChip}
+>
+{stage.label}
+{stage.placed && <span className={styles.positionHere}>当社</span>}
+</li>
+))}
+</ul>
+</div>
+)}
+{data.images.industries.length > 0 && (
+<p className={styles.heroCaption}>
+※ 背景画像は{data.images.industries.map((i) => i.name).join("・")}業界のイメージです。同社の設備ではありません。
+</p>
+)}
 </div>
 </div>
 {data.profile.length > 0 && (
@@ -383,27 +435,6 @@ return (
 </div>
 <p className={styles.sourceNote}>{data.profileSourceNote}</p>
 </>
-)}
-{data.images.industries.length > 0 && (
-<figure className={styles.headerFigure}>
-<div className={styles.headerPhotos}>
-{data.images.industries.slice(0, 2).map((industry) => (
-<div key={industry.id} className={styles.headerPhoto}>
-<Image
-src={INDUSTRY_IMAGES[industry.id]}
-alt=""
-fill
-placeholder="blur"
-sizes="(min-width: 768px) 72rem, 100vw"
-className={styles.photoFill}
-/>
-</div>
-))}
-</div>
-<figcaption className={styles.photoCaption}>
-※ 画像は業界イメージです。同社の設備ではありません。
-</figcaption>
-</figure>
 )}
 </header>
 
