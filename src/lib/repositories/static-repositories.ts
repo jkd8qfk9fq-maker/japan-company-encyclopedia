@@ -2,12 +2,13 @@ import { companies } from "@/data/companies";
 import headquartersJson from "@/data/headquarters.json";
 import websitesJson from "@/data/websites.json";
 import disclosuresJson from "@/data/disclosures.json";
+import brandCatalogJson from "@/data/brand-catalog.json";
 import { features } from "@/data/features";
 import { industries } from "@/data/industries";
 import { terms } from "@/data/terms";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { disclosuresSchema, headquartersSchema, parseContent, translationFileSchema, websitesSchema } from "@/lib/content/schemas";
+import { brandCatalogSchema, disclosuresSchema, headquartersSchema, parseContent, translationFileSchema, websitesSchema } from "@/lib/content/schemas";
 import { checkTranslation, hashText } from "@/lib/translation-check";
 import { FEATURE_TRANSLATION_FIELDS, translatableStrings } from "@/lib/translatable";
 import { toPlainText } from "@/lib/rich-text";
@@ -20,6 +21,7 @@ import { FileRevisionRepository } from "./file-revision-repository";
 import type {
   ArticleRepository,
   CompanyRepository,
+  BrandCatalogRepository,
   DisclosureRepository,
   FeatureRepository,
   HeadquartersRepository,
@@ -195,6 +197,17 @@ export const disclosureRepository: DisclosureRepository = {
   },
   async generatedAt() {
     return disclosures.generatedAt;
+  },
+};
+
+const brandCatalog = parseContent(brandCatalogSchema, brandCatalogJson, "src/data/brand-catalog.json");
+
+export const brandCatalogRepository: BrandCatalogRepository = {
+  async list(companyId) {
+    return brandCatalog.companies[companyId] ?? [];
+  },
+  async generatedAt() {
+    return brandCatalog.generatedAt;
   },
 };
 

@@ -4,6 +4,7 @@
  */
 export {
   articleRepository,
+  brandCatalogRepository,
   companyRepository,
   disclosureRepository,
   featureRepository,
