@@ -42,6 +42,7 @@ import { RelatedCompanies, RELATIONSHIP_LABEL, type ResolvedRelation } from "./r
 import { SourceIndex } from "./source-index";
 import { ValueChainFlow } from "./value-chain-flow";
 import { CompanyNotes } from "@/components/company/company-notes";
+import { EditorialLinks } from "./editorial-links";
 import { FirstCourseBand } from "./first-course-band";
 import { ReportCta } from "./report-cta";
 import { publicNotes } from "@/lib/release";
@@ -471,6 +472,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         <ReportCta companyId={company.id} />
       </div>
       <CompanyNotes notes={publicNotes(company)} />
+      {/* JCE-232: the way into the editorial layer (features, learn, articles) from every company page. */}
+      <EditorialLinks company={company} />
 
       {/* No ad on a figures-only entry (JCE-054): Google's publisher policies forbid ads on screens with little
           publisher content, and such a page is figures without an explanation yet. */}

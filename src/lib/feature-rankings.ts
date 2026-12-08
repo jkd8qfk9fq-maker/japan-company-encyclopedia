@@ -237,6 +237,25 @@ export const FEATURE_RANKING_DEFS: Record<string, FeatureRankingDef> = {
       return { value: rd.amount / record.revenue!, detail: rd.fiscalYear };
     },
   },
+  "revenue-scale-distribution": {
+    metric: "売上高",
+    valueLabel: "売上高",
+    detailLabel: "対象期",
+    formula: "各社の最新期の売上高（有価証券報告書の印字どおり）。計算値は並びと中央値だけです",
+    basis: "最新期の売上高を印字した会社だけを対象にします。対象期は会社ごとに異なります。",
+    caution:
+      "金融など売上高の印字の形が異なる業界では、金額の読み方に注意が必要です。規模の並びは会社の良し悪しの判定ではありません。",
+    format: (v) =>
+      v >= 1_000_000_000_000
+        ? `${(v / 1_000_000_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 2 })}兆円`
+        : `${(v / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}億円`,
+    extract: (company) => {
+      const latest = latestRecord(company);
+      return latest && latest.revenue !== null && latest.revenue > 0
+        ? { value: latest.revenue, detail: latest.fiscalYear }
+        : null;
+    },
+  },
   "five-year-employee-growth": {
     metric: "5期の従業員数の変化",
     valueLabel: "変化（計算値）",

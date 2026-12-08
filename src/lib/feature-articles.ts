@@ -1,7 +1,10 @@
+import headquartersJson from "@/data/headquarters.json";
 import { companyMetrics } from "@/lib/company-metrics";
+import { headquartersSchema, parseContent } from "@/lib/content/schemas";
+import { PREFECTURES } from "@/lib/prefectures";
 import { buildIndustryFigures, median, revenueGrowth5y } from "@/lib/industry-figures";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
-import type { Company } from "@/types/company";
+import type { Company, IndustryId } from "@/types/company";
 import type { Feature, FeatureBlock } from "@/types/feature";
 import type { Source } from "@/types/source";
 
@@ -14,6 +17,8 @@ import type { Source } from "@/types/source";
  * Prose cites no figure but revenue and net income (invariant 4); the ratios and medians shown are the
  * computed layer, never a valuation measure.
  */
+
+const HEADQUARTERS = parseContent(headquartersSchema, headquartersJson, "src/data/headquarters.json");
 
 const EDINET: Source = {
   id: "edinet",
@@ -1495,6 +1500,531 @@ function employeeGrowthArticle(companies: Company[]): Feature {
 }
 
 /** The features, newest data first: a pure function of the released companies, rebuilt with the site. */
+
+/** The six features added by JCE-232 (AdSense low-value-content response) carry this date. */
+const PUBLISHED_AT_JCE232 = "2026-12-08";
+
+const choOku = (v: number) =>
+  v >= 1_000_000_000_000
+    ? `${(v / 1_000_000_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 2 })}兆円`
+    : oku(v);
+
+function quantile(sorted: number[], q: number): number {
+  const pos = (sorted.length - 1) * q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  return sorted[base + 1] !== undefined ? sorted[base]! + rest * (sorted[base + 1]! - sorted[base]!) : sorted[base]!;
+}
+
+function revenueScaleArticle(companies: Company[]): Feature {
+  const withRevenue = companies
+    .map((c) => ({ company: c, latest: latestRecord(c) }))
+    .filter((x): x is { company: Company; latest: NonNullable<ReturnType<typeof latestRecord>> } =>
+      x.latest !== undefined && x.latest.revenue !== null && x.latest.revenue > 0,
+    )
+    .sort((a, b) => b.latest.revenue! - a.latest.revenue!);
+  const revenues = withRevenue.map((x) => x.latest.revenue!).sort((a, b) => a - b);
+  const med = median(revenues)!;
+  const q1 = quantile(revenues, 0.25);
+  const q3 = quantile(revenues, 0.75);
+  const total = revenues.reduce((a, b) => a + b, 0);
+  const bands: { label: string; min: number; max: number }[] = [
+    { label: "10億円未満", min: 0, max: 1_000_000_000 },
+    { label: "10億円以上50億円未満", min: 1_000_000_000, max: 5_000_000_000 },
+    { label: "50億円以上100億円未満", min: 5_000_000_000, max: 10_000_000_000 },
+    { label: "100億円以上500億円未満", min: 10_000_000_000, max: 50_000_000_000 },
+    { label: "500億円以上1,000億円未満", min: 50_000_000_000, max: 100_000_000_000 },
+    { label: "1,000億円以上5,000億円未満", min: 100_000_000_000, max: 500_000_000_000 },
+    { label: "5,000億円以上1兆円未満", min: 500_000_000_000, max: 1_000_000_000_000 },
+    { label: "1兆円以上", min: 1_000_000_000_000, max: Number.POSITIVE_INFINITY },
+  ];
+  const bandRows = bands.map((b) => {
+    const inBand = revenues.filter((r) => r >= b.min && r < b.max);
+    return { ...b, n: inBand.length, share: inBand.length / revenues.length };
+  });
+  const top = withRevenue.slice(0, 10);
+  const top10Share = top.reduce((a, x) => a + x.latest.revenue!, 0) / total;
+  const data = buildIndustryFigures(companies);
+  const industryRows = data.industries
+    .filter((i) => i.revenueMedian !== null && i.companies >= 10)
+    .sort((a, b) => b.revenueMedian! - a.revenueMedian!);
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `「上場企業」と一口に言っても、売上高の規模は会社によって大きく違います。掲載企業${count(companies.length)}のうち、最新期の売上高を印字した${count(withRevenue.length)}を並べると、中央値は${choOku(med)}、下位4分の1の境目は${choOku(q1)}、上位4分の1の境目は${choOku(q3)}でした。つまり上場企業の半分は、売上高が${choOku(q1)}から${choOku(q3)}の間にある会社です。この特集は、各社の最新期の売上高（有価証券報告書の印字値）の分布を集計したものです。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "分布で見る：100億円から500億円がもっとも多い" },
+    {
+      type: "data-table",
+      title: "最新期の売上高の規模分布",
+      columns: ["会社数（計算値）", "割合（計算値）"],
+      rows: bandRows.map((b) => ({
+        label: b.label,
+        values: [count(b.n), pct1(b.share)],
+        bar: b.share,
+      })),
+      note: "計算値：各社の最新期の売上高（有価証券報告書の印字値）を規模の帯ごとに数えたもの。対象期は会社ごとに異なります。売上高が0以下の期を最新期とする会社は除いています。",
+    },
+    {
+      type: "paragraph",
+      text: `もっとも多い帯は100億円以上500億円未満で、全体の${pct1(bandRows[3]!.share)}を占めます。1兆円以上の会社は${count(bandRows[7]!.n)}で、割合では${pct1(bandRows[7]!.share)}です。一方で、売上高の金額で見ると姿は逆転します。対象${count(withRevenue.length)}の売上高合計は${choOku(total)}で、上位10社だけでその${pct1(top10Share)}を占めています。会社数では中堅規模が中心でも、金額では大規模な会社に集中しているのが上場企業の分布です。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "会社で見る：売上高の大きい会社" },
+    {
+      type: "data-table",
+      title: "最新期の売上高が大きい会社",
+      columns: ["売上高", "対象期"],
+      rows: top.map(({ company, latest }) => ({
+        label: company.name,
+        href: `/companies/${company.id}`,
+        values: [choOku(latest.revenue!), latest.fiscalYear],
+        bar: latest.revenue! / top[0]!.latest.revenue!,
+      })),
+      note: "各社の最新期の売上高（有価証券報告書の印字どおり）。計算値は並びだけです。対象期は会社ごとに異なります。",
+    },
+    { type: "heading", text: "業界で見る：中央値の違い" },
+    {
+      type: "data-table",
+      title: "業界別の売上高（中央値）",
+      columns: ["売上高の中央値（計算値）", "対象"],
+      rows: industryRows.map((i) => ({
+        label: INDUSTRY_LABELS[i.id].name,
+        href: `/features/revenue-scale-distribution/rankings/${i.id}`,
+        values: [choOku(i.revenueMedian!), count(i.companies)],
+        bar: i.revenueMedian! / industryRows[0]!.revenueMedian!,
+      })),
+      note: "計算値：各社の最新期の売上高（印字値）の業界ごとの中央値。対象が10社未満の業界は載せていません。金融など売上高の印字の形が異なる業界では、中央値の読み方に注意が必要です。",
+    },
+    {
+      type: "paragraph",
+      text: `業界の中央値がもっとも大きいのは[[industry:${industryRows[0]!.id}|${INDUSTRY_LABELS[industryRows[0]!.id].name}]]の${choOku(industryRows[0]!.revenueMedian!)}、もっとも小さいのは[[industry:${industryRows.at(-1)!.id}|${INDUSTRY_LABELS[industryRows.at(-1)!.id].name}]]の${choOku(industryRows.at(-1)!.revenueMedian!)}でした。規模の分布を知っておくと、1社の売上高を見たときに、それが上場企業の中でどのあたりの大きさなのかを置いて読めるようになります。`,
+      sourceIds: ["edinet"],
+    },
+  ];
+
+  return {
+    id: "revenue-scale-distribution",
+    topic: "売上規模",
+    keyFigures: [
+      { value: choOku(med), label: `売上高の中央値（対象${count(withRevenue.length)}）` },
+      { value: count(bandRows[7]!.n), label: "売上高1兆円以上の会社" },
+      { value: pct1(top10Share), label: "売上高合計に占める上位10社の割合（計算値）" },
+    ],
+    takeaways: [
+      `売上高の中央値は${choOku(med)}で、半分の会社は${choOku(q1)}から${choOku(q3)}の間にあります。`,
+      `会社数では100億円以上500億円未満がもっとも多く、金額では上位10社が合計の${pct1(top10Share)}を占めます。`,
+      `対象は最新期の売上高を印字した${count(withRevenue.length)}で、対象期は会社ごとに異なります。`,
+    ],
+    title: "売上高の規模分布から見る日本の上場企業",
+    subtitle: "上場企業の半分は売上高いくらくらいの会社なのか。最新期の売上高の分布と、会社数と金額で逆転する集中の姿を集計しました。",
+    body,
+    relatedCompanies: top.slice(0, 6).map((x) => x.company.id),
+    relatedIndustries: [industryRows[0]!.id, industryRows.at(-1)!.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE232,
+  };
+}
+
+function employeeScaleArticle(companies: Company[]): Feature {
+  const withEmployees = companies
+    .map((c) => ({ company: c, latest: latestRecord(c) }))
+    .filter((x): x is { company: Company; latest: NonNullable<ReturnType<typeof latestRecord>> } =>
+      x.latest !== undefined && x.latest.employees !== null && x.latest.employees > 0,
+    )
+    .sort((a, b) => b.latest.employees! - a.latest.employees!);
+  const counts = withEmployees.map((x) => x.latest.employees!).sort((a, b) => a - b);
+  const med = median(counts)!;
+  const q1 = quantile(counts, 0.25);
+  const q3 = quantile(counts, 0.75);
+  const bands: { label: string; min: number; max: number }[] = [
+    { label: "100人未満", min: 0, max: 100 },
+    { label: "100人以上300人未満", min: 100, max: 300 },
+    { label: "300人以上1,000人未満", min: 300, max: 1000 },
+    { label: "1,000人以上3,000人未満", min: 1000, max: 3000 },
+    { label: "3,000人以上1万人未満", min: 3000, max: 10000 },
+    { label: "1万人以上3万人未満", min: 10000, max: 30000 },
+    { label: "3万人以上", min: 30000, max: Number.POSITIVE_INFINITY },
+  ];
+  const bandRows = bands.map((b) => {
+    const n = counts.filter((v) => v >= b.min && v < b.max).length;
+    return { ...b, n, share: n / counts.length };
+  });
+  const top = withEmployees.slice(0, 10);
+  const under1000 = bandRows.slice(0, 3).reduce((a, b) => a + b.n, 0);
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `上場企業で働く人は、どれくらいの規模の会社にいるのでしょうか。掲載企業${count(companies.length)}のうち、最新期の従業員数を印字した${count(withEmployees.length)}を並べると、中央値は${people(med)}、下位4分の1の境目は${people(q1)}、上位4分の1の境目は${people(q3)}でした。従業員数は連結財務諸表を作る会社ではグループ全体の人数で、有価証券報告書「主要な経営指標等の推移」の印字どおりに集計しています。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "分布で見る：1,000人未満が半分近く" },
+    {
+      type: "data-table",
+      title: "最新期の従業員数の規模分布",
+      columns: ["会社数（計算値）", "割合（計算値）"],
+      rows: bandRows.map((b) => ({
+        label: b.label,
+        values: [count(b.n), pct1(b.share)],
+        bar: b.share,
+      })),
+      note: "計算値：各社の最新期の従業員数（有価証券報告書の印字値）を規模の帯ごとに数えたもの。連結財務諸表を作る会社はグループ全体の人数です。対象期は会社ごとに異なります。",
+    },
+    {
+      type: "paragraph",
+      text: `従業員数1,000人未満の会社は${count(under1000)}で、全体の${pct1(under1000 / counts.length)}を占めます。3万人以上の会社は${count(bandRows[6]!.n)}です。「上場企業＝大企業」という印象とは違い、会社数で見れば上場企業の多くは、数百人から数千人規模の組織です。就職先として会社を見るときも、規模の分布の中にその会社を置くと、組織の大きさの感覚がつかみやすくなります。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "会社で見る：従業員数の多い会社" },
+    {
+      type: "data-table",
+      title: "最新期の従業員数が多い会社",
+      columns: ["従業員数", "対象期"],
+      rows: top.map(({ company, latest }) => ({
+        label: company.name,
+        href: `/companies/${company.id}`,
+        values: [people(latest.employees!), latest.fiscalYear],
+        bar: latest.employees! / top[0]!.latest.employees!,
+      })),
+      note: "各社の最新期の従業員数（有価証券報告書の印字どおり）。計算値は並びだけです。連結の会社はグループ全体の人数で、対象期は会社ごとに異なります。",
+    },
+    {
+      type: "paragraph",
+      text: "従業員数は、売上高の規模とは必ずしも比例しません。店舗や工場、配送の現場を多く抱える事業では人数が大きくなり、少人数で大きな売上高を扱う事業もあります。各社の企業ページでは、従業員数と並んで平均年間給与と平均勤続年数（提出会社）も印字どおりに載せています。規模だけでなく、どんな人が働く会社なのかと合わせて読むための数字です。",
+    },
+  ];
+
+  return {
+    id: "employee-scale-distribution",
+    topic: "従業員規模",
+    keyFigures: [
+      { value: people(med), label: `従業員数の中央値（対象${count(withEmployees.length)}）` },
+      { value: count(under1000), label: "従業員数1,000人未満の会社" },
+      { value: count(bandRows[6]!.n), label: "従業員数3万人以上の会社" },
+    ],
+    takeaways: [
+      `従業員数の中央値は${people(med)}で、半分の会社は${people(q1)}から${people(q3)}の間にあります。`,
+      `1,000人未満の会社が全体の${pct1(under1000 / counts.length)}を占めます。`,
+      "連結の会社はグループ全体の人数で、提出会社だけの人数とは数え方が違います。",
+    ],
+    title: "従業員規模の分布から見る日本の上場企業",
+    subtitle: "上場企業の多くは数百人から数千人規模の組織です。最新期の従業員数の分布を集計し、規模の感覚を置けるようにしました。",
+    body,
+    relatedCompanies: top.slice(0, 6).map((x) => x.company.id),
+    relatedIndustries: ["retail", "automotive", "it"],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE232,
+  };
+}
+
+function salaryTenureArticle(companies: Company[]): Feature {
+  const byIndustry = new Map<string, { salaries: number[]; tenures: number[] }>();
+  for (const c of companies) {
+    const industryId = primaryIndustryId(c);
+    const workforce = c.workforce;
+    if (!industryId || !workforce) continue;
+    const entry = byIndustry.get(industryId) ?? { salaries: [], tenures: [] };
+    if (workforce.averageAnnualSalary !== null) entry.salaries.push(workforce.averageAnnualSalary);
+    if (workforce.averageTenureYears !== null) entry.tenures.push(workforce.averageTenureYears + (workforce.averageTenureMonths ?? 0) / 12);
+    byIndustry.set(industryId, entry);
+  }
+  const rows = [...byIndustry.entries()]
+    .filter(([, v]) => v.salaries.length >= 10 && v.tenures.length >= 10)
+    .map(([id, v]) => ({
+      id: id as IndustryId,
+      salary: median(v.salaries)!,
+      tenure: median(v.tenures)!,
+      n: Math.min(v.salaries.length, v.tenures.length),
+    }))
+    .sort((a, b) => b.salary - a.salary);
+  const allSalaries = companies.map((c) => c.workforce?.averageAnnualSalary ?? null).filter((v): v is number => v !== null);
+  const allTenures = companies
+    .map((c) => (c.workforce?.averageTenureYears != null ? c.workforce.averageTenureYears + (c.workforce.averageTenureMonths ?? 0) / 12 : null))
+    .filter((v): v is number => v !== null);
+  const overallSalary = median(allSalaries)!;
+  const overallTenure = median(allTenures)!;
+  const longest = [...rows].sort((a, b) => b.tenure - a.tenure)[0]!;
+  const shortest = [...rows].sort((a, b) => a.tenure - b.tenure)[0]!;
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書の「従業員の状況」には、提出会社（単体）の平均年間給与と平均勤続年数が並んで印字されています。掲載企業のうち給与を印字した${count(allSalaries.length)}の中央値は${manYen(overallSalary)}、勤続年数を印字した${count(allTenures.length)}の中央値は${overallTenure.toFixed(1)}年でした。この特集では、対象が10社以上ある業界について、給与と勤続年数の中央値を並べて読みます。金額と年数はすべて報告書の印字どおりで、計算値は中央値だけです。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：給与と勤続年数の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の平均年間給与と平均勤続年数（中央値）",
+      columns: ["平均年間給与の中央値", "平均勤続年数の中央値（計算値）", "対象"],
+      rows: rows.map((r) => ({
+        label: INDUSTRY_LABELS[r.id].name,
+        values: [manYen(r.salary), `${r.tenure.toFixed(1)}年`, count(r.n)],
+        bar: r.salary / rows[0]!.salary,
+      })),
+      note: "各社の金額と年数は有価証券報告書「従業員の状況」（提出会社）の印字どおり。中央値とその算出は計算値です。対象が10社未満の業界は載せていません。給与と勤続年数で対象会社がわずかに異なる場合があります。",
+    },
+    {
+      type: "paragraph",
+      text: `給与の中央値がもっとも高いのは[[industry:${rows[0]!.id}|${INDUSTRY_LABELS[rows[0]!.id].name}]]の${manYen(rows[0]!.salary)}、もっとも低いのは[[industry:${rows.at(-1)!.id}|${INDUSTRY_LABELS[rows.at(-1)!.id].name}]]の${manYen(rows.at(-1)!.salary)}でした。勤続年数の中央値では、[[industry:${longest.id}|${INDUSTRY_LABELS[longest.id].name}]]が${longest.tenure.toFixed(1)}年でもっとも長く、[[industry:${shortest.id}|${INDUSTRY_LABELS[shortest.id].name}]]が${shortest.tenure.toFixed(1)}年でもっとも短くなっています。給与の並びと勤続の並びは一致せず、業界ごとに「長く働く人が多い業界」と「給与水準が高い業界」は別の姿をしています。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "読むときの注意：これは「提出会社」の平均です" },
+    {
+      type: "paragraph",
+      text: "給与も勤続年数も、連結グループ全体ではなく報告書を提出した会社単体の平均です。持株会社では単体の従業員が経営層や専門職に限られ、給与が高く勤続も長く出ることがあります。店舗や現場の従業員を単体で雇用する会社では、その構成がそのまま平均に表れます。業界の中央値どうしの比較でも、雇用の形の違いが混ざっている点には注意が必要です。",
+    },
+    {
+      type: "paragraph",
+      text: "この2つの数字は、どちらか一方だけで会社の良し悪しを決めるものではありません。長く働く人が多いことは、定着の姿を示す一方で、年齢構成の高さも映します。各社の企業ページでは、給与・勤続年数と並んで従業員数も載せています。業界の地図の中にその会社を置いて読むための数字です。",
+    },
+  ];
+
+  return {
+    id: "salary-and-tenure-by-industry",
+    topic: "給与と勤続",
+    keyFigures: [
+      { value: manYen(overallSalary), label: `平均年間給与の中央値（対象${count(allSalaries.length)}）` },
+      { value: `${overallTenure.toFixed(1)}年`, label: `平均勤続年数の中央値（対象${count(allTenures.length)}）` },
+      { value: `${longest.tenure.toFixed(1)}年`, label: `勤続がもっとも長い業界：${INDUSTRY_LABELS[longest.id].name}（中央値）` },
+    ],
+    takeaways: [
+      `給与の中央値は${manYen(overallSalary)}、勤続年数の中央値は${overallTenure.toFixed(1)}年です。`,
+      `勤続がもっとも長い業界は${INDUSTRY_LABELS[longest.id].name}、もっとも短い業界は${INDUSTRY_LABELS[shortest.id].name}で、給与の並びとは一致しません。`,
+      "どちらも提出会社単体の平均で、雇用の形の違いが混ざります。",
+    ],
+    title: "給与と勤続年数の業界地図",
+    subtitle: "平均年間給与と平均勤続年数を業界ごとに並べると、給与水準の高い業界と長く働く人が多い業界は別の姿をしています。",
+    body,
+    relatedCompanies: [],
+    relatedIndustries: [rows[0]!.id, longest.id, shortest.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE232,
+  };
+}
+
+function headquartersArticle(companies: Company[]): Feature {
+  const placed = companies.filter((c) => HEADQUARTERS.companies[c.id]);
+  const byPrefecture = new Map<string, number>();
+  for (const c of placed) {
+    const prefecture = HEADQUARTERS.companies[c.id]!.prefecture;
+    byPrefecture.set(prefecture, (byPrefecture.get(prefecture) ?? 0) + 1);
+  }
+  const rows = PREFECTURES.map((p) => ({ ...p, n: byPrefecture.get(p.name) ?? 0 })).sort((a, b) => b.n - a.n);
+  const tokyo = rows.find((r) => r.id === "tokyo")!;
+  const top3 = rows.slice(0, 3).reduce((a, r) => a + r.n, 0);
+  const withCompanies = rows.filter((r) => r.n > 0).length;
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `上場企業の本社は、どこに集まっているのでしょうか。本社所在地が分かる掲載企業${count(placed.length)}を都道府県ごとに数えると、東京都が${count(tokyo.n)}で全体の${pct1(tokyo.n / placed.length)}を占めます。上位3都府県の合計は${count(top3)}で、全体の${pct1(top3 / placed.length)}です。本社所在地は金融庁のEDINETコードリストに登録された住所に基づき、所在地が分からない会社は対象から除いています。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "都道府県で見る：本社のある会社数" },
+    {
+      type: "data-table",
+      title: "本社所在地の都道府県別会社数",
+      columns: ["会社数（計算値）", "割合（計算値）"],
+      rows: rows.map((r) => ({
+        label: r.name,
+        href: `/prefectures/${r.id}`,
+        values: [count(r.n), pct1(r.n / placed.length)],
+        bar: r.n / tokyo.n,
+      })),
+      note: "計算値：本社所在地（EDINETコードリスト登録住所）の都道府県ごとに掲載企業を数えたもの。本社所在地が分からない会社は除いています。支社や工場の所在地ではありません。",
+    },
+    {
+      type: "paragraph",
+      text: `本社がある都道府県は47のうち${withCompanies}で、残りの県には掲載企業の本社がありません。2位は${rows[1]!.name}の${count(rows[1]!.n)}、3位は${rows[2]!.name}の${count(rows[2]!.n)}です。東京への集中は、本社機能が集まることの表れですが、工場や店舗、支社まで含めた事業の広がりとは別の姿です。各社の企業ページと都道府県ページでは、本社のある市区町村ごとに会社を調べられます。`,
+      sourceIds: ["edinet"],
+    },
+    {
+      type: "paragraph",
+      text: "地方に本社を置く上場企業も、各県に数社から数十社あります。地元で働く選択肢として会社を探すときは、都道府県ページから市区町村ごとにたどるのが近道です。本社の場所は会社の出自や事業の基盤を読む手がかりにもなります。",
+    },
+  ];
+
+  return {
+    id: "headquarters-concentration",
+    topic: "本社所在地",
+    keyFigures: [
+      { value: count(tokyo.n), label: `東京都に本社がある会社（対象${count(placed.length)}）` },
+      { value: pct1(top3 / placed.length), label: "上位3都府県の合計割合（計算値）" },
+      { value: `${withCompanies}都道府県`, label: "掲載企業の本社がある都道府県" },
+    ],
+    takeaways: [
+      `東京都に本社がある会社が全体の${pct1(tokyo.n / placed.length)}を占めます。`,
+      `本社があるのは47都道府県のうち${withCompanies}です。`,
+      "本社の集中は事業の広がりとは別の姿で、工場や店舗の所在地は含みません。",
+    ],
+    title: "本社所在地の集中から見る日本の上場企業",
+    subtitle: "上場企業の本社は東京都にどれだけ集まっているのか。都道府県ごとの会社数を数え、地方に本社を置く会社の姿も見ます。",
+    body,
+    relatedCompanies: [],
+    relatedIndustries: [],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE232,
+  };
+}
+
+function foundingDecadesArticle(companies: Company[]): Feature {
+  const founded = companies
+    .map((c) => {
+      const event = c.history.find((h) => h.title.includes("設立"));
+      return event ? { company: c, year: event.year } : null;
+    })
+    .filter((x): x is { company: Company; year: number } => x !== null)
+    .sort((a, b) => a.year - b.year);
+  const decades = new Map<number, number>();
+  for (const f of founded) {
+    const decade = Math.floor(f.year / 10) * 10;
+    decades.set(decade, (decades.get(decade) ?? 0) + 1);
+  }
+  const decadeRows = [...decades.entries()].sort((a, b) => a[0] - b[0]);
+  const oldest = founded.slice(0, 10);
+  const preWar = founded.filter((f) => f.year < 1945).length;
+  const after2000 = founded.filter((f) => f.year >= 2000).length;
+  const peak = [...decadeRows].sort((a, b) => b[1] - a[1])[0]!;
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `上場企業は、いつ生まれた会社が多いのでしょうか。掲載企業${count(companies.length)}のうち、沿革に設立の年が分かる${count(founded.length)}を設立年代ごとに数えました。もっとも多いのは${peak[0]}年代の${count(peak[1])}です。1945年より前に設立された会社が${count(preWar)}、2000年以降に設立された会社が${count(after2000)}あります。設立年は各社の沿革の記載に基づき、沿革に設立の記載が無い会社は対象から除いています。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "年代で見る：設立の分布" },
+    {
+      type: "data-table",
+      title: "設立年代ごとの会社数",
+      columns: ["会社数（計算値）", "割合（計算値）"],
+      rows: decadeRows.map(([decade, n]) => ({
+        label: `${decade}年代`,
+        values: [count(n), pct1(n / founded.length)],
+        bar: n / peak[1],
+      })),
+      note: "計算値：各社の沿革に記載された設立の年を年代ごとに数えたもの。沿革に設立の記載が無い会社は除いています。創業年と設立年が異なる会社では、沿革の設立の記載を使っています。",
+    },
+    {
+      type: "paragraph",
+      text: `分布には山が2つあります。1940年代から1960年代にかけての山と、1990年代から2000年代にかけての山です。前者は戦後の産業の立ち上がりの時期に生まれた会社、後者は情報通信やサービスの会社が多く上場した時期に生まれた会社です。もっとも古い設立は${oldest[0]!.year}年の[[company:${oldest[0]!.company.id}|${oldest[0]!.company.name}]]でした。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "会社で見る：設立の古い会社" },
+    {
+      type: "data-table",
+      title: "設立年が古い会社",
+      columns: ["設立年"],
+      rows: oldest.map(({ company, year }) => ({
+        label: company.name,
+        href: `/companies/${company.id}`,
+        values: [`${year}年`],
+      })),
+      note: "各社の沿革に記載された設立の年。計算値は並びだけです。創業年が設立年より古い会社もあります。",
+    },
+    {
+      type: "paragraph",
+      text: "設立年代は、その会社がどんな時代の産業の中で生まれたかを読む手がかりです。各社の企業ページの歴史の節では、設立から現在の事業につながる転換点だけを選んで載せています。年代の分布の中にその会社を置くと、会社の年齢の感覚がつかみやすくなります。",
+    },
+  ];
+
+  return {
+    id: "founding-decades",
+    topic: "設立年代",
+    keyFigures: [
+      { value: `${peak[0]}年代`, label: `設立がもっとも多い年代（${count(peak[1])}）` },
+      { value: count(preWar), label: "1945年より前に設立された会社" },
+      { value: count(after2000), label: "2000年以降に設立された会社" },
+    ],
+    takeaways: [
+      `設立がもっとも多いのは${peak[0]}年代で、分布には戦後と1990〜2000年代の2つの山があります。`,
+      `1945年より前の設立が${count(preWar)}、2000年以降の設立が${count(after2000)}あります。`,
+      "設立年は沿革の記載に基づき、記載が無い会社は除いています。",
+    ],
+    title: "設立年代の分布から見る日本の上場企業",
+    subtitle: "上場企業はいつ生まれた会社が多いのか。沿革の設立年を年代ごとに数えると、戦後と1990〜2000年代の2つの山が見えます。",
+    body,
+    relatedCompanies: oldest.slice(0, 6).map((x) => x.company.id),
+    relatedIndustries: [],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE232,
+  };
+}
+
+function industryCountsArticle(companies: Company[]): Feature {
+  const data = buildIndustryFigures(companies);
+  const rows = [...data.industries].sort((a, b) => b.companies - a.companies);
+  const totalCompanies = rows.reduce((a, i) => a + i.companies, 0);
+  const totalRevenue = rows.reduce((a, i) => a + i.revenue.total, 0);
+  const byRevenue = [...data.industries].sort((a, b) => b.revenue.total - a.revenue.total);
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `日本の上場企業は、どの業界に何社あるのでしょうか。業界が分かる掲載企業${count(totalCompanies)}を主な業界ごとに数えると、もっとも多いのは[[industry:${rows[0]!.id}|${INDUSTRY_LABELS[rows[0]!.id].name}]]の${count(rows[0]!.companies)}でした。この特集は、業界ごとの会社数と、各社の最新期の売上高の合計を並べたものです。会社数の多さと売上高の大きさは、業界によって別の姿をしています。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "業界で見る：会社数と売上高の合計" },
+    {
+      type: "data-table",
+      title: "業界別の会社数と売上高合計",
+      columns: ["会社数（計算値）", "売上高の合計（計算値）", "割合（計算値）"],
+      rows: rows.map((i) => ({
+        label: INDUSTRY_LABELS[i.id].name,
+        values: [count(i.companies), choOku(i.revenue.total), pct1(i.revenue.total / totalRevenue)],
+        bar: i.companies / rows[0]!.companies,
+      })),
+      note: "計算値：主な業界ごとに会社を数え、各社の最新期の売上高（有価証券報告書の印字値）を合計したもの。対象期は会社ごとに異なります。金融など売上高の印字の形が異なる業界では、合計の読み方に注意が必要です。",
+    },
+    {
+      type: "paragraph",
+      text: `売上高の合計がもっとも大きいのは[[industry:${byRevenue[0]!.id}|${INDUSTRY_LABELS[byRevenue[0]!.id].name}]]の${choOku(byRevenue[0]!.revenue.total)}で、全体の${pct1(byRevenue[0]!.revenue.total / totalRevenue)}を占めます。会社数が多い業界と、売上高の合計が大きい業界は一致しません。1社あたりの規模が大きい業界と、中堅規模の会社が多く集まる業界の違いが、この表に表れています。`,
+      sourceIds: ["edinet"],
+    },
+    {
+      type: "paragraph",
+      text: "業界の分け方は、会社が主に営む事業に基づく百科事典の分類です。複数の事業を持つ会社は、主な業界に数えています。各業界ページでは、その業界の会社の給与・勤続・成長の中央値と、会社の一覧を調べられます。業界地図の入口として、この表を使ってください。",
+    },
+  ];
+
+  return {
+    id: "industry-company-counts",
+    topic: "業界地図",
+    keyFigures: [
+      { value: count(rows[0]!.companies), label: `会社数がもっとも多い業界：${INDUSTRY_LABELS[rows[0]!.id].name}` },
+      { value: choOku(byRevenue[0]!.revenue.total), label: `売上高合計がもっとも大きい業界：${INDUSTRY_LABELS[byRevenue[0]!.id].name}（計算値）` },
+      { value: `${rows.length}業界`, label: "掲載企業が属する業界" },
+    ],
+    takeaways: [
+      `会社数がもっとも多い業界は${INDUSTRY_LABELS[rows[0]!.id].name}、売上高合計がもっとも大きい業界は${INDUSTRY_LABELS[byRevenue[0]!.id].name}です。`,
+      "会社数の多さと売上高の大きさは一致せず、1社あたりの規模の違いが表れています。",
+      "複数の事業を持つ会社は主な業界に数えています。",
+    ],
+    title: "業界別の会社数と売上高から見る日本の上場企業",
+    subtitle: "どの業界に何社あり、売上高の合計はどれだけか。会社数と金額の2つの地図を並べた業界の入口です。",
+    body,
+    relatedCompanies: [],
+    relatedIndustries: [rows[0]!.id, byRevenue[0]!.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE232,
+  };
+}
+
 export function buildFeatures(companies: Company[]): Feature[] {
   return [
     overseasArticle(companies),
@@ -1510,5 +2040,11 @@ export function buildFeatures(companies: Company[]): Feature[] {
     capexDepreciationArticle(companies),
     researchAndDevelopmentArticle(companies),
     employeeGrowthArticle(companies),
+    revenueScaleArticle(companies),
+    employeeScaleArticle(companies),
+    salaryTenureArticle(companies),
+    headquartersArticle(companies),
+    foundingDecadesArticle(companies),
+    industryCountsArticle(companies),
   ];
 }

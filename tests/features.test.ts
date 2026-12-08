@@ -46,20 +46,26 @@ function prose(featureId: string): string {
 }
 
 describe("features (JCE-074)", () => {
-  it("publishes the thirteen editorial features", () => {
+  it("publishes the nineteen editorial features", () => {
     expect(features.map((f) => f.id).sort()).toEqual([
       "average-salary-by-industry",
       "average-tenure-by-industry",
       "capital-investment-and-depreciation",
+      "employee-scale-distribution",
       "employees-by-industry",
       "equity-ratio-by-industry",
       "five-year-employee-growth",
       "five-year-revenue-growth",
+      "founding-decades",
+      "headquarters-concentration",
       "how-many-companies-pay-dividends",
+      "industry-company-counts",
       "net-margin-and-loss-making",
       "overseas-sales-geography",
       "research-and-development-intensity",
       "revenue-per-employee-by-industry",
+      "revenue-scale-distribution",
+      "salary-and-tenure-by-industry",
       "segment-concentration",
     ]);
     for (const f of features) {

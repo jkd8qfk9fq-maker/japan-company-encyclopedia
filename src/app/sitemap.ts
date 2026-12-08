@@ -1,9 +1,11 @@
 import type { MetadataRoute } from "next";
 import { indicators } from "@/data/indicators";
+import { featureRankingLinks } from "@/lib/feature-rankings";
 import { listIndustryPages } from "@/lib/industries";
 import { MICRO_LESSON_IDS, SECTOR_TRACK_IDS } from "@/lib/micro-lessons";
 import { PREFECTURES } from "@/lib/prefectures";
 import { RANKING_IDS } from "@/lib/rankings";
+import { isFiguresOnlyReleased } from "@/lib/release";
 import { articleRepository, companyRepository, featureRepository, industryRepository } from "@/lib/repositories";
 import { siteUrl } from "@/lib/site";
 
@@ -35,6 +37,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...SECTOR_TRACK_IDS.map((id) => ({ url: url(`/learn/track/${id}/`) })),
     { url: url("/digest/") },
     { url: url("/analysis/") },
+    { url: url("/indicators/") },
     ...indicators.map((i) => ({ url: url(`/indicators/${i.id}/`), lastModified: i.updatedAt })),
     { url: url("/help/") },
     { url: url("/contact/") },
@@ -51,9 +54,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/about/") },
     { url: url("/premium/") },
     { url: url("/privacy/") },
-    ...companies.map((c) => ({ url: url(`/companies/${c.id}/`), lastModified: c.updatedAt })),
+    // JCE-232: figures-only pages (JCE-211) carry no written sections, so they stay live and linked but
+    // out of the sitemap and the search index, like the app shells above.
+    ...companies
+      .filter((c) => !isFiguresOnlyReleased(c))
+      .map((c) => ({ url: url(`/companies/${c.id}/`), lastModified: c.updatedAt })),
     ...industryPages.map((i) => ({ url: url(`/industries/${i.id}/`), lastModified: industryUpdated.get(i.id) })),
     ...PREFECTURES.map((p) => ({ url: url(`/prefectures/${p.id}/`) })),
     ...features.map((f) => ({ url: url(`/features/${f.id}/`), lastModified: f.publishedAt })),
+    // JCE-232: the feature×industry ranking pages (JCE-119) are substantive tables with their formula,
+    // already indexable and linked from each feature; the sitemap simply never listed them.
+    ...featureRankingLinks(features).map((p) => ({ url: url(`/features/${p.featureId}/rankings/${p.industryId}/`) })),
   ];
 }

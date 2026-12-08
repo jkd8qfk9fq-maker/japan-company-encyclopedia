@@ -35,7 +35,7 @@ describe("feature rankings (JCE-119)", () => {
       }
     }
     expect(industryRows).toBeGreaterThan(0);
-    // The linked pairs cover all thirteen features; the employees feature's two tables share one ranking set.
+    // The linked pairs cover fourteen features (JCE-232 added revenue-scale-distribution); the employees feature's two tables share one ranking set.
     expect(new Set(links.map((l) => l.featureId))).toEqual(
       new Set([
         "overseas-sales-geography",
@@ -51,6 +51,7 @@ describe("feature rankings (JCE-119)", () => {
         "capital-investment-and-depreciation",
         "research-and-development-intensity",
         "five-year-employee-growth",
+        "revenue-scale-distribution",
       ]),
     );
   });
