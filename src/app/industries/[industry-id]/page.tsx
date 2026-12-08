@@ -27,6 +27,9 @@ import type { IndustryId } from "@/types/company";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import { ContentText } from "@/components/i18n/content-text";
+import { ScopeLine } from "@/components/feature/scope-line";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 export const dynamicParams = false;
 
@@ -79,13 +82,23 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
   const hasConnections = sells.length + buys.length + links.length > 0;
 
   // Tabs, at every width (operator request, 2026-10-20): what the industry is, who is in it, who it trades with.
+  // JCE-238: the tab order follows the panels' order in the document.
   const sections: SectionLink[] = [
     { id: "about", label: <T m={{ ja: "仕組み", en: "How it works" }} /> },
     { id: "companies", label: `企業 ${companies.length}` },
-    ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながり", en: "Connections" }} /> }] : []),
     ...(figures ? [{ id: "figures", label: <T m={{ ja: "数字", en: "Numbers" }} /> }] : []),
+    ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながり", en: "Connections" }} /> }] : []),
     ...(features.length > 0 ? [{ id: "features", label: <T m={{ ja: "特集", en: "Features" }} /> }] : []),
   ];
+
+  // JCE-238: the first screen's company entry — one example company per researched
+  // category (the first company placed in it), deduplicated. Not a ranking or a
+  // representative pick; the label below says so. Without categories, the head of
+  // the company list as it stands.
+  const byId = new Map(companies.map((c) => [c.id, c]));
+  const exampleIds = [...new Set((industry?.categories ?? []).map((cat) => cat.companyIds.find((id) => byId.has(id))).filter((id): id is string => !!id))];
+  const examples = (exampleIds.length > 0 ? exampleIds.map((id) => byId.get(id)!) : companies.slice(0, 6)).slice(0, 6);
+  const topFiscalYear = figures?.fiscalYears[0] ?? null;
 
   return (
     <article>
@@ -107,6 +120,76 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
             {listing.nameEn}
           </p>
           <h1 className="mt-1 font-serif text-[1.75rem] leading-tight font-semibold md:text-[2.25rem]"><span data-l="ja"><L s={listing.name} />業界</span><span data-l="en"><L s={listing.name} /> industry</span></h1>
+          {/* JCE-238: the first screen is the whole picture, then a company to look at.
+              The scope line is the JCE-237 form (period, coverage, source); the
+              industry's totals stay behind the premium gate in the figures tab. */}
+          <ScopeLine
+            className="mt-3"
+            period={
+              topFiscalYear
+                ? {
+                    ja: `主たる業界の各社の最新期（決算期は会社により異なり、最多は${topFiscalYear.fiscalYear}・${topFiscalYear.companies.toLocaleString("ja-JP")}社）`,
+                    en: `Latest period of each company whose primary industry this is (fiscal year-ends vary; most common: ${topFiscalYear.fiscalYear}, ${topFiscalYear.companies.toLocaleString("en-US")} companies)`,
+                  }
+                : undefined
+            }
+            coverage={{
+              ja: figures
+                ? `この業界に関係する掲載企業${companies.length.toLocaleString("ja-JP")}社（主たる業界がこの業界の企業${figures.companies.toLocaleString("ja-JP")}社）`
+                : `この業界に関係する掲載企業${companies.length.toLocaleString("ja-JP")}社`,
+              en: figures
+                ? `${companies.length.toLocaleString("en-US")} listed companies related to this industry (${figures.companies.toLocaleString("en-US")} whose primary industry this is)`
+                : `${companies.length.toLocaleString("en-US")} listed companies related to this industry`,
+            }}
+          />
+          {industry && industry.categories.length > 0 && (
+            <p className="mt-3 max-w-3xl text-sm leading-6">
+              <span className="mr-2 text-xs font-semibold tracking-[0.12em] text-muted-foreground">
+                <T m={{ ja: "業界の構成", en: "How the industry is made up" }} />
+              </span>
+              {industry.categories.map((category, i) => (
+                <span key={category.id}>
+                  {i > 0 && <span aria-hidden className="mx-1 text-muted-foreground">{industry.structure === "chain" ? "→" : "・"}</span>}
+                  <ContentText text={category.name} />
+                </span>
+              ))}
+            </p>
+          )}
+          {examples.length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">
+                <T m={{ ja: "気になる会社から見る", en: "Start with a company" }} />
+                {exampleIds.length > 0 && (
+                  <span className="ml-2 font-normal tracking-normal">
+                    <T m={{ ja: "（分類ごとに1社を例として挙げています）", en: "(one example company per category)" }} />
+                  </span>
+                )}
+              </p>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {examples.map((company) => (
+                  <li key={company.id}>
+                    <TrackedLink
+                      external={false}
+                      event="industry_to_company"
+                      href={`/companies/${company.id}`}
+                      className="inline-flex min-h-11 items-center rounded-full border border-foreground bg-background/80 px-3.5 text-sm hover:bg-foreground hover:text-background"
+                    >
+                      <L s={company.name} />
+                    </TrackedLink>
+                  </li>
+                ))}
+                <li>
+                  <Link
+                    href="#companies"
+                    className="inline-flex min-h-11 items-center rounded-full px-2 text-sm font-medium link-ink"
+                  >
+                    <span data-l="ja">この業界の企業{companies.length.toLocaleString("ja-JP")}社をすべて見る →</span>
+                    <span data-l="en">See all {companies.length.toLocaleString("en-US")} companies →</span>
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          )}
         </div>
       </header>
 
