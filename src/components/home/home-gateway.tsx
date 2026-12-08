@@ -151,8 +151,8 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
   return (
     <div className="mx-auto max-w-page px-gutter">
       {/* Step 1: eight parent tiles; tapping one opens its industries. */}
-      <section aria-labelledby="home-gateway-industries" className="pt-6">
-        <h2 id="home-gateway-industries" className="text-xl font-bold">
+      <section aria-labelledby="home-gateway-industries" className="pt-5">
+        <h2 id="home-gateway-industries" className="font-serif text-lg font-semibold">
           <T m={{ ja: "業界を選ぶ", en: "Pick an industry" }} />
         </h2>
         <ul className="mt-3 grid grid-cols-4 gap-2 md:gap-3">
@@ -165,12 +165,12 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
                   aria-expanded={active}
                   onClick={() => setParentId(p.id)}
                   className={cn(
-                    "group relative block aspect-square w-full overflow-hidden rounded-2xl text-left border border-border ring-ink transition-shadow md:aspect-[4/3]",
-                    active && "ring-4",
+                    "group relative block aspect-[4/3] w-full overflow-hidden rounded-lg text-left border border-border ring-ink transition-shadow",
+                    active && "ring-2",
                   )}
                 >
-                  <Image src={PARENT_TILE_IMAGES[p.id]} alt="" fill placeholder="blur" sizes="(min-width: 48rem) 18rem, 25vw" className="object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
-                  <span className="absolute bottom-2 left-2 rounded-lg bg-white/90 px-2 py-1 text-sm leading-tight font-bold text-illustration-foreground backdrop-blur md:bottom-3 md:left-3 md:text-base">
+                  <Image src={PARENT_TILE_IMAGES[p.id]} alt="" fill placeholder="blur" sizes="(min-width: 48rem) 18rem, 25vw" className="object-cover saturate-[0.45] transition-transform duration-500 group-hover:scale-[1.04]" />
+                  <span className="absolute bottom-1.5 left-1.5 rounded-sm bg-white/95 px-1.5 py-0.5 font-serif text-[0.8125rem] leading-tight font-semibold text-illustration-foreground md:bottom-2 md:left-2 md:text-sm">
                     <T m={{ ja: p.label, en: p.labelEn }} />
                   </span>
                 </button>

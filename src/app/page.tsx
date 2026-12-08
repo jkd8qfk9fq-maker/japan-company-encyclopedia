@@ -1,7 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ChartColumn, Compass, Layers, Network, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
-import diagnosisBanner from "@/assets/home/diagnosis-banner.jpg";
 import { CompanyMark } from "@/components/company/company-mark";
 import { SearchSuggest } from "@/components/search/search-suggest";
 import { T } from "@/components/i18n/t";
@@ -95,8 +93,7 @@ export default async function HomePage() {
     <>
       {/* OPENING (operator spec 2026-12-06): search, then the diagnosis banner, then the visual gateway —
           parent tiles, the job/invest mode switch, comparison cards, VS and theme cards. The counts strip
-          and the source line left the home page; what each figure is sits behind the gateway's ⓘ line.
-          The banner illustration was generated with Gemini on the operator's Plus account. */}
+          and the source line left the home page; what each figure is sits behind the gateway's ⓘ line. */}
       <section aria-label="検索 / Search">
         <div className="mx-auto max-w-page px-gutter pt-4 md:pt-6">
           <div className="max-w-2xl">
@@ -117,29 +114,32 @@ export default async function HomePage() {
             </div>
           )}
 
-          {/* The one first walk (JCE-188) as the diagnosis banner: the course button stands its marker in
-              the reader's browser, so the company page it leads to can show the way (FirstCourseBand). */}
-          <section aria-labelledby="home-course" className="relative mt-4 min-h-56 overflow-hidden rounded-2xl border border-border md:min-h-64">
-            {/* Gemini illustration (operator's Plus account, 2026-12-06; prompt in the market-expansion
-                goal files). The left half is empty by design, for the headline. */}
-            <Image src={diagnosisBanner} alt="" fill placeholder="blur" sizes="(min-width: 80rem) 76rem, 100vw" className="object-cover object-[78%_center] md:object-right" priority />
-            <span className="absolute inset-0 bg-gradient-to-r from-illustration via-illustration/75 to-transparent md:from-illustration/40 md:via-transparent" aria-hidden />
-            {/* The text column is wide enough, and the headline fluid enough, that 「あなたに近い会社は？」
-                stays on one line on a phone instead of breaking as あなたに近／い会社は？ (390px check). */}
-            <div className="relative max-w-[76%] p-5 md:max-w-md md:p-7">
-              <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-brand/70"><T m={{ ja: "企業タイプ診断 ・ 3分", en: "COMPANY TYPE QUIZ · 3 MINUTES" }} /></p>
-              <h2 id="home-course" className="mt-1.5 text-[clamp(1.0625rem,5.2vw,1.25rem)] leading-snug font-bold break-keep text-illustration-foreground md:text-2xl">
-                <T m={{ ja: "あなたに近い会社は？", en: "Which company is close to you?" }} />
-              </h2>
-              <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-illustration-foreground/80 md:text-sm">
-                <T m={{ ja: "16の質問 → 近い会社を1社 → 3つの問いと予測まで。", en: "16 questions → one company close to you → its three questions and a prediction." }} />
-              </p>
-              <p className="mt-4">
-                <CourseStartLink href={SHINDAN_URL} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-sm font-bold text-brand-foreground transition-transform hover:translate-x-0.5">
-                  <T m={{ ja: "診断をはじめる", en: "Start the quiz" }} />
-                  <ArrowRight className="size-4" aria-hidden />
-                </CourseStartLink>
-              </p>
+          {/* The one first walk (JCE-188) as the diagnosis banner, compressed and de-illustrated
+              (JCE-241): a flat navy panel in the editorial voice of the company pages — serif
+              headline, thin rules, no artwork — so search, the banner and the industry tiles
+              share the first screen. The course button stands its marker in the reader's browser,
+              so the company page it leads to can show the way (FirstCourseBand). */}
+          <section aria-labelledby="home-course" className="mt-4 border border-navy bg-navy text-white">
+            <div className="flex items-center justify-between gap-3 p-4 md:px-6 md:py-5">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.2em] text-white/60">
+                  <span className="inline-block h-3 w-0.5 bg-white/50" aria-hidden />
+                  <T m={{ ja: "企業タイプ診断 ・ 3分", en: "COMPANY TYPE QUIZ · 3 MINUTES" }} />
+                </p>
+                <h2 id="home-course" className="mt-1 font-serif text-lg leading-snug font-semibold break-keep sm:text-xl md:text-2xl">
+                  <T m={{ ja: "あなたに近い会社は？", en: "Which company is close to you?" }} />
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-white/75 md:text-sm">
+                  <T m={{ ja: "16の質問 → 近い会社を1社 → 3つの問いと予測まで。", en: "16 questions → one company close to you → its three questions and a prediction." }} />
+                </p>
+              </div>
+              <CourseStartLink
+                href={SHINDAN_URL}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 md:px-5 md:text-sm"
+              >
+                <T m={{ ja: "診断をはじめる", en: "Start the quiz" }} />
+                <ArrowRight className="size-4" aria-hidden />
+              </CourseStartLink>
             </div>
           </section>
         </div>
