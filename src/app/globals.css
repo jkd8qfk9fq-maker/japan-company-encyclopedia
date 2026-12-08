@@ -142,7 +142,8 @@
   --accent-foreground: oklch(0.18 0 0);
   --destructive: oklch(0.52 0.19 27);
   --border: oklch(0.89 0 0);
-  --input: oklch(0.86 0 0);
+  /* 0.62 keeps an input's border above 3:1 on white and paper (JCE-241, DADS non-text contrast). */
+  --input: oklch(0.62 0 0);
   --ring: var(--ink);
   --chart-1: oklch(0.8 0 0);
   --chart-2: var(--ink);
@@ -177,6 +178,16 @@
 
   /* Page shell gutter: px-4 on a phone, px-8 from md up (the pair px-gutter replaces). */
   --page-gutter: 1rem;
+
+  /*
+   * Operability floor (JCE-241), after the Digital Agency Design System (DADS):
+   * a 44px target for anything pressed, a focus indicator that survives both
+   * themes, and 16px form text. The principles are DADS; the colours and the
+   * editorial face stay JCE's. Source: https://design.digital.go.jp/dads/
+   * (the content was adapted, not copied).
+   */
+  --target-min: 2.75rem;
+  --focus-width: 3px;
 
   /* Sticky offsets: the section tab bar sits under the header. */
   --header-height: 4.25rem;
@@ -218,7 +229,8 @@
   --accent-foreground: oklch(0.96 0.005 262);
   --destructive: oklch(0.7 0.17 25);
   --border: oklch(0.85 0.03 262 / 13%);
-  --input: oklch(0.85 0.03 262 / 20%);
+  /* Solid, not alpha: an input border stays above 3:1 on the navy night (JCE-241). */
+  --input: oklch(0.62 0.03 262);
   --ring: var(--ink);
   --chart-1: oklch(0.42 0.02 262);
   --chart-2: var(--ink);
@@ -279,8 +291,34 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--ink);
-    outline-offset: 3px;
+    outline: var(--focus-width) solid var(--ink);
+    outline-offset: 2px;
+  }
+  /*
+   * Form controls (JCE-241, after DADS): 16px text is the readable baseline
+   * and also stops iOS Safari zooming the page on focus; a one-line field is
+   * a 44px target. Checkboxes, radios and ranges keep their own size — their
+   * label is the target. Component classes may still set a larger size.
+   */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  select {
+    min-height: var(--target-min);
+  }
+  /* Windows forced-colours mode: the focus ring and field borders must not vanish (JCE-241). */
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline-color: Highlight;
+    }
+    input,
+    select,
+    textarea {
+      border: 1px solid ButtonText;
+    }
   }
 }
 
@@ -339,6 +377,15 @@ html:has(#discover-feed) {
   }
   .link-ink:hover {
     text-decoration-thickness: 2px;
+  }
+  /* Visited links stay distinguishable by more than the underline (JCE-241, after DADS link colour). */
+  .link-ink:visited {
+    color: color-mix(in oklch, var(--ink) 55%, var(--seal));
+  }
+  /* A pressed thing is at least a 44px target, padding included (JCE-241, after DADS). */
+  .tap-target {
+    min-height: var(--target-min);
+    min-width: var(--target-min);
   }
 }
 
