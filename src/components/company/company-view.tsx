@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { announcementRepository, brandCatalogRepository, companyRepository, disclosureRepository, headquartersRepository, websiteRepository } from "@/lib/repositories";
+import { announcementRepository, brandCatalogRepository, companyRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -14,7 +14,13 @@ import { predictionDataFor } from "@/lib/predictions";
 import { BusinessList } from "./business-list";
 import { BusinessModel } from "./business-model";
 import { BusinessStructure } from "./business-structure";
-import { CompanyHero } from "./company-hero";
+import { CompanyDetail, type DetailSectionDef } from "./company-detail/company-detail";
+import { buildCompanyDetailData } from "./company-detail/detail-data";
+import { CompanySnapshot } from "./company-snapshot";
+import { ShareActions } from "./share-actions";
+import { PushCompanyToggle } from "@/components/engagement/push-controls";
+import { Columns3, ExternalLink, Flag } from "lucide-react";
+import { SITE_NAME, siteUrl } from "@/lib/site";
 import { CompanyIndustries } from "./company-industries";
 import { CompanyMetrics } from "./company-metrics";
 import { CompanySection } from "./company-section";
@@ -29,12 +35,10 @@ import { IndustryComparisonBlock } from "./industry-comparison";
 import { QuarterlySection } from "./quarterly-section";
 import { PremiumGate } from "./premium-gate";
 import { HistoryTimeline } from "./history-timeline";
-import { DisclosureTimeline } from "./disclosure-timeline";
 import { BrandCatalog } from "./brand-catalog";
 import { CompanyAnnouncements } from "./company-announcements";
 import { PerspectivesSection } from "./perspectives-section";
 import { RelatedCompanies, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
-import { SectionTabs, type SectionLink } from "@/components/navigation/section-tabs";
 import { SourceIndex } from "./source-index";
 import { ValueChainFlow } from "./value-chain-flow";
 import { CompanyNotes } from "@/components/company/company-notes";
@@ -51,14 +55,14 @@ import { L } from "@/components/i18n/label";
  * will show it to readers. What the page wraps around it (structured data, "recently viewed" tracking, the
  * draft banner) stays with the caller.
  *
- * The order is the three layers of JCE-094 (market UI/UX analysis, 2026-11-23). L1, the summary, is the hero
- * itself — name, one line, the size figures with their provenance badge, three buttons in — plus the head of
- * the つながり section (how many ties, of what kinds, the first three as links). L2, the detail a reader opens:
- * the ties in full, the training, what the company is made of, how money flows through it, its strategy, the
- * figures over time, its history and its industry. L3, the specialist depth, sits folded inside L2: the
- * five-year table and CSV, the quarterly walk, the industry comparison and deep dive, and the full source
- * list everything rests on. Every section after the hero appears only when the entry has its data, so a thin
- * entry is a short page, not a page of empty frames.
+ * JCE-231 (2026-12-08): the redesigned detail page is the core — header photograph with the industry
+ * position map, mode switch pinned at the top, 事業領域 / 給与・人的資本 / 事業・収益構造 / 財務推移 /
+ * 競合比較 / 企業間ネットワーク / 一次資料, detailed explanations behind tap-to-open disclosures, and
+ * annotations consolidated at the very bottom. The previous page's sections are integrated below the
+ * core as the detail layer, losing nothing: つながりの詳細 (map and full list), 学ぶ, 事業の詳細,
+ * モノとお金, 戦略, 財務の詳細 (chart tabs, quarters, premium industry comparison and deep dive),
+ * ブランド, 発表, 歴史, 業界, 出典と修正履歴. Every section appears only when the entry has its data,
+ * so a thin entry is a short page, not a page of empty frames.
  */
 export async function CompanyView({ company, corrections = [] }: { company: Company; corrections?: Revision[] }) {
   // Only released companies: a tie to an unreleased entry has no page to link to, and would be a dead box.
@@ -98,8 +102,9 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   ];
   // The reader's own prediction and its check (JCE-083), drawn for every entry that has a year to predict from.
   const prediction = predictionDataFor(company, { explain: true });
-  // 開示 (JCE-225): recent EDINET filings from the generated list; empty when none fall in the window.
-  const disclosures = await disclosureRepository.list(company.id);
+  const detailData = await buildCompanyDetailData(company);
+  const website = await websiteRepository.get(company.id);
+  const yuho = website ? company.sources.find((src) => src.id === website.sourceId) : undefined;
   // 事業・ブランド (JCE-227): pages from the company's own site; empty when none qualify.
   const brandCatalog = await brandCatalogRepository.list(company.id);
   // 企業の発表 (JCE-227 stage 3): headlines from the company's own site; null when none qualify.
@@ -111,42 +116,59 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     tieKindCounts.set(relation.relationship, (tieKindCounts.get(relation.relationship) ?? 0) + 1);
   }
 
-  // The hero is above the tabs and always shown, so it is not one of them. JCE-094 order: the ties first
-  // (the page's second section, straight after the first view), then the training, then the detail layers.
-  const sections: SectionLink[] = [
-    ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながり", en: "Connections" }} /> }] : []),
+  const extraSectionDefs: DetailSectionDef[] = [
+    ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながりの詳細", en: "Connections in detail" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
-    ...(company.businesses.length > 0 ? [{ id: "business", label: <T m={{ ja: "事業", en: "Business" }} /> }] : []),
+    ...(company.businesses.length > 0 ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
     ...(company.perspectives ? [{ id: "perspectives", label: <T m={{ ja: "戦略と強み", en: "Strategy and strengths" }} /> }] : []),
-    { id: "financials", label: <T m={{ ja: "財務", en: "Financials" }} /> },
-    ...(disclosures.length > 0 ? [{ id: "disclosures", label: <T m={{ ja: "開示", en: "Filings" }} /> }] : []),
+    { id: "financials", label: <T m={{ ja: "財務の詳細", en: "Financials in detail" }} /> },
     ...(brandCatalog.length > 0 ? [{ id: "brand-catalog", label: <T m={{ ja: "ブランド", en: "Brands" }} /> }] : []),
     ...(announcements ? [{ id: "announcements", label: <T m={{ ja: "発表", en: "Announcements" }} /> }] : []),
     ...(company.history.length > 0 ? [{ id: "history", label: <T m={{ ja: "歴史", en: "History" }} /> }] : []),
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
     ...(company.sources.length > 0 ? [{ id: "sources", label: <T m={{ ja: "出典", en: "Sources" }} /> }] : []),
+    { id: "report", label: <T m={{ ja: "分析・レポート", en: "Analysis & report" }} /> },
   ];
 
-  return (
-    <>
-      {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
-          on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
-      <FirstCourseBand companyId={company.id} />
-      <CompanyHero
-        company={company}
-        headquarters={await headquartersRepository.get(company.id)}
-        website={await websiteRepository.get(company.id)}
-        toc={sections}
-        hasConnections={hasConnections}
-        related={relations.map((r) => ({ id: r.company.id, name: r.company.name }))}
-      />
-      {/* JCE-126: the premium report's one entrance, at the end of the first view — promoted from the tail of
-          the 財務 section, where only a reader who scrolled to the bottom of the figures ever met it. */}
-      <ReportCta companyId={company.id} />
-      <CompanyNotes notes={publicNotes(company)} />
-      <SectionTabs sections={sections} containerId="company-sections" tabbed="mobile" trailingLink={{ href: `/companies/${company.id}/report`, label: <T m={{ ja: "分析・レポート", en: "Analysis & report" }} /> }} />
-      <div id="company-sections">
+  const actions = (
+    <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pt-4 pb-1 [scrollbar-width:none] md:flex-wrap md:px-8 [&>*]:shrink-0">
+      {/* JCE-055: the company's own site, at the address its 有報 prints for its electronic notices. */}
+      {website && (
+        <a
+          href={website.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`${yuho?.title ?? "有価証券報告書"}【株式事務の概要】公告掲載方法に記載のアドレス`}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-navy px-4 text-sm font-medium text-white transition-opacity hover:opacity-90"
+        >
+          <span data-l="ja">公式サイト
+          <span className="figures text-xs text-white/75">{new URL(website.url).hostname}</span>
+          <ExternalLink className="size-3.5" aria-hidden />
+          <span className="sr-only"><T m={{ ja: "（新しいタブで開きます）", en: "(opens in a new tab)" }} /></span></span><span data-l="en">Official website<span className="figures text-xs text-white/75">{new URL(website.url).hostname}</span><ExternalLink className="size-3.5" aria-hidden /><span className="sr-only"><T m={{ ja: "（新しいタブで開きます）", en: "(opens in a new tab)" }} /></span></span>
+        </a>
+      )}
+      <PushCompanyToggle companyId={company.id} companyName={company.name} />
+      <Link
+        href={`/compare?ids=${company.id}`}
+        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm transition-colors hover:border-foreground"
+      >
+        <span data-l="ja"><Columns3 className="size-4" aria-hidden />
+        見比べる
+      </span><span data-l="en"><Columns3 className="size-4" aria-hidden />Compare</span></Link>
+      <ShareActions url={siteUrl(`/companies/${company.id}`)} text={`${company.name}とは？｜${SITE_NAME}`} />
+      <Link
+        href={`/contact?company=${company.id}`}
+        className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <span data-l="ja"><Flag className="size-4" aria-hidden />
+        誤りを報告
+      </span><span data-l="en"><Flag className="size-4" aria-hidden />Report an error</span></Link>
+    </div>
+  );
+
+  const extraSections = (
+    <div id="company-sections">
 
       {hasConnections && (
         <CompanySection
@@ -357,17 +379,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
       </CompanySection>
 
-      {disclosures.length > 0 && (
-        <CompanySection
-          id="disclosures"
-          eyebrow="Filings"
-          title={<T m={{ ja: "直近の開示", en: "Recent filings" }} />}
-          lead={<T m={{ ja: "この会社がEDINETに提出した書類を新しい順に並べています。書類名は提出時の表示のままで、選ぶと原文PDFが開きます。", en: "Documents this company has filed on EDINET, newest first. Titles are shown as filed; select one to open the original PDF." }} />}
-        >
-          <DisclosureTimeline disclosures={disclosures} generatedAt={await disclosureRepository.generatedAt()} />
-        </CompanySection>
-      )}
-
       {brandCatalog.length > 0 && (
         <CompanySection
           id="brand-catalog"
@@ -436,7 +447,30 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         </CompanySection>
       )}
 
+    </div>
+  );
+
+  return (
+    <>
+      {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
+          on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
+      <FirstCourseBand companyId={company.id} />
+      <CompanyDetail
+        data={detailData}
+        actions={actions}
+        snapshot={
+          <div className="mx-auto max-w-6xl px-4 md:px-8">
+            <CompanySnapshot company={company} related={relations.map((r) => ({ id: r.company.id, name: r.company.name }))} />
+          </div>
+        }
+        extraSections={extraSections}
+        extraSectionDefs={extraSectionDefs}
+      />
+      {/* JCE-126: the premium report's one entrance, promoted from the tail of the 財務 section. */}
+      <div id="report" className="scroll-mt-28">
+        <ReportCta companyId={company.id} />
       </div>
+      <CompanyNotes notes={publicNotes(company)} />
 
       {/* No ad on a figures-only entry (JCE-054): Google's publisher policies forbid ads on screens with little
           publisher content, and such a page is figures without an explanation yet. */}
