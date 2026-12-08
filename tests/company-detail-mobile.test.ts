@@ -42,6 +42,8 @@ describe("JCE-234 phone fixes", () => {
       /\.bottomTabs\s*\{[^}]*bottom:\s*calc\(3\.5rem \+ env\(safe-area-inset-bottom\)\);/,
     );
     expect(fixBlock).toMatch(/\.bottomTab\s*\{[^}]*min-height:\s*2\.5rem;/);
+    // Solid background: the two tiers must not show through each other.
+    expect(fixBlock).toMatch(/\.bottomTabs\s*\{[^}]*background:\s*var\(--card\);/);
     expect(fixBlock).toMatch(
       /\.page\s*\{[^}]*padding-bottom:\s*calc\(3\.5rem \+ 2\.5rem \+ 1\.5rem \+ env\(safe-area-inset-bottom\)\);/,
     );
