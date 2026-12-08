@@ -16,12 +16,19 @@
  * its rows; the readings those lessons practise now come from the generated analysis questions.
  * The entries stay in the pool — the pool is the record of the authored readings, and the binding
  * in src/lib/micro-lessons.ts simply no longer selects them.
+ *
+ * JCE-233 adds the "story" questions of the level-0 mock shop （準備級「お店の段」): a fictional
+ * festival stall whose amounts are teaching examples, invented for the lesson and labelled as such
+ * in every prompt, explanation and citation. They state no company fact and use no real company's
+ * figures — the boundary the operator confirmed on 2026-12-08. Real figures still arrive only
+ * through the generated questions, with their citations; the story amounts are never presented as
+ * a company's numbers, and the shop is never given a name that could be mistaken for one.
  */
 
 export type AuthoredQuestion = {
   id: string;
-  /** The reading practised: order / stage-diff / classify / procedure / concept. */
-  kind: "order" | "stage-diff" | "classify" | "procedure" | "concept";
+  /** The reading practised: order / stage-diff / classify / procedure / concept / story (the fictional mock shop, JCE-233). */
+  kind: "order" | "stage-diff" | "classify" | "procedure" | "concept" | "story";
   prompt: string;
   /** For "order", the items in their (scrambled) display order; the answer is the ids in reading order, joined by ",". */
   options: { id: string; label: string }[];
@@ -31,6 +38,7 @@ export type AuthoredQuestion = {
   sourceTitle: string;
 };
 
+const SHOP = "架空の模擬店の例題（教材用の作例。実在企業の数字ではありません）";
 const PL = "損益計算書の段階表示（財務諸表等規則・会社計算規則）";
 const BS = "貸借対照表の区分表示（財務諸表等規則）";
 const FILING = "有価証券報告書の構成と開示の決まり";
@@ -596,6 +604,148 @@ export const STRUCTURE_QUESTIONS: AuthoredQuestion[] = [
     answer: "loss-name",
     explain: "マイナスになった段階では、名前が営業利益→営業損失のように変わります。別の項目ではなく、同じ段階の赤字です。そして赤字は、どの段で赤字かで意味が正反対になります——本業の営業赤字と、減損で最終だけ赤字は、深刻さがまったく違います。",
     sourceTitle: PL,
+  },
+  // --- 模擬店の物語: the level-0 mock shop (JCE-233). Every amount is a teaching example of a
+  // fictional stall, labelled as such; no real company's figure appears here. -----------------------
+  {
+    id: "story-sales-total",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】学園祭の模擬店で、1個500円の焼きそばが20個売れました。売れたお金の合計（売上）は、いくらでしょう？",
+    options: [
+      { id: "10000", label: "10,000円" },
+      { id: "500", label: "500円" },
+      { id: "20", label: "20円" },
+      { id: "10500", label: "10,500円" },
+    ],
+    answer: "10000",
+    explain: "500円 × 20個 ＝ 10,000円。これがこの模擬店の「売上」です。会社の決算書でいう売上高も、同じ考え方——売れた金額の合計です。ただし、これはまだ「残ったお金」ではありません。材料代などの、かかったお金を引く前の金額です（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-sales-not-profit",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】売上が10,000円、材料代が6,000円でした。材料代を引いた残りは、いくらでしょう？",
+    options: [
+      { id: "4000", label: "4,000円" },
+      { id: "10000", label: "10,000円" },
+      { id: "16000", label: "16,000円" },
+      { id: "6000", label: "6,000円" },
+    ],
+    answer: "4000",
+    explain: "10,000円 − 6,000円 ＝ 4,000円。売上と残りは別物です。会社の損益計算書でも、売上高から売上原価（材料代や仕入れに当たるもの）を引いた残りに、売上総利益（粗利）という名前が付いています（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-other-costs",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】売上10,000円、材料代6,000円のほかに、出店料1,500円と包材代500円がかかりました。全部引いた残りは、いくらでしょう？",
+    options: [
+      { id: "2000", label: "2,000円" },
+      { id: "4000", label: "4,000円" },
+      { id: "3500", label: "3,500円" },
+      { id: "8000", label: "8,000円" },
+    ],
+    answer: "2000",
+    explain: "10,000円 − 6,000円 − 1,500円 − 500円 ＝ 2,000円。かかるお金は材料代だけではありません。会社の損益計算書では、粗利からさらに販売費及び一般管理費（人件費・広告費など、売ることと会社を回すことの費用）を引いた残りが営業利益です（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-sales-up-profit-down",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】1日目は売上10,000円・かかったお金8,000円、2日目は売上12,000円・かかったお金11,000円でした。残りが大きいのは、どちらでしょう？",
+    options: [
+      { id: "day1", label: "1日目（残り2,000円）" },
+      { id: "day2", label: "2日目（残り1,000円）" },
+      { id: "same", label: "同じ" },
+      { id: "unknown", label: "売上だけでは比べられない" },
+    ],
+    answer: "day1",
+    explain: "1日目の残りは10,000円 − 8,000円 ＝ 2,000円、2日目は12,000円 − 11,000円 ＝ 1,000円。売上が増えても、かかったお金がそれ以上に増えれば残りは減ります。会社の決算でも「増収」と「増益」は別の話で、両方を見るのが読み方です（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-cash-timing",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】材料代6,000円は前日に払い、売上10,000円は当日に現金で受け取りました。学園祭の前日の夜、手元の現金はどうなっているでしょう？",
+    options: [
+      { id: "paid-first", label: "材料代の分だけ減っている（売上はまだ入っていない）" },
+      { id: "already-in", label: "売上の分だけ増えている" },
+      { id: "settled", label: "残りの4,000円がすでにある" },
+      { id: "unchanged", label: "何も変わっていない" },
+    ],
+    answer: "paid-first",
+    explain: "払う時期と受け取る時期は、同じとは限りません。前日の夜は材料代を払った後で、売上はまだです。「残り（利益）」と「手元の現金」は、時期のずれで食い違います。会社の決算書でも、利益と現金の流れは別の表で読むことになります（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-unsold-stock",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】材料を6,000円分仕入れたのに、半分が売れ残って捨てることになりました。売れた分だけが売上になる、という読みで正しいのはどれでしょう？",
+    options: [
+      { id: "wasted-cost", label: "捨てた材料の分も、かかったお金として残りを減らす" },
+      { id: "no-cost", label: "売れなかった分は、かかったことにならない" },
+      { id: "sales-up", label: "仕入れた分だけ売上が増える" },
+      { id: "cash-back", label: "捨てれば材料代が戻ってくる" },
+    ],
+    answer: "wasted-cost",
+    explain: "仕入れた材料は、売れても売れ残っても、払ったお金は戻りません。売れ残りは残りを減らします。会社でも、売れ残った在庫（棚卸資産）は貸借対照表に残り、値下がりすれば損失として現れます（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-borrowed-not-sales",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】材料を買うために、友だちから5,000円を借りました。手元の現金は5,000円増えました。これは何でしょう？",
+    options: [
+      { id: "debt", label: "後で返す約束のお金で、売上でも儲けでもない" },
+      { id: "sales", label: "売上" },
+      { id: "profit", label: "残り（利益）" },
+      { id: "free", label: "返さなくてよいお金" },
+    ],
+    answer: "debt",
+    explain: "借りたお金は、現金が増えても売上ではありません。返す約束（負債）が一緒に増えています。会社の貸借対照表でも、借入金は負債の部に置かれ、売上や利益とは別の場所で読まれます（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-interest-is-cost",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】借りた5,000円を返すとき、約束どおり利息100円も一緒に払いました。残りを減らすのは、どれでしょう？",
+    options: [
+      { id: "interest", label: "利息の100円（借りた元のお金を返す分は、費用ではない）" },
+      { id: "principal", label: "借りた5,000円を返す分" },
+      { id: "both", label: "5,100円の全部" },
+      { id: "neither", label: "どちらも残りを減らさない" },
+    ],
+    answer: "interest",
+    explain: "借りたお金そのものを返すのは、約束を果たすことで、費用ではありません。利息は、お金を借りるためにかかったお金なので、残りを減らします。会社の損益計算書では、支払利息は営業外費用として、営業利益と経常利益の間で引かれます（金額は教材用の作例です）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-shop-to-company",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】この模擬店を、1年間続く会社に置き換えます。会社の決算書で「売上高」に当たるのは、どれでしょう？",
+    options: [
+      { id: "sold-total", label: "1年間に売れた金額の合計" },
+      { id: "cash", label: "年末に手元にある現金" },
+      { id: "borrowed", label: "銀行から借りた金額" },
+      { id: "leftover", label: "かかったお金を引いた残り" },
+    ],
+    answer: "sold-total",
+    explain: "模擬店の「売れたお金の合計」が、会社では売上高です。手元の現金、借りた金額、引いた残りは、それぞれ別の場所に書かれます。大きさと期間が変わるだけで、読み方の骨格は模擬店と同じです（この問題は作例の置き換えで、実在企業の数字は使っていません）。",
+    sourceTitle: SHOP,
+  },
+  {
+    id: "story-what-statements-record",
+    kind: "story",
+    prompt: "【架空の模擬店の例題】模擬店の記録を会社の決算書に置き換えると、主に何がまとまっているでしょう？",
+    options: [
+      { id: "flow-and-stock", label: "期間中の売上・かかったお金・残りと、期末に持っているもの・借りているもの" },
+      { id: "price", label: "その会社の株価の動き" },
+      { id: "future", label: "来年の売上の約束" },
+      { id: "ranking", label: "他社との順位" },
+    ],
+    answer: "flow-and-stock",
+    explain: "決算書の中心は、期間の流れ（損益計算書）と、期末の写真（貸借対照表）です。株価や順位は載っていません。次の単元からは、実在の上場企業の印字値で、この読み方を確かめていきます（この問題は作例の置き換えで、実在企業の数字は使っていません）。",
+    sourceTitle: SHOP,
   },
 ];
 

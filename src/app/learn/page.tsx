@@ -9,6 +9,7 @@ import { MicroLessons } from "@/components/engagement/micro-lessons";
 import { TrainingHistory } from "@/components/engagement/training-history";
 import { TrainingInstall } from "@/components/engagement/training-install";
 import { LEARN } from "@/lib/learning-ui";
+import { MICRO_LESSON_IDS } from "@/lib/micro-lessons";
 import { L } from "@/components/i18n/label";
 
 export const metadata: Metadata = {
@@ -58,7 +59,7 @@ export default function LearnPage() {
         <p className="eyebrow" aria-hidden>Reading</p>
         <h2 className="mt-2 font-serif text-[1.375rem] font-semibold">レッスンを読む</h2>
         <p className="prose-ja mt-1 text-sm text-muted-foreground">
-          全35レッスンの読み物（テーマ・つまずく場所・本文）は、各レッスンページでそのまま読めます。問題と答え合わせはレッスン（アプリ）の中で進めます。
+          全{MICRO_LESSON_IDS.length}レッスンの読み物（テーマ・つまずく場所・本文）は、各レッスンページでそのまま読めます。問題と答え合わせはレッスン（アプリ）の中で進めます。
         </p>
         <div className="mt-6">
           <LessonIndex />
