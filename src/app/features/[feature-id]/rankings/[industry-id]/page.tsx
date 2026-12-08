@@ -65,7 +65,7 @@ export default async function FeatureRankingPage({ params }: Props) {
       <ScopeLine
         className="mt-3"
         period={{
-          ja: `${ranking.detailLabel}は会社により異なり、最多は${ranking.periodSummary.detail}（${ranking.periodSummary.companies.toLocaleString("ja-JP")}社）`,
+          ja: `会社により異なり、最多は${ranking.periodSummary.detail}（${ranking.periodSummary.companies.toLocaleString("ja-JP")}社）`,
           en: `${ranking.detailLabel === "期間" ? "Period" : "Fiscal period"} varies by company; most common: ${ranking.periodSummary.detail} (${ranking.periodSummary.companies.toLocaleString("en-US")} companies)`,
         }}
         coverage={{
