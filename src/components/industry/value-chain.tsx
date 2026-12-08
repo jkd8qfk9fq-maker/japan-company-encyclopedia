@@ -31,7 +31,9 @@ function StageCard({
   const placed = category.companyIds.map((id) => byId.get(id)).filter((c): c is Company => !!c);
   return (
     <article
+      id={`stage-${category.id}`}
       className={cn(
+        "scroll-mt-32",
         "relative flex h-full flex-col overflow-hidden rounded-md border bg-card",
         dashed ? "border-dashed border-muted-foreground" : "border-border",
       )}
