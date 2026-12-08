@@ -65,6 +65,16 @@ describe("feature rankings (JCE-119)", () => {
     }
   });
 
+  it("summarises the most common period for the first-screen scope line (JCE-237)", () => {
+    for (const { featureId, industryId } of links) {
+      const ranking = buildFeatureRanking(featureId, industryId, released)!;
+      const counts = new Map<string, number>();
+      for (const row of ranking.rows) counts.set(row.detail, (counts.get(row.detail) ?? 0) + 1);
+      expect(ranking.periodSummary.companies, `${featureId}/${industryId}`).toBe(Math.max(...counts.values()));
+      expect(counts.get(ranking.periodSummary.detail)).toBe(ranking.periodSummary.companies);
+    }
+  });
+
   it("orders every ranking by value descending, ties sharing a rank, names stable within a tie", () => {
     for (const { featureId, industryId } of links) {
       const ranking = buildFeatureRanking(featureId, industryId, released)!;

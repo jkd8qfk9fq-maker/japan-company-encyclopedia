@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { buildRanking, MIN_COMPANIES, rankingReading, RANKING_IDS, type RankingId } from "@/lib/rankings";
 import { rankingFigures } from "@/lib/rankings-data";
 import { L } from "@/components/i18n/label";
+import { ScopeLine } from "@/components/feature/scope-line";
 
 type Props = { params: Promise<{ "ranking-id": string }> };
 
@@ -35,6 +36,14 @@ export default async function RankingPage({ params }: Props) {
   const years = new Map<string, number>();
   for (const i of data.industries) for (const y of i.fiscalYears) years.set(y.fiscalYear, (years.get(y.fiscalYear) ?? 0) + y.companies);
   const topYears = [...years.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  // The scope line's period mode counts only the ranked industries, matching its coverage figure.
+  const rankedIds = new Set(ranking.rows.map((r) => r.id));
+  const rankedYears = new Map<string, number>();
+  for (const i of data.industries) {
+    if (!rankedIds.has(i.id)) continue;
+    for (const y of i.fiscalYears) rankedYears.set(y.fiscalYear, (rankedYears.get(y.fiscalYear) ?? 0) + y.companies);
+  }
+  const topRankedYear = [...rankedYears.entries()].sort((a, b) => b[1] - a[1])[0]!;
   const max = Math.max(...ranking.rows.map((r) => Math.abs(r.value)), 0);
 
   return (
@@ -42,6 +51,18 @@ export default async function RankingPage({ params }: Props) {
       <p className="text-sm"><Link href="/rankings" className="underline underline-offset-2">業界ランキング</Link></p>
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]"><L s={ranking.title} /></h1>
       <p className="mt-2 text-sm text-muted-foreground">{ranking.measure}の大きい順。業界の良し悪しを示すものではありません。</p>
+      {/* JCE-237: 特集・ランキング共通の対象期・母数・出典の最小1行。算出方法の詳細は最下部のまま。 */}
+      <ScopeLine
+        className="mt-3"
+        period={{
+          ja: `各社の最新期（会社により決算期が異なり、最多は${topRankedYear[0]}・${topRankedYear[1].toLocaleString("ja-JP")}社）`,
+          en: `Each company's latest period (fiscal year-ends vary; most common: ${topRankedYear[0]}, ${topRankedYear[1].toLocaleString("en-US")} companies)`,
+        }}
+        coverage={{
+          ja: `${ranking.rows.length}業界・計${companies.toLocaleString("ja-JP")}社`,
+          en: `${ranking.rows.length} industries, ${companies.toLocaleString("en-US")} companies in total`,
+        }}
+      />
 
       {reading && (
         <section aria-labelledby="reading" className="mt-8">

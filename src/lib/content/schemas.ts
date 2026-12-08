@@ -372,6 +372,11 @@ export const featureSchema = z.strictObject({
   topic: text.optional(),
   keyFigures: z.array(z.strictObject({ value: text, label: text })).optional(),
   takeaways: z.array(text).optional(),
+  scope: z.strictObject({
+    period: z.strictObject({ ja: text, en: text }).optional(),
+    coverage: z.strictObject({ ja: text, en: text }),
+    source: z.strictObject({ ja: text, en: text }).optional(),
+  }),
   relatedCompanies: z.array(kebab),
   relatedIndustries: z.array(z.enum(INDUSTRY_IDS)),
   relatedTerms: z.array(kebab),

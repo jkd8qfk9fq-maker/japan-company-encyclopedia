@@ -69,6 +69,17 @@ describe("features (JCE-074)", () => {
       "segment-concentration",
     ]);
     for (const f of features) {
+      // JCE-237: every feature carries the first-screen scope line's data — coverage
+      // always, a period unless the feature has none (head office, founding year).
+      expect(f.scope.coverage.ja, f.id).toMatch(/社/);
+      expect(f.scope.coverage.en, f.id).toMatch(/companies/);
+      if (f.id === "headquarters-concentration" || f.id === "founding-decades") {
+        expect(f.scope.period, f.id).toBeUndefined();
+        expect(f.scope.source?.ja, f.id).toBeTruthy();
+      } else {
+        expect(f.scope.period?.ja, f.id).toBeTruthy();
+        expect(f.scope.period?.en, f.id).toBeTruthy();
+      }
       expect(f.status.state).toBe("published");
       expect(f.body.some((b) => b.type === "data-table")).toBe(true);
       for (const block of f.body) {

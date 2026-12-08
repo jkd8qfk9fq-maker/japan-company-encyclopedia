@@ -62,6 +62,7 @@ const times2 = (v: number) => `${v.toFixed(2)}倍`;
 const manYen = (v: number) =>
   `${(v / 10000).toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}万円`;
 const count = (n: number) => `${n.toLocaleString("ja-JP")}社`;
+const countEn = (n: number) => `${n.toLocaleString("en-US")} companies`;
 const people = (n: number) => `${n.toLocaleString("ja-JP", { maximumFractionDigits: 1 })}人`;
 const manYen0 = (v: number) => `${Math.round(v / 10000).toLocaleString("ja-JP")}万円`;
 const yen = (v: number) => `${Number.isInteger(v) ? v.toLocaleString("ja-JP") : v.toFixed(1)}円`;
@@ -168,6 +169,7 @@ function overseasArticle(companies: Company[]): Feature {
 
   return {
     id: "overseas-sales-geography",
+    scope: { period: { ja: "地域別売上高の対象事業年度（会社により異なります）", en: "Fiscal year of each company's regional revenue (varies by company)" }, coverage: { ja: count(withRatio.length), en: countEn(withRatio.length) } },
     topic: "海外売上",
     keyFigures: [
       { value: pct1(medianRatio), label: `海外売上高比率の中央値（対象${count(withRatio.length)}）` },
@@ -239,6 +241,7 @@ function salaryArticle(companies: Company[]): Feature {
 
   return {
     id: "average-salary-by-industry",
+    scope: { period: { ja: "「従業員の状況」の対象期（会社により異なります）", en: "Period in each report's employee-status section (varies by company)" }, coverage: { ja: count(salaries.length), en: countEn(salaries.length) } },
     topic: "給与",
     keyFigures: [
       { value: manYen(overall), label: `平均年間給与の中央値（対象${count(salaries.length)}）` },
@@ -344,6 +347,7 @@ function growthArticle(companies: Company[]): Feature {
 
   return {
     id: "five-year-revenue-growth",
+    scope: { period: { ja: "最新期と5期前", en: "Latest period and five periods earlier" }, coverage: { ja: count(withGrowth.length), en: countEn(withGrowth.length) } },
     topic: "成長",
     keyFigures: [
       { value: times2(medianGrowth), label: `5期の売上の伸びの中央値（対象${count(withGrowth.length)}）` },
@@ -462,6 +466,7 @@ function employeesArticle(companies: Company[]): Feature {
 
   return {
     id: "employees-by-industry",
+    scope: { period: { ja: "各社の最新期（会社により決算期が異なります）", en: "Each company's latest period (fiscal year-ends vary)" }, coverage: { ja: count(withEmp.length), en: countEn(withEmp.length) } },
     topic: "雇用",
     keyFigures: [
       { value: people(total), label: `掲載企業の従業員数の合計` },
@@ -574,6 +579,7 @@ function dividendsArticle(companies: Company[]): Feature {
 
   return {
     id: "how-many-companies-pay-dividends",
+    scope: { period: { ja: "1株当たり配当額の対象期（会社により異なります）", en: "Period of each company's dividend per share (varies by company)" }, coverage: { ja: count(withDiv.length), en: countEn(withDiv.length) } },
     topic: "配当",
     keyFigures: [
       { value: pct1(share), label: `配当を出す会社の割合（対象${count(withDiv.length)}）` },
@@ -657,6 +663,7 @@ function revenuePerEmployeeArticle(companies: Company[]): Feature {
 
   return {
     id: "revenue-per-employee-by-industry",
+    scope: { period: { ja: "各社の最新期（売上高と従業員数は同じ期）", en: "Each company's latest period (revenue and employees from the same period)" }, coverage: { ja: count(withRpe.length), en: countEn(withRpe.length) } },
     topic: "生産性",
     keyFigures: [
       { value: manYen0(overallMedian), label: `従業員1人あたり売上高の中央値（対象${count(withRpe.length)}）` },
@@ -780,6 +787,7 @@ function equityRatioArticle(companies: Company[]): Feature {
 
   return {
     id: "equity-ratio-by-industry",
+    scope: { period: { ja: "各社の最新期（会社により決算期が異なります）", en: "Each company's latest period (fiscal year-ends vary)" }, coverage: { ja: count(withEq.length), en: countEn(withEq.length) } },
     topic: "自己資本",
     keyFigures: [
       { value: pct1(overallMedian), label: `自己資本比率の中央値（対象${count(withEq.length)}）` },
@@ -911,6 +919,7 @@ function netMarginArticle(companies: Company[]): Feature {
 
   return {
     id: "net-margin-and-loss-making",
+    scope: { period: { ja: "各社の最新期（会社により決算期が異なります）", en: "Each company's latest period (fiscal year-ends vary)" }, coverage: { ja: `純利益が分かる${count(withNI.length)}`, en: `Companies with known net income: ${countEn(withNI.length)}` } },
     topic: "利益",
     keyFigures: [
       { value: pct1(lossShare), label: `最終赤字の会社の割合（対象${count(withNI.length)}）` },
@@ -994,6 +1003,7 @@ function tenureArticle(companies: Company[]): Feature {
 
   return {
     id: "average-tenure-by-industry",
+    scope: { period: { ja: "「従業員の状況」の対象期（会社により異なります）", en: "Period in each report's employee-status section (varies by company)" }, coverage: { ja: count(tenures.length), en: countEn(tenures.length) } },
     topic: "勤続",
     keyFigures: [
       { value: years1(overall), label: `平均勤続年数の中央値（対象${count(tenures.length)}）` },
@@ -1100,6 +1110,7 @@ function segmentConcentrationArticle(companies: Company[]): Feature {
 
   return {
     id: "segment-concentration",
+    scope: { period: { ja: "セグメント情報の対象事業年度（会社により異なります）", en: "Fiscal year of each company's segment information (varies by company)" }, coverage: { ja: count(withSeg.length), en: countEn(withSeg.length) } },
     topic: "事業構成",
     keyFigures: [
       { value: pct1(overallMedian), label: `最大の事業の売上割合の中央値（対象${count(withSeg.length)}）` },
@@ -1221,6 +1232,7 @@ function capexDepreciationArticle(companies: Company[]): Feature {
 
   return {
     id: "capital-investment-and-depreciation",
+    scope: { period: { ja: "最新期のキャッシュ・フロー計算書", en: "Latest cash-flow statement of each company" }, coverage: { ja: count(withCf.length), en: countEn(withCf.length) } },
     topic: "設備投資",
     keyFigures: [
       { value: times2(overallMedian), label: `設備投資 ÷ 減価償却費の中央値（対象${count(withCf.length)}）` },
@@ -1341,6 +1353,7 @@ function researchAndDevelopmentArticle(companies: Company[]): Feature {
 
   return {
     id: "research-and-development-intensity",
+    scope: { period: { ja: "研究開発費の対象期（同じ期の売上高と対応）", en: "Period of each company's R&D expense (matched with revenue of the same period)" }, coverage: { ja: count(withRd.length), en: countEn(withRd.length) } },
     topic: "研究開発",
     keyFigures: [
       { value: pct1(overallMedian), label: `研究開発費 ÷ 売上高の中央値（対象${count(withRd.length)}）` },
@@ -1476,6 +1489,7 @@ function employeeGrowthArticle(companies: Company[]): Feature {
 
   return {
     id: "five-year-employee-growth",
+    scope: { period: { ja: "5期分（最新期と最初の期）", en: "Five periods (latest and first)" }, coverage: { ja: count(withGrowth.length), en: countEn(withGrowth.length) } },
     topic: "雇用の変化",
     keyFigures: [
       { value: times2(overallMedian), label: `5期の従業員数の変化の中央値（対象${count(withGrowth.length)}）` },
@@ -1607,6 +1621,7 @@ function revenueScaleArticle(companies: Company[]): Feature {
 
   return {
     id: "revenue-scale-distribution",
+    scope: { period: { ja: "各社の最新期（会社により決算期が異なります）", en: "Each company's latest period (fiscal year-ends vary)" }, coverage: { ja: count(withRevenue.length), en: countEn(withRevenue.length) } },
     topic: "売上規模",
     keyFigures: [
       { value: choOku(med), label: `売上高の中央値（対象${count(withRevenue.length)}）` },
@@ -1701,6 +1716,7 @@ function employeeScaleArticle(companies: Company[]): Feature {
 
   return {
     id: "employee-scale-distribution",
+    scope: { period: { ja: "各社の最新期（会社により決算期が異なります）", en: "Each company's latest period (fiscal year-ends vary)" }, coverage: { ja: count(withEmployees.length), en: countEn(withEmployees.length) } },
     topic: "従業員規模",
     keyFigures: [
       { value: people(med), label: `従業員数の中央値（対象${count(withEmployees.length)}）` },
@@ -1789,6 +1805,7 @@ function salaryTenureArticle(companies: Company[]): Feature {
 
   return {
     id: "salary-and-tenure-by-industry",
+    scope: { period: { ja: "「従業員の状況」の対象期（会社により異なります）", en: "Period in each report's employee-status section (varies by company)" }, coverage: { ja: `給与${count(allSalaries.length)}・勤続年数${count(allTenures.length)}`, en: `Salary: ${countEn(allSalaries.length)}; tenure: ${countEn(allTenures.length)}` } },
     topic: "給与と勤続",
     keyFigures: [
       { value: manYen(overallSalary), label: `平均年間給与の中央値（対象${count(allSalaries.length)}）` },
@@ -1856,6 +1873,7 @@ function headquartersArticle(companies: Company[]): Feature {
 
   return {
     id: "headquarters-concentration",
+    scope: { coverage: { ja: `本社所在地が分かる${count(placed.length)}`, en: `Companies with a known head-office location: ${countEn(placed.length)}` }, source: { ja: "EDINETコードリスト登録住所（金融庁）", en: "Registered addresses in the EDINET code list (Financial Services Agency)" } },
     topic: "本社所在地",
     keyFigures: [
       { value: count(tokyo.n), label: `東京都に本社がある会社（対象${count(placed.length)}）` },
@@ -1941,6 +1959,7 @@ function foundingDecadesArticle(companies: Company[]): Feature {
 
   return {
     id: "founding-decades",
+    scope: { coverage: { ja: `設立年が分かる${count(founded.length)}`, en: `Companies with a known founding year: ${countEn(founded.length)}` }, source: { ja: "各社の沿革の記載", en: "Founding year as recorded in each company's history" } },
     topic: "設立年代",
     keyFigures: [
       { value: `${peak[0]}年代`, label: `設立がもっとも多い年代（${count(peak[1])}）` },
@@ -2002,6 +2021,7 @@ function industryCountsArticle(companies: Company[]): Feature {
 
   return {
     id: "industry-company-counts",
+    scope: { period: { ja: "売上高は各社の最新期", en: "Revenue is each company's latest period" }, coverage: { ja: count(totalCompanies), en: countEn(totalCompanies) } },
     topic: "業界地図",
     keyFigures: [
       { value: count(rows[0]!.companies), label: `会社数がもっとも多い業界：${INDUSTRY_LABELS[rows[0]!.id].name}` },
