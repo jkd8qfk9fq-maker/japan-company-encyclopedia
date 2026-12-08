@@ -62,7 +62,7 @@ describe("design tokens", () => {
   });
 });
 
-describe("operability floor (JCE-241, after the Digital Agency Design System)", () => {
+describe("operability floor (JCE-242, after the Digital Agency Design System)", () => {
   it("states the 44px target and focus width as tokens and uses them", () => {
     expect(css).toMatch(/--target-min:\s*2\.75rem;/);
     expect(css).toMatch(/--focus-width:\s*3px;/);
