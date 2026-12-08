@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCategoryIndex } from "@/lib/industry-categories";
+import { buildCategoryIndex, orderPeersByPlacement } from "@/lib/industry-categories";
 import type { Industry } from "@/types/industry";
 
 function industry(id: Industry["id"], categories: Industry["categories"]): Industry {
@@ -43,5 +43,13 @@ describe("buildCategoryIndex (JCE-239, roadmap 42)", () => {
   it("returns nothing for industries without researched categories", () => {
     expect(buildCategoryIndex([], new Set())).toEqual([]);
     expect(buildCategoryIndex([industry("automotive", [])], new Set())).toEqual([]);
+  });
+});
+
+describe("orderPeersByPlacement (JCE-240, roadmap 43)", () => {
+  it("puts same-category peers first, keeping each group's order", () => {
+    const peers = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+    expect(orderPeersByPlacement(peers, new Set(["c", "a"])).map((p) => p.id)).toEqual(["a", "c", "b", "d"]);
+    expect(orderPeersByPlacement(peers, new Set()).map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
   });
 });

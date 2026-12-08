@@ -32,3 +32,11 @@ export function buildCategoryIndex(industries: Industry[], publishedIds: Readonl
     }));
   });
 }
+
+/**
+ * JCE-240 (roadmap 43): peers placed in the same category as the company first, the rest after,
+ * each group keeping its existing order. Placement is the only reason — not a ranking.
+ */
+export function orderPeersByPlacement<T extends { id: string }>(peers: T[], sameCategoryIds: ReadonlySet<string>): T[] {
+  return [...peers.filter((p) => sameCategoryIds.has(p.id)), ...peers.filter((p) => !sameCategoryIds.has(p.id))];
+}
