@@ -456,6 +456,13 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
           on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
       <FirstCourseBand companyId={company.id} />
+      {/* JCE-235: the premium report is the page's first selling point
+          (operator instruction 2026-12-08), so its one entrance sits at the
+          very top of the company page. The gate is unchanged: ReportCta
+          routes by the reader's real plan (JCE-171). */}
+      <div id="report" className="scroll-mt-28 pt-4">
+        <ReportCta companyId={company.id} />
+      </div>
       <CompanyDetail
         data={detailData}
         actions={actions}
@@ -467,10 +474,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         extraSections={extraSections}
         extraSectionDefs={extraSectionDefs}
       />
-      {/* JCE-126: the premium report's one entrance, promoted from the tail of the 財務 section. */}
-      <div id="report" className="scroll-mt-28">
-        <ReportCta companyId={company.id} />
-      </div>
       <CompanyNotes notes={publicNotes(company)} />
       {/* JCE-232: the way into the editorial layer (features, learn, articles) from every company page. */}
       <EditorialLinks company={company} />

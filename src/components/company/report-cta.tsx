@@ -4,10 +4,9 @@ import Link from "next/link";
 import { analysisEntitled, usePlan } from "@/lib/plan";
 
 /**
- * The premium report's entrance (JCE-126), directly under the hero of every company page. Until now the only
- * doors were a text link in the hero's one-line contents and a card at the tail of the 財務 section, so a reader
- * who never scrolled that far never learned the report existed. The band sits at the end of the first view —
- * same place on a phone and on a desktop — and says what the report holds before asking for the tap: the
+ * The premium report's entrance (JCE-126), at the very top of every company page since JCE-235: the operator
+ * calls the report the page's first selling point (2026-12-08), so the band precedes the hero — same place on
+ * a phone and on a desktop — and says what the report holds before asking for the tap: the
  * 「この会社の今」 answers and the nine-group analysis (the paid layer, JCE-120), the five printed years and the
  * industry position, in the printable one-sheet form (JCE-114).
  *
