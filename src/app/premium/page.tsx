@@ -7,6 +7,7 @@ import { ReportPreviewInvite } from "@/components/engagement/report-preview-invi
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { T } from "@/components/i18n/t";
 import { SITE_NAME } from "@/lib/site";
+import { BTOB_INQUIRY_FORM_URL, DIAGNOSIS_URL } from "@/lib/support";
 import { ReportAnalysisImage } from "@/assets/premium/report-analysis";
 import { ReportLaptopImage } from "@/assets/premium/report-laptop";
 import { ReportPhoneImage } from "@/assets/premium/report-phone";
@@ -224,6 +225,72 @@ export default function PremiumPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* JCE-234 (不足10): the price ladder made visible — free entrance, the ¥390 diagnosis plan,
+          the ¥1,100 premium beta, and the companies-and-schools form — in one place, so a reader
+          can see which step opens what before enrolling. Prices, the free/paid boundary and the
+          beta measurement terms are unchanged; this section only arranges what already exists.
+          The ¥390 plan is a separate plan sold on the diagnosis site and does not open the
+          company report (JCE-140); the form step carries no price and no product offer (JCE-228). */}
+      <section id="premium-ladder" aria-labelledby="premium-ladder-heading" className="mt-16 scroll-mt-28">
+        <h2 id="premium-ladder-heading" className="font-serif text-xl font-semibold">
+          <T m={{ ja: "プランの階段", en: "The plan ladder" }} />
+        </h2>
+        <p className="prose-ja mt-4">
+          入口は無料です。深く知りたい範囲に合わせて、有料の段が2つあります。企業・学校での活用は、価格表ではなく相談の受け皿からどうぞ。
+        </p>
+        <ol className="mt-6 space-y-4">
+          <li className="rounded-md border border-border bg-card p-5">
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-serif text-lg font-semibold">無料</span>
+              <span className="text-sm text-muted-foreground">まず出会う・読む・学ぶ</span>
+            </p>
+            <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
+              企業タイプ診断で自分に近い会社と出会い、百科事典の会社ページを出典つきで読み、決算の読み方をレッスンで学べます。企業レポートは、1社の第1章だけ無料で読めます。
+            </p>
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              <a href={DIAGNOSIS_URL} className="underline underline-offset-4">企業タイプ診断（無料）</a>
+              <Link href="/learn" className="underline underline-offset-4">決算の読み方を学ぶ</Link>
+            </p>
+          </li>
+          <li className="rounded-md border border-border bg-card p-5">
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-serif text-lg font-semibold">月額390円</span>
+              <span className="text-sm text-muted-foreground">企業タイプ診断プレミアム（税込）</span>
+            </p>
+            <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
+              診断サイトのプランで、企業タイプ診断の全機能が使え、広告が表示されなくなります。はじめの7日間は無料で、その間に解約すれば料金はかかりません。企業レポート（分析レイヤー）はこのプランでは開きません——それは次の段です。
+            </p>
+            <p className="mt-3 text-sm">
+              <a href={`${DIAGNOSIS_URL}plan/`} target="_blank" rel="noopener" className="underline underline-offset-4">プランの内容と申し込み（診断サイト）</a>
+            </p>
+          </li>
+          <li className="rounded-md border border-foreground/25 bg-card p-5">
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-serif text-lg font-semibold">月額1,100円</span>
+              <span className="text-sm text-muted-foreground">プレミアム（有料β・税込）</span>
+            </p>
+            <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
+              このページのプランです。企業レポートと「この会社の今」の答え、分布・推移・経済指標の分析、印刷・PDF保存、決算定期便のメール配信と先行案内が開き、広告も表示されません。学習のレッスン自体は無料のままです。
+            </p>
+            <p className="mt-3 text-sm">
+              <a href="#premium-signup" className="underline underline-offset-4">申し込みへ（このページの下）</a>
+            </p>
+          </li>
+          <li className="rounded-md border border-border bg-card p-5">
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-serif text-lg font-semibold">企業・学校の方へ</span>
+              <span className="text-sm text-muted-foreground">価格表ではなく、相談の受け皿</span>
+            </p>
+            <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
+              採用や授業など、企業・学校でこの百科事典の活用に関心がある方は、専用のフォームからお知らせください。内容を伺ったうえで、できることをご相談します。
+            </p>
+            <p className="mt-3 text-sm">
+              <TrackedLink href={BTOB_INQUIRY_FORM_URL} event="btob_inquiry_click" className="underline underline-offset-4">専用のフォーム</TrackedLink>
+            </p>
+          </li>
+        </ol>
       </section>
 
       <section id="premium-signup" aria-label="申し込み" className="mt-16 rounded-md border border-foreground/25 bg-card p-5 md:p-6">
