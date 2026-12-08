@@ -19,6 +19,19 @@ export async function buildSearchIndex(): Promise<SearchEntry[]> {
     featureRepository.list(),
   ]);
   const researched = new Map(industries.map((i) => [i.id, i]));
+  // JCE-242: the industries and process/category names a company is placed in, for matching only — so
+  // 「部品」 or 「完成車の製造」 finds the companies placed there without knowing a company name. Nothing
+  // new is displayed; placements are the researched ones already shown on industry and company pages.
+  const placedIn = new Map<string, string[]>();
+  for (const industry of industries) {
+    for (const category of industry.categories) {
+      for (const companyId of category.companyIds) {
+        const names = placedIn.get(companyId) ?? [];
+        names.push(industry.name, category.name);
+        placedIn.set(companyId, names);
+      }
+    }
+  }
 
   return [
     ...companies.map((c): SearchEntry => ({
@@ -37,6 +50,8 @@ export async function buildSearchIndex(): Promise<SearchEntry[]> {
           c.nameEn,
           c.shortNameEn,
           c.code,
+          ...c.industries.map((r) => INDUSTRY_LABELS[r.industryId]?.name ?? ""),
+          ...(placedIn.get(c.id) ?? []),
           ...c.businesses.flatMap(function names(b): string[] {
             return [b.name, b.shortName ?? "", ...(b.products ?? []), ...(b.children ?? []).flatMap(names)];
           }),

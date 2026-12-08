@@ -38,14 +38,28 @@ const collator = new Intl.Collator("ja", { sensitivity: "base", numeric: true })
  * Within a tier the list still reads like an index, not a guess at relevance.
  */
 export function searchEntries(entries: SearchEntry[], rawQuery: string): SearchEntry[] {
-  const q = normalizeForSearch(rawQuery);
-  if (!q) return [];
+  // Space-separated words are an AND search (JCE-242): 「自動車 部品」 keeps only entries matching both
+  // words somewhere in their name, business, industry or process text, so a reader who does not know a
+  // company name can narrow by what the company does. A single word keeps the four tiers unchanged; with
+  // several words the tier is set by the weakest word, so an exact name still leads.
+  const words = rawQuery.split(/[\s　]+/).map(normalizeForSearch).filter(Boolean);
+  if (words.length === 0) return [];
+  const tierOf = (entry: SearchEntry, q: string): number => {
+    if (entry.keys.includes(q)) return 0;
+    if (entry.keys.some((k) => k.startsWith(q))) return 1;
+    if (entry.keys.some((k) => k.includes(q))) return 2;
+    if (entry.haystack.includes(q)) return 3;
+    return -1;
+  };
   const tiers: SearchEntry[][] = [[], [], [], []];
   for (const entry of entries) {
-    if (entry.keys.includes(q)) tiers[0]!.push(entry);
-    else if (entry.keys.some((k) => k.startsWith(q))) tiers[1]!.push(entry);
-    else if (entry.keys.some((k) => k.includes(q))) tiers[2]!.push(entry);
-    else if (entry.haystack.includes(q)) tiers[3]!.push(entry);
+    let tier = 0;
+    for (const q of words) {
+      const t = tierOf(entry, q);
+      if (t < 0) { tier = -1; break; }
+      tier = Math.max(tier, t);
+    }
+    if (tier >= 0) tiers[tier]!.push(entry);
   }
   const byReading = (a: SearchEntry, b: SearchEntry) => collator.compare(a.sortKey, b.sortKey);
   return tiers.flatMap((tier) => tier.sort(byReading));

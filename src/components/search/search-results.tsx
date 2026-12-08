@@ -48,15 +48,25 @@ export function SearchResults({ entries }: { entries: SearchEntry[] }) {
 
       <div aria-live="polite" className="mt-4">
         {deferred.trim() === "" ? (
-          <p className="text-muted-foreground">
-            例：<button type="button" className="link-ink" onClick={() => setQuery("トヨタ")}>トヨタ</button>
-            、<button type="button" className="link-ink" onClick={() => setQuery("7974")}>7974</button>
-            、<button type="button" className="link-ink" onClick={() => setQuery("自動車")}>自動車</button>
-          </p>
+          <div className="text-muted-foreground">
+            <p>
+              企業名・証券コードのほか、事業や工程の言葉でも探せます。空白で区切ると、すべての言葉に合う会社だけが残ります。
+            </p>
+            <p className="mt-2">
+              例：<button type="button" className="link-ink" onClick={() => setQuery("トヨタ")}>トヨタ</button>
+              、<button type="button" className="link-ink" onClick={() => setQuery("7974")}>7974</button>
+              、<button type="button" className="link-ink" onClick={() => setQuery("自動車 部品")}>自動車 部品</button>
+              、<button type="button" className="link-ink" onClick={() => setQuery("半導体")}>半導体</button>
+              、<button type="button" className="link-ink" onClick={() => setQuery("ドラッグストア")}>ドラッグストア</button>
+            </p>
+            <p className="mt-3">
+              会社名が分からないときは、<Link href="/industries#processes" className="link-ink">事業・工程から探す</Link>入口もあります。
+            </p>
+          </div>
         ) : groups.length === 0 ? (
           <div className="rounded-lg border border-border bg-card px-4 py-6">
             <p className="text-base font-semibold">「{deferred}」に一致する項目は見つかりませんでした。</p>
-            <p className="mt-3 text-muted-foreground">企業名または証券コードを確認してください。</p>
+            <p className="mt-3 text-muted-foreground">企業名または証券コードを確認するか、事業や工程の言葉（例：部品、半導体）で探してみてください。空白で区切ると、すべての言葉に合う会社だけが残ります。</p>
             <p className="mt-4">
               例：<button type="button" className="link-ink" onClick={() => setQuery("トヨタ")}>トヨタ</button>
               、<button type="button" className="link-ink" onClick={() => setQuery("7974")}>7974</button>
@@ -64,7 +74,7 @@ export function SearchResults({ entries }: { entries: SearchEntry[] }) {
             </p>
             <p className="mt-3 text-muted-foreground">
               探し方が分からないときは、<Link href="/companies" className="link-ink">企業一覧</Link>
-              や<Link href="/industries" className="link-ink">業界一覧</Link>からたどることもできます。
+              や<Link href="/industries#processes" className="link-ink">事業・工程から探す</Link>入口からたどることもできます。
             </p>
           </div>
         ) : (

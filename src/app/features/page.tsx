@@ -87,7 +87,7 @@ export default async function FeaturesPage() {
         )}
 
         <p className="mt-8 text-xs leading-6 text-muted-foreground">
-          <T m={{ ja: "特集ごとに対象となる企業（母数）と指標の定義は異なります。各特集の冒頭と表の注記に、対象範囲と算出方法を明示しています。見出しの数字にも、対象の企業数を併記しています。", en: "Each feature covers a different set of companies and defines its figures its own way; the scope and method are stated in each feature's opening text and table notes, and headline figures carry their company count." }} />
+          <T m={{ ja: "特集ごとに対象となる企業（母数）と指標の定義は異なります。各特集の冒頭と表の注記に、対象範囲と算出方法を明示しています。見出しの数字にも、対象の企業数を併記しています。数字は掲載データの更新にあわせてサイトの公開時に集計し直します。各特集の対象期は冒頭の1行で示しています。", en: "Each feature covers a different set of companies and defines its figures its own way; the scope and method are stated in each feature's opening text and table notes, and headline figures carry their company count. Figures are recomputed when the site is published, as the underlying data updates; each feature's period is shown in its opening line." }} />
         </p>
 
         {!lead ? (

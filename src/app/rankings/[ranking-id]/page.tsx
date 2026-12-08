@@ -50,7 +50,7 @@ export default async function RankingPage({ params }: Props) {
     <div className="mx-auto max-w-4xl px-5 py-10 md:px-8">
       <p className="text-sm"><Link href="/rankings" className="underline underline-offset-2">業界ランキング</Link></p>
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]"><L s={ranking.title} /></h1>
-      <p className="mt-2 text-sm text-muted-foreground">{ranking.measure}の大きい順。業界の良し悪しを示すものではありません。</p>
+      <p className="mt-2 text-sm text-muted-foreground">{ranking.measure}の大きい順に並べたもので、値の区分であって業界の優劣の判定ではありません。</p>
       {/* JCE-237: 特集・ランキング共通の対象期・母数・出典の最小1行。算出方法の詳細は最下部のまま。 */}
       <ScopeLine
         className="mt-3"
