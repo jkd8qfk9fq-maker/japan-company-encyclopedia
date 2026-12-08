@@ -41,6 +41,7 @@ export async function SiteFooter() {
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/search"><T m={{ ja: "検索", en: "Search" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/screening"><T m={{ ja: "財務で探す", en: "Screener" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/compare"><T m={{ ja: "企業を見比べる", en: "Compare companies" }} /></Link></li>
+            <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/disclosures"><T m={{ ja: "直近の開示", en: "Recent filings" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/rankings"><T m={{ ja: "業界ランキング", en: "Industry rankings" }} /></Link></li>
           </ul>
         </nav>

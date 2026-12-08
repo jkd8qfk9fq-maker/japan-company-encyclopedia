@@ -16,6 +16,7 @@ import { toPlainText } from "@/lib/rich-text";
 import { buildArticles } from "@/lib/article-articles";
 import { loadCorrectionRevisions } from "@/lib/repositories/correction-revisions";
 import { isReleased } from "@/lib/release";
+import { recentDisclosures } from "@/lib/recent-disclosures";
 import type { Article } from "@/types/article";
 import type { Company, RelatedCompany } from "@/types/company";
 import { FileRevisionRepository } from "./file-revision-repository";
@@ -199,6 +200,9 @@ export const disclosureRepository: DisclosureRepository = {
   },
   async generatedAt() {
     return disclosures.generatedAt;
+  },
+  async recent(limit) {
+    return recentDisclosures(disclosures.companies, limit);
   },
 };
 

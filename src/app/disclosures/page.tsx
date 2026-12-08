@@ -1,0 +1,123 @@
+import type { Metadata } from "next";
+import { TrackedLink } from "@/components/analytics/tracked-link";
+import { DOC_TYPE_LABEL } from "@/components/company/disclosure-timeline";
+import { ScopeLine } from "@/components/feature/scope-line";
+import { F } from "@/components/i18n/figure";
+import { T } from "@/components/i18n/t";
+import { groupByDate } from "@/lib/recent-disclosures";
+import { companyRepository, disclosureRepository } from "@/lib/repositories";
+import { formatDateJa } from "@/lib/utils/format";
+
+export const metadata: Metadata = {
+  title: "直近の開示",
+  description:
+    "掲載企業がEDINETに出した新しい書類（有価証券報告書・半期報告書・臨時報告書と訂正）を、提出日の新しい順に。書類名はEDINETの表示のままで、会社名から企業ページへ、書類名から原文PDFへ。",
+  alternates: { canonical: "/disclosures" },
+};
+
+/**
+ * 直近の開示 (JCE-244, roadmap 47): the earnings-season entrance. The newest EDINET filings
+ * across every listed company, date-headed, each row one tap to the company page (the one
+ * destination) and one tap to the original PDF. Titles verbatim, kinds labelled, no
+ * summary and no judgement — what was filed and when, connected to the company page
+ * where 意味の層 reads it. The list is the weekly-generated disclosure data (JCE-225/226),
+ * so its freshness is the generated date shown in the scope line and the bottom note.
+ */
+export default async function DisclosuresPage() {
+  const [filings, generatedAt, companies] = await Promise.all([
+    disclosureRepository.recent(200),
+    disclosureRepository.generatedAt(),
+    companyRepository.list(),
+  ]);
+  const byId = new Map(companies.map((c) => [c.id, c]));
+  const shown = filings.filter((f) => byId.has(f.companyId));
+  const groups = groupByDate(shown);
+  const companyCount = new Set(shown.map((f) => f.companyId)).size;
+
+  return (
+    <div className="mx-auto max-w-6xl px-5 py-10 md:px-8">
+      <p className="text-xs font-semibold tracking-widest text-muted-foreground">RECENT FILINGS</p>
+      <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">
+        <T m={{ ja: "直近の開示", en: "Recent filings" }} />
+      </h1>
+      <ScopeLine
+        period={{
+          ja: `${formatDateJa(generatedAt)}取得の提出書類一覧から新しい順に${shown.length}件`,
+          en: `${shown.length} newest filings from the list retrieved ${formatDateJa(generatedAt)}`,
+        }}
+        coverage={{
+          ja: `掲載企業${companyCount.toLocaleString("ja-JP")}社分`,
+          en: `${companyCount.toLocaleString("en-US")} listed companies`,
+        }}
+        source={{ ja: "EDINET（金融庁）提出書類一覧", en: "EDINET (Financial Services Agency) filing list" }}
+        className="mt-1.5"
+      />
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+        <T
+          m={{
+            ja: "決算の書類が出た会社から読む入口です。会社名を開くと、その会社が何で儲かっているか・何に力を入れているかを企業ページで読めます。書類名を開くとEDINETの原文PDFが開きます。",
+            en: "An entrance for reading from the companies that just filed. A company name opens its page — what earns, what it invests in; a filing title opens the original PDF on EDINET.",
+          }}
+        />
+      </p>
+
+      {groups.map((group) => (
+        <section key={group.date} className="mt-8">
+          <h2 className="figures font-serif text-lg font-semibold">
+            <F s={formatDateJa(group.date)} />
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              <T m={{ ja: `${group.filings.length}件`, en: `${group.filings.length} filings` }} />
+            </span>
+          </h2>
+          <ol className="mt-2 divide-y divide-border border-y border-border">
+            {group.filings.map((filing) => {
+              const company = byId.get(filing.companyId);
+              if (!company) return null;
+              return (
+                <li key={filing.docId} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3">
+                  <span className="min-w-0 shrink-0">
+                    <TrackedLink
+                      external={false}
+                      event="disclosures_to_company"
+                      href={`/companies/${company.id}`}
+                      className="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline"
+                    >
+                      {company.name}
+                    </TrackedLink>
+                    <span className="figures ml-2 text-xs text-muted-foreground">{company.code}</span>
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm leading-6">
+                    <a
+                      href={`https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${filing.docId}.pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="link-ink break-words"
+                    >
+                      {filing.title}
+                    </a>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    <T m={DOC_TYPE_LABEL[filing.docTypeCode] ?? { ja: "開示書類", en: "Filing" }} />
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+
+      <p className="mt-10 text-xs leading-5 text-muted-foreground">
+        <span data-l="ja">
+          注釈・出典: 出典はEDINET（金融庁）提出書類一覧（<F s={formatDateJa(generatedAt)} />
+          取得、週次で更新）。書類名はEDINETの表示のままで、要約や判定は付けていません。掲載企業の書類だけを示し、提出の速さや書類の種類で会社の優劣は示しません。
+        </span>
+        <span data-l="en">
+          Notes and sources: EDINET (Financial Services Agency) filing list, retrieved{" "}
+          <F s={formatDateJa(generatedAt)} /> and updated weekly. Titles are shown as EDINET lists them, with no
+          summary or judgement added. Only listed companies&apos; filings appear; filing speed or kind says
+          nothing about a company&apos;s quality.
+        </span>
+      </p>
+    </div>
+  );
+}
