@@ -10,9 +10,12 @@ import { IndustryFiguresOverview } from "@/components/industry/industry-figures"
 import { IndustryFlowMap } from "@/components/industry/industry-flow-map";
 import { SectionTabs, type SectionLink } from "@/components/navigation/section-tabs";
 import { listIndustryPages } from "@/lib/industries";
+import { buildCategoryIndex } from "@/lib/industry-categories";
 import { buildIndustryFigures } from "@/lib/industry-figures";
 import { buildIndustryMap } from "@/lib/industry-map";
-import { companyRepository } from "@/lib/repositories";
+import { companyRepository, industryRepository } from "@/lib/repositories";
+import { TrackedLink } from "@/components/analytics/tracked-link";
+import { ContentText } from "@/components/i18n/content-text";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
 
@@ -27,7 +30,9 @@ export const metadata: Metadata = {
  * map. Each tab is rendered on the server and stays in the document; the tabs only choose which one is on screen.
  */
 export default async function IndustriesPage() {
-  const [industries, companies] = await Promise.all([listIndustryPages(), companyRepository.list()]);
+  const [industries, companies, researched] = await Promise.all([listIndustryPages(), companyRepository.list(), industryRepository.list()]);
+  const categories = buildCategoryIndex(researched, new Set(companies.map((c) => c.id)));
+  const categoriesOf = (id: string) => categories.filter((c) => c.industryId === id);
   const map = buildIndustryMap(companies);
   const figures = buildIndustryFigures(companies);
   const pairs = map.flows.reduce((sum, flow) => sum + flow.pairs.length, 0);
@@ -36,6 +41,7 @@ export default async function IndustriesPage() {
 
   const sections: SectionLink[] = [
     { id: "list", label: <T m={{ ja: "業界一覧", en: "All industries" }} /> },
+    { id: "processes", label: <T m={{ ja: "事業・工程から探す", en: "By business or process" }} /> },
     { id: "map", label: <T m={{ ja: "産業マップ", en: "Industry map" }} /> },
     { id: "figures", label: <T m={{ ja: "数字で見る", en: "By the Numbers" }} /> },
   ];
@@ -114,6 +120,53 @@ export default async function IndustriesPage() {
               read against the published-company count, which is primary-based. */}
           <p className="mt-4 text-xs leading-5 text-muted-foreground">
             <T m={{ ja: "各業界の社数は、その業界に関係する企業を数えています。複数の業界に関係する企業はそれぞれの業界に数えるため、合計は掲載企業数より多くなります。", en: "Each industry's count covers every company related to that industry. A company related to several industries is counted in each of them, so the counts add up to more than the number of published companies." }} />
+          </p>
+        </CompanySection>
+
+
+        {/* JCE-239 (roadmap 42): the entrance for a reader who knows the work but not a company or
+            industry name. Every researched process/category, grouped by industry; each chip goes to
+            that category's card on the industry page, and from there to a company. */}
+        <CompanySection
+          id="processes"
+          eyebrow="Processes"
+          title={<T m={{ ja: "事業・工程から探す", en: "Find Companies by Business or Process" }} />}
+          lead={<T m={{ ja: "会社名を知らなくても、「部品をつくる」「前工程」のような事業・工程の言葉から企業を探せます。工程・分類は各業界の有価証券報告書を確認して整理したもので、選ぶとその分類の解説と、そこに置かれた企業が開きます。", en: "Even without knowing a company name, you can search by the work itself — parts making, front-end processes, and so on. Each process or category was organized from the industries' annual securities reports; selecting one opens its explanation and the companies placed there." }} />}
+        >
+          <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+            {industries
+              .filter((industry) => categoriesOf(industry.id).length > 0)
+              .map((industry) => (
+                <div key={industry.id}>
+                  <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">
+                    <Link href={`/industries/${industry.id}`} className="hover:text-foreground hover:underline">
+                      <span data-l="ja"><L s={industry.name} />業界</span>
+                      <span data-l="en">{industry.nameEn}</span>
+                    </Link>
+                  </h3>
+                  <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                    {categoriesOf(industry.id).map((category) => (
+                      <li key={category.categoryId}>
+                        <TrackedLink
+                          external={false}
+                          event="process_to_industry"
+                          href={`/industries/${industry.id}#stage-${category.categoryId}`}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-foreground px-3.5 text-sm hover:bg-foreground hover:text-background"
+                        >
+                          <ContentText text={category.categoryName} />
+                          <span className="figures text-xs opacity-70">
+                            <span data-l="ja">{category.companyCount}社</span>
+                            <span data-l="en">{category.companyCount}</span>
+                          </span>
+                        </TrackedLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+          </div>
+          <p className="mt-6 text-xs leading-5 text-muted-foreground">
+            <T m={{ ja: "社数は、その分類に置かれた掲載企業の数です。分類への配置は各業界の出典に基づきます。出典は業界ページの分類カードにあります。", en: "Counts are the published companies placed in each category. Placements follow each industry's sources, shown on the category cards." }} />
           </p>
         </CompanySection>
 
