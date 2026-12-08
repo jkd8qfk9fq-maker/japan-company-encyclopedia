@@ -45,6 +45,7 @@ import { CompanyNotes } from "@/components/company/company-notes";
 import { EditorialLinks } from "./editorial-links";
 import { FirstCourseBand } from "./first-course-band";
 import { ReportCta } from "./report-cta";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { publicNotes } from "@/lib/release";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
@@ -463,6 +464,14 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       <div id="report" className="scroll-mt-28 pt-4">
         <ReportCta companyId={company.id} />
       </div>
+      {/* JCE-236: verification near the entrance — one line and one link, without
+          disturbing the annotation consolidation at the page bottom (JCE-231). */}
+      <p className="mx-auto max-w-6xl px-5 pt-2 text-xs leading-5 text-muted-foreground md:px-8">
+        <T m={{ ja: "数字の出典は有価証券報告書（EDINET）です。", en: "Figures come from securities reports filed on EDINET. " }} />
+        <TrackedLink external={false} event="verification_click" href="/about#verification-heading" className="underline underline-offset-4 hover:text-foreground">
+          <T m={{ ja: "検証のしかた", en: "How we verify" }} />
+        </TrackedLink>
+      </p>
       <CompanyDetail
         data={detailData}
         actions={actions}

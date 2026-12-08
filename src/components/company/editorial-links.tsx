@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { features } from "@/data/features";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
@@ -42,7 +42,9 @@ export function EditorialLinks({ company }: { company: Company }) {
       <ul className="mt-5 grid gap-3 sm:grid-cols-2">
         {picked.map((feature) => (
           <li key={feature.id}>
-            <Link
+            <TrackedLink
+              external={false}
+              event="company_to_feature"
               href={`/features/${feature.id}`}
               className="block h-full rounded-lg border border-border p-4 transition-colors hover:border-foreground"
             >
@@ -63,11 +65,11 @@ export function EditorialLinks({ company }: { company: Company }) {
                   <L s={feature.subtitle} />
                 </span>
               )}
-            </Link>
+            </TrackedLink>
           </li>
         ))}
         <li>
-          <Link href="/learn" className="block h-full rounded-lg border border-border p-4 transition-colors hover:border-foreground">
+          <TrackedLink external={false} event="company_to_learn" href="/learn" className="block h-full rounded-lg border border-border p-4 transition-colors hover:border-foreground">
             <span className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">
               <T m={{ ja: "学習", en: "Learn" }} />
             </span>
@@ -82,10 +84,10 @@ export function EditorialLinks({ company }: { company: Company }) {
                 }}
               />
             </span>
-          </Link>
+          </TrackedLink>
         </li>
         <li>
-          <Link href="/articles" className="block h-full rounded-lg border border-border p-4 transition-colors hover:border-foreground">
+          <TrackedLink external={false} event="company_to_feature" href="/articles" className="block h-full rounded-lg border border-border p-4 transition-colors hover:border-foreground">
             <span className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">
               <T m={{ ja: "記事", en: "Articles" }} />
             </span>
@@ -100,7 +102,7 @@ export function EditorialLinks({ company }: { company: Company }) {
                 }}
               />
             </span>
-          </Link>
+          </TrackedLink>
         </li>
       </ul>
     </section>
