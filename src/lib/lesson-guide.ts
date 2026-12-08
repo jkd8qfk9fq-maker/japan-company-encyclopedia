@@ -14,7 +14,9 @@ import type { QuestionTable } from "@/lib/lesson-questions";
  * bound question's table, printed as filed with its citation; the binding in src/lib/micro-lessons.ts
  * lifts that table into the walkthrough, so the guided reading and the question read the same excerpt.
  * Where no bound question carries a table, a lesson may name an authored excerpt of the form itself
- * (guideTable) — again items and sections only, no amounts.
+ * (guideTable) — again items and sections only, no amounts. The one exception is the level-0
+ * mock-shop unit (JCE-233), whose shop and amounts are fictional teaching examples, labelled
+ * 架空の模擬店の例題 wherever the reader meets them; no real company's figure appears there.
  */
 export type LessonGuide = {
   /** The moment this lesson unsticks: where a first reader stops being able to read. One or two sentences. */
@@ -36,6 +38,63 @@ export type LessonGuide = {
 };
 
 export const LESSON_GUIDES: Record<string, LessonGuide> = {
+  // ── 準備級: お店の段（模擬店、JCE-233） ─────────────────────────────
+  // The shop and every amount are fictional teaching examples, labelled as such in the prose the
+  // reader sees; no real company's figure appears in this unit.
+  "shop-sales": {
+    stumble:
+      "「売上が10,000円あった」と聞くと、10,000円が残ったように感じてしまいます。売上と残りの区別がつかないと、会社の決算の見出しも読めません。",
+    minutes: 5,
+    diagram: {
+      caption: "架空の模擬店の例題の骨格。売れたお金から、かかったお金を引いた残りが「残り」です（金額は教材用の作例）。",
+      columns: ["模擬店の記録", "意味"],
+      rows: [
+        ["売れたお金（売上）", "出発点。まだ残りではない"],
+        ["引く：材料代など、かかったお金", "売るために払った分"],
+        ["残り", "売上から、かかったお金を引いた分"],
+      ],
+    },
+    guide: [
+      "問題の店と金額は、教材用の架空の作例です。まず「売れたお金の合計」を計算し、それが材料代を引く前の金額であることを確かめてください。",
+      "次に材料代を引いて、残りがいくらになるかを見ます。売上と残りが違う金額になること——それがこの単元の出発点です。",
+    ],
+  },
+  "shop-costs": {
+    stumble:
+      "材料代だけ引いて「残った」と思うと、出店料や包材代の分だけ読み違えます。かかったお金は、目立つものだけではありません。",
+    minutes: 5,
+    guide: [
+      "架空の模擬店の例題です。かかったお金を全部並べてから、売上から引いてください。引くものを1つ落とすと、残りがその分だけ大きく見えます。",
+      "2日目の問題では、売上ではなく残り同士を比べます。売上が増えても残りが減ることがある——会社の「増収」と「増益」が別なのは、このためです。",
+    ],
+  },
+  "shop-cash": {
+    stumble:
+      "「残りが出ているのに、お金が足りない」ことがあります。払う時期と受け取る時期がずれると、残りと手元の現金は食い違います。",
+    minutes: 5,
+    guide: [
+      "架空の模擬店の例題です。前日の夜の時点で、何を払い終えていて、何がまだ入っていないかを、時系列で並べてください。",
+      "売れ残りの問題では、払ったお金が戻るかどうかで考えます。会社の決算書でも、利益と現金の流れは別の表で読むことになります。",
+    ],
+  },
+  "shop-borrow": {
+    stumble:
+      "お金を借りると手元の現金は増えますが、それを「儲かった」と読むと、返す約束の分だけ読み違えます。",
+    minutes: 5,
+    guide: [
+      "架空の模擬店の例題です。借りたお金は、現金と一緒に「返す約束」も増やします。売上や残りとは別の場所に置いてください。",
+      "返すときは、借りたお金そのものと、利息を分けて考えます。残りを減らすのは、借りるためにかかった利息の分です。",
+    ],
+  },
+  "shop-to-company": {
+    stumble:
+      "模擬店の読み方が、会社の決算書のどこに対応するのかが分からないと、次の単元で実物の表を開いたときに、また最初から迷ってしまいます。",
+    minutes: 5,
+    guide: [
+      "模擬店の記録を会社の言葉に置き換えます。売れたお金の合計は売上高、引いた残りは利益、手元の現金と借りたお金は期末の写真（貸借対照表）です。",
+      "次の単元からは実在の上場企業の印字値で読みます。数字には出典と対象期間が付きます。作例との境目は、ここで終わりです。",
+    ],
+  },
   // ── 単元0: 会社と出会う（JCE-199） ────────────────────────────────────
   "what-they-sell": {
     stumble:

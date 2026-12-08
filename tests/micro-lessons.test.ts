@@ -661,8 +661,9 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
   const units = buildMicroCourse(pool, lessonPool);
   const allQuestions = units.flatMap((u) => u.lessons.flatMap((l) => l.questions));
 
-  it("binds nine units of 39 lessons, in the order the stumbling points are resolved", () => {
+  it("binds ten units of 44 lessons, in the order the stumbling points are resolved", () => {
     expect(units.map((u) => u.id)).toEqual([
+      "mock-shop",
       "meeting-companies",
       "five-profits",
       "why-net-moves",
@@ -673,12 +674,12 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
       "reading-changes",
       "reading-business-and-cash",
     ]);
-    expect(units.map((u) => u.lessons.length)).toEqual([4, 5, 4, 4, 5, 5, 4, 4, 4]);
+    expect(units.map((u) => u.lessons.length)).toEqual([5, 4, 5, 4, 4, 5, 5, 4, 4, 4]);
     for (const unit of units) expect(unit.plannedLessons).toHaveLength(0);
   });
 
   it("grades the units into four levels, the way bookkeeping study climbs its grades (JCE-145)", () => {
-    expect(units.map((u) => u.level)).toEqual(["入門級（前段）", "入門級", "入門級", "基礎級", "基礎級", "基礎級", "実践級", "分析級", "分析級"]);
+    expect(units.map((u) => u.level)).toEqual(["準備級", "入門級（前段）", "入門級", "入門級", "基礎級", "基礎級", "基礎級", "実践級", "分析級", "分析級"]);
   });
 
   it("gives every lesson at least two questions, and uses no question twice", () => {
@@ -739,6 +740,30 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     expect(byId.get("pl-map")?.questions.map((q) => q.kind)).toEqual(["stage-diff", "stage-diff", "relation-stages", "label-reading"]);
   });
 
+  it("opens with the level-0 mock shop, fictional and labelled as such (JCE-233)", () => {
+    const shop = units[0]!;
+    expect(shop.level).toBe("準備級");
+    expect(shop.intro).toContain("架空");
+    expect(shop.intro).toContain("実在企業の数字ではありません");
+    for (const lesson of shop.lessons) {
+      expect(lesson.body.join(""), lesson.id).toContain("架空の模擬店");
+      expect(lesson.questions).toHaveLength(2);
+      for (const q of lesson.questions) {
+        // A story question states no company fact: no company, no records, no period — and its
+        // prompt and citation both say the amounts are a fictional teaching example.
+        expect(q.kind).toBe("story");
+        expect(q.companyId).toBeNull();
+        expect(q.sourceIds).toHaveLength(0);
+        expect(q.period).toBe("");
+        expect(q.prompt).toContain("【架空の模擬店の例題】");
+        expect(q.sourceTitle).toContain("架空の模擬店の例題");
+        expect(q.sourceTitle).toContain("実在企業の数字ではありません");
+      }
+    }
+    // The story kind appears nowhere else in the course: real figures stay in generated questions.
+    expect(allQuestions.filter((q) => q.kind === "story")).toHaveLength(10);
+  });
+
   it("binds the analysis readings into the two new units (JCE-145)", () => {    const byId = new Map(units.flatMap((u) => u.lessons).map((l) => [l.id, l]));
     expect(byId.get("reading-margin-shift")?.questions.map((q) => q.kind)).toEqual(["margin-shift", "margin-shift"]);
     expect(byId.get("which-stage-moved")?.questions.map((q) => q.kind)).toEqual(["stage-driver", "stage-driver"]);
@@ -750,8 +775,8 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
   it("concentrates the predict-first questions where a clue exists — the consolidated unit and the finale", () => {
     const predictFirst = new Set(["growth-revenue", "growth-profit", "growth-employees", "quarterly-direction"]);
     const byUnit = units.map((u) => u.lessons.flatMap((l) => l.questions.map((q) => q.kind)));
-    expect(byUnit[3]!.some((k) => predictFirst.has(k))).toBe(true);
-    expect(byUnit[6]!.some((k) => predictFirst.has(k))).toBe(true);
+    expect(byUnit[4]!.some((k) => predictFirst.has(k))).toBe(true);
+    expect(byUnit[7]!.some((k) => predictFirst.has(k))).toBe(true);
     // Every bound direction question carries its clue through the binding.
     for (const q of allQuestions) if (predictFirst.has(q.kind)) expect(q.clue).toBeDefined();
   });
@@ -762,22 +787,24 @@ describe("buildMicroCourse — the JCE-090 course, graded and extended in JCE-14
     // The authored structure questions bind without any pool: in the balance-sheet unit, the lessons
     // whose slots are all authored keep their two questions, and a lesson with generated slots keeps
     // only its authored questions — never padded.
-    const thinUnit4 = new Map(thin[4]!.lessons.map((l) => [l.id, l.questions.length]));
+    const thinUnit4 = new Map(thin[5]!.lessons.map((l) => [l.id, l.questions.length]));
     expect(thinUnit4.get("flow-and-stock")).toBe(1);
     expect(thinUnit4.get("left-and-right")).toBe(2);
     expect(thinUnit4.get("current-or-fixed")).toBe(2);
     expect(thinUnit4.get("assets-not-cash")).toBe(2);
     expect(thinUnit4.get("find-all-borrowings")).toBe(2);
     // A generated slot the pools cannot fill leaves the lesson shorter — never padded.
-    expect(thin[1]!.lessons[0]!.questions.map((q) => q.id)).toEqual(["diagram-first-step", "diff-revenue-gross"]);
+    expect(thin[2]!.lessons[0]!.questions.map((q) => q.id)).toEqual(["diagram-first-step", "diff-revenue-gross"]);
     // The entry unit's lessons are all pool-bound, so with empty pools they bind nothing at all.
-    expect(thin[0]!.lessons.every((l) => l.questions.length === 0)).toBe(true);
+    expect(thin[1]!.lessons.every((l) => l.questions.length === 0)).toBe(true);
+    // The level-0 mock-shop lessons are all authored story questions, so they bind whole with empty pools.
+    expect(thin[0]!.lessons.every((l) => l.questions.length === 2)).toBe(true);
   });
 
-  it("derives MICRO_LESSON_IDS from the same specs the course binds — all 39 lessons, in course order", () => {
+  it("derives MICRO_LESSON_IDS from the same specs the course binds — all 44 lessons, in course order", () => {
     // The static export pre-renders /learn/lesson/[lesson-id] from this list (generateStaticParams). If it
     // drifted from the specs, a lesson would silently vanish from the export — the JCE-088 deploy failure.
-    expect(MICRO_LESSON_IDS).toHaveLength(39);
+    expect(MICRO_LESSON_IDS).toHaveLength(44);
     expect(MICRO_LESSON_IDS).toEqual(units.flatMap((u) => u.lessons.map((l) => l.id)));
   });
 });
@@ -809,7 +836,7 @@ describe("buildMicroCourse — the JCE-091 learn block", () => {
     expect(Object.keys(LESSON_GUIDES).sort()).toEqual([...MICRO_LESSON_IDS].sort());
   });
 
-  it("gives all 39 lessons the full learn block: stumbling point, concept prose, guided reading", () => {
+  it("gives all 44 lessons the full learn block: stumbling point, concept prose, guided reading", () => {
     // The learn block is authored per lesson, so it is present even when the pools are empty.
     for (const unit of buildMicroCourse([], [])) {
       for (const lesson of unit.lessons) {
@@ -858,7 +885,7 @@ describe("buildMicroCourse — the JCE-091 learn block", () => {
     // left-and-right binds two authored questions — no company table exists — so its walkthrough reads
     // the balance sheet's form itself, and carries no company citation.
     const thin = buildMicroCourse([], []);
-    const leftRight = thin[4]!.lessons.find((l) => l.id === "left-and-right")!;
+    const leftRight = thin[5]!.lessons.find((l) => l.id === "left-and-right")!;
     expect(leftRight.guideTable).toBeDefined();
     expect(leftRight.guideCite).toBeUndefined();
     // A lesson whose questions never carry a table and which authors no excerpt walks through in prose.

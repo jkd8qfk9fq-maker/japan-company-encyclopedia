@@ -118,6 +118,89 @@ type LessonSpec = {
 };
 
 /**
+ * Level 0 (JCE-233, design 2026-12-04 §③): the mock-shop unit below the entry unit. The course used
+ * to start by meeting real companies; a reader who cannot yet tell sales from what is left had no
+ * rung to stand on. This unit teaches that one distinction — sold, spent, left, and cash moving at
+ * its own timing — on a fictional festival stall. Every amount is a teaching example, labelled
+ * 架空の模擬店の例題 in the prose, the prompts and the citations; no real company's figure appears,
+ * and the next unit returns to printed figures with their sources. The operator confirmed this
+ * boundary on 2026-12-08.
+ */
+const UNIT_SHOP: { id: string; title: string; level: string; intro: string; lessons: LessonSpec[] } = {
+  id: "mock-shop",
+  title: "お店の段：模擬店で見る、売上と残り",
+  level: "準備級",
+  intro: "決算書の前に、学園祭の模擬店で「売れたお金」「かかったお金」「残り」の区別をつける単元です。ここに出てくる店と金額は、すべて教材用の架空の作例で、実在企業の数字ではありません。次の単元からは、実在の上場企業の印字値で同じ読み方を確かめます。",
+  lessons: [
+    {
+      id: "shop-sales",
+      title: "売れたお金は、まだ残りではない",
+      minutes: 5,
+      body: [
+        "架空の模擬店の例題です。学園祭で焼きそばを売る店を思い浮かべてください。1個500円で20個売れれば、売れたお金の合計は10,000円です。これが「売上」です（金額は教材用の作例で、実在企業の数字ではありません）。",
+        "ただし、10,000円がそのまま残るわけではありません。材料代など、かかったお金を引く前の金額だからです。「売上」と「残り」は別物——この区別が、会社の決算書を読むときの出発点になります。",
+      ],
+      slots: [
+        { from: "authored", questionId: "story-sales-total" },
+        { from: "authored", questionId: "story-sales-not-profit" },
+      ],
+    },
+    {
+      id: "shop-costs",
+      title: "かかったお金を、全部引く",
+      minutes: 5,
+      body: [
+        "架空の模擬店の例題の続きです。かかるお金は材料代だけではありません。出店料、包材代——売るためにかかったお金を全部引いて、初めて「残り」が分かります（金額は教材用の作例です）。",
+        "売上が増えても、かかったお金がそれ以上に増えれば、残りは減ります。会社の決算でいう「増収」と「増益」が別の話なのは、このためです。売上と残り、両方を見るのが読み方です。",
+      ],
+      slots: [
+        { from: "authored", questionId: "story-other-costs" },
+        { from: "authored", questionId: "story-sales-up-profit-down" },
+      ],
+    },
+    {
+      id: "shop-cash",
+      title: "残りと、手元の現金は違う",
+      minutes: 5,
+      body: [
+        "架空の模擬店の例題の続きです。材料代は前日に払い、売上は当日に受け取る——払う時期と受け取る時期がずれると、「残り」と「手元の現金」は食い違います。残りが出ていても、現金が足りない瞬間がありえます（金額は教材用の作例です）。",
+        "売れ残りも同じです。仕入れた材料は、売れ残って捨てても、払ったお金は戻りません。会社の決算書でも、利益と現金の流れは別の表で読み、在庫は貸借対照表に残ります。",
+      ],
+      slots: [
+        { from: "authored", questionId: "story-cash-timing" },
+        { from: "authored", questionId: "story-unsold-stock" },
+      ],
+    },
+    {
+      id: "shop-borrow",
+      title: "借りるお金は、売上ではない",
+      minutes: 5,
+      body: [
+        "架空の模擬店の例題の続きです。材料を買うお金を借りると、手元の現金は増えますが、それは売上でも儲けでもありません。後で返す約束が、一緒に増えているからです（金額は教材用の作例です）。",
+        "返すときも、借りたお金そのものを返す分は費用ではありません。残りを減らすのは、借りるためにかかった利息の分です。会社の貸借対照表では借入金が負債に、損益計算書では支払利息が費用に置かれます。",
+      ],
+      slots: [
+        { from: "authored", questionId: "story-borrowed-not-sales" },
+        { from: "authored", questionId: "story-interest-is-cost" },
+      ],
+    },
+    {
+      id: "shop-to-company",
+      title: "模擬店から、会社へ",
+      minutes: 5,
+      body: [
+        "架空の模擬店を、1年間続く会社に置き換えます。売れたお金の合計は売上高、かかったお金を引いた残りは利益、手元の現金と借りたお金は期末の写真——貸借対照表——に置かれます。大きさと期間が変わるだけで、骨格は同じです。",
+        "次の単元からは、作例を離れて実在の上場企業と出会います。数字はすべて決算書の印字値で、出典と対象期間が付きます。模擬店でつけた「売上と残りの区別」を持って、実物を読んでいきましょう。",
+      ],
+      slots: [
+        { from: "authored", questionId: "story-shop-to-company" },
+        { from: "authored", questionId: "story-what-statements-record" },
+      ],
+    },
+  ],
+};
+
+/**
  * The entry unit (JCE-199, design phase 2): before any statement is read, the reader meets companies
  * themselves — what a company sells, how big it is, what its sales are made of and where, and how the
  * current year is moving. Its material is the comparison pool the twelve-step course (JCE-072) already
@@ -729,7 +812,7 @@ const UNIT_EIGHT: { id: string; title: string; level: string; intro: string; les
   ],
 };
 
-const UNITS = [UNIT_ZERO, UNIT_ONE, UNIT_TWO, UNIT_THREE, UNIT_FOUR, UNIT_FIVE, UNIT_SIX, UNIT_SEVEN, UNIT_EIGHT];
+const UNITS = [UNIT_SHOP, UNIT_ZERO, UNIT_ONE, UNIT_TWO, UNIT_THREE, UNIT_FOUR, UNIT_FIVE, UNIT_SIX, UNIT_SEVEN, UNIT_EIGHT];
 
 /**
  * Every lesson id in the course, derived from the unit specs above — the single source the static

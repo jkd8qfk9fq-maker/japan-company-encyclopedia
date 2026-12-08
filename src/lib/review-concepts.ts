@@ -10,6 +10,7 @@
  */
 
 export type ConceptId =
+  | "shop-basics"
   | "stages-map"
   | "margin"
   | "stage-driver"
@@ -36,6 +37,26 @@ export type Concept = {
 };
 
 export const CONCEPTS: Concept[] = [
+  {
+    // Level 0 (JCE-233): the fictional mock shop's readings — sales, costs, what is left, cash
+    // timing and borrowing — practised only by the authored story questions, so the concept's
+    // mastery is counted over those questions and days, never over companies.
+    id: "shop-basics",
+    label: "お店の収支（売上・かかったお金・残り・現金・借りるお金）",
+    kinds: [],
+    authoredIds: [
+      "story-sales-total",
+      "story-sales-not-profit",
+      "story-other-costs",
+      "story-sales-up-profit-down",
+      "story-cash-timing",
+      "story-unsold-stock",
+      "story-borrowed-not-sales",
+      "story-interest-is-cost",
+      "story-shop-to-company",
+      "story-what-statements-record",
+    ],
+  },
   {
     id: "stages-map",
     label: "段階の地図（5つの利益の並びと段の差）",
