@@ -76,6 +76,16 @@ export function isReleased(company: Pick<Company, "id" | "status">): boolean {
 }
 
 /**
+ * A released figures-only entry (JCE-211): public, but with no written sections — figures and the fixed
+ * release note only. Such a page stays live and linked, but is kept out of the search index and the sitemap
+ * (JCE-232): it is the same judgement that already keeps ads off it (JCE-054). When the entry is written
+ * and published normally, this turns false and the page returns to the index on its own.
+ */
+export function isFiguresOnlyReleased(company: Pick<Company, "id" | "status">): boolean {
+  return company.status.state === "figures-only" && releasedFiguresOnly.has(company.id);
+}
+
+/**
  * The notes of a released entry, as a reader sees them: the entry's own notes for a released needs-attention
  * entry (JCE-057, JCE-212), the fixed composed note for a released figures-only entry (JCE-211); none otherwise.
  */

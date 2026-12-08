@@ -24,8 +24,21 @@ describe("app shells are excluded from indexing", () => {
   });
 
   it("keeps the content routes in the sitemap", () => {
-    for (const kept of ["/companies/", "/learn/", "/prefectures/", "/rankings/", "/terms/", "/terms-of-use/"]) {
+    for (const kept of ["/companies/", "/learn/", "/prefectures/", "/rankings/", "/terms/", "/terms-of-use/", "/indicators/"]) {
       expect(sitemap).toContain(`url("${kept}")`);
     }
+  });
+
+  // JCE-232: figures-only pages (no written sections) are out of the sitemap and noindex, and the
+  // feature×industry ranking pages are listed.
+  it("keeps figures-only company pages out of the sitemap", () => {
+    expect(sitemap).toContain("isFiguresOnlyReleased");
+    const page = readFileSync("src/app/companies/[company-id]/page.tsx", "utf8");
+    expect(page).toContain("isFiguresOnlyReleased(company)");
+    expect(page).toContain("robots: { index: false, follow: true }");
+  });
+
+  it("lists the feature ranking pages in the sitemap", () => {
+    expect(sitemap).toContain("featureRankingLinks(features)");
   });
 });

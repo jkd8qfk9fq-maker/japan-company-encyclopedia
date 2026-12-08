@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyView } from "@/components/company/company-view";
 import { RecordView } from "@/components/company/record-view";
+import { isFiguresOnlyReleased } from "@/lib/release";
 import { companyRepository, revisionRepository } from "@/lib/repositories";
 import { toPlainText } from "@/lib/rich-text";
 import { OG_IMAGES, SITE_NAME, siteUrl } from "@/lib/site";
@@ -35,6 +36,9 @@ export async function generateMetadata({ params }: PageProps<"/companies/[compan
   return {
     title: `${company.name}とは？`,
     description,
+    // JCE-232: a figures-only page (JCE-211) has no written sections yet, so it stays live and linked
+    // but out of the search index — the same judgement that keeps ads off it (JCE-054).
+    ...(isFiguresOnlyReleased(company) ? { robots: { index: false, follow: true } } : {}),
     alternates: { canonical: path },
     openGraph: {
       images: OG_IMAGES,
