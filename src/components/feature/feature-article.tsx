@@ -12,6 +12,7 @@ import { formatDateJa } from "@/lib/utils/format";
 import type { Feature, FeatureBlock } from "@/types/feature";
 import { FEATURE_IMAGES } from "@/assets/features";
 import { FeatureCard } from "./feature-card";
+import { ScopeLine } from "./scope-line";
 import { ReadingProgress } from "./reading-progress";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
@@ -123,11 +124,14 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
         )}
         <h1 className="mt-3 text-[2.25rem] leading-[1.2] font-bold tracking-tight md:text-[3.25rem] md:leading-[1.15]"><CL s={feature.title} /></h1>
         {feature.subtitle && <p className="mt-6 text-lg leading-[1.9] text-muted-foreground md:text-xl"><CL s={feature.subtitle} /></p>}
-        <p className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-1 border-t-2 border-foreground border-b border-b-border py-3 text-xs text-muted-foreground">
-          <span className="figures"><F s={formatDateJa(feature.publishedAt)} /></span>
-          <span className="inline-flex items-center gap-1"><span data-l="ja"><Clock className="size-3.5" aria-hidden />約{minutes}分で読めます</span><span data-l="en"><Clock className="size-3.5" aria-hidden />About {minutes} min read</span></span>
-          <span><T m={{ ja: "出典：有価証券報告書（EDINET）", en: "Sources: annual securities reports (EDINET)" }} /></span>
-        </p>
+        <div className="mt-8 border-t-2 border-foreground border-b border-b-border py-3">
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <span className="figures"><F s={formatDateJa(feature.publishedAt)} /></span>
+            <span className="inline-flex items-center gap-1"><span data-l="ja"><Clock className="size-3.5" aria-hidden />約{minutes}分で読めます</span><span data-l="en"><Clock className="size-3.5" aria-hidden />About {minutes} min read</span></span>
+          </p>
+          {/* JCE-237: 対象期・母数・出典の最小1行。詳細な注釈・出典一覧は最下部のまま。 */}
+          <ScopeLine period={feature.scope.period} coverage={feature.scope.coverage} source={feature.scope.source} className="mt-1.5" />
+        </div>
       </header>
 
       {heroSrc && (

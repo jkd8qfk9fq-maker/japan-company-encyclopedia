@@ -6,6 +6,7 @@ import { buildFeatureRanking, featureRankingLinks } from "@/lib/feature-rankings
 import { companyRepository, featureRepository } from "@/lib/repositories";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
+import { ScopeLine } from "@/components/feature/scope-line";
 
 export const dynamicParams = false;
 
@@ -60,6 +61,18 @@ export default async function FeatureRankingPage({ params }: Props) {
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">
         <span data-l="ja">{ranking.industryName}の{ranking.metric}ランキング
       </span><span data-l="en">{`${ranking.metric} ranking of ${ranking.industryName}`}</span></h1>
+      {/* JCE-237: 対象期・母数・出典の最小1行。算出方法の詳細は最下部のまま。 */}
+      <ScopeLine
+        className="mt-3"
+        period={{
+          ja: `${ranking.detailLabel}は会社により異なり、最多は${ranking.periodSummary.detail}（${ranking.periodSummary.companies.toLocaleString("ja-JP")}社）`,
+          en: `${ranking.detailLabel === "期間" ? "Period" : "Fiscal period"} varies by company; most common: ${ranking.periodSummary.detail} (${ranking.periodSummary.companies.toLocaleString("en-US")} companies)`,
+        }}
+        coverage={{
+          ja: `${ranking.rows.length.toLocaleString("ja-JP")}社`,
+          en: `${ranking.rows.length.toLocaleString("en-US")} companies`,
+        }}
+      />
       <p className="mt-2 text-sm leading-7 text-muted-foreground">
         <span data-l="ja">特集「<L s={feature.title} />」で業界の中央値を並べた{ranking.metric}を、{ranking.industryName}に属する会社ごとに
         高い順に並べたものです。対象は{ranking.valueLabel}が分かる{ranking.rows.length.toLocaleString("ja-JP")}社で、

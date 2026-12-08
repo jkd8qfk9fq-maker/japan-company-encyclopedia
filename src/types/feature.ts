@@ -29,6 +29,20 @@ export type FeatureBlock =
    */
   | { type: "data-table"; title?: string; columns: string[]; rows: FeatureTableRow[]; note: string };
 
+/**
+ * The first-screen scope line (JCE-237): the period covered, how many companies the
+ * aggregation actually covers, and where the figures come from — one minimal line in
+ * the header, the same shape on every feature and ranking. The detailed notes and
+ * sources stay collected at the bottom of the page; an item with no data behind it
+ * (a feature with no period, say) is omitted rather than labelled.
+ */
+export type FeatureScope = {
+  period?: { ja: string; en: string };
+  coverage: { ja: string; en: string };
+  /** Defaults to the annual securities reports (EDINET) in the scope line. */
+  source?: { ja: string; en: string };
+};
+
 export type Feature = {
   /** kebab-case slug, also the route segment. */
   id: string;
@@ -44,6 +58,7 @@ export type Feature = {
   keyFigures?: { value: string; label: string }[];
   /** 「この特集のポイント」: the findings in two or three sentences, each built from the same computed values as the body. */
   takeaways?: string[];
+  scope: FeatureScope;
   relatedCompanies: string[];
   relatedIndustries: IndustryId[];
   relatedTerms: string[];

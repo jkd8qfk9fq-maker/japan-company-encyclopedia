@@ -316,6 +316,8 @@ export type FeatureRanking = {
   caution?: string;
   format: (value: number) => string;
   rows: FeatureRankingRow[];
+  /** The most common 対象期/期間 among the ranked companies, for the first-screen scope line (JCE-237). */
+  periodSummary: { detail: string; companies: number };
   /** The median of the ranked values — the same figure the feature's industry table shows for this industry. */
   medianValue: number | null;
 };
@@ -347,6 +349,9 @@ export function buildFeatureRanking(
       detail: v.detail,
     });
   });
+  const periodCounts = new Map<string, number>();
+  for (const row of rows) periodCounts.set(row.detail, (periodCounts.get(row.detail) ?? 0) + 1);
+  const [periodDetail, periodCompanies] = [...periodCounts.entries()].sort((a, b) => b[1] - a[1])[0]!;
   return {
     featureId,
     industryId: industryId as IndustryId,
@@ -359,6 +364,7 @@ export function buildFeatureRanking(
     caution: def.caution,
     format: def.format,
     rows,
+    periodSummary: { detail: periodDetail, companies: periodCompanies },
     medianValue: median(picked.map((x) => x.v.value)),
   };
 }
