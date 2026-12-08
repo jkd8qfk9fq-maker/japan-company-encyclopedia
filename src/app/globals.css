@@ -255,6 +255,15 @@
     @apply bg-background text-foreground;
     text-rendering: optimizeLegibility;
   }
+  /* JCE-234: no element may widen the page past the viewport. On a phone a
+     single nowrap line wider than the screen makes iOS Safari zoom the whole
+     page out, leaving blank space on the right (operator's real-device
+     screenshots, 2026-12-08). clip (not hidden) keeps position: sticky
+     working, since it creates no scroll container. */
+  html,
+  body {
+    overflow-x: clip;
+  }
   h1,
   h2,
   h3,
