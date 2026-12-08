@@ -61,3 +61,28 @@ describe("design tokens", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("operability floor (JCE-243, after the Digital Agency Design System)", () => {
+  it("states the 44px target and focus width as tokens and uses them", () => {
+    expect(css).toMatch(/--target-min:\s*2\.75rem;/);
+    expect(css).toMatch(/--focus-width:\s*3px;/);
+    expect(css).toMatch(/outline:\s*var\(--focus-width\) solid var\(--ink\);/);
+    expect(css).toMatch(/\.tap-target\s*\{[^}]*min-height:\s*var\(--target-min\);/);
+  });
+
+  it("keeps form text at 16px and one-line fields at the 44px target", () => {
+    expect(css).toMatch(/font-size:\s*max\(1rem, 1em\);/);
+    expect(css).toMatch(/select\s*\{\s*min-height:\s*var\(--target-min\);/);
+  });
+
+  it("keeps input borders solid in both themes, never alpha-thinned", () => {
+    const inputs = css.match(/--input:\s*[^;]+;/g) ?? [];
+    expect(inputs).toHaveLength(2);
+    for (const input of inputs) expect(input).not.toContain("/");
+  });
+
+  it("keeps the focus ring in forced-colours mode", () => {
+    expect(css).toMatch(/@media \(forced-colors: active\)/);
+    expect(css).toMatch(/outline-color:\s*Highlight;/);
+  });
+});
