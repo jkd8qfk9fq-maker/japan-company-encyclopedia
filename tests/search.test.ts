@@ -58,6 +58,16 @@ describe("searchEntries", () => {
     expect(searchEntries(list, "自動車").map((e) => e.id)).toEqual(["a", "ka", "sa"]);
   });
 
+  it("treats space-separated words as an AND search across name and business text (JCE-242)", () => {
+    const list = [
+      entry("parts", ["アイシン"], "アイシン 自動車 部品"),
+      entry("maker", ["トヨタ自動車"], "トヨタ自動車 完成車の製造"),
+      entry("other-parts", ["部品商事"], "部品商事 住宅"),
+    ];
+    expect(searchEntries(list, "自動車 部品").map((e) => e.id)).toEqual(["parts"]);
+    expect(searchEntries(list, "自動車　部品").map((e) => e.id)).toEqual(["parts"]);
+  });
+
   it("returns nothing for an empty query", () => {
     expect(searchEntries(entries, "  ")).toEqual([]);
   });

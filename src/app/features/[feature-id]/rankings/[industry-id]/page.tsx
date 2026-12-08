@@ -81,12 +81,12 @@ export default async function FeatureRankingPage({ params }: Props) {
             <span data-l="ja">中央値は{ranking.format(ranking.medianValue)}でした。
           </span><span data-l="en">The median was {ranking.format(ranking.medianValue)}.</span></>
         )}
-        並びは値そのものの順序で、会社の良し悪しを示すものではありません。
+        並びは値の大きさの順で、金額・値の区分であって会社の優劣の判定ではありません。
       </span><span data-l="en">In the feature &quot;<L s={feature.title} />&quot;, this ranks the industry median {ranking.metric} from highest to lowest for the companies in {ranking.industryName}. It covers {ranking.rows.length.toLocaleString("ja-JP")} companies with known {ranking.valueLabel}. {ranking.medianValue !== null && (
           <>
             <span data-l="ja">中央値は{ranking.format(ranking.medianValue)}でした。
           </span><span data-l="en">The median was {ranking.format(ranking.medianValue)}.</span></>
-        )}The ordering reflects the values themselves and does not indicate how good or bad a company is.</span></p>
+        )}The ordering is by the size of the value — a division by amount, not a judgement of how good or bad a company is.</span></p>
 
       <ol className="mt-8 divide-y divide-border border-y border-border">
         {ranking.rows.map((row) => (
