@@ -4,7 +4,7 @@ import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 
 /** The filing kind as EDINET names it, for the small label beside each date. */
-const DOC_TYPE_LABEL: Record<string, { ja: string; en: string }> = {
+export const DOC_TYPE_LABEL: Record<string, { ja: string; en: string }> = {
   "120": { ja: "有価証券報告書", en: "Annual securities report" },
   "130": { ja: "訂正有価証券報告書", en: "Amended annual securities report" },
   "140": { ja: "四半期報告書", en: "Quarterly securities report" },

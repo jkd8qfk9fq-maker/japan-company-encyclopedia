@@ -7,6 +7,7 @@ import type { Revision, RevisionTargetType } from "@/types/revision";
 import type { Term } from "@/types/term";
 import type { Website } from "@/types/website";
 import type { Disclosure } from "@/types/disclosure";
+import type { RecentDisclosure } from "@/lib/recent-disclosures";
 import type { BrandCatalogItem } from "@/types/brand-catalog";
 import type { CompanyAnnouncements } from "@/types/announcement";
 
@@ -96,6 +97,8 @@ export interface DisclosureRepository {
   list(companyId: string): Promise<Disclosure[]>;
   /** YYYY-MM-DD the filing list was generated from EDINET. */
   generatedAt(): Promise<string>;
+  /** The newest filings across every company, for the 直近の開示 entrance (JCE-244). */
+  recent(limit?: number): Promise<RecentDisclosure[]>;
 }
 
 export interface BrandCatalogRepository {

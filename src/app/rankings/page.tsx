@@ -22,7 +22,7 @@ export default async function RankingsPage() {
         掲載{data.totals.companies.toLocaleString("ja-JP")}社の有価証券報告書の数値を、業界ごとに集計して大きい順に並べました。
       </p>
       <p className="mt-1 max-w-2xl text-[0.6875rem] leading-5 text-muted-foreground">
-        業界の良し悪しを示すものではありません。裏付けとなる会社が{MIN_COMPANIES}社未満の業界は順位をつけていません。
+        並びは値の大きさの順で、金額・値の区分であって業界の優劣の判定ではありません。裏付けとなる会社が{MIN_COMPANIES}社未満の業界は順位をつけていません。
       </p>
       <ul className="mt-8 grid gap-5 md:grid-cols-2">
         {rankings.map((r) => (

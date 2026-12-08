@@ -43,6 +43,7 @@ export const MENU_ITEMS: { href: string; label: Message; note: Message }[] = [
   { href: "/premium", label: { ja: "プレミアム", en: "Premium" }, note: { ja: "有料βで開くもの", en: "What the paid beta opens" } },
   { href: "/analysis", label: { ja: "分析", en: "Analysis" }, note: { ja: "5観点で読む企業分析", en: "Companies in five perspectives" } },
   { href: "/network", label: { ja: "企業ネットワーク", en: "Network" }, note: { ja: "つながりを立体でたどる", en: "Follow the ties in 3D" } },
+  { href: "/disclosures", label: { ja: "直近の開示", en: "Recent filings" }, note: { ja: "EDINETに出た新しい書類から", en: "Newest EDINET filings" } },
   { href: "/rankings", label: { ja: "ランキング", en: "Rankings" }, note: { ja: "業界ごとの規模の順", en: "By size within each industry" } },
   { href: "/screening", label: { ja: "財務で探す", en: "Screener" }, note: { ja: "条件で絞り込む", en: "Filter by financials" } },
   { href: "/prefectures", label: { ja: "都道府県", en: "Prefectures" }, note: { ja: "本社所在地から", en: "By head office" } },
