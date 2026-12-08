@@ -1705,3 +1705,82 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* --- Phone fixes from the operator's real-device check (JCE-235,
+   2026-12-08) ---
+   1. Right-hand blank space: nowrap lines (meta line, section titles,
+      profile values) wider than the screen widened the layout viewport and
+      iOS zoomed the page out. They wrap on a phone now; globals.css also
+      clips horizontal overflow site-wide.
+   2. Mode switch hard to tap on the right: the sticky bar squeezed mode
+      tabs and section chips into one row, shrinking the investor tab to a
+      32px sliver beside the chip scroller. On a phone the bar is two rows:
+      mode tabs split the full width evenly at 44px, chips scroll below.
+   3. Bottom bars overlapping: the site bottom navigation (ホーム／企業を
+      探す／業界／比較／保存, 3.5rem) and this page's division tabs
+      （概要／事業／業績／ネットワーク） were both fixed to bottom: 0 and
+      covered each other. Two compressed tiers now: division tabs sit
+      directly above the site navigation at 2.5rem, both fully tappable,
+      and the page pads for the pair. */
+@media (max-width: 767px) {
+  .metaLine {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .sectionTitle {
+    white-space: normal;
+  }
+  .sectionPeriod {
+    white-space: normal;
+  }
+  .profileLabel,
+  .profileValue {
+    white-space: normal;
+  }
+
+  .stickyBar {
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+  }
+  .stickyBar .modeTabs {
+    display: flex;
+    width: 100%;
+  }
+  .stickyBar .modeTab {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+  .chipNav {
+    flex: 1 1 100%;
+  }
+  .chip {
+    min-height: 2.5rem;
+    padding: 0 0.875rem;
+    font-size: 0.8125rem;
+  }
+  /* Anchor landings clear the header plus the two-row sticky bar. */
+  .section,
+  .header,
+  .workBand {
+    scroll-margin-top: calc(var(--header-height) + 8.5rem);
+  }
+
+  .bottomTabs {
+    bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    z-index: 40;
+    background: var(--card);
+    padding-bottom: 0;
+  }
+  .bottomTab {
+    min-height: 2.5rem;
+    padding: 0.375rem 0.25rem;
+    font-size: 0.8125rem;
+  }
+  .page {
+    padding-bottom: calc(3.5rem + 2.5rem + 1.5rem + env(safe-area-inset-bottom));
+  }
+}
