@@ -1784,3 +1784,27 @@
     padding-bottom: calc(3.5rem + 2.5rem + 1.5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* JCE-250 (roadmap 62): newest filing, one line under the meaning snapshot. */
+.latestFiling {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.latestFilingLabel {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.latestFiling a {
+  text-underline-offset: 4px;
+}
+.latestFiling a:hover {
+  text-decoration: underline;
+}
