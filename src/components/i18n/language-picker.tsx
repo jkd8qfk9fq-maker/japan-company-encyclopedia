@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useLocalStore } from "@/hooks/use-local-store";
 import { DEFAULT_LOCALE, LOCALE_META, LOCALES, type Locale } from "@/lib/i18n";
+import { trackEvent } from "@/lib/analytics/runtime";
 import { settingsStore } from "@/lib/storage/stores";
 import { cn } from "@/lib/utils";
 import { T } from "./t";
@@ -24,8 +25,12 @@ function useLanguage(): [Locale, (locale: Locale) => void] {
   return [
     settings.language,
     (locale) => {
+      const before = settingsStore.get().language;
       settingsStore.set({ ...settingsStore.get(), language: locale });
       applyLanguage(locale);
+      // English demand, counted by name only after consent (JCE-056, JCE-257): a switch into
+      // English, not the stored choice on later visits, so the weekly count reads as new demand.
+      if (locale === "en" && before !== "en") trackEvent("language_to_english");
     },
   ];
 }
