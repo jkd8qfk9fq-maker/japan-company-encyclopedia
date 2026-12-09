@@ -12,7 +12,7 @@ import { trackEvent } from "@/lib/analytics/runtime";
 import { ONE_QUESTION_BANDS, type CompanyOneQuestion as Question } from "@/lib/company-one-question";
 import { formatYen } from "@/lib/utils/format";
 
-export function CompanyOneQuestion({ question }: { question: Question }) {
+export function CompanyOneQuestion({ question, hasPrediction = false }: { question: Question; hasPrediction?: boolean }) {
   const [selected, setSelected] = useState<number | null>(null);
   const counted = useRef(false);
   const answered = selected !== null;
@@ -86,10 +86,20 @@ export function CompanyOneQuestion({ question }: { question: Question }) {
             <span data-l="ja">出典：{question.sourceTitles.join("、")}（EDINET）</span>
             <span data-l="en">Source: {question.sourceTitles.join(", ")} (EDINET)</span>
           </p>
+          {/* JCE-246 (roadmap 52): the answered question is the foot of the company page, so its one
+              next step is the same company's prediction panel above — place a reading of the next
+              filing now, and the disclosure that arrives is its answer check. Only when the panel
+              exists on this page; otherwise the lessons stay the one destination (JCE-245). */}
           <p className="mt-2">
-            <TrackedLink external={false} event="company_to_learn" href="/learn" className="underline underline-offset-4 hover:text-foreground">
-              <T m={{ ja: "有報の読み方を、レッスンで順に確かめる", en: "Work through reading securities reports in the lessons" }} />
-            </TrackedLink>
+            {hasPrediction ? (
+              <TrackedLink external={false} event="company_to_prediction" href="#prediction" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 hover:text-foreground">
+                <T m={{ ja: "次の開示で答え合わせ：この会社の次の決算を予測する", en: "Check it at the next filing: predict this company's next earnings" }} />
+              </TrackedLink>
+            ) : (
+              <TrackedLink external={false} event="company_to_learn" href="/learn" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground">
+                <T m={{ ja: "有報の読み方を、レッスンで順に確かめる", en: "Work through reading securities reports in the lessons" }} />
+              </TrackedLink>
+            )}
           </p>
         </div>
       ) : null}

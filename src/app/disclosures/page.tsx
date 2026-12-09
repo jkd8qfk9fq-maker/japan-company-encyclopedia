@@ -4,6 +4,7 @@ import { DOC_TYPE_LABEL } from "@/components/company/disclosure-timeline";
 import { ScopeLine } from "@/components/feature/scope-line";
 import { F } from "@/components/i18n/figure";
 import { T } from "@/components/i18n/t";
+import { predictionDataFor } from "@/lib/predictions";
 import { groupByDate } from "@/lib/recent-disclosures";
 import { companyRepository, disclosureRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
@@ -33,6 +34,16 @@ export default async function DisclosuresPage() {
   const shown = filings.filter((f) => byId.has(f.companyId));
   const groups = groupByDate(shown);
   const companyCount = new Set(shown.map((f) => f.companyId)).size;
+  // JCE-246 (roadmap 52): the disclosure leg of predict → disclosure → check. A row whose company
+  // page carries the prediction panel gets one more tap — straight to that panel (#prediction),
+  // where a recorded reading is checked against the filing that just arrived, or a new one is
+  // placed. Companies without a year to predict from get no such link: no dead anchor.
+  const hasPrediction = new Set(
+    [...new Set(shown.map((f) => f.companyId))].filter((id) => {
+      const company = byId.get(id);
+      return company !== undefined && predictionDataFor(company).records.length > 0;
+    }),
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-10 md:px-8">
@@ -55,8 +66,8 @@ export default async function DisclosuresPage() {
       <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
         <T
           m={{
-            ja: "決算の書類が出た会社から読む入口です。会社名を開くと、その会社が何で儲かっているか・何に力を入れているかを企業ページで読めます。書類名を開くとEDINETの原文PDFが開きます。",
-            en: "An entrance for reading from the companies that just filed. A company name opens its page — what earns, what it invests in; a filing title opens the original PDF on EDINET.",
+            ja: "決算の書類が出た会社から読む入口です。会社名を開くと、その会社が何で儲かっているか・何に力を入れているかを企業ページで読めます。書類名を開くとEDINETの原文PDFが開きます。予測を置いた会社は、各行の「予測と照合」から答え合わせへ1手で開けます。",
+            en: "An entrance for reading from the companies that just filed. A company name opens its page — what earns, what it invests in; a filing title opens the original PDF on EDINET. For a company you predicted, each row's Predict & check opens the answer check in one tap.",
           }}
         />
       </p>
@@ -99,6 +110,16 @@ export default async function DisclosuresPage() {
                   <span className="shrink-0 text-xs text-muted-foreground">
                     <T m={DOC_TYPE_LABEL[filing.docTypeCode] ?? { ja: "開示書類", en: "Filing" }} />
                   </span>
+                  {hasPrediction.has(company.id) && (
+                    <TrackedLink
+                      external={false}
+                      event="disclosures_to_prediction"
+                      href={`/companies/${company.id}#prediction`}
+                      className="inline-flex min-h-11 shrink-0 items-center text-xs font-medium underline-offset-4 hover:underline"
+                    >
+                      <T m={{ ja: "予測と照合", en: "Predict & check" }} />
+                    </TrackedLink>
+                  )}
                 </li>
               );
             })}
