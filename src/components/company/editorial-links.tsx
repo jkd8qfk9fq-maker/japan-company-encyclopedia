@@ -13,7 +13,7 @@ import type { Company } from "@/types/company";
  * on — plus the learn course and the articles. Server-rendered on every company page, so the
  * editorial layer is reachable from the encyclopedia's main body, not only from the footer.
  */
-export function EditorialLinks({ company }: { company: Company }) {
+export function EditorialLinks({ company, hasPrediction = false }: { company: Company; hasPrediction?: boolean }) {
   const wanted: string[] = [];
   if (company.workforce?.averageAnnualSalary != null) wanted.push("salary-and-tenure-by-industry", "average-salary-by-industry");
   if (company.regionalRevenue) wanted.push("overseas-sales-geography");
@@ -45,7 +45,7 @@ export function EditorialLinks({ company }: { company: Company }) {
           }}
         />
       </p>
-      {oneQuestion ? <CompanyOneQuestion question={oneQuestion} /> : null}
+      {oneQuestion ? <CompanyOneQuestion question={oneQuestion} hasPrediction={hasPrediction} /> : null}
       <ul className="mt-5 grid gap-3 sm:grid-cols-2">
         {picked.map((feature) => (
           <li key={feature.id}>

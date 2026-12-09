@@ -485,7 +485,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       />
       <CompanyNotes notes={publicNotes(company)} />
       {/* JCE-232: the way into the editorial layer (features, learn, articles) from every company page. */}
-      <EditorialLinks company={company} />
+      <EditorialLinks company={company} hasPrediction={prediction.records.length > 0} />
 
       {/* No ad on a figures-only entry (JCE-054): Google's publisher policies forbid ads on screens with little
           publisher content, and such a page is figures without an explanation yet. */}

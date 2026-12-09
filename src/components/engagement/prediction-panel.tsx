@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useLocalStore } from "@/hooks/use-local-store";
 import {
   METRIC_LABELS,
@@ -175,7 +176,9 @@ export function PredictionPanel({ companyId, data }: { companyId: string; data: 
           the panel does not carry the same promise twice. */}
       {current.length > 0 && (
         <p className="mt-4 text-sm leading-6 text-muted-foreground">
-          予測を記録しました。発表後に開示がこのサイトに載れば、この場所に答え合わせが表示されます。{data.name}の次の決算が出たら、メールで知らせることもできます（任意・メールアドレスだけ）。
+          予測を記録しました。発表後に開示がこのサイトに載れば、この場所に答え合わせが表示されます。新しい書類は
+          <Link href="/disclosures" className="underline underline-offset-2 hover:text-foreground">直近の開示</Link>
+          に並び、そこからこの会社の照合へ戻れます。{data.name}の次の決算が出たら、メールで知らせることもできます（任意・メールアドレスだけ）。
           <TrackedLink
             href={contactSignupUrl(CONTACT_PURPOSE_EARNINGS, data.officialName ?? data.name)}
             event="contact_given"
