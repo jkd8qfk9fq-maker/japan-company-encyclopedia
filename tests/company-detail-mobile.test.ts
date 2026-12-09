@@ -13,6 +13,8 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 const globals = read("src/app/globals.css");
 const detailCss = read("src/components/company/company-detail/company-detail.module.css");
 const companyView = read("src/components/company/company-view.tsx");
+const companyDetail = read("src/components/company/company-detail/company-detail.tsx");
+const reportCta = read("src/components/company/report-cta.tsx");
 
 // The JCE-235 override block is appended last; assertions read only it, so
 // earlier rules it overrides do not confuse the checks.
@@ -49,13 +51,27 @@ describe("JCE-235 phone fixes", () => {
     );
   });
 
-  it("places the premium report entrance at the very top of the company page", () => {
-    const reportAt = companyView.indexOf("<ReportCta");
-    const detailAt = companyView.indexOf("<CompanyDetail");
-    expect(reportAt).toBeGreaterThan(-1);
-    expect(detailAt).toBeGreaterThan(-1);
-    expect(reportAt).toBeLessThan(detailAt);
+  // JCE-254 (operator 2026-12-09) supersedes the JCE-235 placement: the report
+  // entrance is one thin line directly under the hero image, so the company
+  // name leads the page.
+  it("places the premium report entrance under the hero image, compact", () => {
+    // The caller passes it into CompanyDetail's slot; nothing renders above it.
+    expect(companyView).toContain("reportCta={");
+    expect(companyView.indexOf("<ReportCta")).toBeGreaterThan(companyView.indexOf("<CompanyDetail"));
     // One entrance only.
     expect(companyView.match(/<ReportCta/g)).toHaveLength(1);
+    // Inside the detail, the slot renders after the hero and before the
+    // basic-information strip.
+    const heroAt = companyDetail.indexOf("styles.heroContent");
+    const slotAt = companyDetail.indexOf("{reportCta}");
+    const profileAt = companyDetail.indexOf("data.profile.length");
+    expect(heroAt).toBeGreaterThan(-1);
+    expect(slotAt).toBeGreaterThan(heroAt);
+    expect(slotAt).toBeLessThan(profileAt);
+    // Compact: a 44px line, not the old navy card.
+    expect(reportCta).toContain("min-h-11");
+    expect(reportCta).not.toContain("bg-navy");
+    // The plan routing (JCE-171) is unchanged.
+    expect(reportCta).toContain("analysisEntitled(plan)");
   });
 });
