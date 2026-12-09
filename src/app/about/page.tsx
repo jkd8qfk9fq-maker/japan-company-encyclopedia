@@ -175,6 +175,10 @@ export default function AboutPage() {
           <Link href="/school" className="link-ink">
             <T m={{ ja: "教材パックの目次と1単元の見本", en: "the material pack contents and a sample unit" }} />
           </Link>
+          <T m={{ ja: "と、採用向けには", en: ", and for recruiting, " }} />
+          <Link href="/recruiting" className="link-ink">
+            <T m={{ ja: "企業理解ページの見本", en: "a sample company-understanding page" }} />
+          </Link>
           <T m={{ ja: "をそのまま開けます。", en: ", open as-is." }} />
         </p>
       </section>

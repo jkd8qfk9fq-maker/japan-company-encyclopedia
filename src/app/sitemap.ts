@@ -47,6 +47,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/rankings/") },
     { url: url("/disclosures/") },
     { url: url("/school/") },
+    { url: url("/recruiting/") },
     ...RANKING_IDS.map((id) => ({ url: url(`/rankings/${id}/`) })),
     { url: url("/prefectures/") },
     { url: url("/features/") },
