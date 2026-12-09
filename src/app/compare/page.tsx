@@ -5,7 +5,7 @@ import { L } from "@/components/i18n/label";
 
 export const metadata: Metadata = {
   title: "企業を見比べる",
-  description: "2〜3社の売上高・純利益・純利益率・5期の売上高の伸び・従業員数・海外売上高比率を、有価証券報告書の数値で横に並べて見比べられます。",
+  description: "2〜3社を、有価証券報告書の数値で横に並べて見比べられます。総合・就活生モード（平均年間給与・平均勤続年数など）・投資家モード（営業利益・営業キャッシュフローなど）を切り替えられます。",
   alternates: { canonical: "/compare" },
   robots: { index: false, follow: true },
 };
