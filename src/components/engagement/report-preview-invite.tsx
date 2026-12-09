@@ -5,6 +5,7 @@ import { useLocalStore } from "@/hooks/use-local-store";
 import { analysisEntitled, usePlan } from "@/lib/plan";
 import { markReportPreviewIntent, reportPreviewStore } from "@/lib/storage/stores";
 import { T } from "@/components/i18n/t";
+import { trackEvent } from "@/lib/analytics/runtime";
 
 /**
  * The premium page's trial (JCE-189): before enrolling, a reader may open the head of one
@@ -58,7 +59,8 @@ export function ReportPreviewInvite() {
         <T m={{ ja: "申し込む前に、企業レポートの冒頭を1社分だけ無料で開けます。会社の説明と主要な指標、3つの問いへの答え「この会社の今」が読めます。気になる会社を1社選んでください（無料体験は1社までです）。", en: "Before enrolling, you can open the head of one company's report free: the company's description, its key figures, and “This company, now” — the answers to the three questions. Choose one company you are curious about (the free preview is for one company only)." }} />
       </p>
       <p>
-        <Link href="/companies?preview=1" onClick={() => markReportPreviewIntent()} className="underline underline-offset-4">
+        {/* JCE-253: the premium-to-preview step of the report funnel, name only. */}
+        <Link href="/companies?preview=1" onClick={() => { markReportPreviewIntent(); trackEvent("premium_to_report_preview"); }} className="underline underline-offset-4">
           <T m={{ ja: "会社の一覧から1社選ぶ", en: "Choose one from the company list" }} />
         </Link>
       </p>

@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 /** The paid beta's Stripe Payment Link (created 2026-11-22; entitlement is granted by hand, JCE-087). */
 export const BETA_PAYMENT_URL = "https://buy.stripe.com/aFa14ndejgJt5Cq38NgnK00";
@@ -32,15 +33,15 @@ export function BetaOffer() {
         <span className="ml-2 text-sm text-muted-foreground">（税込）／いつでも解約できます</span>
       </p>
       <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <a
+        {/* JCE-253: this enrolment click was the one checkout start not counted; begin_checkout, name only. */}
+        <TrackedLink
           href={BETA_PAYMENT_URL}
-          target="_blank"
-          rel="noopener noreferrer"
+          event="begin_checkout"
           className="inline-flex min-h-11 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-opacity hover:opacity-90"
         >
           申し込む（Stripeの決済ページへ）
           <ArrowRight className="size-4" aria-hidden />
-        </a>
+        </TrackedLink>
         <Link href="/tokushoho" className="text-sm underline underline-offset-4">
           特定商取引法に基づく表記
         </Link>
