@@ -7,8 +7,14 @@
  *
  * A correction that exists is not a reason to rewrite anything. The entry changes only when
  * the filing of record prints DIFFERENT five-year figures from the original the entry was
- * built from — then `financials` is re-read from the filing of record, the source the
- * figures cite follows it, and a Revision records the old and new values. If the figures are
+ * built from — then the whole facts layer that cited the amended filing is re-read from the
+ * filing of record as one coherent set (JCE-262, amendment-facts.mjs): financials, the
+ * statement blocks, workforce, share facts, segment/regional revenue and R&D. A block that
+ * cannot be re-read under its original gates is dropped whole, never kept beside figures it
+ * disagrees with — that incomplete update is what held alt and 第一三共 through the Step 4
+ * proof. A change of basis itself (years, labels, standard, 連結/個別) flags a published
+ * entry needs-attention, because its prose may quote the old basis. The source the figures
+ * cite follows the filing of record, and a Revision records the old and new values. If the figures are
  * the same it records that the check was made (in the pipeline state) and touches nothing
  * else, and no Revision is written.
  *
@@ -28,6 +34,10 @@ import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/e
 import { PROSE_ELEMENTS, fiveYearFiguresDated, packFor } from "../research/evidence-pack.mjs";
 import { loadState, saveState } from "./company-state.mjs";
 import { assertMachineWrite } from "./ownership.mjs";
+import { basisChanges, coherentAmendmentFacts } from "./amendment-facts.mjs";
+import { priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock } from "./segment-revenue.mjs";
+import { researchDevelopmentFact } from "./research-development.mjs";
+import { readFilingYears } from "../research/statement-details.mjs";
 
 const args = process.argv.slice(2);
 const id = args.find((a) => !a.startsWith("--"));
@@ -102,11 +112,21 @@ if (staleAgainstOriginal.length > 0 && figuresChanged) {
   fail(`登録値が原本の有報とも一致しません（${staleAgainstOriginal.length}件。例 ${staleAgainstOriginal[0].fiscalYear} ${staleAgainstOriginal[0].field}）。古い抽出器で作られた可能性があり、訂正とは別の問題です。先に再生成してください`, 3);
 }
 
-const update = figuresChanged && differences.length > 0;
+const basis = basisChanges(entry.financials, draft.financials, {
+  nonConsolidatedBefore: originalFigures.nonConsolidated ?? null,
+  nonConsolidatedAfter: summary.figures?.nonConsolidated ?? null,
+});
+const update = (figuresChanged && differences.length > 0) || basis.length > 0;
 let nextStatus = entry.status;
-if (flagText && textDiff.any && (tier === "published" || tier === "needs-attention")) {
-  const note = `訂正有価証券報告書（docID ${amend.effectiveDocID}）で ${textDiff.changed.join("・")} が変更された。解説が訂正前の記述に依拠している可能性があるため、原本との差分を確認すること`;
-  nextStatus = { state: "needs-attention", notes: [...(tier === "needs-attention" ? entry.status.notes : []), note] };
+const flagNotes = [];
+if (flagText && textDiff.any) {
+  flagNotes.push(`訂正有価証券報告書（docID ${amend.effectiveDocID}）で ${textDiff.changed.join("・")} が変更された。解説が訂正前の記述に依拠している可能性があるため、原本との差分を確認すること`);
+}
+if (update && basis.length > 0) {
+  flagNotes.push(`訂正有価証券報告書（docID ${amend.effectiveDocID}）で財務系列の前提が変わった（${basis.join("／")}）。解説が訂正前の前提の数値に依拠している可能性があるため、原本との差分を確認すること`);
+}
+if (flagNotes.length > 0 && (tier === "published" || tier === "needs-attention")) {
+  nextStatus = { state: "needs-attention", notes: [...(tier === "needs-attention" ? entry.status.notes : []), ...flagNotes] };
 }
 const statusChanged = JSON.stringify(nextStatus) !== JSON.stringify(entry.status);
 
@@ -122,14 +142,55 @@ if (!update && !statusChanged) {
 // -------------------------------------------------------------------- the planned change
 const sourceId = draft.financials[0]?.sourceIds?.[0];
 if (update && !entry.sources.some((/** @type {any} */ s) => s.id === sourceId)) fail(`財務が引用する出典 ${sourceId} が sources にありません`);
+
+// JCE-262: the facts layer re-read from the filing of record as one set. Segment and
+// regional revenue are rebuilt the way refresh-financials rebuilds them; R&D is re-read
+// from the effective filing's rows; statement blocks go through statement-details'
+// own gates against the NEW financials. Anything that cannot be rebuilt is dropped
+// by coherentAmendmentFacts, with the reason printed and recorded in the Revision.
+let factsPlan = null;
+if (update) {
+  const newest = [...draft.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
+  const segment = segmentRevenueBlock(draft.segmentFacts, entry.businesses ?? [], newest, sourceId);
+  if (segment) {
+    const prior = priorRecordFor(draft.financials, newest.periodEnd);
+    const previous = prior && segmentRevenuePreviousBlock(draft.segmentPriorFacts, entry.businesses ?? [], prior);
+    if (previous) segment.previous = previous;
+  }
+  const rdFact = researchDevelopmentFact(effectiveRows, newest.revenue);
+  const researchAndDevelopment =
+    "amount" in rdFact
+      ? { fiscalYear: newest.fiscalYear, periodEnd: newest.periodEnd, label: rdFact.label, amount: rdFact.amount, sourceIds: [sourceId], locator: rdFact.locator }
+      : null;
+  const recordsByEnd = new Map(draft.financials.map((r) => [r.periodEnd, r]));
+  const { built, reasons } = readFilingYears(
+    effectiveRows,
+    { docID: amend.effectiveDocID, periodEnd },
+    recordsByEnd,
+    new Set(draft.financials.map((r) => r.periodEnd)),
+  );
+  for (const block of built.values()) block.sourceIds = [sourceId];
+  factsPlan = coherentAmendmentFacts({
+    entry,
+    draft,
+    sourceId,
+    segmentRevenue: segment,
+    regionalRevenue: draft.regionalRevenue ?? null,
+    researchAndDevelopment,
+    statementBlocks: built,
+    statementReasons: reasons,
+  });
+}
+const FACTS_FIELDS = ["financials", "financialStatements", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "researchAndDevelopment"];
 const next = {
   ...entry,
   ...(update
     ? {
-        financials: draft.financials,
+        ...Object.fromEntries(FACTS_FIELDS.map((f) => [f, undefined])),
+        ...factsPlan.fields,
         sources: entry.sources.map((/** @type {any} */ s) =>
           s.id === sourceId
-            ? { ...s, title: draft._有報.replace(/\s*\(docID [^)]+\)/, ""), url: `https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${draft._docID}.pdf`, ...(draft._提出日 ? { publishedAt: draft._提出日 } : {}), accessedAt: today }
+            ? { ...s, title: draft._有報.replace(/\s*\(docID [^)]+\)/, ""), url: `https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${draft._docID}.pdf`, ...(draft._提出日 ? { publishedAt: draft._提出日 } : {}), accessedAt: today, docId: draft._docID, asOf: periodEnd }
             : s,
         ),
       }
@@ -144,6 +205,9 @@ if (update) {
   console.log("\n財務の変更（登録値 → 有効文書）:");
   for (const d of differences) console.log(`  ${d.fiscalYear} ${d.field}: ${yen(d.registered)} → ${yen(d.effective)}`);
   console.log(`出典 ${sourceId}: docID ${original} → ${draft._docID}（${draft._有報.replace(/\s*\(docID [^)]+\)/, "")}）`);
+  if (basis.length > 0) console.log(`前提の変更: ${basis.join(" ／ ")}`);
+  if (factsPlan.replaced.length > 0) console.log(`有効文書から読み直す項目: ${factsPlan.replaced.join("・")}`);
+  if (factsPlan.dropped.length > 0) console.log(`読み直せず外す項目: ${factsPlan.dropped.join("・")}`);
 }
 if (statusChanged) console.log(`\nstatus: ${JSON.stringify(entry.status)} → ${JSON.stringify(nextStatus)}`);
 
@@ -191,7 +255,7 @@ const revision = {
     ? "有価証券報告書に訂正有価証券報告書が提出され、主要財務の数値が変わったため、財務データを有効な文書（最新の訂正）から取り直し、出典を訂正有報に合わせた"
     : "訂正有価証券報告書で本文系の記載が変更されており、公開済みの解説が訂正前の記述に依拠している可能性があるため要確認にした",
   summary: update
-    ? `${draft._有報.replace(/\s*\(docID [^)]+\)/, "")}（docID ${draft._docID}、提出 ${draft._提出日}）に基づき、${changedFields.length}項目を更新（原本 docID ${original}）`
+    ? `${draft._有報.replace(/\s*\(docID [^)]+\)/, "")}（docID ${draft._docID}、提出 ${draft._提出日}）に基づき、${changedFields.length}項目を更新（原本 docID ${original}）${basis.length > 0 ? `。前提の変更: ${basis.join("／")}` : ""}${factsPlan.replaced.length > 0 ? `。有効文書から読み直した項目: ${factsPlan.replaced.join("・")}` : ""}${factsPlan.dropped.length > 0 ? `。読み直せず外した項目: ${factsPlan.dropped.join("・")}` : ""}`
     : `訂正（docID ${amend.effectiveDocID}）で ${textDiff.changed.join("・")} が変更。解説は自動では書き換えていない`,
   ...(update ? { before: differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.registered })), after: differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.effective })) } : {}),
 };

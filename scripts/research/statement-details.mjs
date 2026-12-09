@@ -799,7 +799,12 @@ async function filingMap(from, to) {
  * required rows present, checkYear exact against the five-year record, cash flow only where it
  * cross-checks. Nothing is repaired or approximated.
  */
-function readFilingYears(rows, filing, recordsByEnd, wantedEnds) {
+/**
+ * Exported for apply-amendment (JCE-262): when a correction restates a year, the
+ * statement blocks citing the amended filing are re-read from the filing of record
+ * through exactly these gates, or dropped — never kept beside figures they disagree with.
+ */
+export function readFilingYears(rows, filing, recordsByEnd, wantedEnds) {
   const built = new Map();
   const reasons = [];
   const current = recordsByEnd.get(filing.periodEnd);
@@ -1139,4 +1144,4 @@ async function main() {
   }
 }
 
-main().catch((error) => { console.error(error); process.exit(1); });
+if (process.argv[1]?.endsWith("statement-details.mjs")) main().catch((error) => { console.error(error); process.exit(1); });
