@@ -9,7 +9,7 @@ import { MicroLessons } from "@/components/engagement/micro-lessons";
 import { TrainingHistory } from "@/components/engagement/training-history";
 import { TrainingInstall } from "@/components/engagement/training-install";
 import { LEARN } from "@/lib/learning-ui";
-import { MICRO_LESSON_IDS } from "@/lib/micro-lessons";
+import { LESSON_CATALOG, MICRO_LESSON_IDS } from "@/lib/micro-lessons";
 import { L } from "@/components/i18n/label";
 
 export const metadata: Metadata = {
@@ -47,6 +47,18 @@ export default function LearnPage() {
         実際の決算で、読む→予測する→答え合わせを繰り返し、企業を見る力を鍛えます。進み具合はこのブラウザにだけ残ります。
       </p>
       <TrainingInstall />
+
+      {/* The one-step start (JCE-247, roadmap 55): a server-rendered primary action, so the first
+          screen answers "where do I begin" before the client path hydrates. Returning readers keep
+          their own next step inside the path below; this line is for the first visit. */}
+      <p className="mt-5">
+        <Link
+          href={`/learn/lesson/${LESSON_CATALOG[0]!.lessons[0]!.id}`}
+          className="inline-flex min-h-11 items-center rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90"
+        >
+          はじめての方は、最初のレッスン「{LESSON_CATALOG[0]!.lessons[0]!.title}」（約{LESSON_CATALOG[0]!.lessons[0]!.minutes}分）から
+        </Link>
+      </p>
 
       {/* The path comes first (JCE-088): what to do next, and how far you have come, without scrolling.
           The learning area is white-based with its own bright palette; the rest of the page keeps the
