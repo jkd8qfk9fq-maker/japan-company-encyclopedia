@@ -443,7 +443,7 @@ stages: (industry?.categories?? []).map((category) => ({
 key: `${industry!.id}/${category.id}`,
 label: category.name,
 labelEn: null,
-// First sentence of the category's own description, for the 事業領域 card.
+// First sentence of the category's own description, for the business-detail disclosure.
 description: category.description.split("。")[0] + "。",
 descriptionEn: null,
 placed: category.companyIds.includes(company.id),
