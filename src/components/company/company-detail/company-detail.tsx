@@ -369,7 +369,6 @@ const latestRow = fin?.rows[fin.rows.length - 1];
 // §2-2 + section jump nav, pinned under the site header (operator request
 // 2026-12-07: 選択肢は上の方で). Only sections that render get a chip.
 const coreSectionDefs = [
-data.images.stages.length > 0 && { id: "detail-work", label: B("事業領域", "Business areas"), lead: 0},
 hc && { id: "detail-human", label: B("給与・人的資本", "Pay & people"), lead: mode === "job"? 1: 3},
 data.segments && { id: "detail-segments", label: B("事業・収益構造", "Business & revenue"), lead: 2},
 fin && { id: "detail-financials", label: B("財務推移", "Financial trend"), lead: mode === "job"? 3: 1},
@@ -385,10 +384,10 @@ const [activeSection, setActiveSection] = useState<string | undefined>(undefined
 // choice; this bar is the coarse division jump, so the two do not duplicate.
 const bottomTabs = [
 { id: "detail-top", label: B("概要", "Overview"), sections: ["detail-human"]},
-(data.segments || data.images.stages.length > 0) && {
-id: data.segments? "detail-segments": "detail-work",
+data.segments && {
+id: "detail-segments",
 label: B("事業", "Business"),
-sections: ["detail-segments", "detail-work"],
+sections: ["detail-segments"],
 },
 fin && { id: "detail-financials", label: B("業績", "Results"), sections: ["detail-financials", "detail-peers"]},
 data.network && { id: "detail-network", label: B("ネットワーク", "Network"), sections: ["detail-network", "detail-filings"]},
@@ -446,10 +445,10 @@ notes: [
 ...(data.images.stages.length > 0
 ? [{
 id: "annotations-work",
-title: B("事業領域", "Business areas"),
+title: B("業界の中の位置", "Position in the industry"),
 notes: [B(
-`「当社の分類」は、${data.industryName}の構造の中で当社が置かれた分類です。`,
-`"This company's category" is where this company sits in the structure of the ${data.industryNameEn} industry.`,
+`ヘッダーの分類チップで「当社」の印が付いたものは、${data.industryName}の構造の中で当社が置かれた分類です。分類は業界全体の分け方であり、会社の事業の大きさや順位を示すものではありません。`,
+`The category marked "Here" in the header chips is where this company sits in the structure of the ${data.industryNameEn} industry. The categories divide the whole industry; they do not show the size or ranking of a company's business.`,
 )],
 }]
 : []),
@@ -775,46 +774,21 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 </div>
 )}
 
-{/* 事業領域（モック取込 2026-12-07）: 業界構造の工程・分類を、モック通り
-文字カードで並べ、当社が置かれた分類を青枠＋ピルタグで強調する。 */}
-{data.images.stages.length > 0 && (
-<section id="detail-work" className={styles.workBand} aria-label="事業領域">
-<div className={styles.sectionHead}>
-<h2 className={styles.sectionTitle}>{B("事業領域", "Business areas")}</h2>
-<span className={styles.sectionPeriod}>{B(`${data.industryName}の工程・分類`, `${data.industryNameEn} structure`)}</span>
-</div>
-<div className={styles.workGrid}>
-{data.images.stages.map((stage) => (
-<article key={stage.key} className={stage.placed? `${styles.workCard} ${styles.workCardPlaced}`: styles.workCard}>
-{stage.placed && <span className={styles.placedTag}>{B("当社の分類", "This company's category")}</span>}
-<div className={styles.workBody}>
-<p className={styles.workTitle}>{stage.labelEn? B(stage.label, stage.labelEn): stage.label}</p>
-<p className={styles.workDesc}>{stage.descriptionEn? B(stage.description, stage.descriptionEn): stage.description}</p>
-</div>
-</article>
-))}
-</div>
+{/* 事業内容の詳細は折りたたみで残す（2026-12-09指示で「事業領域」の
+分類カード群は省いた。業界の中の位置はヒーローの分類チップで示す）。 */}
+{data.description && data.images.stages.length > 0 && (
 <DetailDisclosure id="detail-work-detail" label={B("事業内容を詳しく見る", "About the business in detail")} labelText="事業内容を詳しく見る">
-{data.description && <p>{data.descriptionEn? B(data.description, data.descriptionEn): data.description}</p>}
-<p>{B(
-`上のカードは、${data.industryName}を工程・分類に分けた業界構造です。${data.images.stages.filter((st) => st.placed).length > 0 ? `当社が置かれた分類は「${data.images.stages.filter((st) => st.placed).map((st) => st.label).join("」「")}」で、青い枠と「当社の分類」のタグで示しています。` : "当社の分類はまだ登録されていないため、どのカードにも印は付いていません。"}分類は業界全体の分け方であり、会社の事業の大きさや順位を示すものではありません。`,
-`The cards above are the structure of the ${data.industryNameEn} industry, divided into stages and categories. ${data.images.stages.filter((st) => st.placed).length > 0 ? `This company sits in ${data.images.stages.filter((st) => st.placed).map((st) => st.labelEn?? st.label).join(", ")}, marked with a blue frame and tag.` : "This company's category is not registered yet, so no card is marked."} The categories divide the whole industry; they do not show the size or ranking of a company's business.`,
-)}</p>
+<p>{data.descriptionEn? B(data.description, data.descriptionEn): data.description}</p>
 {data.images.stages.filter((st) => st.placed).map((stage) => (
-<p key={stage.key}>{B(`「${stage.label}」：${stage.description}`, `${stage.labelEn?? stage.label}: ${stage.descriptionEn?? stage.description}`)}</p>
+<p key={stage.key}>{B(`当社が置かれた分類「${stage.label}」：${stage.description}`, `This company's category, ${stage.labelEn?? stage.label}: ${stage.descriptionEn?? stage.description}`)}</p>
 ))}
 {data.segments && (
 <p>{B(
-`事業の内訳を金額で見る場合は、下の「事業内容・収益構造」で${data.segments.fiscalYear}のセグメント別${data.segments.label}と構成比を確認できます。セグメントは会社が有価証券報告書で報告する区分で、上の業界構造の分類とは別の分け方です。`,
-`For the business breakdown in money terms, see "Business and revenue structure" below for ${data.segments.labelEn} by segment and share in ${data.segments.fiscalYear}. Segments are the divisions the company reports in its annual securities report, a different division from the industry structure above.`,
+`事業の内訳を金額で見る場合は、下の「事業内容・収益構造」で${data.segments.fiscalYear}のセグメント別${data.segments.label}と構成比を確認できます。セグメントは会社が有価証券報告書で報告する区分で、業界構造の分類とは別の分け方です。`,
+`For the business breakdown in money terms, see "Business and revenue structure" below for ${data.segments.labelEn} by segment and share in ${data.segments.fiscalYear}. Segments are the divisions the company reports in its annual securities report, a different division from the industry structure.`,
 )}</p>
 )}
-<p>{B(
-`ヘッダーの背景写真は${data.industryName}の仕事の種類を示すイメージ写真で、当社の施設・製品ではありません。`,
-`The header background photograph is an image of the kind of work in ${data.industryNameEn}; it is not this company's facility or product.`,
-)}</p>
 </DetailDisclosure>
-</section>
 )}
 
 <div className={styles.sections} data-mode={mode}>
