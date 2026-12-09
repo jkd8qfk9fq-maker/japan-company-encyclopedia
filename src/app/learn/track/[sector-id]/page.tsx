@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TRAINING_APP_METADATA } from "@/lib/site";
 import { SectorTrackPlayer } from "@/components/engagement/lesson-player";
+import Link from "next/link";
 import { LEARN } from "@/lib/learning-ui";
 import { SECTOR_TRACK_CATALOG, SECTOR_TRACK_IDS } from "@/lib/micro-lessons";
 
@@ -35,7 +36,17 @@ export default async function SectorTrackPage({ params }: { params: Promise<{ "s
   if (!track) notFound();
   return (
     <div className="mx-auto max-w-2xl px-5 pt-6 pb-16 md:px-8">
-      <div className="rounded-3xl border-2 bg-white p-5 sm:p-7" style={{ borderColor: LEARN.line, color: LEARN.ink }}>
+      {/* Server-rendered head (JCE-247, roadmap 54): the track's name, size and way back to the
+          shelf are readable before the player hydrates, instead of a loading line alone. */}
+      <h1 className="font-serif text-[1.625rem] leading-tight font-semibold">{track.title}</h1>
+      <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
+        全{track.lessons.length}レッスン（合計約{track.lessons.reduce((sum, lesson) => sum + lesson.minutes, 0)}分）。
+        問題はすべて、登録企業の印字値と事業の説明から作られています。
+      </p>
+      <p className="mt-2 text-sm">
+        <Link href="/learn" className="underline underline-offset-4">学習の棚へ戻る</Link>
+      </p>
+      <div className="mt-6 rounded-3xl border-2 bg-white p-5 sm:p-7" style={{ borderColor: LEARN.line, color: LEARN.ink }}>
         <SectorTrackPlayer sectorId={sectorId} />
         <section aria-label="トラックの読み物" className="mt-12 border-t pt-8" style={{ borderColor: LEARN.line }}>
           <h2 className="text-lg font-bold" style={{ color: LEARN.navy }}>{track.title}の読み物</h2>
