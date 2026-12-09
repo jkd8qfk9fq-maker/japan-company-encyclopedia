@@ -28,7 +28,7 @@ import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { ContentText } from "@/components/i18n/content-text";
-import { ScopeLine } from "@/components/feature/scope-line";
+import { PageAnnotations } from "@/components/annotations/page-annotations";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 
 export const dynamicParams = false;
@@ -120,40 +120,26 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
             {listing.nameEn}
           </p>
           <h1 className="mt-1 font-serif text-[1.75rem] leading-tight font-semibold md:text-[2.25rem]"><span data-l="ja"><L s={listing.name} />業界</span><span data-l="en"><L s={listing.name} /> industry</span></h1>
-          {/* JCE-238: the first screen is the whole picture, then a company to look at.
-              The scope line is the JCE-237 form (period, coverage, source); the
-              industry's totals stay behind the premium gate in the figures tab. */}
-          <ScopeLine
-            className="mt-3"
-            period={
-              topFiscalYear
-                ? {
-                    ja: `主たる業界の各社の最新期（決算期は会社により異なり、最多は${topFiscalYear.fiscalYear}・${topFiscalYear.companies.toLocaleString("ja-JP")}社）`,
-                    en: `Latest period of each company whose primary industry this is (fiscal year-ends vary; most common: ${topFiscalYear.fiscalYear}, ${topFiscalYear.companies.toLocaleString("en-US")} companies)`,
-                  }
-                : undefined
-            }
-            coverage={{
-              ja: figures
-                ? `この業界に関係する掲載企業${companies.length.toLocaleString("ja-JP")}社（主たる業界がこの業界の企業${figures.companies.toLocaleString("ja-JP")}社）`
-                : `この業界に関係する掲載企業${companies.length.toLocaleString("ja-JP")}社`,
-              en: figures
-                ? `${companies.length.toLocaleString("en-US")} listed companies related to this industry (${figures.companies.toLocaleString("en-US")} whose primary industry this is)`
-                : `${companies.length.toLocaleString("en-US")} listed companies related to this industry`,
-            }}
-          />
+          {/* JCE-249: the scope line (period, coverage, source) left the first screen at the
+              operator's request (2026-12-09) and sits in the annotations at the very bottom
+              instead. The industry's make-up is hidden behind a tap-to-open disclosure, so
+              the first screen is the name and a company to look at. */}
           {industry && industry.categories.length > 0 && (
-            <p className="mt-3 max-w-3xl text-sm leading-6">
-              <span className="mr-2 text-xs font-semibold tracking-[0.12em] text-muted-foreground">
+            <details className="group mt-3 max-w-3xl">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-semibold tracking-[0.12em] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
                 <T m={{ ja: "業界の構成", en: "How the industry is made up" }} />
-              </span>
-              {industry.categories.map((category, i) => (
-                <span key={category.id}>
-                  {i > 0 && <span aria-hidden className="mx-1 text-muted-foreground">{industry.structure === "chain" ? "→" : "・"}</span>}
-                  <ContentText text={category.name} />
-                </span>
-              ))}
-            </p>
+                <span className="font-normal tracking-normal group-open:hidden"><T m={{ ja: "を見る ＋", en: " — show +" }} /></span>
+                <span className="hidden font-normal tracking-normal group-open:inline"><T m={{ ja: "を閉じる －", en: " — hide −" }} /></span>
+              </summary>
+              <p className="mt-1 text-sm leading-6">
+                {industry.categories.map((category, i) => (
+                  <span key={category.id}>
+                    {i > 0 && <span aria-hidden className="mx-1 text-muted-foreground">{industry.structure === "chain" ? "→" : "・"}</span>}
+                    <ContentText text={category.name} />
+                  </span>
+                ))}
+              </p>
+            </details>
           )}
           {examples.length > 0 && (
             <div className="mt-4">
@@ -369,6 +355,45 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
       </div>
 
       <AdSlot placement="industry-inline" />
+
+      {/* JCE-249: period, coverage and source, moved from the first screen to the
+          annotations at the very bottom (the 2026-12-08 aggregation policy). */}
+      <div className="mx-auto max-w-6xl px-5 md:px-8">
+        <PageAnnotations
+          title={<T m={{ ja: "注釈・出典", en: "Notes and sources" }} />}
+          groups={[
+            {
+              id: "annotations-industry-scope",
+              title: <T m={{ ja: "対象期・対象・出典", en: "Period, coverage and source" }} />,
+              notes: [
+                ...(topFiscalYear
+                  ? [
+                      <T
+                        key="period"
+                        m={{
+                          ja: `対象期：主たる業界の各社の最新期（決算期は会社により異なり、最多は${topFiscalYear.fiscalYear}・${topFiscalYear.companies.toLocaleString("ja-JP")}社）`,
+                          en: `Period: latest period of each company whose primary industry this is (fiscal year-ends vary; most common: ${topFiscalYear.fiscalYear}, ${topFiscalYear.companies.toLocaleString("en-US")} companies)`,
+                        }}
+                      />,
+                    ]
+                  : []),
+                <T
+                  key="coverage"
+                  m={{
+                    ja: figures
+                      ? `対象：この業界に関係する掲載企業${companies.length.toLocaleString("ja-JP")}社（主たる業界がこの業界の企業${figures.companies.toLocaleString("ja-JP")}社）`
+                      : `対象：この業界に関係する掲載企業${companies.length.toLocaleString("ja-JP")}社`,
+                    en: figures
+                      ? `Coverage: ${companies.length.toLocaleString("en-US")} listed companies related to this industry (${figures.companies.toLocaleString("en-US")} whose primary industry this is)`
+                      : `Coverage: ${companies.length.toLocaleString("en-US")} listed companies related to this industry`,
+                  }}
+                />,
+                <T key="source" m={{ ja: "出典：有価証券報告書（EDINET）", en: "Source: annual securities reports (EDINET)" }} />,
+              ],
+            },
+          ]}
+        />
+      </div>
     </article>
   );
 }
