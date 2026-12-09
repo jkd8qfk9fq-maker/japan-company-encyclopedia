@@ -272,7 +272,7 @@ export default function PremiumPage() {
               <span className="text-sm text-muted-foreground">プレミアム（有料β・税込）</span>
             </p>
             <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
-              このページのプランです。企業レポートと「この会社の今」の答え、分布・推移・経済指標の分析、印刷・PDF保存、決算定期便のメール配信と先行案内が開き、広告も表示されません。学習のレッスン自体は無料のままです。
+              このページのプランです。企業レポートと「この会社の今」の答え、分布・推移・経済指標の分析、印刷・PDF保存、決算定期便のメール配信と先行案内が開き、広告も表示されません。学習のレッスン自体は無料のままです。決算が出た夜に、気になる会社の数字を分解して読む。就活で、志望企業の事業と給与・勤続を同じ物差しで比べる——そういう場面で開く段です。
             </p>
             <p className="mt-3 text-sm">
               <a href="#premium-signup" className="underline underline-offset-4">申し込みへ（このページの下）</a>
