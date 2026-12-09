@@ -7,6 +7,7 @@ import { companyRepository, featureRepository } from "@/lib/repositories";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
 import { ScopeLine } from "@/components/feature/scope-line";
+import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
 
 export const dynamicParams = false;
 
@@ -37,9 +38,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const loaded = await load(featureId, industryId);
   if (!loaded) return {};
   const { feature, ranking } = loaded;
+  // JCE-255 (roadmap 81): English in the search metadata too, from the same
+  // dictionary the body reads through; a missing entry leaves Japanese only.
+  const metricEn = UI_DICTIONARY_EN[ranking.metric];
+  const industryEn = ranking.industryNameEn;
+  const titleEn = metricEn && industryEn ? ` ${metricEn} ranking of ${industryEn}` : "";
+  const descriptionEn =
+    metricEn && industryEn
+      ? ` Companies in ${industryEn} ranked by ${metricEn.toLowerCase()}, from the feature "${UI_DICTIONARY_EN[feature.title] ?? feature.title}". Amount bands, not a judgement of merit.`
+      : "";
   return {
-    title: `${ranking.industryName}の${ranking.metric}ランキング`,
-    description: `特集「${feature.title}」の${ranking.metric}を、${ranking.industryName}に属する会社ごとに高い順に並べました。${ranking.formula}。`,
+    title: `${ranking.industryName}の${ranking.metric}ランキング${titleEn}`,
+    description: `特集「${feature.title}」の${ranking.metric}を、${ranking.industryName}に属する会社ごとに高い順に並べました。${ranking.formula}。${descriptionEn}`,
     alternates: { canonical: `/features/${featureId}/rankings/${industryId}` },
   };
 }

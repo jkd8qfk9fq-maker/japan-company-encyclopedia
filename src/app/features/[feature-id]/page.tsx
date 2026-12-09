@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FeatureArticle } from "@/components/feature/feature-article";
 import { featureRepository } from "@/lib/repositories";
+import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
 
 export const dynamicParams = false;
 
@@ -16,11 +17,17 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/features/[feature-id]">): Promise<Metadata> {
   const feature = await featureRepository.get((await params)["feature-id"]);
   if (!feature) return {};
+  // JCE-255 (roadmap 81): bilingual metadata from the same dictionary the
+  // body reads through, so English search can find the English page.
+  const titleEn = UI_DICTIONARY_EN[feature.title];
+  const subtitleEn = feature.subtitle ? UI_DICTIONARY_EN[feature.subtitle] : undefined;
+  const title = titleEn ? `${feature.title} ${titleEn}` : feature.title;
+  const description = subtitleEn ? `${feature.subtitle} ${subtitleEn}` : feature.subtitle;
   return {
-    title: feature.title,
-    description: feature.subtitle,
+    title,
+    description,
     alternates: { canonical: `/features/${feature.id}` },
-    openGraph: { images: OG_IMAGES, title: feature.title, description: feature.subtitle, type: "article", url: `/features/${feature.id}` },
+    openGraph: { images: OG_IMAGES, title, description, type: "article", url: `/features/${feature.id}` },
   };
 }
 

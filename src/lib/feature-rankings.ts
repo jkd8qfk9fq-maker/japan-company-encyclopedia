@@ -308,6 +308,8 @@ export type FeatureRanking = {
   featureId: string;
   industryId: IndustryId;
   industryName: string;
+  /** The industry's English name (INDUSTRY_LABELS), for bilingual metadata (JCE-255). */
+  industryNameEn: string;
   metric: string;
   valueLabel: string;
   detailLabel: string;
@@ -329,7 +331,7 @@ export function buildFeatureRanking(
   companies: Company[],
 ): FeatureRanking | null {
   const def = FEATURE_RANKING_DEFS[featureId];
-  const label = (INDUSTRY_LABELS as Record<string, { name: string }>)[industryId];
+  const label = (INDUSTRY_LABELS as Record<string, { name: string; nameEn: string }>)[industryId];
   if (!def || !label) return null;
   const picked = companies
     .filter((c) => primaryIndustryId(c) === industryId)
@@ -356,6 +358,7 @@ export function buildFeatureRanking(
     featureId,
     industryId: industryId as IndustryId,
     industryName: label.name,
+    industryNameEn: label.nameEn,
     metric: def.metric,
     valueLabel: def.valueLabel,
     detailLabel: def.detailLabel,
