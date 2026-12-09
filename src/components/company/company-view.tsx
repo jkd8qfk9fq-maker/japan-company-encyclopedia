@@ -58,7 +58,7 @@ import { L } from "@/components/i18n/label";
  * draft banner) stays with the caller.
  *
  * JCE-231 (2026-12-08): the redesigned detail page is the core — header photograph with the industry
- * position map, mode switch pinned at the top, 事業領域 / 給与・人的資本 / 事業・収益構造 / 財務推移 /
+ * position map, mode switch pinned at the top, 給与・人的資本 / 事業・収益構造 / 財務推移 /
  * 競合比較 / 企業間ネットワーク / 一次資料, detailed explanations behind tap-to-open disclosures, and
  * annotations consolidated at the very bottom. The previous page's sections are integrated below the
  * core as the detail layer, losing nothing: つながりの詳細 (map and full list), 学ぶ, 事業の詳細,
