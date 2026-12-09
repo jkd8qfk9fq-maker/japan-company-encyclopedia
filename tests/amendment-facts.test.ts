@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-// @ts-expect-error — plain .mjs pipeline module, no types
 import { basisChanges, coherentAmendmentFacts } from "../scripts/pipeline/amendment-facts.mjs";
 
 /**
