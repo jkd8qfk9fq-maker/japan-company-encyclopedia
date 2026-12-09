@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ARTICLE_IMAGE_POOL, FEATURES_HERO_IMAGE, FEATURE_IMAGES, articleImageFor } from "@/assets/magazine";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -48,6 +48,14 @@ describe("magazine photographs", () => {
     const picks = weeks.map((id) => articleImageFor(id));
     for (let i = 1; i < picks.length; i += 1) {
       expect(picks[i], weeks[i]).not.toBe(picks[i - 1]);
+    }
+  });
+
+  it("have a photograph file behind every served address", () => {
+    const all = [...Object.values(FEATURE_IMAGES), ...ARTICLE_IMAGE_POOL, FEATURES_HERO_IMAGE];
+    for (const image of all) {
+      const name = image.src.replace("/magazine-images/", "").replace(/\.jpg$/, "");
+      expect(existsSync(join(process.cwd(), "src/assets/magazine/data", `${name}.ts`)), name).toBe(true);
     }
   });
 });
