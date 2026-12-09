@@ -25,6 +25,11 @@ const tenure =
 workforce?.averageTenureYears!= null
 ? workforce.averageTenureYears + (workforce.averageTenureMonths?? 0) / 12
 : null;
+const age =
+workforce?.averageAgeYears!= null
+? workforce.averageAgeYears + (workforce.averageAgeMonths?? 0) / 12
+: null;
+const percentOf = (ratio: number | null | undefined) => (ratio!= null? round1(ratio * 100): null);
 const employees = latest?.employees?? null;
 const parentEmployees = workforce?.employees?? null;
 const perEmployee = (value: number | null | undefined) =>
@@ -59,6 +64,12 @@ salary: workforce?.averageAnnualSalary?? null,
 tenure,
 tenureYears: workforce?.averageTenureYears?? null,
 tenureMonths: workforce?.averageTenureMonths?? null,
+age,
+ageYears: workforce?.averageAgeYears?? null,
+ageMonths: workforce?.averageAgeMonths?? null,
+femaleManagerRatio: percentOf(workforce?.femaleManagerRatio),
+maleChildcareLeaveRatio: percentOf(workforce?.maleChildcareLeaveRatio),
+genderWageGapRatio: percentOf(workforce?.genderWageGapRatio),
 parentEmployees,
 parentRatio:
 parentEmployees!== null && employees!== null && employees > 0? round1((parentEmployees / employees) * 100): null,

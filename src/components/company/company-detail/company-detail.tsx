@@ -472,6 +472,10 @@ B(
 `業界中央値（平均勤続年数）：${hc.industryName}で平均勤続年数を印字する${hc.tenureMedianMembers}社の中央値（各社最新期）。`,
 `Industry median (average years of service): median of the ${hc.tenureMedianMembers} companies in ${hc.industryNameEn} that print average years of service (each company's latest period).`,
 ),
+B(
+"平均年齢・管理職に占める女性労働者の割合・男性労働者の育児休業取得率・労働者の男女の賃金の差異（全労働者）は提出会社の印字値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合、男性育児休業取得率の算出方法は会社により異なります（育児・介護休業法施行規則第71条の6第1号・第2号、女性活躍推進法に基づく算出のいずれか）。印字の無い項目は表示しません。",
+"Average age, women in managerial positions, male employees taking childcare leave and the gender wage gap (all employees) are printed figures for the filing company. The wage gap is women's average wage with men's set to 100; the basis for the male childcare-leave rate differs by company. Items the filing does not print are not shown.",
+),
 B(hc.sourceNote.ja, hc.sourceNote.en),
 ],
 }]
@@ -717,6 +721,13 @@ className={activeSection === section.id? `${styles.chip} ${styles.chipActive}`: 
 <p className={styles.summarySub}>{B(`${hc.fiscalYear} 有価証券報告書`, `${hc.fiscalYear} annual securities report`)}</p>
 </div>
 )}
+{hc.ageLabel && (
+<div className={styles.summaryCell}>
+<p className={styles.summaryLabel}>{B("平均年齢（提出会社）", "Average age (filing co.)")}</p>
+<p className={styles.summaryValue}>{B(hc.ageLabel, hc.ageLabelEn?? hc.ageLabel)}</p>
+<p className={styles.summarySub}>{B(`${hc.fiscalYear} 有価証券報告書`, `${hc.fiscalYear} annual securities report`)}</p>
+</div>
+)}
 {hc.tenureLabel && (
 <div className={styles.summaryCell}>
 <p className={styles.summaryLabel}>{B("平均勤続年数（提出会社）", "Average years of service (filing co.)")}</p>
@@ -840,6 +851,30 @@ medianText={B(`${hc.tenureMedianYears.toFixed(1)}年`, `${hc.tenureMedianYears.t
 />
 )}
 <div className={styles.factList}>
+{hc.ageLabel && (
+<div className={styles.factRow}>
+<span>{B("平均年齢（提出会社）", "Average age (filing company)")}</span>
+<span className={styles.factValue}>{B(hc.ageLabel, hc.ageLabelEn?? hc.ageLabel)}</span>
+</div>
+)}
+{hc.femaleManagerPercent !== null && (
+<div className={styles.factRow}>
+<span>{B("管理職に占める女性労働者の割合（提出会社）", "Women in managerial positions (filing company)")}</span>
+<span className={styles.factValue}>{`${hc.femaleManagerPercent}%`}</span>
+</div>
+)}
+{hc.maleChildcareLeavePercent !== null && (
+<div className={styles.factRow}>
+<span>{B("男性労働者の育児休業取得率（提出会社）", "Male employees taking childcare leave (filing company)")}</span>
+<span className={styles.factValue}>{`${hc.maleChildcareLeavePercent}%`}</span>
+</div>
+)}
+{hc.genderWageGapPercent !== null && (
+<div className={styles.factRow}>
+<span>{B("労働者の男女の賃金の差異（提出会社・全労働者）", "Gender wage gap, all employees (filing company)")}</span>
+<span className={styles.factValue}>{`${hc.genderWageGapPercent}%`}</span>
+</div>
+)}
 <div className={styles.factRow}>
 <span>{B("従業員数（提出会社）", "Employees (filing company)")}</span>
 <span className={styles.factValue}>
@@ -871,8 +906,8 @@ medianText={B(`${hc.tenureMedianYears.toFixed(1)}年`, `${hc.tenureMedianYears.t
 `The industry median is taken over the companies among the ${hc.industryMembers} listed in ${hc.industryNameEn} that print the same item (salary ${hc.salaryMedianMembers}, years of service ${hc.tenureMedianMembers}). Each company's latest period is used, so periods may differ between companies. The bars place this company beside the median; they are not a ranking or a judgement.`,
 )}</p>
 <p>{B(
-"有価証券報告書に印字されていない項目（平均年齢、残業時間、初任給など）は、このページでは表示しません。数値がない会社・項目は、推測で補わずに表示しません。",
-"Items not printed in the annual securities report (average age, overtime hours, starting salary and the like) are not shown on this page. Where a company or item has no figure, nothing is shown rather than estimated.",
+"平均年齢と人的資本開示の各比率（管理職に占める女性労働者の割合・男性労働者の育児休業取得率・労働者の男女の賃金の差異）も、同じ「従業員の状況」に印字された提出会社の値です。男女の賃金の差異は、男性労働者の平均賃金を100とした女性労働者の平均賃金の割合（全労働者）です。男性育児休業取得率の算出方法は会社により異なります。有価証券報告書に印字されていない項目（残業時間、初任給、有給休暇取得率など）は、このページでは表示しません。数値がない会社・項目は、推測で補わずに表示しません。",
+"Average age and the human-capital ratios (women in managerial positions, male employees taking childcare leave, and the gender wage gap) are likewise the filing company's figures printed in the same \"Employees\" section. The gender wage gap is women's average wage as a percentage of men's (all employees). The basis for the male childcare-leave rate differs by company. Items not printed in the annual securities report (overtime hours, starting salary, paid-leave uptake and the like) are not shown on this page. Where a company or item has no figure, nothing is shown rather than estimated.",
 )}</p>
 </DetailDisclosure>
 </section>

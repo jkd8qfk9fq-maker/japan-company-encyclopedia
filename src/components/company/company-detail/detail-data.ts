@@ -51,6 +51,13 @@ salaryManYen: number | null;
 tenureLabel: string | null;
 tenureLabelEn: string | null;
 tenureYears: number | null;
+/** JCE-261: 平均年齢・人的資本開示の各比率（提出会社、印字どおり）。無い項目は null で欄ごと出さない。 */
+ageLabel: string | null;
+ageLabelEn: string | null;
+femaleManagerPercent: number | null;
+maleChildcareLeavePercent: number | null;
+maleChildcareLeaveMethod: "childcare-leave" | "childcare-leave-etc" | "womens-act" | null;
+genderWageGapPercent: number | null;
 employeesFilingCompany: number | null;
 employeesConsolidated: number | null;
 consolidatedFiscalYear: string | null;
@@ -251,6 +258,22 @@ wf.averageTenureYears!== null
 : `${wf.averageTenureYears}年`
 : null,
 tenureYears,
+ageLabel:
+wf.averageAgeYears!= null
+? wf.averageAgeMonths
+? `${wf.averageAgeYears}歳${wf.averageAgeMonths}ヶ月`
+: `${wf.averageAgeYears}歳`
+: null,
+ageLabelEn:
+wf.averageAgeYears!= null
+? wf.averageAgeMonths
+? `${wf.averageAgeYears} yrs ${wf.averageAgeMonths} mos`
+: `${wf.averageAgeYears} yrs`
+: null,
+femaleManagerPercent: wf.femaleManagerRatio!= null? Math.round(wf.femaleManagerRatio * 1000) / 10: null,
+maleChildcareLeavePercent: wf.maleChildcareLeaveRatio!= null? Math.round(wf.maleChildcareLeaveRatio * 1000) / 10: null,
+maleChildcareLeaveMethod: wf.maleChildcareLeaveMethod?? null,
+genderWageGapPercent: wf.genderWageGapRatio!= null? Math.round(wf.genderWageGapRatio * 1000) / 10: null,
 tenureLabelEn:
 wf.averageTenureYears!== null
 ? wf.averageTenureMonths

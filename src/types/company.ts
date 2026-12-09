@@ -178,6 +178,40 @@ export type Workforce = Sourced & {
   averageAnnualSalary: number | null;
   averageTenureYears: number | null;
   averageTenureMonths: number | null;
+  /**
+   * JCE-261: 平均年齢 and the 人的資本開示 ratios 【従業員の状況】 prints for the 提出会社
+   * (管理職に占める女性労働者の割合・男性労働者の育児休業取得率・労働者の男女の賃金の差異（全労働者）),
+   * as printed fractions (0.039 = 3.9%). Optional because entries registered before JCE-261
+   * carry them in src/data/human-capital.json instead, merged by the repository while the
+   * fiscal years agree; a filing that does not print an item leaves it null and the page
+   * leaves the item out. 有給休暇取得率 has no XBRL element and is not registered.
+   */
+  averageAgeYears?: number | null;
+  averageAgeMonths?: number | null;
+  femaleManagerRatio?: number | null;
+  maleChildcareLeaveRatio?: number | null;
+  /** Which statutory basis the 男性育児休業取得率 was computed on — it differs by company. */
+  maleChildcareLeaveMethod?: "childcare-leave" | "childcare-leave-etc" | "womens-act" | null;
+  genderWageGapRatio?: number | null;
+};
+
+/** One company's JCE-261 block in src/data/human-capital.json, read from the filing its workforce cites. */
+export type HumanCapitalEntry = {
+  fiscalYear: string;
+  asOf: string;
+  docId: string;
+  averageAgeYears: number | null;
+  averageAgeMonths: number | null;
+  femaleManagerRatio: number | null;
+  maleChildcareLeaveRatio: number | null;
+  maleChildcareLeaveMethod: "childcare-leave" | "childcare-leave-etc" | "womens-act" | null;
+  genderWageGapRatio: number | null;
+};
+
+export type HumanCapitalData = {
+  source: string;
+  generatedAt: string;
+  companies: Record<string, HumanCapitalEntry>;
 };
 
 /** JCE-066: 1株当たり配当額 and 発行済株式総数 of the 提出会社, as 主要な経営指標等の推移 prints them. */

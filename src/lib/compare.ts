@@ -31,6 +31,16 @@ export type CompareRow = {
   tenure: number | null;
   tenureYears: number | null;
   tenureMonths: number | null;
+  /** 平均年齢（提出会社）(JCE-261): total years for the bar, the filing's own years/months for the label. */
+  age: number | null;
+  ageYears: number | null;
+  ageMonths: number | null;
+  /** 管理職に占める女性労働者の割合（提出会社）, percent as printed. */
+  femaleManagerRatio: number | null;
+  /** 男性労働者の育児休業取得率（提出会社）, percent as printed; the statutory basis differs by company. */
+  maleChildcareLeaveRatio: number | null;
+  /** 労働者の男女の賃金の差異（提出会社・全労働者）: women's average wage as a percent of men's, as printed. */
+  genderWageGapRatio: number | null;
   /** 従業員数（提出会社）as printed. */
   parentEmployees: number | null;
   /** 提出会社の従業員 ÷ 連結の従業員, percent. Computed, formula stated on the page. */
@@ -69,7 +79,11 @@ export type CompareMetricKey =
   | "employees"
   | "overseas"
   | "salary"
+  | "age"
   | "tenure"
+  | "femaleManagerRatio"
+  | "maleChildcareLeaveRatio"
+  | "genderWageGapRatio"
   | "parentEmployees"
   | "parentRatio"
   | "revenuePerEmployee"
@@ -84,7 +98,8 @@ export type CompareMetricKey =
 const MODE_METRICS: Record<CompareMode, CompareMetricKey[]> = {
   general: ["revenue", "netIncome", "netMargin", "growth5y", "employees", "overseas"],
   // 給与→勤続→提出会社／連結の従業員数→割合→1人あたり: scale paired with what it means for one person.
-  job: ["salary", "tenure", "parentEmployees", "employees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "revenue", "netMargin"],
+  // 給与→平均年齢→勤続のセットのあと、人的資本開示の各比率（JCE-261）を置く。
+  job: ["salary", "age", "tenure", "femaleManagerRatio", "maleChildcareLeaveRatio", "genderWageGapRatio", "parentEmployees", "employees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "revenue", "netMargin"],
   // 売上高→営業利益→営業利益率→純利益→純利益率→営業CF→フリーCF→自己資本比率→1株配当.
   investor: ["revenue", "operatingIncome", "operatingMargin", "netIncome", "netMargin", "operatingCashFlow", "freeCashFlow", "equityRatio", "dividendPerShare"],
 };
@@ -95,7 +110,18 @@ const MODE_METRICS: Record<CompareMode, CompareMetricKey[]> = {
  * by the operator's decision they are shown only when every compared company has the figure, and the
  * whole row is left out otherwise — never a 「データなし」 cell that reads as the company's own gap.
  */
-const ALL_PRESENT_ONLY: ReadonlySet<CompareMetricKey> = new Set(["operatingIncome", "operatingMargin", "operatingCashFlow", "freeCashFlow"]);
+const ALL_PRESENT_ONLY: ReadonlySet<CompareMetricKey> = new Set([
+  "operatingIncome",
+  "operatingMargin",
+  "operatingCashFlow",
+  "freeCashFlow",
+  // JCE-261: 平均年齢・人的資本開示の各比率も、印字の無い会社があるときは行ごと出さない
+  // （「データなし」のセルを開示不足と誤読させない。人的資本開示は対象会社が限られる）。
+  "age",
+  "femaleManagerRatio",
+  "maleChildcareLeaveRatio",
+  "genderWageGapRatio",
+]);
 
 export function visibleCompareMetrics(mode: CompareMode, rows: CompareRow[]): CompareMetricKey[] {
   return MODE_METRICS[mode].filter((key) => !ALL_PRESENT_ONLY.has(key) || rows.every((r) => r[key] !== null));

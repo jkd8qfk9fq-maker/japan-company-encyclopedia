@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { INDUSTRY_IDS, RELATIONSHIP_KINDS, STATEMENT_ROLES, type Company } from "@/types/company";
+import { INDUSTRY_IDS, RELATIONSHIP_KINDS, STATEMENT_ROLES, type Company, type HumanCapitalData } from "@/types/company";
 import { PREFECTURE_NAMES } from "@/lib/prefectures";
 import type { Feature } from "@/types/feature";
 import type { HeadquartersData } from "@/types/headquarters";
@@ -269,6 +269,13 @@ export const companySchema = z.strictObject({
       averageAnnualSalary: z.number().int().positive().nullable(),
       averageTenureYears: z.number().nonnegative().nullable(),
       averageTenureMonths: z.number().int().min(0).max(11).nullable(),
+      // JCE-261: 平均年齢・人的資本開示の各比率（提出会社、印字どおりの割合）。無い会社は項目自体を出さない。
+      averageAgeYears: z.number().min(15).max(80).nullable().optional(),
+      averageAgeMonths: z.number().int().min(0).max(11).nullable().optional(),
+      femaleManagerRatio: z.number().min(0).max(1).nullable().optional(),
+      maleChildcareLeaveRatio: z.number().min(0).max(5).nullable().optional(),
+      maleChildcareLeaveMethod: z.enum(["childcare-leave", "childcare-leave-etc", "womens-act"]).nullable().optional(),
+      genderWageGapRatio: z.number().min(0).max(2).nullable().optional(),
       ...sourced,
     })
     .optional(),
@@ -440,6 +447,26 @@ export const headquartersSchema = z.strictObject({
   companies: z.record(kebab, z.strictObject({ prefecture: z.enum(PREFECTURE_NAMES), municipality: text })),
 });
 
+/** JCE-261: 平均年齢・人的資本開示の機械読み取り層。各社の workforce が引用する有報そのものから読む。 */
+export const humanCapitalSchema = z.strictObject({
+  source: text,
+  generatedAt: isoDate,
+  companies: z.record(
+    kebab,
+    z.strictObject({
+      fiscalYear: text,
+      asOf: isoDate,
+      docId: z.string().regex(/^S[0-9A-Z]{7}$/),
+      averageAgeYears: z.number().min(15).max(80).nullable(),
+      averageAgeMonths: z.number().int().min(0).max(11).nullable(),
+      femaleManagerRatio: z.number().min(0).max(1).nullable(),
+      maleChildcareLeaveRatio: z.number().min(0).max(5).nullable(),
+      maleChildcareLeaveMethod: z.enum(["childcare-leave", "childcare-leave-etc", "womens-act"]).nullable(),
+      genderWageGapRatio: z.number().min(0).max(2).nullable(),
+    }),
+  ),
+});
+
 export const websitesSchema = z.strictObject({
   locator: text,
   readAt: isoDate,
@@ -565,6 +592,7 @@ export type SchemaAgreement = [
   Assert<Equals<z.infer<typeof sourceSchema>, Source>>,
   Assert<Equals<z.infer<typeof companySchema>, Company>>,
   Assert<Equals<z.infer<typeof headquartersSchema>, HeadquartersData>>,
+  Assert<Equals<z.infer<typeof humanCapitalSchema>, HumanCapitalData>>,
   Assert<Equals<z.infer<typeof websitesSchema>, WebsiteData>>,
   Assert<Equals<z.infer<typeof disclosuresSchema>, DisclosureData>>,
   Assert<Equals<z.infer<typeof brandCatalogSchema>, BrandCatalogData>>,

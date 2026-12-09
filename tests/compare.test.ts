@@ -89,6 +89,7 @@ describe("the published index", async () => {
     const keys = [
       "id", "name", "industry", "fiscalYear", "revenue", "revenueLabel", "netIncome", "netIncomeLabel", "netMargin",
       "growth5y", "growthFrom", "overseas", "employees", "salary", "tenure", "tenureYears", "tenureMonths",
+      "age", "ageYears", "ageMonths", "femaleManagerRatio", "maleChildcareLeaveRatio", "genderWageGapRatio",
       "parentEmployees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "operatingIncome",
       "operatingIncomeLabel", "operatingMargin", "operatingCashFlow", "freeCashFlow", "equityRatio",
       "netAssetsLabel", "dividendPerShare", "source",
@@ -120,6 +121,8 @@ describe("modes (JCE-260)", () => {
       id: "x", name: "X", industry: null, fiscalYear: null, revenue: null, revenueLabel: null,
       netIncome: null, netIncomeLabel: null, netMargin: null, growth5y: null, growthFrom: null,
       overseas: null, employees: null, salary: null, tenure: null, tenureYears: null, tenureMonths: null,
+      age: null, ageYears: null, ageMonths: null, femaleManagerRatio: null, maleChildcareLeaveRatio: null,
+      genderWageGapRatio: null,
       parentEmployees: null, parentRatio: null, revenuePerEmployee: null, netIncomePerEmployee: null,
       operatingIncome: null, operatingIncomeLabel: null, operatingMargin: null, operatingCashFlow: null,
       freeCashFlow: null, equityRatio: null, netAssetsLabel: null, dividendPerShare: null, source: null,
@@ -130,10 +133,18 @@ describe("modes (JCE-260)", () => {
     expect(visibleCompareMetrics("general", [row({}), row({})])).toEqual([
       "revenue", "netIncome", "netMargin", "growth5y", "employees", "overseas",
     ]);
+    // 平均年齢・人的資本開示の各比率（JCE-261）は全社に印字があるときだけ行が出る。
     expect(visibleCompareMetrics("job", [row({}), row({})])).toEqual([
       "salary", "tenure", "parentEmployees", "employees", "parentRatio",
       "revenuePerEmployee", "netIncomePerEmployee", "revenue", "netMargin",
     ]);
+    const hc = row({ age: 40.5, femaleManagerRatio: 3.9, maleChildcareLeaveRatio: 79, genderWageGapRatio: 67 });
+    expect(visibleCompareMetrics("job", [hc, hc])).toEqual([
+      "salary", "age", "tenure", "femaleManagerRatio", "maleChildcareLeaveRatio", "genderWageGapRatio",
+      "parentEmployees", "employees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee",
+      "revenue", "netMargin",
+    ]);
+    expect(visibleCompareMetrics("job", [hc, row({ age: 41 })])).not.toContain("femaleManagerRatio");
   });
 
   it("shows 営業利益・営業CF and their derivatives only when every compared company has them", () => {
