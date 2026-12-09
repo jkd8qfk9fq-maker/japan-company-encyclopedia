@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { companies as allCompanies } from "@/data/companies";
-import { barShares, COMPARE_LIMITS, COMPARE_MAX, compareHref, parseIds } from "@/lib/compare";
+import { barShares, COMPARE_LIMITS, COMPARE_MAX, compareHref, parseIds, visibleCompareMetrics, type CompareRow } from "@/lib/compare";
 import { buildCompareIndex, compareRow } from "@/lib/compare-index";
 import { isReleased } from "@/lib/release";
 import { companyRepository } from "@/lib/repositories";
@@ -86,7 +86,13 @@ describe("the published index", async () => {
   });
 
   it("holds no stock-market figure (invariant 4)", () => {
-    const keys = ["id", "name", "industry", "fiscalYear", "revenue", "revenueLabel", "netIncome", "netIncomeLabel", "netMargin", "growth5y", "growthFrom", "overseas", "employees", "source"].sort();
+    const keys = [
+      "id", "name", "industry", "fiscalYear", "revenue", "revenueLabel", "netIncome", "netIncomeLabel", "netMargin",
+      "growth5y", "growthFrom", "overseas", "employees", "salary", "tenure", "tenureYears", "tenureMonths",
+      "parentEmployees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "operatingIncome",
+      "operatingIncomeLabel", "operatingMargin", "operatingCashFlow", "freeCashFlow", "equityRatio",
+      "netAssetsLabel", "dividendPerShare", "source",
+    ].sort();
     expect(index.rows.every((r) => JSON.stringify(Object.keys(r).sort()) === JSON.stringify(keys))).toBe(true);
   });
 
@@ -105,5 +111,103 @@ describe("the published index", async () => {
     expect(row.netMargin).toBe(Math.round((latest.netIncome! / latest.revenue!) * 1000) / 10);
     expect(row.growth5y).toBe(Math.round((latest.revenue! / years[0]!.revenue!) * 100) / 100);
     expect(row.source?.url).toBe(raw.sources.find((s) => s.id === latest.sourceIds[0])!.url);
+  });
+});
+
+describe("modes (JCE-260)", () => {
+  const row = (patch: Partial<CompareRow>): CompareRow =>
+    ({
+      id: "x", name: "X", industry: null, fiscalYear: null, revenue: null, revenueLabel: null,
+      netIncome: null, netIncomeLabel: null, netMargin: null, growth5y: null, growthFrom: null,
+      overseas: null, employees: null, salary: null, tenure: null, tenureYears: null, tenureMonths: null,
+      parentEmployees: null, parentRatio: null, revenuePerEmployee: null, netIncomePerEmployee: null,
+      operatingIncome: null, operatingIncomeLabel: null, operatingMargin: null, operatingCashFlow: null,
+      freeCashFlow: null, equityRatio: null, netAssetsLabel: null, dividendPerShare: null, source: null,
+      ...patch,
+    }) as CompareRow;
+
+  it("orders each mode's figures by purpose, scale paired with efficiency", () => {
+    expect(visibleCompareMetrics("general", [row({}), row({})])).toEqual([
+      "revenue", "netIncome", "netMargin", "growth5y", "employees", "overseas",
+    ]);
+    expect(visibleCompareMetrics("job", [row({}), row({})])).toEqual([
+      "salary", "tenure", "parentEmployees", "employees", "parentRatio",
+      "revenuePerEmployee", "netIncomePerEmployee", "revenue", "netMargin",
+    ]);
+  });
+
+  it("shows 営業利益・営業CF and their derivatives only when every compared company has them", () => {
+    const full = row({ operatingIncome: 10, operatingMargin: 5, operatingCashFlow: 8, freeCashFlow: 3 });
+    expect(visibleCompareMetrics("investor", [full, full])).toEqual([
+      "revenue", "operatingIncome", "operatingMargin", "netIncome", "netMargin",
+      "operatingCashFlow", "freeCashFlow", "equityRatio", "dividendPerShare",
+    ]);
+    // One company without the detailed statements: those four rows leave whole, the rest stays.
+    expect(visibleCompareMetrics("investor", [full, row({})])).toEqual([
+      "revenue", "netIncome", "netMargin", "equityRatio", "dividendPerShare",
+    ]);
+    // 営業利益 present everywhere but 営業CF missing somewhere: only the CF rows leave.
+    expect(visibleCompareMetrics("investor", [full, row({ operatingIncome: 1, operatingMargin: 1 })])).toEqual([
+      "revenue", "operatingIncome", "operatingMargin", "netIncome", "netMargin", "equityRatio", "dividendPerShare",
+    ]);
+  });
+
+  it("reads workforce, share facts and the latest year's statements into the row, computing with formulas", () => {
+    const company = {
+      id: "x",
+      name: "X",
+      industries: [{ industryId: "automotive", primary: true }],
+      businesses: [],
+      sources: [{ id: "y", title: "有価証券報告書（2025年3月期）", url: "https://example.com/y.pdf" }],
+      financials: [
+        {
+          fiscalYear: "2025年3月期", periodEnd: "2025-03-31", revenue: 1000, revenueLabel: "売上高",
+          netIncome: 100, netIncomeLabel: "親会社株主に帰属する当期純利益", employees: 50,
+          totalAssets: 2000, netAssets: 1200, netAssetsLabel: "純資産額", sourceIds: ["y"],
+        },
+      ],
+      workforce: { fiscalYear: "2025年3月期", asOf: "2025-03-31", employees: 20, averageAnnualSalary: 8_000_000, averageTenureYears: 15, averageTenureMonths: 3, sourceIds: ["y"] },
+      shareFacts: { fiscalYear: "2025年3月期", asOf: "2025-03-31", dividendPerShare: 50, issuedShares: 100, sourceIds: ["y"] },
+      financialStatements: [
+        {
+          fiscalYear: "2025年3月期", periodEnd: "2025-03-31", accountingStandard: "jgaap", sourceIds: ["y"],
+          incomeStatement: [{ role: "operating-income", label: "営業利益", amount: 200 }],
+          balanceSheet: [],
+          cashFlowStatement: [
+            { role: "operating-cash-flow", label: "営業活動によるキャッシュ・フロー", amount: 150 },
+            { role: "investing-cash-flow", label: "投資活動によるキャッシュ・フロー", amount: -60 },
+          ],
+        },
+      ],
+    } as unknown as Company;
+    const r = compareRow(company, () => "自動車");
+    expect(r).toMatchObject({
+      salary: 8_000_000, tenureYears: 15, tenureMonths: 3, parentEmployees: 20, parentRatio: 40,
+      revenuePerEmployee: 20, netIncomePerEmployee: 2, operatingIncome: 200, operatingIncomeLabel: "営業利益",
+      operatingMargin: 20, operatingCashFlow: 150, freeCashFlow: 90, equityRatio: 60,
+      netAssetsLabel: "純資産額", dividendPerShare: 50,
+    });
+    expect(r.tenure).toBeCloseTo(15.25);
+  });
+
+  it("never mixes an older year's statements into the latest year's row", () => {
+    const company = {
+      id: "x", name: "X", industries: [], businesses: [], sources: [],
+      financials: [
+        { fiscalYear: "2025年3月期", periodEnd: "2025-03-31", revenue: 1000, revenueLabel: "売上高", netIncome: 100, netIncomeLabel: "当期純利益", employees: 50, sourceIds: [] },
+      ],
+      financialStatements: [
+        {
+          fiscalYear: "2024年3月期", periodEnd: "2024-03-31", accountingStandard: "jgaap", sourceIds: [],
+          incomeStatement: [{ role: "operating-income", label: "営業利益", amount: 200 }],
+          balanceSheet: [],
+          cashFlowStatement: [{ role: "operating-cash-flow", label: "営業活動によるキャッシュ・フロー", amount: 150 }],
+        },
+      ],
+    } as unknown as Company;
+    const r = compareRow(company, () => null);
+    expect(r.operatingIncome).toBeNull();
+    expect(r.operatingCashFlow).toBeNull();
+    expect(r.freeCashFlow).toBeNull();
   });
 });

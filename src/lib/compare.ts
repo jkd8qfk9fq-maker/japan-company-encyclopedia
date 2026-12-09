@@ -24,9 +24,82 @@ export type CompareRow = {
   /** Overseas share of regional revenue, percent. */
   overseas: number | null;
   employees: number | null;
+  // 就活生モード (JCE-260): 【従業員の状況】of the 提出会社 as printed, never the group's.
+  /** 平均年間給与（提出会社）, yen as printed. */
+  salary: number | null;
+  /** 平均勤続年数（提出会社）: total years for the bar, and the filing's own years/months for the label. */
+  tenure: number | null;
+  tenureYears: number | null;
+  tenureMonths: number | null;
+  /** 従業員数（提出会社）as printed. */
+  parentEmployees: number | null;
+  /** 提出会社の従業員 ÷ 連結の従業員, percent. Computed, formula stated on the page. */
+  parentRatio: number | null;
+  /** 売上高 ÷ 従業員数（連結）and 純利益 ÷ 従業員数（連結）, yen. Computed. */
+  revenuePerEmployee: number | null;
+  netIncomePerEmployee: number | null;
+  // 投資家モード (JCE-260): the detailed statements of the latest year only — a statement of an older
+  // year is never mixed into the latest year's row.
+  /** 営業利益 as the income statement prints it, with the filer's own label. */
+  operatingIncome: number | null;
+  operatingIncomeLabel: string | null;
+  /** 営業利益 ÷ 売上高, percent, same year. Computed. */
+  operatingMargin: number | null;
+  /** 営業キャッシュフロー as printed. */
+  operatingCashFlow: number | null;
+  /** 営業CF ＋ 投資CF. Computed from the two printed totals. */
+  freeCashFlow: number | null;
+  /** 純資産 ÷ 総資産, percent, same year. Computed; the net-assets label is the filer's own. */
+  equityRatio: number | null;
+  netAssetsLabel: string | null;
+  /** 1株当たり配当額（提出会社）, yen as printed (JCE-066). Never a yield. */
+  dividendPerShare: number | null;
   /** The filing the latest year's figures come from. */
   source: { title: string; url: string } | null;
 };
+
+/** The three readings of the same comparison (JCE-260): one screen, the figures re-ordered by purpose. */
+export type CompareMode = "general" | "job" | "investor";
+
+export type CompareMetricKey =
+  | "revenue"
+  | "netIncome"
+  | "netMargin"
+  | "growth5y"
+  | "employees"
+  | "overseas"
+  | "salary"
+  | "tenure"
+  | "parentEmployees"
+  | "parentRatio"
+  | "revenuePerEmployee"
+  | "netIncomePerEmployee"
+  | "operatingIncome"
+  | "operatingMargin"
+  | "operatingCashFlow"
+  | "freeCashFlow"
+  | "equityRatio"
+  | "dividendPerShare";
+
+const MODE_METRICS: Record<CompareMode, CompareMetricKey[]> = {
+  general: ["revenue", "netIncome", "netMargin", "growth5y", "employees", "overseas"],
+  // 給与→勤続→提出会社／連結の従業員数→割合→1人あたり: scale paired with what it means for one person.
+  job: ["salary", "tenure", "parentEmployees", "employees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "revenue", "netMargin"],
+  // 売上高→営業利益→営業利益率→純利益→純利益率→営業CF→フリーCF→自己資本比率→1株配当.
+  investor: ["revenue", "operatingIncome", "operatingMargin", "netIncome", "netMargin", "operatingCashFlow", "freeCashFlow", "equityRatio", "dividendPerShare"],
+};
+
+/**
+ * The rows one mode shows for these companies (JCE-260). 営業利益・営業CF and their derivatives
+ * （営業利益率・フリーCF) come from the detailed statements, registered for about six in ten companies:
+ * by the operator's decision they are shown only when every compared company has the figure, and the
+ * whole row is left out otherwise — never a 「データなし」 cell that reads as the company's own gap.
+ */
+const ALL_PRESENT_ONLY: ReadonlySet<CompareMetricKey> = new Set(["operatingIncome", "operatingMargin", "operatingCashFlow", "freeCashFlow"]);
+
+export function visibleCompareMetrics(mode: CompareMode, rows: CompareRow[]): CompareMetricKey[] {
+  return MODE_METRICS[mode].filter((key) => !ALL_PRESENT_ONLY.has(key) || rows.every((r) => r[key] !== null));
+}
 
 export type CompareIndex = { asOf: string; rows: CompareRow[] };
 

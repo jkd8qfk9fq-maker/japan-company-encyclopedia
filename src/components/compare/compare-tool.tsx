@@ -7,27 +7,70 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PremiumGate } from "@/components/company/premium-gate";
-import { barShares, COMPARE_LIMITS, compareHref, compareShardOf, parseIds, type CompareLightIndex, type CompareRow, type CompareShard } from "@/lib/compare";
+import { trackEvent } from "@/lib/analytics/runtime";
+import {
+  barShares,
+  COMPARE_LIMITS,
+  compareHref,
+  compareShardOf,
+  parseIds,
+  visibleCompareMetrics,
+  type CompareLightIndex,
+  type CompareMetricKey,
+  type CompareMode,
+  type CompareRow,
+  type CompareShard,
+} from "@/lib/compare";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { formatYen } from "@/lib/utils/format";
 
 type Metric = {
-  key: "revenue" | "netIncome" | "netMargin" | "growth5y" | "employees" | "overseas";
   label: string;
-  /** Shown under the label: the filing's own line, or the formula of a computed figure. */
+  /** Shown beside the label: the filing's own line, or that the figure is computed (formula below). */
   note: (rows: CompareRow[]) => string;
-  format: (v: number) => string;
+  format: (v: number, row: CompareRow) => string;
 };
 
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => v !== null))].join("／");
+const printed = () => "印字どおり";
+const computed = () => "計算値";
+const people = (v: number) => `${v.toLocaleString("ja-JP")}人`;
+const percent = (v: number) => `${v}%`;
 
-const METRICS: Metric[] = [
-  { key: "revenue", label: "売上高", note: (rows) => distinct(rows.map((r) => r.revenueLabel)) || "印字どおり", format: formatYen },
-  { key: "netIncome", label: "純利益", note: (rows) => distinct(rows.map((r) => r.netIncomeLabel)) || "印字どおり", format: formatYen },
-  { key: "netMargin", label: "純利益率", note: () => "計算値", format: (v) => `${v}%` },
-  { key: "growth5y", label: "5期の売上高の伸び", note: () => "計算値", format: (v) => `${v.toFixed(2)}倍` },
-  { key: "employees", label: "従業員数（連結）", note: () => "印字どおり", format: (v) => `${v.toLocaleString("ja-JP")}人` },
-  { key: "overseas", label: "海外売上高比率", note: () => "計算値", format: (v) => `${v}%` },
+/** Every figure a mode can show (JCE-260); which rows appear, in which order, is visibleCompareMetrics. */
+const METRICS: Record<CompareMetricKey, Metric> = {
+  revenue: { label: "売上高", note: (rows) => distinct(rows.map((r) => r.revenueLabel)) || "印字どおり", format: formatYen },
+  netIncome: { label: "純利益", note: (rows) => distinct(rows.map((r) => r.netIncomeLabel)) || "印字どおり", format: formatYen },
+  netMargin: { label: "純利益率", note: computed, format: percent },
+  growth5y: { label: "5期の売上高の伸び", note: computed, format: (v) => `${v.toFixed(2)}倍` },
+  employees: { label: "従業員数（連結）", note: printed, format: people },
+  overseas: { label: "海外売上高比率", note: computed, format: percent },
+  salary: { label: "平均年間給与（提出会社）", note: printed, format: (v) => `${Math.round(v / 10_000).toLocaleString("ja-JP")}万円` },
+  tenure: {
+    label: "平均勤続年数（提出会社）",
+    note: printed,
+    // The filing's own writing: 「15年3ヶ月」 stays years and months, 「15.3年」 stays decimal.
+    format: (_v, row) =>
+      row.tenureMonths !== null && row.tenureYears !== null
+        ? `${row.tenureYears}年${row.tenureMonths}ヶ月`
+        : `${row.tenureYears ?? _v}年`,
+  },
+  parentEmployees: { label: "従業員数（提出会社）", note: printed, format: people },
+  parentRatio: { label: "提出会社の従業員の割合", note: computed, format: percent },
+  revenuePerEmployee: { label: "従業員1人あたり売上高", note: computed, format: formatYen },
+  netIncomePerEmployee: { label: "従業員1人あたり純利益", note: computed, format: formatYen },
+  operatingIncome: { label: "営業利益", note: (rows) => distinct(rows.map((r) => r.operatingIncomeLabel)) || "印字どおり", format: formatYen },
+  operatingMargin: { label: "営業利益率", note: computed, format: percent },
+  operatingCashFlow: { label: "営業キャッシュフロー", note: printed, format: formatYen },
+  freeCashFlow: { label: "フリーキャッシュフロー", note: computed, format: formatYen },
+  equityRatio: { label: "自己資本比率", note: computed, format: percent },
+  dividendPerShare: { label: "1株当たり配当額（提出会社）", note: printed, format: (v) => `${v.toLocaleString("ja-JP")}円` },
+};
+
+const MODES: { mode: CompareMode; label: string }[] = [
+  { mode: "general", label: "総合" },
+  { mode: "job", label: "就活生モード" },
+  { mode: "investor", label: "投資家モード" },
 ];
 
 /**
@@ -45,9 +88,18 @@ function FigureText({ text }: { text: string }) {
   );
 }
 
-/** The computed figures' formulas, stated once under the table instead of inside every row heading (JCE-149). */
-const METRIC_DEFINITIONS =
-  "計算値の定義：純利益率＝純利益 ÷ 売上高（同じ期）。5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高。海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計。";
+/**
+ * The computed figures' formulas and the reading notes, stated once under the table instead of inside
+ * every row heading (JCE-149, annotations gathered at the bottom). The bar is a share of the largest
+ * value, never a verdict (JCE-260).
+ */
+const METRIC_DEFINITIONS: Record<CompareMode, string> = {
+  general:
+    "計算値の定義：純利益率＝純利益 ÷ 売上高（同じ期）。5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高。海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計。バーは並べた会社の中の最大値を基準にした長さで、優劣の判定ではありません。",
+  job: "平均年間給与・平均勤続年数・従業員数（提出会社）は、有価証券報告書「従業員の状況」に印字された提出会社（単体）の値です。計算値の定義：提出会社の従業員の割合＝従業員数（提出会社）÷ 従業員数（連結）。従業員1人あたり売上高＝売上高 ÷ 従業員数（連結）、同純利益＝純利益 ÷ 従業員数（連結）。純利益率＝純利益 ÷ 売上高（同じ期）。バーは並べた会社の中の最大値を基準にした長さで、優劣の判定ではありません。",
+  investor:
+    "営業利益・営業キャッシュフローは、財務諸表の詳細を登録した会社についてのみ、並べた全社にそろうときに表示します。計算値の定義：営業利益率＝営業利益 ÷ 売上高（同じ期）。純利益率＝純利益 ÷ 売上高（同じ期）。フリーキャッシュフロー＝営業キャッシュフロー ＋ 投資キャッシュフロー。自己資本比率＝純資産 ÷ 総資産（同じ期。純資産の内訳は会社により異なります）。1株当たり配当額は提出会社の印字値です。バーは並べた会社の中の最大値を基準にした長さで、優劣の判定ではありません。",
+};
 
 export function CompareTool() {
   const [light, setLight] = useState<CompareLightIndex | null>(null);
@@ -56,6 +108,7 @@ export function CompareTool() {
   const [failed, setFailed] = useState(false);
   const [ids, setIds] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<CompareMode>("general");
   const plan = usePlan();
   const limit = plan || PREMIUM_FEATURES_OPEN ? COMPARE_LIMITS.premium : COMPARE_LIMITS.free;
 
@@ -187,6 +240,29 @@ export function CompareTool() {
         </p>
       ) : (
         <section aria-label="見比べ" className="rounded-2xl border border-border bg-card px-4 py-2 md:px-8">
+          {/* Mode switch (JCE-260): the same companies and columns, the figures re-ordered by purpose.
+              Display only — no new destination; one event counts the switch. */}
+          <div role="tablist" aria-label="見比べのモード" className="mt-3 grid grid-cols-3 overflow-hidden rounded-full border border-foreground">
+            {MODES.map(({ mode: m, label }) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={mode === m}
+                onClick={() => {
+                  if (mode !== m) trackEvent("compare_mode_switch");
+                  setMode(m);
+                }}
+                className={
+                  mode === m
+                    ? "min-h-11 bg-ink px-2 text-sm font-bold text-background"
+                    : "min-h-11 px-2 text-sm text-muted-foreground hover:text-foreground"
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {/* Apple-style comparison (operator direction 2026-12-06): company columns stay pinned at the top,
               each figure is one centred section with the value large and a bar under it, so the eye compares
               across a row instead of reading a table. */}
@@ -207,11 +283,12 @@ export function CompareTool() {
               </div>
             ))}
           </div>
-          {METRICS.map((m) => {
-            const values = shown.map((r) => r[m.key]);
+          {visibleCompareMetrics(mode, shown).map((key) => {
+            const m = METRICS[key];
+            const values = shown.map((r) => r[key]);
             const shares = barShares(values);
             return (
-              <div key={m.key} className="border-b border-border py-5 last:border-b-0">
+              <div key={key} className="border-b border-border py-5 last:border-b-0">
                 <p className="text-center text-xs font-bold text-muted-foreground">
                   {m.label}
                   <span className="ml-2 font-normal">{m.note(shown)}</span>
@@ -224,9 +301,9 @@ export function CompareTool() {
                       ) : (
                         <>
                           <span className="figures text-lg leading-snug font-bold break-keep sm:text-xl md:text-2xl">
-                            <FigureText text={m.format(v)} />
+                            <FigureText text={m.format(v, shown[i]!)} />
                           </span>
-                          {m.key === "growth5y" && shown[i]!.growthFrom && <span className="text-xs text-muted-foreground">{shown[i]!.growthFrom}から</span>}
+                          {key === "growth5y" && shown[i]!.growthFrom && <span className="text-xs text-muted-foreground">{shown[i]!.growthFrom}から</span>}
                           <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
                             <span className={v < 0 ? "block h-full rounded-full bg-destructive" : "block h-full rounded-full bg-ink"} style={{ width: `${Math.max(2, shares[i]! * 100)}%` }} />
                           </span>
@@ -238,7 +315,7 @@ export function CompareTool() {
               </div>
             );
           })}
-          <p className="py-4 text-xs leading-6 text-muted-foreground">{METRIC_DEFINITIONS}</p>
+          <p className="py-4 text-xs leading-6 text-muted-foreground">{METRIC_DEFINITIONS[mode]}</p>
         </section>
       )}
 
