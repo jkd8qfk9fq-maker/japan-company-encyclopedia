@@ -457,24 +457,31 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
           on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
       <FirstCourseBand companyId={company.id} />
-      {/* JCE-235: the premium report is the page's first selling point
-          (operator instruction 2026-12-08), so its one entrance sits at the
-          very top of the company page. The gate is unchanged: ReportCta
-          routes by the reader's real plan (JCE-171). */}
-      <div id="report" className="scroll-mt-28 pt-4">
-        <ReportCta companyId={company.id} />
-      </div>
-      {/* JCE-236: verification near the entrance — one line and one link, without
-          disturbing the annotation consolidation at the page bottom (JCE-231). */}
-      <p className="mx-auto max-w-6xl px-5 pt-2 text-xs leading-5 text-muted-foreground md:px-8">
-        <T m={{ ja: "数字の出典は有価証券報告書（EDINET）です。", en: "Figures come from securities reports filed on EDINET. " }} />
-        <TrackedLink external={false} event="verification_click" href="/about#verification-heading" className="underline underline-offset-4 hover:text-foreground">
-          <T m={{ ja: "検証のしかた", en: "How we verify" }} />
-        </TrackedLink>
-      </p>
       <CompanyDetail
         data={detailData}
         actions={actions}
+        reportCta={
+          <>
+            {/* JCE-259: the premium report entrance moved from the very top of
+                the page (JCE-235) to one thin line directly under the hero
+                image, so the company name leads the page (operator
+                instruction 2026-12-09). The gate is unchanged: ReportCta
+                routes by the reader's real plan (JCE-171). */}
+            <div id="report" className="scroll-mt-28">
+              <ReportCta companyId={company.id} />
+            </div>
+            {/* JCE-236: verification near the entrance — one line and one link,
+                moved under the hero with the report line (JCE-259), without
+                disturbing the annotation consolidation at the page bottom
+                (JCE-231). */}
+            <p className="pt-1.5 text-xs leading-5 text-muted-foreground">
+              <T m={{ ja: "数字の出典は有価証券報告書（EDINET）です。", en: "Figures come from securities reports filed on EDINET. " }} />
+              <TrackedLink external={false} event="verification_click" href="/about#verification-heading" className="underline underline-offset-4 hover:text-foreground">
+                <T m={{ ja: "検証のしかた", en: "How we verify" }} />
+              </TrackedLink>
+            </p>
+          </>
+        }
         snapshot={
           <div className="mx-auto max-w-6xl px-4 md:px-8">
             <CompanySnapshot company={company} related={relations.map((r) => ({ id: r.company.id, name: r.company.name }))} />

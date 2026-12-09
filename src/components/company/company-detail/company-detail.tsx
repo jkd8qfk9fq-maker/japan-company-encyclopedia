@@ -346,6 +346,7 @@ export type DetailSectionDef = { id: string; label: ReactNode};
 export function CompanyDetail({
 data,
 actions,
+reportCta,
 snapshot,
 extraSections,
 extraSectionDefs = [],
@@ -354,6 +355,8 @@ extraAnnotations = [],
 data: CompanyDetailData;
 /** Page actions under the header (official site, follow, compare, share, report) — server-rendered by the caller. */
 actions?: ReactNode;
+/** The premium report entrance (ReportCta), rendered directly under the hero image (JCE-259). */
+reportCta?: ReactNode;
 /** The meaning-layer snapshot (CompanySnapshot), kept from the previous page. */
 snapshot?: ReactNode;
 /** Existing production sections integrated below the redesigned core (JCE-231), in reading order. */
@@ -646,6 +649,9 @@ className={stage.placed? `${styles.positionChip} ${styles.positionChipPlaced}`: 
 )}
 </div>
 </div>
+{/* JCE-259: the premium report entrance sits directly under the hero image as
+one thin line, so the company name leads the page (operator 2026-12-09). */}
+{reportCta}
 {data.profile.length > 0 && (
 <>
 <div className={styles.profileStrip}>
