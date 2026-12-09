@@ -1,7 +1,7 @@
 import { OG_IMAGES } from "@/lib/site";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ARTICLE_IMAGES } from "@/assets/articles";
+import { articleImageFor } from "@/assets/magazine";
 import { ArticleView, featureCardModel } from "@/components/article/article-view";
 import type { ArticleCardModel } from "@/components/article/article-card";
 import { articleRepository, featureRepository } from "@/lib/repositories";
@@ -17,11 +17,23 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/articles/[article-id]">): Promise<Metadata> {
   const article = await articleRepository.get((await params)["article-id"]);
   if (!article) return {};
+  // The share picture is the article's own hero photograph where it has one (the features do
+  // the same); the site's generic card stays the fallback.
+  const hero = articleImageFor(article.id);
+  const images = hero ? [{ url: hero.src, width: hero.width, height: hero.height, alt: article.title }] : OG_IMAGES;
   return {
     title: article.title,
     description: article.lead,
     alternates: { canonical: `/articles/${article.id}` },
-    openGraph: { images: OG_IMAGES, title: article.title, description: article.lead, type: "article", url: `/articles/${article.id}` },
+    openGraph: {
+      images,
+      title: article.title,
+      description: article.lead,
+      type: "article",
+      url: `/articles/${article.id}`,
+      publishedTime: article.publishedAt,
+    },
+    twitter: { card: "summary_large_image", title: article.title, description: article.lead, images },
   };
 }
 
@@ -36,7 +48,7 @@ async function readNextCards(article: Article): Promise<ArticleCardModel[]> {
       if (other) {
         cards.push({
           href: `/articles/${other.id}`,
-          image: ARTICLE_IMAGES[other.id],
+          image: articleImageFor(other.id),
           imageAlt: "",
           tags: other.tags,
           kindLabel: other.kindLabel,

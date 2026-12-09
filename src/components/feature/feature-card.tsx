@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Clock } from "lucide-react";
-import { FEATURE_IMAGES } from "@/assets/features";
+import { FEATURE_IMAGES } from "@/assets/magazine";
 import { readingMinutes } from "@/lib/feature-meta";
 import { formatDateJa } from "@/lib/utils/format";
 import type { Feature } from "@/types/feature";
@@ -31,7 +31,7 @@ function Picture({ feature, index, sizes, className = "", priority = false }: { 
           fill
           sizes={sizes}
           priority={priority}
-          placeholder="blur"
+         
           className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
         />
       )}
