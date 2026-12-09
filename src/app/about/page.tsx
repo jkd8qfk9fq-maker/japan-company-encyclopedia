@@ -171,7 +171,11 @@ export default function AboutPage() {
           <TrackedLink href={BTOB_INQUIRY_FORM_URL} event="btob_inquiry_click" className="link-ink">
             <T m={{ ja: "専用のフォーム", en: "the dedicated form" }} />
           </TrackedLink>
-          <T m={{ ja: "からお知らせください。", en: "." }} />
+          <T m={{ ja: "からお知らせください。授業向けには、", en: ". For classes, see " }} />
+          <Link href="/school" className="link-ink">
+            <T m={{ ja: "教材パックの目次と1単元の見本", en: "the material pack contents and a sample unit" }} />
+          </Link>
+          <T m={{ ja: "をそのまま開けます。", en: ", open as-is." }} />
         </p>
       </section>
 
