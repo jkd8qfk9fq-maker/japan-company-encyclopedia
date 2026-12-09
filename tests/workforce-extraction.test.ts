@@ -29,6 +29,12 @@ describe("workforceFigures", () => {
       averageAnnualSalary: 8_950_000,
       averageTenureYears: 15.3,
       averageTenureMonths: null,
+      averageAgeYears: null,
+      averageAgeMonths: null,
+      femaleManagerRatio: null,
+      maleChildcareLeaveRatio: null,
+      maleChildcareLeaveMethod: null,
+      genderWageGapRatio: null,
     });
   });
 
@@ -52,7 +58,7 @@ describe("workforceFigures", () => {
       row(about("AverageLengthOfServiceYears"), own, 15.3),
       row(about("AverageLengthOfServiceYears"), own, 16.1),
     ];
-    expect(workforceFigures(rows)).toEqual({ employees: null, averageAnnualSalary: null, averageTenureYears: null, averageTenureMonths: null });
+    expect(workforceFigures(rows)).toMatchObject({ employees: null, averageAnnualSalary: null, averageTenureYears: null, averageTenureMonths: null });
   });
 
   it("leaves out a salary read in the wrong unit, never rescaling it (2026-11-19: ten entries, 4,950千円 read as 4,950 or as 5,247,000,000)", () => {
@@ -61,5 +67,42 @@ describe("workforceFigures", () => {
     }
     // A holding company with three staff prints 35,175,984円 in 円: inside the range, kept as printed.
     expect(workforceFigures([row(about("AverageAnnualSalary"), own, 35_175_984)]).averageAnnualSalary).toBe(35_175_984);
+  });
+
+  it("takes 平均年齢 and the 人的資本開示 ratios of the 提出会社 as printed fractions (JCE-261)", () => {
+    const rows = [
+      row(about("AverageAgeYears"), own, 40.5),
+      row("RatioOfFemaleEmployeesInManagerialPositionsMetricsOfReportingCompany", own, 0.039),
+      row(
+        "AllEmployeesCalculatedBasedOnProvisionsOfArticle714Item1OfOrdinanceForEnforcementOfActOnChildcareLeaveCaregiverLeaveAndOtherMeasuresForTheWelfareOfWorkersCaringForChildrenOrOtherFamilyMembersRatioOfMaleEmployeesTakingChildcareLeaveMetricsOfReportingCompany",
+        own,
+        0.79,
+      ),
+      row("AllEmployeesDifferencesInWagesBetweenMaleAndFemaleEmployeesMetricsOfReportingCompany", own, 0.67),
+      // The 正規/非正規 splits and the 連結子会社 rows are different figures and stay out.
+      row("RegularEmployeesDifferencesInWagesBetweenMaleAndFemaleEmployeesMetricsOfReportingCompany", own, 0.668),
+      row("RatioOfFemaleEmployeesInManagerialPositionsMetricsOfConsolidatedSubsidiaries", "CurrentYearInstant_Row1Member", 0.028),
+    ];
+    expect(workforceFigures(rows)).toMatchObject({
+      averageAgeYears: 40.5,
+      femaleManagerRatio: 0.039,
+      maleChildcareLeaveRatio: 0.79,
+      maleChildcareLeaveMethod: "childcare-leave",
+      genderWageGapRatio: 0.67,
+    });
+  });
+
+  it("keeps the childcare-leave basis the filer used, and drops ratios tagged as percents (JCE-261)", () => {
+    const item2 = row(
+      "AllEmployeesCalculatedBasedOnProvisionsOfArticle714Item2OfOrdinanceForEnforcementOfActOnChildcareLeaveCaregiverLeaveAndOtherMeasuresForTheWelfareOfWorkersCaringForChildrenOrOtherFamilyMembersRatioOfMaleEmployeesTakingChildcareLeaveMetricsOfReportingCompany",
+      own,
+      0.943,
+    );
+    expect(workforceFigures([item2])).toMatchObject({ maleChildcareLeaveRatio: 0.943, maleChildcareLeaveMethod: "childcare-leave-etc" });
+    // 3.9 for 3.9% is a tagging scale error: left out, never rescaled.
+    expect(
+      workforceFigures([row("RatioOfFemaleEmployeesInManagerialPositionsMetricsOfReportingCompany", own, 3.9)]).femaleManagerRatio,
+    ).toBeNull();
+    expect(workforceFigures([row(about("AverageAgeYears"), own, 405)]).averageAgeYears).toBeNull();
   });
 });

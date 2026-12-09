@@ -286,6 +286,12 @@ export function checkCompany(company: Company, context: ContentContext): string[
     if (w.averageTenureMonths !== null && w.averageTenureYears !== null && !Number.isInteger(w.averageTenureYears)) {
       e.push(`${where}: 勤続年数を「年・月」で書くときは年を整数にします`);
     }
+    if (w.averageAgeMonths != null && w.averageAgeYears != null && !Number.isInteger(w.averageAgeYears)) {
+      e.push(`${where}: 平均年齢を「年・月」で書くときは年を整数にします`);
+    }
+    if (w.maleChildcareLeaveMethod != null && w.maleChildcareLeaveRatio == null) {
+      e.push(`${where}: 男性育児休業取得率が無いのに算出方法だけがあります`);
+    }
     e.push(...citationErrors(w.sourceIds, src, where), ...noWikipedia(w.sourceIds, where));
   }
   if (company.shareFacts) {

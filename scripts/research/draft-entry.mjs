@@ -228,6 +228,13 @@ for (const id of ids) {
       averageAnnualSalary: w.averageAnnualSalary,
       averageTenureYears: w.averageTenureYears,
       averageTenureMonths: w.averageTenureMonths,
+      // JCE-261: 平均年齢・人的資本開示の各比率。古いパックには無いので null で揃える。
+      averageAgeYears: w.averageAgeYears ?? null,
+      averageAgeMonths: w.averageAgeMonths ?? null,
+      femaleManagerRatio: w.femaleManagerRatio ?? null,
+      maleChildcareLeaveRatio: w.maleChildcareLeaveRatio ?? null,
+      maleChildcareLeaveMethod: w.maleChildcareLeaveMethod ?? null,
+      genderWageGapRatio: w.genderWageGapRatio ?? null,
       sourceIds: [filingSourceId],
       locator: "【従業員の状況】（提出会社の状況）",
     };

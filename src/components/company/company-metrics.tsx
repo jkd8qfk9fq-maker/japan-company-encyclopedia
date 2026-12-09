@@ -35,7 +35,27 @@ export function CompanyMetrics({ metrics, sources }: { metrics: Metrics; sources
       value: `${Math.round(w.averageAnnualSalary / 10_000).toLocaleString("ja-JP")}万円`,
       note: `${w.fiscalYear}${w.employees !== null ? `・提出会社の従業員${w.employees.toLocaleString("ja-JP")}人` : ""}`,
     },
+    w && w.averageAgeYears != null && {
+      label: <T m={{ ja: "平均年齢（提出会社）", en: "Average age (filing company)" }} />,
+      value: w.averageAgeMonths != null ? `${w.averageAgeYears}歳${w.averageAgeMonths}か月` : `${w.averageAgeYears}歳`,
+      note: w.fiscalYear,
+    },
     tenure && { label: <T m={{ ja: "平均勤続年数（提出会社）", en: "Average years of service (filing company)" }} />, value: tenure, note: w!.fiscalYear },
+    w && w.femaleManagerRatio != null && {
+      label: <T m={{ ja: "管理職に占める女性労働者の割合（提出会社）", en: "Women in managerial positions (filing company)" }} />,
+      value: `${Math.round(w.femaleManagerRatio * 1000) / 10}%`,
+      note: w.fiscalYear,
+    },
+    w && w.maleChildcareLeaveRatio != null && {
+      label: <T m={{ ja: "男性労働者の育児休業取得率（提出会社）", en: "Male employees taking childcare leave (filing company)" }} />,
+      value: `${Math.round(w.maleChildcareLeaveRatio * 1000) / 10}%`,
+      note: w.fiscalYear,
+    },
+    w && w.genderWageGapRatio != null && {
+      label: <T m={{ ja: "労働者の男女の賃金の差異（提出会社・全労働者）", en: "Gender wage gap, all employees (filing company)" }} />,
+      value: `${Math.round(w.genderWageGapRatio * 1000) / 10}%`,
+      note: w.fiscalYear,
+    },
     s && s.dividendPerShare !== null && {
       label: <T m={{ ja: "1株当たり配当額（提出会社）", en: "Dividend per share (filing company)" }} />,
       value: `${s.dividendPerShare.toLocaleString("ja-JP", { maximumFractionDigits: 2 })}円`,
@@ -69,8 +89,8 @@ export function CompanyMetrics({ metrics, sources }: { metrics: Metrics; sources
       </dl>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
         <span data-l="ja">「計算値」は有価証券報告書に印字された数値から当サイトが計算したものです。
-        {w && <T m={{ ja: "給与と勤続年数は提出会社（グループ全体ではない）の値です。", en: "Salary and years of service are for the filing company alone, not the whole group." }} />}
-        {s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span><span data-l="en">&quot;Computed&quot; means calculated by this site from values printed in the annual securities report. {w && <T m={{ ja: "給与と勤続年数は提出会社（グループ全体ではない）の値です。", en: "Salary and years of service are for the filing company alone, not the whole group." }} />}{s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span>
+        {w && <T m={{ ja: "給与・平均年齢・勤続年数と人的資本開示の各比率は提出会社（グループ全体ではない）の値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合です。", en: "Salary, average age, years of service and the human-capital ratios are for the filing company alone, not the whole group. The gender wage gap is women\u0027s average wage with men\u0027s set to 100." }} />}
+        {s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span><span data-l="en">&quot;Computed&quot; means calculated by this site from values printed in the annual securities report. {w && <T m={{ ja: "給与・平均年齢・勤続年数と人的資本開示の各比率は提出会社（グループ全体ではない）の値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合です。", en: "Salary, average age, years of service and the human-capital ratios are for the filing company alone, not the whole group. The gender wage gap is women\u0027s average wage with men\u0027s set to 100." }} />}{s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span>
       </p>
       {sourceIds.length > 0 && <SourceList sources={sources} sourceIds={sourceIds} variant="refs" />}
     </div>

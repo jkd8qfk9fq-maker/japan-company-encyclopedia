@@ -1332,6 +1332,42 @@ export function workforceFigures(rows, nonConsolidated = false) {
   const about = (name) => `${name}InformationAboutReportingCompanyInformationAboutEmployees`;
   const salary = value(about("AverageAnnualSalary"), own);
   const months = value(about("AverageLengthOfServiceMonths"), own);
+  const ageMonths = value(about("AverageAgeMonths"), own);
+  const ageYears = value(about("AverageAgeYears"), own);
+  // 人的資本開示 (JCE-261): the three ratios 【従業員の状況】 prints for the 提出会社 since the
+  // 2023年3月期 disclosure rules — 管理職に占める女性労働者の割合, 男性労働者の育児休業取得率 and
+  // 労働者の男女の賃金の差異（全労働者）. Tagged as fractions (0.039 for 3.9%). A value outside the
+  // range the printed ratio can take (a percent tagged as 3.9, say) is left out, never rescaled —
+  // the same rule as the salary above. 有給休暇取得率 has no XBRL element: it appears only in some
+  // filers' narrative, with scopes that differ by company, so it is not extracted at all.
+  const ratio = (element, max) => {
+    const v = value(element, own);
+    return v !== null && v >= 0 && v <= max ? v : null;
+  };
+  // 男性育児休業取得率 is computed by one of three statutory methods and the element name says
+  // which: 育児・介護休業法施行規則第71条の6第1号 (育児休業取得率), 同第2号 (育児休業等取得率,
+  // 育児目的休暇を含む) or 女性活躍推進法に基づく算出. Only the 全労働者 element is taken — a
+  // 正規/非正規 split is a different figure — and the method is kept beside the value so the
+  // page can say the basis differs by company instead of mixing them silently.
+  const childcareMethods = [
+    ["childcare-leave", /Article714Item1.*RatioOfMaleEmployeesTakingChildcareLeaveMetricsOfReportingCompany$/],
+    ["childcare-leave-etc", /Article714Item2.*RatioOfMaleEmployeesTakingChildcareLeaveMetricsOfReportingCompany$/],
+    ["womens-act", /ActOnPromotionOfWomensActiveEngagement.*RatioOfMaleEmployeesTakingChildcareLeaveMetricsOfReportingCompany$/],
+  ];
+  let maleChildcareLeaveRatio = null;
+  let maleChildcareLeaveMethod = null;
+  for (const [method, pattern] of childcareMethods) {
+    const element = rows
+      .map((r) => r["要素ID"])
+      .find((e) => e.startsWith("jpcrp_cor:AllEmployees") && pattern.test(e));
+    if (!element) continue;
+    const v = ratio(element.slice("jpcrp_cor:".length), 5);
+    if (v !== null) {
+      maleChildcareLeaveRatio = v;
+      maleChildcareLeaveMethod = method;
+      break;
+    }
+  }
   return {
     employees: value("NumberOfEmployees", nonConsolidated ? own : own.slice(0, 1)),
     // Some filers tag the yen value scaled wrongly against the table they print in 千円 (4,950 or 5,247,000,000 for
@@ -1340,6 +1376,16 @@ export function workforceFigures(rows, nonConsolidated = false) {
     averageAnnualSalary: salary !== null && Number.isInteger(salary) && salary >= 1_000_000 && salary <= 100_000_000 ? salary : null,
     averageTenureYears: value(about("AverageLengthOfServiceYears"), own),
     averageTenureMonths: months !== null && Number.isInteger(months) && months >= 0 && months <= 11 ? months : null,
+    // 平均年齢 stays as printed, years and months apart like tenure (JCE-261). Outside 15–80 the
+    // tag is not an average age, so it is left out rather than shown.
+    averageAgeYears: ageYears !== null && ageYears >= 15 && ageYears <= 80 ? ageYears : null,
+    averageAgeMonths: ageMonths !== null && Number.isInteger(ageMonths) && ageMonths >= 0 && ageMonths <= 11 ? ageMonths : null,
+    femaleManagerRatio: ratio("RatioOfFemaleEmployeesInManagerialPositionsMetricsOfReportingCompany", 1),
+    maleChildcareLeaveRatio,
+    maleChildcareLeaveMethod,
+    // 全労働者 only: 正規雇用/非正規雇用の内訳は別の数値として混ぜない。男性の平均賃金に対する
+    // 女性の平均賃金の割合なので、1を超える会社もありうる。
+    genderWageGapRatio: ratio("AllEmployeesDifferencesInWagesBetweenMaleAndFemaleEmployeesMetricsOfReportingCompany", 2),
   };
 }
 

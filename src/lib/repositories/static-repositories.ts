@@ -1,5 +1,6 @@
 import { companies } from "@/data/companies";
 import headquartersJson from "@/data/headquarters.json";
+import humanCapitalJson from "@/data/human-capital.json";
 import websitesJson from "@/data/websites.json";
 import disclosuresJson from "@/data/disclosures.json";
 import brandCatalogJson from "@/data/brand-catalog.json";
@@ -9,7 +10,7 @@ import { industries } from "@/data/industries";
 import { terms } from "@/data/terms";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { announcementsSchema, brandCatalogSchema, disclosuresSchema, headquartersSchema, parseContent, translationFileSchema, websitesSchema } from "@/lib/content/schemas";
+import { announcementsSchema, brandCatalogSchema, disclosuresSchema, headquartersSchema, humanCapitalSchema, parseContent, translationFileSchema, websitesSchema } from "@/lib/content/schemas";
 import { checkTranslation, hashText } from "@/lib/translation-check";
 import { FEATURE_TRANSLATION_FIELDS, translatableStrings } from "@/lib/translatable";
 import { toPlainText } from "@/lib/rich-text";
@@ -47,11 +48,35 @@ function byId<T extends { id: string }>(items: readonly T[]): Map<string, T> {
 
 const collator = new Intl.Collator("ja-JP");
 
+// JCE-261: 平均年齢・人的資本開示の各比率は、登録済みエントリーでは src/data/human-capital.json
+// （各社の workforce が引用する有報そのものから機械的に読んだ層）に置き、ここで workforce に
+// 重ねる。重ねるのは対象期が workforce と一致するときだけ — 新しい有報で workforce が進んだ
+// 会社に前年の比率を並べないため。エントリー自身が値を持つ会社（JCE-261 以降の登録）は
+// エントリーの値を優先する。
+const humanCapital = parseContent(humanCapitalSchema, humanCapitalJson, "src/data/human-capital.json");
+const withHumanCapital = companies.map((company) => {
+  const block = humanCapital.companies[company.id];
+  if (!block || !company.workforce || block.fiscalYear !== company.workforce.fiscalYear) return company;
+  const w = company.workforce;
+  return {
+    ...company,
+    workforce: {
+      ...w,
+      averageAgeYears: w.averageAgeYears ?? block.averageAgeYears,
+      averageAgeMonths: w.averageAgeMonths ?? block.averageAgeMonths,
+      femaleManagerRatio: w.femaleManagerRatio ?? block.femaleManagerRatio,
+      maleChildcareLeaveRatio: w.maleChildcareLeaveRatio ?? block.maleChildcareLeaveRatio,
+      maleChildcareLeaveMethod: w.maleChildcareLeaveMethod ?? block.maleChildcareLeaveMethod,
+      genderWageGapRatio: w.genderWageGapRatio ?? block.genderWageGapRatio,
+    },
+  };
+});
+
 // Companies are listed by securities code: stable, familiar to anyone who has
 // seen a 四季報, and independent of how a name is read.
-const sortedCompanies = [...companies].sort((a, b) => a.code.localeCompare(b.code));
+const sortedCompanies = [...withHumanCapital].sort((a, b) => a.code.localeCompare(b.code));
 const releasedCompanies = sortedCompanies.filter(isReleased);
-const companyMap = byId(companies);
+const companyMap = byId(withHumanCapital);
 const releasedMap = byId(releasedCompanies);
 const industryMap = byId(industries);
 const termMap = byId(terms);
