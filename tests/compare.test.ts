@@ -89,6 +89,7 @@ describe("the published index", async () => {
     const keys = [
       "id", "name", "industry", "fiscalYear", "revenue", "revenueLabel", "netIncome", "netIncomeLabel", "netMargin",
       "growth5y", "growthFrom", "overseas", "employees", "salary", "tenure", "tenureYears", "tenureMonths",
+      "age", "ageYears", "ageMonths", "femaleManagerRatio", "maleChildcareLeaveRatio", "genderWageGapRatio",
       "parentEmployees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "operatingIncome",
       "operatingIncomeLabel", "operatingMargin", "operatingCashFlow", "freeCashFlow", "equityRatio",
       "netAssetsLabel", "dividendPerShare", "source",
