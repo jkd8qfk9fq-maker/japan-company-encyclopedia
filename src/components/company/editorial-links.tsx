@@ -1,4 +1,6 @@
 import { TrackedLink } from "@/components/analytics/tracked-link";
+import { CompanyOneQuestion } from "./company-one-question";
+import { companyOneQuestion } from "@/lib/company-one-question";
 import { features } from "@/data/features";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
@@ -20,6 +22,10 @@ export function EditorialLinks({ company }: { company: Company }) {
   if (company.history.some((h) => h.title.includes("設立"))) wanted.push("founding-decades");
   wanted.push("revenue-scale-distribution", "industry-company-counts", "headquarters-concentration");
 
+  // JCE-245 (roadmap 51): one question from this company's own printed figures, answerable in one
+  // tap at the foot of the page, before the learn card below. Null when the figures cannot carry it.
+  const oneQuestion = companyOneQuestion(company);
+
   const byId = new Map(features.map((f) => [f.id, f]));
   const picked = [...new Set(wanted)]
     .map((id) => byId.get(id))
@@ -39,6 +45,7 @@ export function EditorialLinks({ company }: { company: Company }) {
           }}
         />
       </p>
+      {oneQuestion ? <CompanyOneQuestion question={oneQuestion} /> : null}
       <ul className="mt-5 grid gap-3 sm:grid-cols-2">
         {picked.map((feature) => (
           <li key={feature.id}>
