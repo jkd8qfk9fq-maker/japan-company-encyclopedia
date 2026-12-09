@@ -4,20 +4,19 @@ import Link from "next/link";
 import { analysisEntitled, usePlan } from "@/lib/plan";
 
 /**
- * The premium report's entrance (JCE-126), at the very top of every company page since JCE-235: the operator
- * calls the report the page's first selling point (2026-12-08), so the band precedes the hero — same place on
- * a phone and on a desktop — and says what the report holds before asking for the tap: the
- * 「この会社の今」 answers and the nine-group analysis (the paid layer, JCE-120), the five printed years and the
- * industry position, in the printable one-sheet form (JCE-114).
+ * The premium report's entrance (JCE-126). JCE-235 put it at the very top of every company page as a large
+ * navy card; JCE-259 (operator instruction 2026-12-09) moves it under the hero image and compacts it to one
+ * thin line, so the company name is the first thing on the page and the entrance does not disturb the
+ * design. The explanation of what the report holds lives on the tap destination (/premium, or the report
+ * itself for a subscriber); the line keeps only the name, the premium mark and a short gloss.
  *
- * The band itself discloses nothing: it shows to every reader of every released company. One entrance only —
- * the 財務 tail card it replaces is gone, so the page does not ask twice.
+ * The line itself discloses nothing: it shows to every reader of every released company. One entrance only.
  *
- * JCE-171: the report is a premium page again, and this door routes by the reader's real plan (the same
+ * JCE-171: the report is a premium page, and this door routes by the reader's real plan (the same
  * `analysisEntitled` the report's own door, ReportGate, judges by): a subscriber's tap goes to the report,
  * everyone else's goes straight to /premium, the page that explains what the plan opens. The static HTML
  * carries the /premium href — the free view, as everywhere on this site — and the report href replaces it
- * once a paid plan is confirmed in this browser. The band reads the plan state, which lives in the browser,
+ * once a paid plan is confirmed in this browser. The line reads the plan state, which lives in the browser,
  * so it is a Client Component. Every other door (the hero's contents line, the section tabs, the digest)
  * still points at the report's URL, and ReportGate sends those readers to /premium just the same.
  */
@@ -25,24 +24,20 @@ export function ReportCta({ companyId }: { companyId: string }) {
   const plan = usePlan();
   const href = analysisEntitled(plan) ? `/companies/${companyId}/report` : "/premium";
   return (
-    <div className="mx-auto max-w-6xl px-4 md:px-8">
-      <Link
-        href={href}
-        className="flex items-center justify-between gap-4 rounded-xl bg-navy px-5 py-4 text-white transition-opacity hover:opacity-90 md:px-6 md:py-5"
-      >
-        <span className="min-w-0">
-          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="font-serif text-base font-semibold md:text-lg">企業レポート</span>
-            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[0.6875rem] font-medium">プレミアム</span>
-          </span>
-          <span className="mt-1 block text-xs leading-5 text-white/75 md:text-[0.8125rem] md:leading-6">
-            「この会社の今」の答えと9グループの分析、5期の数字・売上の内訳・業界の中での位置を、印刷できる1枚に（PDF保存もできます）
-          </span>
-        </span>
-        <span aria-hidden className="shrink-0 text-lg">
-          →
-        </span>
-      </Link>
-    </div>
+    <Link
+      href={href}
+      className="mt-3 flex min-h-11 items-center gap-2.5 border border-border border-l-[3px] border-l-navy bg-card px-3.5 py-2 text-foreground transition-colors hover:border-foreground/40 md:gap-3 md:px-4"
+    >
+      <span className="shrink-0 font-serif text-sm font-semibold md:text-base">企業レポート</span>
+      <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
+        プレミアム
+      </span>
+      <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block md:text-[0.8125rem]">
+        「この会社の今」と5期の数字を、印刷できる1枚に
+      </span>
+      <span aria-hidden className="ml-auto shrink-0 text-base text-muted-foreground">
+        →
+      </span>
+    </Link>
   );
 }
