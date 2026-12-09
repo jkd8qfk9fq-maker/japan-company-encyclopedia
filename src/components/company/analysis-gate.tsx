@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ANALYSIS_FEATURES_OPEN, analysisEntitled, applyPlan, bindEnteredCode, checkPlan, codeFromCookie, isValidCode, useAccountPending, usePlan } from "@/lib/plan";
@@ -8,6 +8,7 @@ import { useLocalStore } from "@/hooks/use-local-store";
 import { trackEvent } from "@/lib/analytics/runtime";
 import { claimReportPreview, firstCourseStore, reportPreviewStore } from "@/lib/storage/stores";
 import { T } from "@/components/i18n/t";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 
 /**
  * The gate of the analysis layer (JCE-078), opened by JCE-101 (SaaS Step 2). The free part of
@@ -152,9 +153,10 @@ export function ReportChapterGate({ children }: { children: React.ReactNode }) {
         <T m={{ ja: "この先はプレミアムで開きます。無料体験では、冒頭の「企業概要と要点」だけを表示しています。", en: "What follows opens with Premium. The free preview shows only the first chapter, “Company overview and key points”." }} />
       </p>
       <p className="mt-3 text-sm">
-        <Link href="/premium" className="underline underline-offset-4">
+        {/* JCE-253: the preview-to-premium step of the report funnel, name only. */}
+        <TrackedLink external={false} event="report_preview_to_premium" href="/premium" className="underline underline-offset-4">
           <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
-        </Link>
+        </TrackedLink>
       </p>
     </div>
   );
@@ -259,6 +261,14 @@ export function ReportGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (settled && !entitled && (preview === "closed" || preview === "spent")) router.replace("/premium");
   }, [settled, entitled, preview, router]);
+  // JCE-253: count each visit that actually reads the preview (report_preview_open counts only
+  // the one claim), once per page mount — a name only, after consent, as every event here.
+  const previewViewCounted = useRef(false);
+  useEffect(() => {
+    if (preview !== "open" || previewViewCounted.current) return;
+    previewViewCounted.current = true;
+    trackEvent("report_preview_view");
+  }, [preview]);
 
   if (entitled) return <>{children}</>;
 
@@ -273,9 +283,9 @@ export function ReportGate({ children }: { children: React.ReactNode }) {
               </span>{" "}
               <T m={{ ja: "このレポートの冒頭（企業概要と要点）だけを、1社分だけ無料で表示しています。この先の章はプレミアムで開きます。", en: "Only the head of this report — its first chapter — is shown, free for one company. The chapters after it open with Premium." }} />
             </p>
-            <Link href="/premium" className="inline-flex min-h-9 items-center font-medium underline underline-offset-4 hover:text-foreground">
+            <TrackedLink external={false} event="report_preview_to_premium" href="/premium" className="inline-flex min-h-9 items-center font-medium underline underline-offset-4 hover:text-foreground">
               <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
-            </Link>
+            </TrackedLink>
           </div>
         </div>
         {children}
