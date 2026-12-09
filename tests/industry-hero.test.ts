@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// JCE-248: the operator's real-device check (2026-12-09) asked for the
+// JCE-249: the operator's real-device check (2026-12-09) asked for the
 // industry page's scope line (period, coverage, source) off the first screen
 // and the industry's make-up hidden. The scope information moves to the
 // annotations at the very bottom, the make-up sits behind a tap-to-open
@@ -13,7 +13,7 @@ const page = readFileSync(join(root, "src/app/industries/[industry-id]/page.tsx"
 
 const header = page.slice(page.indexOf("<header"), page.indexOf("</header>"));
 
-describe("JCE-248 industry first screen", () => {
+describe("JCE-249 industry first screen", () => {
   it("keeps the scope line out of the header", () => {
     expect(header).not.toContain("ScopeLine");
     expect(header).not.toContain("対象期");

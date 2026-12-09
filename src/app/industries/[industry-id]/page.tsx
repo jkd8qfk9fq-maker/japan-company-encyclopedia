@@ -120,7 +120,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
             {listing.nameEn}
           </p>
           <h1 className="mt-1 font-serif text-[1.75rem] leading-tight font-semibold md:text-[2.25rem]"><span data-l="ja"><L s={listing.name} />業界</span><span data-l="en"><L s={listing.name} /> industry</span></h1>
-          {/* JCE-248: the scope line (period, coverage, source) left the first screen at the
+          {/* JCE-249: the scope line (period, coverage, source) left the first screen at the
               operator's request (2026-12-09) and sits in the annotations at the very bottom
               instead. The industry's make-up is hidden behind a tap-to-open disclosure, so
               the first screen is the name and a company to look at. */}
@@ -356,7 +356,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
 
       <AdSlot placement="industry-inline" />
 
-      {/* JCE-248: period, coverage and source, moved from the first screen to the
+      {/* JCE-249: period, coverage and source, moved from the first screen to the
           annotations at the very bottom (the 2026-12-08 aggregation policy). */}
       <div className="mx-auto max-w-6xl px-5 md:px-8">
         <PageAnnotations
