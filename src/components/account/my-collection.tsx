@@ -89,7 +89,11 @@ export function MyCollection() {
           once read into the site, is what the prediction panel on its page checks a left
           prediction against. This line only says so, here where the followed companies stand. */}
       <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-        <T m={{ ja: "フォローした会社の新しい決算がこのサイトに載れば、その会社のページで、置いておいた予測の答え合わせが見られます。", en: "When a followed company's new filing is read into this site, that company's page shows the answer check for any prediction you left there." }} />
+        <T m={{ ja: "フォローした会社の新しい決算がこのサイトに載れば、その会社のページで、置いておいた予測の答え合わせが見られます。新しい決算は", en: "When a followed company's new filing is read into this site, that company's page shows the answer check for any prediction you left there. New filings line up in " }} />{" "}
+        <Link href="/notifications" className="underline underline-offset-4">
+          <T m={{ ja: "お知らせ", en: "Notifications" }} />
+        </Link>
+        <T m={{ ja: "に並びます。", en: "." }} />
       </p>
 
       {account?.email && sync === "ok" && (

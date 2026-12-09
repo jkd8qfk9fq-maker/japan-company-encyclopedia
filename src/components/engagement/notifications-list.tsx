@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLocalStore } from "@/hooks/use-local-store";
 import type { UpdateKind, UpdatesData } from "@/lib/engagement-data";
-import { favoritesStore, notificationsSeenStore, recordActivity } from "@/lib/storage/stores";
+import { favoritesStore, notificationsSeenStore, predictionsStore, recordActivity } from "@/lib/storage/stores";
+import { TrackedLink } from "@/components/analytics/tracked-link";
 import { loadUpdates } from "./load";
 
 const KIND: Record<UpdateKind, string> = { yuho: "有価証券報告書", hanki: "半期報告書", tanshin: "決算短信", correction: "訂正" };
@@ -18,6 +19,10 @@ const dayLabel = (d: string) => `${Number(d.slice(5, 7))}月${Number(d.slice(8, 
  */
 export function NotificationsList() {
   const following = useLocalStore(favoritesStore);
+  const predictions = useLocalStore(predictionsStore);
+  // JCE-248 (roadmap 57): companies this browser holds a prediction for — judged here only,
+  // never sent anywhere; their rows get one tap straight to the answer check.
+  const predictedIds = new Set(predictions.map((prediction) => prediction.companyId));
   const seen = useLocalStore(notificationsSeenStore);
   const [data, setData] = useState<UpdatesData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -81,6 +86,19 @@ export function NotificationsList() {
                     {summary && <span className="figures mt-1 block text-sm">{summary}</span>}
                   </span>
                 </Link>
+                {predictedIds.has(id) && (
+                  <p className="flex flex-wrap items-center gap-x-3 pb-3 pl-[4.25rem] text-sm">
+                    <span className="text-muted-foreground">置いておいた予測があります。</span>
+                    <TrackedLink
+                      external={false}
+                      event="notifications_to_prediction"
+                      href={`/companies/${id}#prediction`}
+                      className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 hover:text-foreground"
+                    >
+                      予測の答え合わせを見る
+                    </TrackedLink>
+                  </p>
+                )}
               </li>
             );
           })}
