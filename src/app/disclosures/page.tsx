@@ -72,6 +72,24 @@ export default async function DisclosuresPage() {
         />
       </p>
 
+      {/* JCE-250 (roadmap 61): the earnings-night pattern, fixed as three steps on the
+          entrance itself — pick a filing, read what earns on the company page, check a
+          prediction. One destination per step; no summary of the filing is added. */}
+      <ol className="mt-5 grid gap-3 border-y border-border py-4 text-sm leading-6 sm:grid-cols-3">
+        <li>
+          <span className="font-serif font-semibold"><T m={{ ja: "1. 出た会社を選ぶ", en: "1. Pick a company that filed" }} /></span>
+          <span className="block text-muted-foreground"><T m={{ ja: "下の一覧で、気になる会社の名前を開きます。", en: "Open a company name in the list below." }} /></span>
+        </li>
+        <li>
+          <span className="font-serif font-semibold"><T m={{ ja: "2. 何が儲かっているか読む", en: "2. Read what earns" }} /></span>
+          <span className="block text-muted-foreground"><T m={{ ja: "企業ページの冒頭で、事業と数字の意味を3分で読みます。", en: "The company page head reads the business and figures in about three minutes." }} /></span>
+        </li>
+        <li>
+          <span className="font-serif font-semibold"><T m={{ ja: "3. 予測と照合する", en: "3. Check your prediction" }} /></span>
+          <span className="block text-muted-foreground"><T m={{ ja: "予測を置いた会社は、各行の「予測と照合」から答え合わせへ。", en: "For a predicted company, Predict & check on its row opens the answer check." }} /></span>
+        </li>
+      </ol>
+
       {groups.map((group) => (
         <section key={group.date} className="mt-8">
           <h2 className="figures font-serif text-lg font-semibold">
@@ -127,7 +145,22 @@ export default async function DisclosuresPage() {
         </section>
       ))}
 
-      <p className="mt-10 text-xs leading-5 text-muted-foreground">
+      {/* JCE-250 (roadmap 61): for a reader with no company in mind yet, the one
+          destination after the list is the diagnosis (the selling entrance). */}
+      <p className="mt-10 text-sm leading-6">
+        <T m={{ ja: "気になる会社がまだ決まっていない方は、", en: "No company in mind yet? " }} />
+        <TrackedLink
+          external
+          event="disclosures_to_diagnosis"
+          href="https://shindan.kigyo-hyakka.com/?utm_source=encyclopedia&utm_medium=referral&utm_campaign=disclosures-night"
+          className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+        >
+          <T m={{ ja: "企業タイプ診断で近い会社から", en: "start from companies close to you, via the diagnosis" }} />
+        </TrackedLink>
+        <T m={{ ja: "読めます。", en: "." }} />
+      </p>
+
+      <p className="mt-6 text-xs leading-5 text-muted-foreground">
         <span data-l="ja">
           注釈・出典: 出典はEDINET（金融庁）提出書類一覧（<F s={formatDateJa(generatedAt)} />
           取得、週次で更新）。書類名はEDINETの表示のままで、要約や判定は付けていません。掲載企業の書類だけを示し、提出の速さや書類の種類で会社の優劣は示しません。

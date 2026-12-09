@@ -663,6 +663,20 @@ className={stage.placed? `${styles.positionChip} ${styles.positionChipPlaced}`: 
 </header>
 {actions}
 {snapshot}
+{/* JCE-250 (roadmap 62): the newest filing beside the meaning snapshot, so the
+    earnings-night reader sees what just arrived and what it means on the same
+    first screen. Title verbatim, one tap to the original PDF; the full list
+    stays in 一次資料 below. Companies with no filing in the list show nothing. */}
+{data.filings && data.filings.disclosures.length > 0 && (
+<p className={styles.latestFiling}>
+<span className={styles.latestFilingLabel}>{B("最新の開示", "Latest filing")}</span>
+<span className="figures">{formatDateJa(data.filings.disclosures[0].submittedAt)}</span>
+<a href={`https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${data.filings.disclosures[0].docId}.pdf`} target="_blank" rel="noreferrer">
+{data.filings.disclosures[0].title}
+</a>
+<a href="#detail-filings">{B("開示の一覧へ", "All filings")}</a>
+</p>
+)}
 
 
 {/* §2-2 モード切替＋セクション選択（上部固定） */}
