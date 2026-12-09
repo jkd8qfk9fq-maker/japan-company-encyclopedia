@@ -10,9 +10,13 @@ import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 
+// JCE-255 (roadmap 81): the body is bilingual on one URL, so the search
+// metadata carries English too — otherwise the English entrance is invisible
+// to search even though the page itself reads in English.
 export const metadata: Metadata = {
-  title: "特集",
-  description: "企業と業界を、一つの問いから読み解く特集。数字はすべて有価証券報告書から。",
+  title: "特集 Features",
+  description:
+    "企業と業界を、一つの問いから読み解く特集。数字はすべて有価証券報告書から。 Features that read companies and industries through one question. Every figure comes from the annual securities reports (EDINET).",
   alternates: { canonical: "/features" },
 };
 
