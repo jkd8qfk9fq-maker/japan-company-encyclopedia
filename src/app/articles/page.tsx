@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ARTICLE_IMAGES } from "@/assets/articles";
+import { articleImageFor } from "@/assets/magazine";
 import { ArticleCard, type ArticleCardModel } from "@/components/article/article-card";
 import { featureCardModel } from "@/components/article/article-view";
 import { articleRepository, featureRepository } from "@/lib/repositories";
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 const articleCardModel = (article: Article): ArticleCardModel => ({
   href: `/articles/${article.id}`,
-  image: ARTICLE_IMAGES[article.id],
+  image: articleImageFor(article.id),
   imageAlt: "",
   tags: article.tags,
   kindLabel: article.kindLabel,
