@@ -147,6 +147,7 @@ export function AccountPanel() {
           <button
             type="submit"
             disabled={!isValidCode(code) || bindStatus === "sending"}
+            data-status={bindStatus === "sending" ? "sending" : bindStatus === "done" ? "success" : bindStatus === "error" ? "error" : undefined}
             className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
           >
             {bindStatus === "sending" ? <T m={{ ja: "登録中…", en: "Binding…" }} /> : <T m={{ ja: "コードをアカウントに登録", en: "Bind the code" }} />}
@@ -213,6 +214,7 @@ export function AccountPanel() {
             <button
               type="submit"
               disabled={loginCode.length !== 6 || codeStatus === "sending"}
+              data-status={codeStatus === "sending" ? "sending" : codeStatus === "error" || codeStatus === "gone" ? "error" : undefined}
               className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
             >
               {codeStatus === "sending" ? <T m={{ ja: "確認中…", en: "Checking…" }} /> : <T m={{ ja: "コードでログイン", en: "Sign in with the code" }} />}
@@ -252,6 +254,7 @@ export function AccountPanel() {
           <button
             type="submit"
             disabled={!EMAIL_PATTERN.test(email.trim()) || loginStatus === "sending"}
+            data-status={loginStatus === "sending" ? "sending" : loginStatus === "error" ? "error" : undefined}
             className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
           >
             {loginStatus === "sending" ? <T m={{ ja: "送信中…", en: "Sending…" }} /> : <T m={{ ja: "ログイン用のメールを送る", en: "Send the sign-in mail" }} />}

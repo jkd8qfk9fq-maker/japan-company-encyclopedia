@@ -192,7 +192,7 @@ export function RowControls({
       <button type="button" disabled={!onDown} onClick={onDown} className="rounded border border-border p-1.5 disabled:opacity-30" title="下へ">
         <ArrowDown className="size-3.5" aria-hidden /><span className="sr-only">{label}を下へ</span>
       </button>
-      <button type="button" onClick={onRemove} className="rounded border border-border p-1.5 text-destructive" title="削除">
+      <button type="button" onClick={onRemove} className="press-danger rounded border border-border p-1.5" title="削除">
         <Trash2 className="size-3.5" aria-hidden /><span className="sr-only">{label}を削除</span>
       </button>
     </div>
