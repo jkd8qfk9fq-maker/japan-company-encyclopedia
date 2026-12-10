@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Coins, Gauge, Globe, Tag, TrendingUp, Users, Wallet, type LucideIcon } from "lucide-react";
-import { FEATURE_IMAGES, FEATURES_HERO_IMAGE } from "@/assets/features";
+import { FEATURE_IMAGES, FEATURES_HERO_IMAGE } from "@/assets/magazine";
 import { FeatureCard, accentFor } from "@/components/feature/feature-card";
 import { featureRepository } from "@/lib/repositories";
 import type { Feature } from "@/types/feature";
@@ -58,7 +58,7 @@ export default async function FeaturesPage() {
   return (
     <div className="pb-16">
       <section className="relative isolate overflow-hidden bg-navy text-white">
-        <Image src={FEATURES_HERO_IMAGE} alt="" fill priority placeholder="blur" sizes="100vw" className="-z-10 object-cover opacity-60" />
+        <Image src={FEATURES_HERO_IMAGE} alt="" fill priority sizes="100vw" className="-z-10 object-cover opacity-60" />
         {/* Navy from the left, so the title sits on a calm field and the photograph shows on the right. */}
         <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-navy via-navy/85 to-navy/10" />
         <div className="mx-auto max-w-6xl px-5 py-12 md:px-8 md:py-20">

@@ -649,7 +649,7 @@ describe("feature bar lead rows (JCE-150)", () => {
 
 describe("feature photographs (JCE-113)", () => {
   it("are keyed by published feature ids only", async () => {
-    const { FEATURE_IMAGES } = await import("@/assets/features");
+    const { FEATURE_IMAGES } = await import("@/assets/magazine");
     const ids = new Set(features.map((f) => f.id));
     for (const id of Object.keys(FEATURE_IMAGES)) expect(ids, id).toContain(id);
   });
