@@ -1,5 +1,5 @@
 {
- "source": "有価証券報告書「従業員の状況」（提出会社の状況・提出会社の指標）の XBRL（EDINET）。各社の workforce が引用する書類そのものから機械的に読み取り、登録済みの従業員数・平均年間給与・平均勤続年数と一致した会社だけを収録する（scripts/pipeline/backfill-human-capital.mjs、JCE-261）。比率は印字どおりの割合（0.039 = 3.9%）。",
+ "source": "有価証券報告書「従業員の状況」（提出会社の状況・提出会社の指標）の XBRL（EDINET）。各社の workforce が引用する書類そのものから機械的に読み取り、登録済みの従業員数・平均年間給与・平均勤続年数と一致した会社だけを収録する（scripts/pipeline/backfill-human-capital.mjs、JCE-261。印字表と食い違う給与タグは印字で確認した書類だけ例外として記録する、JCE-266）。比率は印字どおりの割合（0.039 = 3.9%）。",
  "generatedAt": "2026-12-09",
  "companies": {
   "3-d-matrix": {
@@ -17381,6 +17381,17 @@
    "maleChildcareLeaveRatio": 1,
    "maleChildcareLeaveMethod": "childcare-leave",
    "genderWageGapRatio": 0.565
+  },
+  "kato-works": {
+   "fiscalYear": "2026年3月期",
+   "asOf": "2026-03-31",
+   "docId": "S100YG4R",
+   "averageAgeYears": 40.9,
+   "averageAgeMonths": null,
+   "femaleManagerRatio": 0.015,
+   "maleChildcareLeaveRatio": 0.64,
+   "maleChildcareLeaveMethod": "childcare-leave",
+   "genderWageGapRatio": 0.714
   },
   "katsuragawa-electric": {
    "fiscalYear": "2025年3月期",

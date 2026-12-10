@@ -20,7 +20,11 @@
  * Verification gate: the extracted 従業員数・平均年間給与・平均勤続年数 must agree with the
  * registered workforce wherever both exist. A disagreement means the cited document is not
  * the one the workforce was read from (a correction, a re-registration) — the company is
- * skipped and reported, never written from an unverified document.
+ * skipped and reported, never written from an unverified document. The one exception is a
+ * filing whose own XBRL tag contradicts its printed table, verified against the printed
+ * 【従業員の状況】 and recorded in VERIFIED_SALARY_TAG_ERRORS below (JCE-266): only that exact
+ * document, registered value and tagged value are excused, and every other field must still
+ * agree, so the gate itself is not loosened.
  *
  * Dry run unless --write. Needs EDINET_API_KEY. --checkpoint <file> records each
  * finished company so a run interrupted by an expiring key resumes where it stopped;
@@ -58,14 +62,34 @@ export function workforceDocId(entry) {
 }
 
 /**
+ * Filings whose 平均年間給与 XBRL tag contradicts the table they print, each verified by hand
+ * against the printed 【従業員の状況】 (JCE-266). 加藤製作所 (S100YG4R) prints 平均年間給与
+ * 6,001千円 for its 825 employees (平均年齢40.9歳・平均勤続年数13.9年, all as registered) but
+ * tags 60,010,000円 — the printed figure with an extra zero, as if 60,010千円. The registered
+ * 6,001,000円 is the printed one and stays; the tag is the filer's scale error. An entry here
+ * excuses only that exact (company, docId, registered, tagged) combination.
+ */
+export const VERIFIED_SALARY_TAG_ERRORS = {
+  "kato-works": { docId: "S100YG4R", registeredSalary: 6_001_000, taggedSalary: 60_010_000 },
+};
+
+/**
  * Do the extracted figures agree with the registered workforce? Only fields both sides
  * print are compared; a field one side lacks says nothing. Pure.
+ * @param {string | null} [docId] the document the figures were read from, for the tag-error exception
  * @returns {string[]} the disagreements, empty when the document is the workforce's own
  */
-export function workforceDisagreements(entry, figures) {
+export function workforceDisagreements(entry, figures, docId = null) {
   const w = entry.workforce ?? {};
+  const tagError = VERIFIED_SALARY_TAG_ERRORS[entry.id];
+  const salaryExcused =
+    tagError !== undefined &&
+    docId === tagError.docId &&
+    w.averageAnnualSalary === tagError.registeredSalary &&
+    figures.averageAnnualSalary === tagError.taggedSalary;
   const out = [];
   for (const field of ["employees", "averageAnnualSalary", "averageTenureYears", "averageTenureMonths"]) {
+    if (field === "averageAnnualSalary" && salaryExcused) continue;
     if (w[field] != null && figures[field] != null && w[field] !== figures[field]) {
       out.push(`${field}: 登録 ${w[field]} ≠ 抽出 ${figures[field]}`);
     }
@@ -140,7 +164,7 @@ async function main() {
         throw Object.assign(new Error("EDINET API キーが失効した（401）。キーを更新して再実行すること"), { auth: true });
       }
       const figures = workforceFigures(readCsvRows(zip));
-      const disagreements = workforceDisagreements(entry, figures);
+      const disagreements = workforceDisagreements(entry, figures, docId);
       if (disagreements.length > 0) {
         record("skipped");
         console.log(`${entry.id}\t保留\t登録値と抽出値が一致しない: ${disagreements.join(" / ")}`);
@@ -192,7 +216,7 @@ async function main() {
   }
   const data = {
     source:
-      "有価証券報告書「従業員の状況」（提出会社の状況・提出会社の指標）の XBRL（EDINET）。各社の workforce が引用する書類そのものから機械的に読み取り、登録済みの従業員数・平均年間給与・平均勤続年数と一致した会社だけを収録する（scripts/pipeline/backfill-human-capital.mjs、JCE-261）。比率は印字どおりの割合（0.039 = 3.9%）。",
+      "有価証券報告書「従業員の状況」（提出会社の状況・提出会社の指標）の XBRL（EDINET）。各社の workforce が引用する書類そのものから機械的に読み取り、登録済みの従業員数・平均年間給与・平均勤続年数と一致した会社だけを収録する（scripts/pipeline/backfill-human-capital.mjs、JCE-261。印字表と食い違う給与タグは印字で確認した書類だけ例外として記録する、JCE-266）。比率は印字どおりの割合（0.039 = 3.9%）。",
     generatedAt: jstToday(),
     companies: Object.fromEntries(Object.entries(companies).sort(([a], [b]) => a.localeCompare(b))),
   };
