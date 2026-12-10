@@ -136,7 +136,7 @@ export function BusinessModelSection({ draft, update }: SectionProps) {
         ))}
       </div>
       <SourceIdsField sources={draft.sources} value={model.sourceIds} onChange={(v) => set({ sourceIds: v })} />
-      <button type="button" className="text-xs text-destructive underline" onClick={() => update({ businessModel: undefined })}>
+      <button type="button" className="press-danger text-xs underline" onClick={() => update({ businessModel: undefined })}>
         ビジネスモデルを削除
       </button>
     </div>

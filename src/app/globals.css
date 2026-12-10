@@ -438,3 +438,166 @@ html:has(#discover-feed) {
     padding-bottom: 0 !important;
   }
 }
+
+/*
+ * Press feedback (operator instruction 2026-12-10, after
+ * https://kobesoft.co.jp/tech/learn/ui-animation/04/): everything pressable
+ * answers the hand. Hover (pointer devices only) lifts a button-like thing
+ * 1px so it reads as pressable; the press itself sinks it — scale 0.94 for
+ * buttons, chips and tabs, 0.985 for links, whose area is often a whole card
+ * where 0.94 would lurch. 100ms, so the answer is immediate on touch, where
+ * there is no hover. The independent `scale`/`translate` properties compose
+ * with component transforms (the Button's active:translate-y-px, card
+ * hovers) instead of replacing them, and this block sits after the layers so
+ * one rule covers buttons, links, chips, cards and tabs alike; a component
+ * that must not move opts out with .press-none. Focus rings and the 44px
+ * target floor (JCE-243) are untouched. prefers-reduced-motion above already
+ * collapses every duration here.
+ */
+:root {
+  --press-duration: 100ms;
+  --press-scale: 0.94;
+  --press-scale-link: 0.985;
+  --hover-lift: -1px;
+  --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+button:not(:disabled),
+[role="button"],
+[role="tab"],
+[role="switch"],
+[role="menuitem"],
+summary,
+a[href],
+.pressable {
+  transition:
+    scale var(--press-duration) ease-out,
+    translate var(--press-duration) ease-out,
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    color 160ms ease-out,
+    opacity 160ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover,
+  [role="button"]:hover,
+  [role="tab"]:hover,
+  [role="switch"]:hover,
+  [role="menuitem"]:hover,
+  summary:hover,
+  .pressable:hover {
+    translate: 0 var(--hover-lift);
+  }
+}
+
+button:not(:disabled):active,
+[role="button"]:active,
+[role="tab"]:active,
+[role="switch"]:active,
+[role="menuitem"]:active,
+summary:active,
+.pressable:active {
+  scale: var(--press-scale);
+}
+
+a[href]:active {
+  scale: var(--press-scale-link);
+}
+
+.press-none,
+.press-none:hover,
+.press-none:active {
+  scale: none;
+  translate: none;
+}
+
+/*
+ * Toggle overshoot: a pressed-state chip (aria-pressed) or a switch knob
+ * settles with a small bounce instead of stopping dead. The knob form is for
+ * a future switch component; no switch UI exists on the site yet.
+ */
+[aria-pressed] {
+  transition-timing-function: var(--ease-overshoot);
+  transition-duration: 220ms;
+}
+.toggle-knob {
+  transition: translate 260ms var(--ease-overshoot);
+}
+
+/*
+ * Dangerous actions (delete and the like): the warning colour arrives only
+ * after a deliberate 0.6s hover, so brushing past never flashes red; the
+ * press feedback itself stays immediate.
+ */
+.press-danger {
+  transition:
+    scale var(--press-duration) ease-out,
+    translate var(--press-duration) ease-out,
+    background-color 200ms ease-out 0.6s,
+    border-color 200ms ease-out 0.6s,
+    color 200ms ease-out 0.6s;
+}
+@media (hover: hover) and (pointer: fine) {
+  .press-danger:hover {
+    color: var(--destructive);
+    border-color: var(--destructive);
+  }
+}
+
+/*
+ * Submit status (Result): the button itself carries the outcome —
+ * data-status="sending" shows a spinner, "success" bounces once, "error"
+ * shakes once. Text and role=status/alert messages stay as they are; this
+ * is the motion layer only.
+ */
+[data-status="sending"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-left: 0.5em;
+  vertical-align: -0.1em;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 9999px;
+  animation: press-spin 0.7s linear infinite;
+}
+[data-status="success"] {
+  animation: press-bounce 0.45s var(--ease-overshoot);
+}
+[data-status="error"] {
+  animation: press-shake 0.4s ease-in-out;
+}
+@keyframes press-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes press-bounce {
+  0% {
+    scale: 0.94;
+  }
+  55% {
+    scale: 1.04;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes press-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: -4px 0;
+  }
+  55% {
+    translate: 4px 0;
+  }
+  80% {
+    translate: -2px 0;
+  }
+}

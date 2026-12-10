@@ -101,7 +101,7 @@ export function MailNotifyPanel() {
               placeholder="メールアドレス"
               className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3"
             />
-            <button type="submit" disabled={status === "sending" || available !== true} className="min-h-11 rounded-full bg-foreground px-4 font-medium text-background disabled:opacity-50">
+            <button type="submit" data-status={status === "sending" ? "sending" : status === "sent" ? "success" : status === "error" || status === "input" || status === "rate" ? "error" : undefined} disabled={status === "sending" || available !== true} className="min-h-11 rounded-full bg-foreground px-4 font-medium text-background disabled:opacity-50">
               {status === "sending" ? "送信中…" : "確認メールを送る"}
             </button>
           </div>
