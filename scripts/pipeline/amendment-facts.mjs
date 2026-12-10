@@ -20,13 +20,46 @@
  *
  * Pure: the caller reads the filing of record (draft, segment facts, statement blocks,
  * R&D fact) and hands the pieces in. Nothing here fetches or writes.
+ *
+ * JCE-264 adds the trigger rule (`amendmentPlan`): whether the facts layer is
+ * rewritten at all is decided document against document, so extractor drift
+ * between the registered entry and today's draft never masquerades as an
+ * amendment (クエスト S100YOIU, ヤマハ発動機 S100YTNF).
  */
 
 const BASIS_FIELDS = ["revenueLabel", "profitLabel", "netIncomeLabel", "totalAssetsLabel", "netAssetsLabel", "accountingStandard", "revenueBasis", "netIncomeBasis"];
 
 /**
- * What about the series' basis changed between the registered financials and the
- * filing of record's? A value change is not a basis change; a different set of years,
+ * Whether an amendment rewrites the entry's facts layer at all (JCE-264).
+ *
+ * The amendment is judged document against document: the original filing
+ * against the filing of record, both read by the same extractor. Only when
+ * THAT comparison shows different figures or a different basis — and the
+ * registered entry does not already match the filing of record — are the
+ * facts re-read. A registered entry that merely differs from what today's
+ * extractor builds from the same documents is drift (an older extractor's
+ * choices: クエスト's omitted partial oldest column, ヤマハ発動機's J-GAAP
+ * overlap year), not an amendment; rewriting it under the correction's name
+ * is what held both companies in the Step 4 proof, because the drifted draft
+ * then failed the gates for reasons the correction never caused. Drift is
+ * reported, never repaired here; the text flag still applies.
+ *
+ * @param {{ figuresChanged: boolean, basis: string[], differences: unknown[] }} input
+ *   figuresChanged/basis: original document → filing of record.
+ *   differences: registered entry → filing of record.
+ * @returns {{ update: boolean, driftOnly: boolean }}
+ */
+export function amendmentPlan({ figuresChanged, basis, differences }) {
+  const documentChanged = figuresChanged || basis.length > 0;
+  return {
+    update: documentChanged && differences.length > 0,
+    driftOnly: !documentChanged && differences.length > 0,
+  };
+}
+
+/**
+ * What about the series' basis changed between the original filing's financials
+ * and the filing of record's? A value change is not a basis change; a different set of years,
  * a different printed label, a different standard or scope note, or a 連結/個別 flip
  * is. Pure.
  * @param {any[]} registered @param {any[]} effective
