@@ -1800,4 +1800,4 @@ export function extraSections(rows, taken) {
     .filter((block) => /[^\s－\-‐–—―・]/.test(block.text));
 }
 
-export { SECTIONS, compare, figuresFor, fiveYearFigures, fiveYearFiguresDated, packFor, pickBase, resolvePeriodEnd };
+export { SECTIONS, compare, figuresFor, fiveYearFigures, fiveYearFiguresDated, indicatorsTextOf, packFor, pickBase, resolvePeriodEnd };

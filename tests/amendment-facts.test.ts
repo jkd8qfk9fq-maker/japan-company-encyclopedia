@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basisChanges, coherentAmendmentFacts } from "../scripts/pipeline/amendment-facts.mjs";
+import { amendmentPlan, basisChanges, coherentAmendmentFacts } from "../scripts/pipeline/amendment-facts.mjs";
 
 /**
  * JCE-262: a correction is applied as one coherent facts layer. The two companies held
@@ -109,5 +109,30 @@ describe("coherentAmendmentFacts (JCE-262)", () => {
     expect(plan.fields.segmentRevenue).toEqual(e.segmentRevenue);
     // R&D cited the amended filing and was not re-read: dropped.
     expect(plan.fields.researchAndDevelopment).toBeUndefined();
+  });
+});
+
+describe("amendmentPlan (JCE-264)", () => {
+  const diff = [{ fiscalYear: "2022年12月期", field: "revenue", registered: 1, effective: null }];
+
+  it("never rewrites facts for extractor drift alone (クエスト・ヤマハ発動機の形)", () => {
+    // The correction changed neither figures nor basis between the documents;
+    // the registered entry merely differs from today's draft.
+    expect(amendmentPlan({ figuresChanged: false, basis: [], differences: diff })).toEqual({
+      update: false,
+      driftOnly: true,
+    });
+  });
+
+  it("rewrites when the correction itself changed figures or basis and the entry lags", () => {
+    expect(amendmentPlan({ figuresChanged: true, basis: [], differences: diff }).update).toBe(true);
+    expect(amendmentPlan({ figuresChanged: false, basis: ["年度が増えた: 2022年3月期"], differences: diff }).update).toBe(true);
+  });
+
+  it("does not rewrite an entry that already matches the filing of record", () => {
+    expect(amendmentPlan({ figuresChanged: true, basis: ["前提"], differences: [] })).toEqual({
+      update: false,
+      driftOnly: false,
+    });
   });
 });

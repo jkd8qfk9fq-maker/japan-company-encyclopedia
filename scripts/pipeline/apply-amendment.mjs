@@ -31,10 +31,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { amendmentIdentity, diffTextBlocks, entryMismatches, financialsDifferences } from "../research/amendments.mjs";
 import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/edinet.mjs";
-import { PROSE_ELEMENTS, fiveYearFiguresDated, packFor } from "../research/evidence-pack.mjs";
+import { PROSE_ELEMENTS, fiveYearFiguresDated, indicatorsTextOf, packFor } from "../research/evidence-pack.mjs";
 import { loadState, saveState } from "./company-state.mjs";
 import { assertMachineWrite } from "./ownership.mjs";
-import { basisChanges, coherentAmendmentFacts } from "./amendment-facts.mjs";
+import { amendmentPlan, basisChanges, coherentAmendmentFacts } from "./amendment-facts.mjs";
+import { deiStandardFromRows, financialRows } from "../research/financial-rows.mjs";
 import { priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock } from "./segment-revenue.mjs";
 import { researchDevelopmentFact } from "./research-development.mjs";
 import { readFilingYears } from "../research/statement-details.mjs";
@@ -94,7 +95,11 @@ const figuresChanged = Boolean(effective?.comparedToBase?.changed);
 const periodEnd = identity.periodEnd;
 const originalRows = readCsvRows(/** @type {string} */ (await downloadDocument(original, 5)));
 const effectiveRows = readCsvRows(/** @type {string} */ (await downloadDocument(amend.effectiveDocID, 5)));
-const originalFigures = await fiveYearFiguresDated(originalRows, periodEnd, original);
+// With the printed indicators table, so series labels are the filer's own
+// wording exactly as the pack reads the filing of record — otherwise the
+// taxonomy's long label form would read as a basis change the correction
+// never made (クエスト, JCE-264).
+const originalFigures = await fiveYearFiguresDated(originalRows, periodEnd, original, [], indicatorsTextOf(originalRows));
 const staleAgainstOriginal = entryMismatches(originalFigures, entry);
 
 const differences = financialsDifferences(entry.financials, draft.financials);
@@ -108,15 +113,27 @@ function recordCheck(/** @type {string} */ result) {
   saveState(state);
 }
 
-if (staleAgainstOriginal.length > 0 && figuresChanged) {
-  fail(`登録値が原本の有報とも一致しません（${staleAgainstOriginal.length}件。例 ${staleAgainstOriginal[0].fiscalYear} ${staleAgainstOriginal[0].field}）。古い抽出器で作られた可能性があり、訂正とは別の問題です。先に再生成してください`, 3);
-}
-
-const basis = basisChanges(entry.financials, draft.financials, {
+// JCE-264: the amendment is judged document against document. The original
+// filing's rows are rebuilt with the same extractor that built the draft, so
+// basis and figure changes are what the correction itself did — never the
+// drift between the registered entry and today's extractor (クエスト's
+// omitted partial oldest column, ヤマハ発動機's J-GAAP overlap year), which
+// held both companies when it was mistaken for an amendment.
+const originalFinancials = financialRows(originalFigures, {
+  deiStandard: deiStandardFromRows(originalRows),
+  sourceId: draft.financials[0]?.sourceIds?.[0] ?? "yuho",
+}).financials;
+const basis = basisChanges(originalFinancials, draft.financials, {
   nonConsolidatedBefore: originalFigures.nonConsolidated ?? null,
   nonConsolidatedAfter: summary.figures?.nonConsolidated ?? null,
 });
-const update = (figuresChanged && differences.length > 0) || basis.length > 0;
+const plan = amendmentPlan({ figuresChanged, basis, differences });
+
+if (staleAgainstOriginal.length > 0 && (figuresChanged || basis.length > 0)) {
+  fail(`登録値が原本の有報とも一致しません（${staleAgainstOriginal.length}件。例 ${staleAgainstOriginal[0].fiscalYear} ${staleAgainstOriginal[0].field}）。古い抽出器で作られた可能性があり、訂正とは別の問題です。先に再生成してください`, 3);
+}
+
+const update = plan.update;
 let nextStatus = entry.status;
 const flagNotes = [];
 if (flagText && textDiff.any) {
@@ -129,6 +146,9 @@ if (flagNotes.length > 0 && (tier === "published" || tier === "needs-attention")
   nextStatus = { state: "needs-attention", notes: [...(tier === "needs-attention" ? entry.status.notes : []), ...flagNotes] };
 }
 const statusChanged = JSON.stringify(nextStatus) !== JSON.stringify(entry.status);
+if (plan.driftOnly) {
+  console.log(`登録値と現在の抽出結果の差 ${differences.length}件は、訂正による変更ではありません（原本→有効文書は同一）。財務は書き換えず、本文の確認だけを行います。`);
+}
 
 if (!update && !statusChanged) {
   console.log(figuresChanged ? "登録値は既に有効文書と一致しています。エントリーは変更しません。" : "主要財務は同一です。エントリーも Revision も変更しません。");
