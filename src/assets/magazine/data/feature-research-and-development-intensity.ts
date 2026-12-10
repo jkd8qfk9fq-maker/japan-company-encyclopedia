@@ -1,4 +1,4 @@
-/** Pexels photograph for the magazine template (JCE-262), embedded as base64: the
+/** Pexels photograph for the magazine template (JCE-263), embedded as base64: the
  * repository push path carries UTF-8 text only, so the JPEG travels as text
  * (the JCE-167 precedent) and src/app/magazine-images serves it back as a file.
  * Provenance: ../SOURCES.md. */
