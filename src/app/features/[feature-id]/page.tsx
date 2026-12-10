@@ -1,4 +1,5 @@
 import { OG_IMAGES } from "@/lib/site";
+import { FEATURE_IMAGES } from "@/assets/magazine";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FeatureArticle } from "@/components/feature/feature-article";
@@ -23,11 +24,23 @@ export async function generateMetadata({ params }: PageProps<"/features/[feature
   const subtitleEn = feature.subtitle ? UI_DICTIONARY_EN[feature.subtitle] : undefined;
   const title = titleEn ? `${feature.title} ${titleEn}` : feature.title;
   const description = subtitleEn ? `${feature.subtitle} ${subtitleEn}` : feature.subtitle;
+  // The share picture is the feature's own hero photograph where it has one, so a shared link
+  // shows the piece rather than the site's generic card; the generic card stays the fallback.
+  const hero = FEATURE_IMAGES[feature.id];
+  const images = hero ? [{ url: hero.src, width: hero.width, height: hero.height, alt: feature.title }] : OG_IMAGES;
   return {
     title,
     description,
     alternates: { canonical: `/features/${feature.id}` },
-    openGraph: { images: OG_IMAGES, title, description, type: "article", url: `/features/${feature.id}` },
+    openGraph: {
+      images,
+      title,
+      description,
+      type: "article",
+      url: `/features/${feature.id}`,
+      publishedTime: feature.publishedAt,
+    },
+    twitter: { card: "summary_large_image", title, description, images },
   };
 }
 
