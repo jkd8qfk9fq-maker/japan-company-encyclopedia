@@ -5,6 +5,8 @@ import { formatYen } from "@/lib/utils/format";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { PREMIUM_FEATURES_OPEN } from "@/lib/premium-open";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 /**
  * 業界比較 (JCE-043), drawn on the server: where the company's printed figures sit among its industry's released
@@ -34,7 +36,20 @@ function Card({ label, item, format, higherIs }: { label: React.ReactNode; item:
   );
 }
 
-export function IndustryComparisonBlock({ comparison }: { comparison: Comparison }) {
+/** The comparison-basis note, for the page-bottom 注釈・出典 when collected there. */
+export function industryComparisonAnnotations(): ReactNode[] {
+  return [
+    <T key="basis" m={{ ja: "比較の相手は、この百科事典に掲載された同じ業界の会社だけです（上場企業すべてではありません）。計算値は有価証券報告書に印字された数値の割り算で、中央値は各社の値を並べた真ん中の値です。▲▼は中央値との差で、良し悪しの判定ではありません。", en: "Comparisons are only with companies in the same industry listed in this encyclopedia (not all listed companies). Computed values are divisions of figures printed in annual securities reports, and the median is the middle value when companies' figures are lined up in order. ▲▼ show the difference from the median, not a judgment of good or bad." }} />,
+  ];
+}
+
+export function IndustryComparisonBlock({
+  comparison,
+  annotations = "inline",
+}: {
+  comparison: Comparison;
+  annotations?: AnnotationPlacement;
+}) {
   const c = comparison;
   return (
     <div className="mb-12">
@@ -80,9 +95,11 @@ export function IndustryComparisonBlock({ comparison }: { comparison: Comparison
           </div>
         </div>
       )}
+      {annotations === "inline" && (
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
         <T m={{ ja: "比較の相手は、この百科事典に掲載された同じ業界の会社だけです（上場企業すべてではありません）。計算値は有価証券報告書に印字された数値の割り算で、中央値は各社の値を並べた真ん中の値です。▲▼は中央値との差で、良し悪しの判定ではありません。", en: "Comparisons are only with companies in the same industry listed in this encyclopedia (not all listed companies). Computed values are divisions of figures printed in annual securities reports, and the median is the middle value when companies' figures are lined up in order. ▲▼ show the difference from the median, not a judgment of good or bad." }} />
       </p>
+      )}
     </div>
   );
 }

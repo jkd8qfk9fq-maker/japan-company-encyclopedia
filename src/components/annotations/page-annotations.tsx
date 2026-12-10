@@ -18,6 +18,15 @@ import styles from "./page-annotations.module.css";
  * reading stay where they are (e.g. tap-to-open disclosures) — this block
  * is for annotations, not explanations.
  */
+/**
+ * Where a section's annotations are drawn. "inline" (the default) keeps them
+ * inside the section, as before the consolidation; "collected" hides them
+ * there because the page renders the same notes once, at the very bottom,
+ * through <PageAnnotations> — the section's builder function supplies them.
+ * The wording is the same either way; only the placement moves.
+ */
+export type AnnotationPlacement = "inline" | "collected";
+
 export type AnnotationGroup = {
   /** Anchor id for the group, e.g. "annotations-human-capital". */
   id: string;

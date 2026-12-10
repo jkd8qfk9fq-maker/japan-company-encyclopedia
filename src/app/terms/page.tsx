@@ -4,6 +4,7 @@ import { SourceList } from "@/components/sources/source-list";
 import { termRepository } from "@/lib/repositories";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
+import { PageAnnotations } from "@/components/annotations/page-annotations";
 
 export const metadata: Metadata = {
   title: "用語集",
@@ -55,12 +56,23 @@ export default async function TermsPage() {
                     ))}</span>
                   </p>
                 )}
-                <SourceList sources={term.sources} className="mt-2" />
               </dd>
             </div>
           ))}
         </dl>
       )}
+
+      {/* JCE-268: each term's sources, collected at the very bottom. */}
+      <PageAnnotations
+        title={<T m={{ ja: "注釈・出典", en: "Notes and sources" }} />}
+        groups={terms
+          .filter((term) => term.sources.length > 0)
+          .map((term) => ({
+            id: `annotations-term-${term.id}`,
+            title: term.term,
+            notes: [<SourceList key="sources" sources={term.sources} />],
+          }))}
+      />
     </div>
   );
 }

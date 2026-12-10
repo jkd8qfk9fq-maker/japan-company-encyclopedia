@@ -13,6 +13,8 @@ import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { type Message } from "@/lib/i18n";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 const ITEMS: { key: keyof Perspectives; question: string; label: Message; icon: LucideIcon }[] = [
   { key: "strategy", question: "どうやって成長する？", label: { ja: "成長戦略", en: "Growth strategy" }, icon: TrendingUp },
@@ -28,7 +30,7 @@ const ITEMS: { key: keyof Perspectives; question: string; label: Message; icon: 
  * drawn from the entry's data and its industry's structure, so every company gets them without anyone writing them,
  * and each block names its source and the date it describes.
  */
-export async function PerspectivesSection({ company }: { company: Company }) {
+async function preparePerspectives(company: Company) {
   const perspectives = company.perspectives!;
   const strategy = perspectives.strategy?.disclosed;
   const targets = strategy ? strategyTargets(strategy.text) : [];
@@ -36,6 +38,129 @@ export async function PerspectivesSection({ company }: { company: Company }) {
   const primary = company.industries.find((r) => r.primary) ?? company.industries[0];
   const industry = primary ? await industryRepository.get(primary.industryId) : null;
   const present = ITEMS.filter((i) => perspectives[i.key]);
+  return { perspectives, strategy, targets, shares, industry, present };
+}
+
+/**
+ * The attribution lines and source references of every block in this section
+ * (key numbers, each question card, the growth map, the industry position),
+ * for the page-bottom 注釈・出典 when collected there. What stays in the body
+ * in both placements: the 編集部の分析（推論） label and its 根拠 line, which
+ * separate the company's words from the encyclopedia's inference where the
+ * reader meets them (JCE-024).
+ */
+export async function perspectivesAnnotations(company: Company): Promise<ReactNode[]> {
+  const { perspectives, strategy, targets, shares, industry, present } = await preparePerspectives(company);
+  const latest = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
+  const overseas = companyMetrics(company)?.overseasSalesRatio ?? null;
+  const hasNow = (latest && latest.revenue !== null) || overseas;
+  const anyGrowth = shares?.items.some((i) => i.growth) ?? false;
+  const placements = industry ? industry.categories.filter((c) => c.companyIds.includes(company.id)) : [];
+  const from = industry ? (industry.links ?? []).filter((l) => l.direction === "from") : [];
+  const to = industry ? (industry.links ?? []).filter((l) => l.direction === "to") : [];
+  const industrySourceIds = [...new Set([...placements, ...from, ...to].flatMap((x) => x.sourceIds))];
+
+  return [
+    ...(targets.length > 0 || hasNow
+      ? [
+          ...(targets.length > 0 && strategy
+            ? [
+                <span key="targets-meta">
+                  <span data-l="ja">目標：有価証券報告書{strategy.locator ?? ""}の文言から抜き出し・<F s={formatDateJa(strategy.asOf)} />時点
+                </span><span data-l="en">Targets: extracted from the wording of the annual securities report {strategy.locator ?? ""} · as of <F s={formatDateJa(strategy.asOf)} /></span>
+                </span>,
+              ]
+            : []),
+          ...(hasNow && latest
+            ? [
+                <span key="now-meta"><span data-l="ja">いまの数字：<F s={latest.fiscalYear} />の有価証券報告書</span><span data-l="en">Current figures: from the annual securities report of <F s={latest.fiscalYear} /></span></span>,
+              ]
+            : []),
+          ...(overseas
+            ? [
+                <span key="overseas-formula">
+                  <span data-l="ja">海外売上高比率（計算値）：<L s={overseas.formula} /></span>
+                  <span data-l="en">Overseas revenue ratio (computed): <L s={overseas.formula} /></span>
+                </span>,
+              ]
+            : []),
+          <span key="key-numbers-sources">
+            <T m={{ ja: "重要な数字：", en: "Key figures: " }} />
+            <SourceList
+              sources={company.sources}
+              sourceIds={[...new Set([...(targets.length ? (strategy?.sourceIds ?? []) : []), ...(latest?.sourceIds ?? []), ...(overseas?.sourceIds ?? [])])]}
+              variant="refs"
+            />
+          </span>,
+        ]
+      : []),
+    ...present.flatMap(({ key, question }) => {
+      const perspective = perspectives[key] as Perspective;
+      return [
+        ...(perspective.disclosed
+          ? [
+              <span key={`${key}-disclosed-meta`}>
+                <span data-l="ja">{question}・会社の説明・有価証券報告書{perspective.disclosed.locator ?? ""}・<F s={formatDateJa(perspective.disclosed.asOf)} />時点
+              </span><span data-l="en">{question} · Company description · annual securities report {perspective.disclosed.locator ?? ""} · as of <F s={formatDateJa(perspective.disclosed.asOf)} /></span>
+              </span>,
+              <span key={`${key}-disclosed-sources`}>
+                <span data-l="ja">{question}・会社の説明：</span><span data-l="en">{question} · Company description: </span>
+                <SourceList sources={company.sources} sourceIds={perspective.disclosed.sourceIds} variant="refs" />
+              </span>,
+            ]
+          : []),
+        ...(perspective.analysis
+          ? [
+              <span key={`${key}-analysis-meta`}>
+                <span data-l="ja">{question}・編集部の分析（推論）・<F s={formatDateJa(perspective.analysis.asOf)} />時点の資料による</span><span data-l="en">{question} · Editorial analysis (inference) · Based on materials as of <F s={formatDateJa(perspective.analysis.asOf)} /></span>
+              </span>,
+              <span key={`${key}-analysis-sources`}>
+                <span data-l="ja">{question}・編集部の分析（推論）：</span><span data-l="en">{question} · Editorial analysis (inference): </span>
+                <SourceList sources={company.sources} sourceIds={perspective.analysis.sourceIds} variant="refs" />
+              </span>,
+            ]
+          : []),
+      ];
+    }),
+    ...(shares
+      ? [
+          <span key="growth-map-meta">
+            <span data-l="ja">成長の構図・割合は計算値：各事業の<L s={shares.label} /> ÷ 合計（<F s={shares.fiscalYear} />・有価証券報告書【セグメント情報】）。
+            {anyGrowth
+              ? <T m={{ ja: "緑は、会社の成長戦略の文で、成長・拡大・強化などと同じ文に名前が挙がった事業です。", en: "Green marks businesses named in the same sentence as growth, expansion, strengthening and the like in the company's growth strategy text." }} />
+              : <T m={{ ja: "会社の成長戦略の文に、成長を掲げる事業の名前は見つかりませんでした。", en: "No business named as a growth driver was found in the company's growth strategy text." }} />}</span><span data-l="en">Growth picture · Shares are computed: each business&apos;s <L s={shares.label} /> ÷ total (<F s={shares.fiscalYear} />, annual securities report [Segment information]). {anyGrowth
+              ? <T m={{ ja: "緑は、会社の成長戦略の文で、成長・拡大・強化などと同じ文に名前が挙がった事業です。", en: "Green marks businesses named in the same sentence as growth, expansion, strengthening and the like in the company's growth strategy text." }} />
+              : <T m={{ ja: "会社の成長戦略の文に、成長を掲げる事業の名前は見つかりませんでした。", en: "No business named as a growth driver was found in the company's growth strategy text." }} />}</span>
+          </span>,
+          <span key="growth-map-sources">
+            <T m={{ ja: "成長の構図：", en: "Growth picture: " }} />
+            <SourceList sources={company.sources} sourceIds={company.segmentRevenue?.sourceIds} variant="refs" />
+          </span>,
+        ]
+      : []),
+    ...(industry
+      ? [
+          <span key="industry-position-meta">
+            <span data-l="ja">業界の中の位置・<L s={industry.name} />業界の整理（<F s={formatDateJa(industry.updatedAt)} />時点、掲載企業の有価証券報告書から）。
+            {placements.length === 0 && `${company.name}がどの段階にいるかは、まだ整理していません。`}</span><span data-l="en">Position in the industry · <L s={industry.name} /> industry overview (as of <F s={formatDateJa(industry.updatedAt)} />, from the annual securities reports of listed companies). {placements.length === 0 && `${company.name}がどの段階にいるかは、まだ整理していません。`}</span>
+          </span>,
+          <span key="industry-position-sources">
+            <T m={{ ja: "業界の中の位置：", en: "Position in the industry: " }} />
+            <SourceList sources={industry.sources} sourceIds={industrySourceIds.length > 0 ? industrySourceIds : industry.sourceIds} />
+          </span>,
+        ]
+      : []),
+  ];
+}
+
+export async function PerspectivesSection({
+  company,
+  annotations = "inline",
+}: {
+  company: Company;
+  annotations?: AnnotationPlacement;
+}) {
+  const { perspectives, strategy, targets, shares, industry, present } = await preparePerspectives(company);
 
   return (
     // A phone reads one column in the order numbers → words → diagrams. A wide screen reads two balanced columns: the
@@ -73,24 +198,25 @@ export async function PerspectivesSection({ company }: { company: Company }) {
                 icon={icon}
                 perspective={perspectives[key] as Perspective}
                 sources={company.sources}
+                annotations={annotations}
               />
             ))}
           </div>
         </div>
         {industry && (
           <div className="order-4 lg:order-none">
-            <IndustryPosition company={company} industry={industry} />
+            <IndustryPosition company={company} industry={industry} annotations={annotations} />
           </div>
         )}
       </div>
 
       <div className="contents lg:block lg:space-y-6">
         <div className="order-1 lg:order-none">
-          <KeyNumbers company={company} targets={targets} strategy={strategy} />
+          <KeyNumbers company={company} targets={targets} strategy={strategy} annotations={annotations} />
         </div>
         {shares && (
           <div className="order-3 lg:order-none">
-            <GrowthMap company={company} shares={shares} />
+            <GrowthMap company={company} shares={shares} annotations={annotations} />
           </div>
         )}
       </div>
@@ -118,10 +244,12 @@ function KeyNumbers({
   company,
   targets,
   strategy,
+  annotations = "inline",
 }: {
   company: Company;
   targets: StrategyTarget[];
   strategy: Perspective["disclosed"];
+  annotations?: AnnotationPlacement;
 }) {
   const latest = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
   const overseas = companyMetrics(company)?.overseasSalesRatio ?? null;
@@ -166,12 +294,15 @@ function KeyNumbers({
               <div>
                 <dt className="text-xs text-muted-foreground"><T m={{ ja: "海外売上高比率（計算値）", en: "Overseas revenue ratio (computed)" }} /></dt>
                 <dd className="figures mt-1 text-2xl font-semibold text-navy dark:text-foreground">{overseas.percent}%</dd>
-                <dd className="mt-1 text-[0.6875rem] leading-4 text-muted-foreground"><L s={overseas.formula} /></dd>
+                {annotations === "inline" && (
+                  <dd className="mt-1 text-[0.6875rem] leading-4 text-muted-foreground"><L s={overseas.formula} /></dd>
+                )}
               </div>
             )}
           </dl>
         </div>
       )}
+      {annotations === "inline" && (
       <div className="space-y-1 border-t border-border px-5 py-3 md:px-6">
         {targets.length > 0 && strategy && (
           <Meta>
@@ -185,6 +316,7 @@ function KeyNumbers({
           variant="refs"
         />
       </div>
+      )}
     </section>
   );
 }
@@ -219,6 +351,7 @@ function PerspectiveCard({
   icon: Icon,
   perspective,
   sources,
+  annotations = "inline",
 }: {
   number: number;
   total: number;
@@ -227,6 +360,7 @@ function PerspectiveCard({
   icon: LucideIcon;
   perspective: Perspective;
   sources: Source[];
+  annotations?: AnnotationPlacement;
 }) {
   const names = perspective.disclosed ? quotedNames(perspective.disclosed.text) : [];
   return (
@@ -263,12 +397,14 @@ function PerspectiveCard({
       {perspective.disclosed && (
         <div>
           <Statement text={perspective.disclosed.text} />
+          {annotations === "inline" && (
           <div className="mt-3">
             <Meta>
               <span data-l="ja">会社の説明・有価証券報告書{perspective.disclosed.locator ?? ""}・<F s={formatDateJa(perspective.disclosed.asOf)} />時点
             </span><span data-l="en">Company description · annual securities report {perspective.disclosed.locator ?? ""} · as of <F s={formatDateJa(perspective.disclosed.asOf)} /></span></Meta>
             <SourceList sources={sources} sourceIds={perspective.disclosed.sourceIds} variant="refs" />
           </div>
+          )}
         </div>
       )}
 
@@ -277,17 +413,27 @@ function PerspectiveCard({
           <p className="text-xs font-semibold text-ink"><T m={{ ja: "編集部の分析（推論）", en: "Editorial analysis (inference)" }} /></p>
           <Statement text={perspective.analysis.text} />
           <p className="mt-2 text-sm text-muted-foreground"><span data-l="ja">根拠：<L s={perspective.analysis.basis} /></span><span data-l="en">Basis: <L s={perspective.analysis.basis} /></span></p>
+          {annotations === "inline" && (
           <div className="mt-2">
             <Meta><span data-l="ja"><F s={formatDateJa(perspective.analysis.asOf)} />時点の資料による</span><span data-l="en">Based on materials as of <F s={formatDateJa(perspective.analysis.asOf)} /></span></Meta>
             <SourceList sources={sources} sourceIds={perspective.analysis.sourceIds} variant="refs" />
           </div>
+          )}
         </div>
       )}
     </article>
   );
 }
 
-function GrowthMap({ company, shares }: { company: Company; shares: NonNullable<ReturnType<typeof segmentShares>> }) {
+function GrowthMap({
+  company,
+  shares,
+  annotations = "inline",
+}: {
+  company: Company;
+  shares: NonNullable<ReturnType<typeof segmentShares>>;
+  annotations?: AnnotationPlacement;
+}) {
   const anyGrowth = shares.items.some((i) => i.growth);
   const max = Math.max(...shares.items.map((i) => i.percent));
   return (
@@ -331,6 +477,7 @@ function GrowthMap({ company, shares }: { company: Company; shares: NonNullable<
           <li className="flex items-center gap-1.5"><span data-l="ja"><span aria-hidden className="size-2.5 rounded-sm bg-navy/80 dark:bg-ink/70" />そのほかの事業</span><span data-l="en"><span aria-hidden className="size-2.5 rounded-sm bg-navy/80 dark:bg-ink/70" /> Other businesses</span></li>
         </ul>
       )}
+      {annotations === "inline" && (
       <div className="mt-3 space-y-1 border-t border-border pt-3">
         <Meta>
           <span data-l="ja">割合は計算値：各事業の<L s={shares.label} /> ÷ 合計（<F s={shares.fiscalYear} />・有価証券報告書【セグメント情報】）。
@@ -342,6 +489,7 @@ function GrowthMap({ company, shares }: { company: Company; shares: NonNullable<
         </Meta>
         <SourceList sources={company.sources} sourceIds={company.segmentRevenue?.sourceIds} variant="refs" />
       </div>
+      )}
     </figure>
   );
 }
@@ -351,7 +499,15 @@ function GrowthMap({ company, shares }: { company: Company; shares: NonNullable<
  * as stages with arrows, a parallel one (金融, IT…) as a group of tiles — what it buys from above, what it sells to
  * below. The stage the company occupies is marked when the industry's research has placed it.
  */
-function IndustryPosition({ company, industry }: { company: Company; industry: Industry }) {
+function IndustryPosition({
+  company,
+  industry,
+  annotations = "inline",
+}: {
+  company: Company;
+  industry: Industry;
+  annotations?: AnnotationPlacement;
+}) {
   const placements = industry.categories.filter((c) => c.companyIds.includes(company.id));
   const stages = industry.categories.filter((c) => c.role !== "input");
   const inputs = industry.categories.filter((c) => c.role === "input");
@@ -444,11 +600,15 @@ function IndustryPosition({ company, industry }: { company: Company; industry: I
       </div>
 
       <div className="mt-4 space-y-1 border-t border-border pt-3">
+        {annotations === "inline" && (
+          <>
         <Meta>
           <span data-l="ja"><L s={industry.name} />業界の整理（<F s={formatDateJa(industry.updatedAt)} />時点、掲載企業の有価証券報告書から）。
           {placements.length === 0 && `${company.name}がどの段階にいるかは、まだ整理していません。`}</span><span data-l="en"><L s={industry.name} /> industry overview (as of <F s={formatDateJa(industry.updatedAt)} />, from the annual securities reports of listed companies). {placements.length === 0 && `${company.name}がどの段階にいるかは、まだ整理していません。`}</span>
         </Meta>
         <SourceList sources={industry.sources} sourceIds={sourceIds.length > 0 ? sourceIds : industry.sourceIds} />
+          </>
+        )}
         <Link href={`/industries/${industry.id}`} className="inline-flex min-h-11 items-center text-sm text-ink">
           <span data-l="ja"><L s={industry.name} />業界のしくみを見る →
         </span><span data-l="en">See how the <L s={industry.name} /> industry works →</span></Link>

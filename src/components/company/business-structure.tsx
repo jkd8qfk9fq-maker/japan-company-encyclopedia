@@ -36,6 +36,8 @@ function leavesOf(business: Business): { items: string[]; kind: "children" | "pr
 export { SegmentMark, segmentTone, structureBranches } from "./segment-mark";
 import { SegmentMark, structureBranches } from "./segment-mark";
 import { L } from "@/components/i18n/label";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 function RootNode({ company, align }: { company: Company; align: "center" | "start" }) {
   return (
@@ -161,7 +163,24 @@ function Spine({ company, branches, via }: { company: Company; branches: Busines
   );
 }
 
-export function BusinessStructure({ company }: { company: Company }) {
+/** The diagram caption's source note, for the page-bottom 注釈・出典 when collected there. */
+export function businessStructureAnnotations(company: Company): ReactNode[] {
+  if (company.businesses.length === 0) return [];
+  return [
+    <span key="caption">
+      <span data-l="ja"><L s={company.name} />の事業構造。区分は同社の開示に基づきます。
+    </span><span data-l="en">Business structure of <L s={company.name} />. Categories follow the company&apos;s disclosures.</span>
+    </span>,
+  ];
+}
+
+export function BusinessStructure({
+  company,
+  annotations = "inline",
+}: {
+  company: Company;
+  annotations?: AnnotationPlacement;
+}) {
   if (company.businesses.length === 0) return null;
 
   const { via, branches } = structureBranches(company.businesses);
@@ -170,7 +189,11 @@ export function BusinessStructure({ company }: { company: Company }) {
   const fitsColumns = n >= 2 && n <= MAX_COLUMNS;
 
   return (
-    <figure aria-labelledby={`${company.id}-structure-caption`}>
+    <figure
+      {...(annotations === "inline"
+        ? { "aria-labelledby": `${company.id}-structure-caption` }
+        : { "aria-label": `${company.name}の事業構造` })}
+    >
       {fitsColumns ? (
         <>
           <div className="hidden md:block">
@@ -185,12 +208,14 @@ export function BusinessStructure({ company }: { company: Company }) {
           <Spine company={company} branches={branches} via={via} />
         </div>
       )}
-      <figcaption
-        id={`${company.id}-structure-caption`}
-        className="mt-6 text-center text-xs leading-5 text-muted-foreground"
-      >
-        <span data-l="ja"><L s={company.name} />の事業構造。区分は同社の開示に基づきます。
-      </span><span data-l="en">Business structure of <L s={company.name} />. Categories follow the company&apos;s disclosures.</span></figcaption>
+      {annotations === "inline" && (
+        <figcaption
+          id={`${company.id}-structure-caption`}
+          className="mt-6 text-center text-xs leading-5 text-muted-foreground"
+        >
+          <span data-l="ja"><L s={company.name} />の事業構造。区分は同社の開示に基づきます。
+        </span><span data-l="en">Business structure of <L s={company.name} />. Categories follow the company&apos;s disclosures.</span></figcaption>
+      )}
     </figure>
   );
 }

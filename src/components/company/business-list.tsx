@@ -7,6 +7,8 @@ import { SegmentMark, segmentTone, structureBranches } from "./business-structur
 import { T } from "@/components/i18n/t";
 import { ContentText } from "@/components/i18n/content-text";
 import { L } from "@/components/i18n/label";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 const MAX_ITEMS = 4;
 
@@ -51,7 +53,41 @@ function SubBusinesses({ items }: { items: Business[] }) {
  * the full description, the sub-businesses and the sources open under "詳しく読む", so nothing is cut — it is only
  * folded. Cards follow the same level the diagram draws (structureBranches), so marks match.
  */
-export function BusinessList({ businesses, sources }: { businesses: Business[]; sources: Source[] }) {
+/**
+ * The per-business source references, for the page-bottom 注釈・出典 when the
+ * page collects annotations there (AnnotationPlacement "collected"). Each
+ * note is headed by the business it belongs to; the reference itself is the
+ * same SourceList line the card carries inline.
+ */
+export function businessListAnnotations(businesses: Business[], sources: Source[]): ReactNode[] {
+  const { via, branches } = structureBranches(businesses);
+  return [
+    ...branches.map((business) => (
+      <span key={business.id}>
+        <L s={business.name} />：
+        <SourceList sources={sources} sourceIds={business.sourceIds} variant="refs" />
+      </span>
+    )),
+    ...(via
+      ? [
+          <span key={via.id}>
+            <L s={via.name} />：
+            <SourceList sources={sources} sourceIds={via.sourceIds} variant="refs" />
+          </span>,
+        ]
+      : []),
+  ];
+}
+
+export function BusinessList({
+  businesses,
+  sources,
+  annotations = "inline",
+}: {
+  businesses: Business[];
+  sources: Source[];
+  annotations?: AnnotationPlacement;
+}) {
   const { via, branches } = structureBranches(businesses);
 
   return (
@@ -94,14 +130,18 @@ export function BusinessList({ businesses, sources }: { businesses: Business[]; 
                       {business.children && business.children.length > 0 && <SubBusinesses items={business.children} />}
                     </details>
                   )}
-                  <SourceList sources={sources} sourceIds={business.sourceIds} variant="refs" />
+                  {annotations === "inline" && (
+                    <SourceList sources={sources} sourceIds={business.sourceIds} variant="refs" />
+                  )}
                 </div>
               </div>
             </li>
           );
         })}
       </ol>
-      {via && <SourceList sources={sources} sourceIds={via.sourceIds} variant="refs" className="mt-3" />}
+      {via && annotations === "inline" && (
+        <SourceList sources={sources} sourceIds={via.sourceIds} variant="refs" className="mt-3" />
+      )}
     </div>
   );
 }

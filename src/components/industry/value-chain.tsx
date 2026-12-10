@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { STAGE_IMAGES } from "@/assets/industries";
 import { RichText } from "@/components/rich-text/rich-text";
 import { SourceList } from "@/components/sources/source-list";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
 import { firstSentence } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
 import type { Company } from "@/types/company";
@@ -20,12 +21,15 @@ function StageCard({
   industry,
   byId,
   dashed,
+  annotations = "inline",
 }: {
   category: Category;
   number?: string;
   industry: Industry;
   byId: Map<string, Company>;
   dashed?: boolean;
+  /** JCE-268: "collected" hides the category sources here; the page renders them at the very bottom. */
+  annotations?: AnnotationPlacement;
 }) {
   const image = STAGE_IMAGES[`${industry.id}/${category.id}`];
   const placed = category.companyIds.map((id) => byId.get(id)).filter((c): c is Company => !!c);
@@ -64,7 +68,7 @@ function StageCard({
           <p className="text-[0.8125rem] leading-6">
             <RichText text={category.description} />
           </p>
-          <SourceList sources={industry.sources} sourceIds={category.sourceIds} />
+          {annotations === "inline" && <SourceList sources={industry.sources} sourceIds={category.sourceIds} />}
         </details>
         <div className="pt-3">
           {placed.length > 0 ? (
@@ -118,7 +122,7 @@ function Zone({ label, sub, tone }: { label: React.ReactNode; sub: React.ReactNo
  * tyre / finished-vehicle / sales cards read as empty until the reader scrolled to the very bottom — the operator
  * reported them as holding no companies at all (2026-11-29).
  */
-export function ValueChain({ industry, companies }: { industry: Industry; companies: Company[] }) {
+export function ValueChain({ industry, companies, annotations = "inline" }: { industry: Industry; companies: Company[]; annotations?: AnnotationPlacement }) {
   const byId = new Map(companies.map((c) => [c.id, c]));
 
   // A `segments` industry is the same cards without numbers or arrows: its parts sit side by side, and drawing them
@@ -130,7 +134,7 @@ export function ValueChain({ industry, companies }: { industry: Industry; compan
         <ul className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
           {industry.categories.map((category) => (
             <li key={category.id} className="w-[78%] shrink-0 snap-start sm:w-auto">
-              <StageCard category={category} industry={industry} byId={byId} />
+              <StageCard category={category} industry={industry} byId={byId} annotations={annotations} />
             </li>
           ))}
         </ul>
@@ -156,6 +160,7 @@ export function ValueChain({ industry, companies }: { industry: Industry; compan
                   industry={industry}
                   byId={byId}
                   dashed
+                  annotations={annotations}
                 />
               </li>
             ))}
@@ -174,7 +179,7 @@ export function ValueChain({ industry, companies }: { industry: Industry; compan
         >
           {stages.map((category, i) => (
             <li key={category.id} className="relative w-[78%] shrink-0 snap-start sm:w-auto">
-              <StageCard category={category} number={String(i + 1).padStart(2, "0")} industry={industry} byId={byId} />
+              <StageCard category={category} number={String(i + 1).padStart(2, "0")} industry={industry} byId={byId} annotations={annotations} />
               {i < stages.length - 1 && (
                 // The step to the next card: across on a wide screen, down on a phone.
                 <span

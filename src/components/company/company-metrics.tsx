@@ -3,13 +3,62 @@ import type { CompanyMetrics as Metrics } from "@/lib/company-metrics";
 import type { Source } from "@/types/source";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 /**
  * 比較の目安 (JCE-038): the figures readers line companies up by. Ratios are computed from printed figures and say
  * so, with their formula; 平均年間給与 and 平均勤続年数 are the filing company's own (提出会社), as the filing prints
  * them. A figure the entry does not have is left out, not shown as a dash.
  */
-export function CompanyMetrics({ metrics, sources }: { metrics: Metrics; sources: Source[] }) {
+/**
+ * The formula notes, the 計算値 definition and the source reference, for the
+ * page-bottom 注釈・出典 when collected there. The fiscal year beside each
+ * value stays in the body in both placements.
+ */
+export function companyMetricsAnnotations(metrics: Metrics, sources: Source[]): ReactNode[] {
+  const w = metrics.workforce;
+  const s = metrics.shareFacts;
+  const sourceIds = [
+    ...new Set([...(metrics.netProfitMargin?.sourceIds ?? []), ...(metrics.overseasSalesRatio?.sourceIds ?? []), ...(w?.sourceIds ?? []), ...(s?.sourceIds ?? [])]),
+  ];
+  return [
+    ...(metrics.netProfitMargin
+      ? [
+          <span key="net-margin">
+            <span data-l="ja">純利益率（計算値）：{metrics.netProfitMargin.formula}（{metrics.netProfitMargin.fiscalYear}）</span>
+            <span data-l="en">Net margin (computed): {metrics.netProfitMargin.formula} ({metrics.netProfitMargin.fiscalYear})</span>
+          </span>,
+        ]
+      : []),
+    ...(metrics.overseasSalesRatio
+      ? [
+          <span key="overseas-ratio">
+            <span data-l="ja">海外売上高比率（計算値）：{metrics.overseasSalesRatio.formula}（{metrics.overseasSalesRatio.fiscalYear}）</span>
+            <span data-l="en">Overseas revenue ratio (computed): {metrics.overseasSalesRatio.formula} ({metrics.overseasSalesRatio.fiscalYear})</span>
+          </span>,
+        ]
+      : []),
+    <span key="definition">
+      <span data-l="ja">「計算値」は有価証券報告書に印字された数値から当サイトが計算したものです。
+      {w && <T m={{ ja: "給与・平均年齢・勤続年数と人的資本開示の各比率は提出会社（グループ全体ではない）の値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合です。", en: "Salary, average age, years of service and the human-capital ratios are for the filing company alone, not the whole group. The gender wage gap is women's average wage with men's set to 100." }} />}
+      {s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span><span data-l="en">&quot;Computed&quot; means calculated by this site from values printed in the annual securities report. {w && <T m={{ ja: "給与・平均年齢・勤続年数と人的資本開示の各比率は提出会社（グループ全体ではない）の値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合です。", en: "Salary, average age, years of service and the human-capital ratios are for the filing company alone, not the whole group. The gender wage gap is women's average wage with men's set to 100." }} />}{s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span>
+    </span>,
+    ...(sourceIds.length > 0
+      ? [<SourceList key="sources" sources={sources} sourceIds={sourceIds} variant="refs" />]
+      : []),
+  ];
+}
+
+export function CompanyMetrics({
+  metrics,
+  sources,
+  annotations = "inline",
+}: {
+  metrics: Metrics;
+  sources: Source[];
+  annotations?: AnnotationPlacement;
+}) {
   const w = metrics.workforce;
   const s = metrics.shareFacts;
   const tenure =
@@ -23,12 +72,18 @@ export function CompanyMetrics({ metrics, sources }: { metrics: Metrics; sources
     metrics.netProfitMargin && {
       label: <T m={{ ja: "純利益率（計算値）", en: "Net margin (computed)" }} />,
       value: `${metrics.netProfitMargin.percent.toFixed(1)}%`,
-      note: `${metrics.netProfitMargin.formula}（${metrics.netProfitMargin.fiscalYear}）`,
+      note:
+        annotations === "collected"
+          ? metrics.netProfitMargin.fiscalYear
+          : `${metrics.netProfitMargin.formula}（${metrics.netProfitMargin.fiscalYear}）`,
     },
     metrics.overseasSalesRatio && {
       label: <T m={{ ja: "海外売上高比率（計算値）", en: "Overseas revenue ratio (computed)" }} />,
       value: `${metrics.overseasSalesRatio.percent.toFixed(1)}%`,
-      note: `${metrics.overseasSalesRatio.formula}（${metrics.overseasSalesRatio.fiscalYear}）`,
+      note:
+        annotations === "collected"
+          ? metrics.overseasSalesRatio.fiscalYear
+          : `${metrics.overseasSalesRatio.formula}（${metrics.overseasSalesRatio.fiscalYear}）`,
     },
     w && w.averageAnnualSalary !== null && {
       label: <T m={{ ja: "平均年間給与（提出会社）", en: "Average annual salary (filing company)" }} />,
@@ -87,12 +142,16 @@ export function CompanyMetrics({ metrics, sources }: { metrics: Metrics; sources
           </div>
         ))}
       </dl>
+      {annotations === "inline" && (
+      <>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
         <span data-l="ja">「計算値」は有価証券報告書に印字された数値から当サイトが計算したものです。
         {w && <T m={{ ja: "給与・平均年齢・勤続年数と人的資本開示の各比率は提出会社（グループ全体ではない）の値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合です。", en: "Salary, average age, years of service and the human-capital ratios are for the filing company alone, not the whole group. The gender wage gap is women\u0027s average wage with men\u0027s set to 100." }} />}
         {s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span><span data-l="en">&quot;Computed&quot; means calculated by this site from values printed in the annual securities report. {w && <T m={{ ja: "給与・平均年齢・勤続年数と人的資本開示の各比率は提出会社（グループ全体ではない）の値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合です。", en: "Salary, average age, years of service and the human-capital ratios are for the filing company alone, not the whole group. The gender wage gap is women\u0027s average wage with men\u0027s set to 100." }} />}{s && <T m={{ ja: "1株当たり配当額と発行済株式総数は有価証券報告書に印字された値で、株価・時価総額・配当利回りは扱いません。", en: "Dividend per share and total shares issued are values printed in the annual securities report. Share price, market capitalization and dividend yield are not covered." }} />}</span>
       </p>
       {sourceIds.length > 0 && <SourceList sources={sources} sourceIds={sourceIds} variant="refs" />}
+      </>
+      )}
     </div>
   );
 }

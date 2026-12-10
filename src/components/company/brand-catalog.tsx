@@ -2,6 +2,8 @@ import type { BrandCatalogItem } from "@/types/brand-catalog";
 import { formatDateJa } from "@/lib/utils/format";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 /** The business path the page sits under, as a small fact label — never a judgement about the company. */
 const KIND_LABEL: Record<BrandCatalogItem["kind"], { ja: string; en: string }> =
@@ -19,12 +21,37 @@ const KIND_LABEL: Record<BrandCatalogItem["kind"], { ja: string; en: string }> =
  * apart from the filing-verified sections. No image is shown. Rendered only when the generated
  * catalog holds pages for the company.
  */
+/**
+ * The 出典 line under the catalog, for the page-bottom 注釈・出典 when
+ * collected there. The unverified-by-the-encyclopedia notice at the top of
+ * the section stays in both placements: it separates this source class from
+ * the filing-verified sections before the reader meets the names.
+ */
+export function brandCatalogAnnotations(generatedAt: string): ReactNode[] {
+  return [
+    <span key="source">
+      <span data-l="ja">
+        出典: 公式サイト（
+        <F s={formatDateJa(generatedAt)} />
+        取得）。ページ名と説明文は公式サイトの表示のままで、リンク先は公式サイトの各ページです。
+      </span>
+      <span data-l="en">
+        Source: the company&apos;s official website, retrieved{" "}
+        <F s={formatDateJa(generatedAt)} />. Names and descriptions are shown
+        as the site prints them; each link opens that page.
+      </span>
+    </span>,
+  ];
+}
+
 export function BrandCatalog({
   items,
   generatedAt,
+  annotations = "inline",
 }: {
   items: BrandCatalogItem[];
   generatedAt: string;
+  annotations?: AnnotationPlacement;
 }) {
   return (
     <div>
@@ -60,6 +87,7 @@ export function BrandCatalog({
           </li>
         ))}
       </ul>
+      {annotations === "inline" && (
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
         <span data-l="ja">
           出典: 公式サイト（
@@ -72,6 +100,7 @@ export function BrandCatalog({
           as the site prints them; each link opens that page.
         </span>
       </p>
+      )}
     </div>
   );
 }

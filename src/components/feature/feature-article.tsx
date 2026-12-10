@@ -239,7 +239,6 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
                       <p className="leading-[2.05]">
                         <RichText text={block.text} />
                       </p>
-                      {block.sourceIds && <SourceList sources={feature.sources} sourceIds={block.sourceIds} variant="refs" className="mt-1" />}
                     </div>
                   );
                 case "quote":
@@ -249,7 +248,6 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
                         <RichText text={block.text} />
                       </blockquote>
                       <figcaption className={`mt-5 text-[12px] tracking-[0.14em] ${MUTED}`}><CL s={block.attribution} /></figcaption>
-                      <SourceList sources={feature.sources} sourceIds={block.sourceIds} variant="refs" className="mt-2" />
                     </figure>
                   );
                 case "data-table":
@@ -281,6 +279,22 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
             <p className={`text-[11px] font-semibold tracking-[0.24em] ${INK}`}>
               <T m={{ ja: "出典", en: "Sources" }} />
             </p>
+            {/* JCE-268: per-block source references, collected here at the foot
+                instead of under each paragraph and quote. */}
+            {feature.body.some((block) => (block.type === "paragraph" || block.type === "quote") && block.sourceIds && block.sourceIds.length > 0) && (
+              <ul className="mt-5 space-y-1">
+                {feature.body.map((block, i) =>
+                  (block.type === "paragraph" || block.type === "quote") && block.sourceIds && block.sourceIds.length > 0 ? (
+                    <li key={i} className="flex flex-wrap items-baseline gap-x-2">
+                      <span className={`text-xs ${MUTED}`}>
+                        <T m={{ ja: block.type === "quote" ? "引用" : "本文", en: block.type === "quote" ? "Quote" : "Text" }} />
+                      </span>
+                      <SourceList sources={feature.sources} sourceIds={block.sourceIds} variant="refs" />
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            )}
             <div id="sources" className="scroll-mt-24">
               <SourceList sources={feature.sources} variant="index" className="mt-5" />
             </div>
