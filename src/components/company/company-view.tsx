@@ -11,9 +11,9 @@ import { buildValueChain } from "@/lib/value-chain";
 import { SourceList } from "@/components/sources/source-list";
 import { PredictionPanel } from "@/components/engagement/prediction-panel";
 import { predictionDataFor } from "@/lib/predictions";
-import { BusinessList } from "./business-list";
-import { BusinessModel } from "./business-model";
-import { BusinessStructure } from "./business-structure";
+import { BusinessList, businessListAnnotations } from "./business-list";
+import { BusinessModel, businessModelAnnotations } from "./business-model";
+import { BusinessStructure, businessStructureAnnotations } from "./business-structure";
 import { CompanyDetail, type DetailSectionDef } from "./company-detail/company-detail";
 import { buildCompanyDetailData } from "./company-detail/detail-data";
 import { CompanySnapshot } from "./company-snapshot";
@@ -22,23 +22,24 @@ import { PushCompanyToggle } from "@/components/engagement/push-controls";
 import { Columns3, ExternalLink, Flag } from "lucide-react";
 import { SITE_NAME, siteUrl } from "@/lib/site";
 import { CompanyIndustries } from "./company-industries";
-import { CompanyMetrics } from "./company-metrics";
+import { CompanyMetrics, companyMetricsAnnotations } from "./company-metrics";
 import { CompanySection } from "./company-section";
 import { ConnectionMap, placeConnections } from "./connection-map";
 import { ConnectionNetwork } from "./connection-network";
-import { FinancialSection } from "./financial-section";
-import { FinancialSummaryRow } from "./financial-summary";
+import { FinancialSection, financialSectionAnnotations } from "./financial-section";
+import { FinancialSummaryRow, financialSummaryAnnotations } from "./financial-summary";
 import { financialSummary } from "@/lib/financial-summary";
 import { quarterlyView } from "@/lib/quarterly";
-import { FinancialDeepDiveBlock } from "./financial-deep-dive";
-import { IndustryComparisonBlock } from "./industry-comparison";
-import { QuarterlySection } from "./quarterly-section";
+import { FinancialDeepDiveBlock, financialDeepDiveAnnotations } from "./financial-deep-dive";
+import { IndustryComparisonBlock, industryComparisonAnnotations } from "./industry-comparison";
+import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-section";
 import { PremiumGate } from "./premium-gate";
-import { HistoryTimeline } from "./history-timeline";
-import { BrandCatalog } from "./brand-catalog";
-import { CompanyAnnouncements } from "./company-announcements";
-import { PerspectivesSection } from "./perspectives-section";
-import { RelatedCompanies, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
+import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
+import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
+import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
+import { PerspectivesSection, perspectivesAnnotations } from "./perspectives-section";
+import { RelatedCompanies, relatedCompaniesAnnotations, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
+import type { AnnotationGroup } from "@/components/annotations/page-annotations";
 import { SourceIndex } from "./source-index";
 import { ValueChainFlow } from "./value-chain-flow";
 import { CompanyNotes } from "@/components/company/company-notes";
@@ -111,6 +112,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const brandCatalog = await brandCatalogRepository.list(company.id);
   // 企業の発表 (JCE-227 stage 3): headlines from the company's own site; null when none qualify.
   const announcements = await announcementRepository.get(company.id);
+  const brandCatalogGeneratedAt = brandCatalog.length > 0 ? await brandCatalogRepository.generatedAt() : "";
+  const announcementsGeneratedAt = announcements ? await announcementRepository.generatedAt() : "";
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
   const tieKindCounts = new Map<RelationshipKind, number>();
@@ -168,6 +171,92 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       </span><span data-l="en"><Flag className="size-4" aria-hidden />Report an error</span></Link>
     </div>
   );
+
+  // 注釈の最下部集約 (operator instruction 2026-12-08, extended to the detail
+  // layer): every source reference, formula note and attribution line of the
+  // sections below is collected here, grouped under its section, and rendered
+  // once at the very bottom by PageAnnotations (through CompanyDetail's
+  // extraAnnotations). The sections render with annotations="collected", so
+  // the same notes do not also sit inside them. Periods beside figures,
+  // section leads, legends and the EDINET DB attribution stay in the body.
+  const extraAnnotations: AnnotationGroup[] = [
+    ...(hasConnections
+      ? [{
+          id: "annotations-connections-detail",
+          title: <T m={{ ja: "つながりの詳細", en: "Connections in detail" }} />,
+          notes: relatedCompaniesAnnotations(relations, inbound, company.sources),
+        }]
+      : []),
+    ...(company.businesses.length > 0
+      ? [{
+          id: "annotations-business-detail",
+          title: <T m={{ ja: "事業の詳細", en: "Business in detail" }} />,
+          notes: [
+            ...businessStructureAnnotations(company),
+            ...businessListAnnotations(company.businesses, company.sources),
+          ],
+        }]
+      : []),
+    ...(chain || company.businessModel
+      ? [{
+          id: "annotations-value-chain",
+          title: <T m={{ ja: "モノとお金", en: "Goods and money" }} />,
+          notes: [
+            ...(chain
+              ? [
+                  <span key="chain-sources">
+                    <T m={{ ja: "モノとお金の流れ：", en: "Flow of goods and money: " }} />
+                    <SourceList sources={company.sources} sourceIds={chainSourceIds} variant="refs" />
+                  </span>,
+                ]
+              : []),
+            ...(company.businessModel
+              ? businessModelAnnotations(company.businessModel, company.sources)
+              : []),
+          ],
+        }]
+      : []),
+    ...(company.perspectives
+      ? [{
+          id: "annotations-perspectives",
+          title: <T m={{ ja: "戦略と強み", en: "Strategy and strengths" }} />,
+          notes: await perspectivesAnnotations(company),
+        }]
+      : []),
+    {
+      id: "annotations-financials-detail",
+      title: <T m={{ ja: "財務の詳細", en: "Financials in detail" }} />,
+      notes: [
+        ...(summary ? financialSummaryAnnotations(summary) : []),
+        ...financialSectionAnnotations(company),
+        ...(quarterly ? quarterlySectionAnnotations(quarterly, company.sources) : []),
+        ...(comparison ? industryComparisonAnnotations() : []),
+        ...(comparison && deepDive ? financialDeepDiveAnnotations(deepDive) : []),
+        ...(metrics ? companyMetricsAnnotations(metrics, company.sources) : []),
+      ],
+    },
+    ...(brandCatalog.length > 0
+      ? [{
+          id: "annotations-brand-catalog",
+          title: <T m={{ ja: "ブランド", en: "Brands" }} />,
+          notes: brandCatalogAnnotations(brandCatalogGeneratedAt),
+        }]
+      : []),
+    ...(announcements
+      ? [{
+          id: "annotations-announcements",
+          title: <T m={{ ja: "発表", en: "Announcements" }} />,
+          notes: companyAnnouncementsAnnotations(announcements, announcementsGeneratedAt),
+        }]
+      : []),
+    ...(company.history.length > 0
+      ? [{
+          id: "annotations-history",
+          title: <T m={{ ja: "歴史", en: "History" }} />,
+          notes: historyTimelineAnnotations(company.history, company.sources),
+        }]
+      : []),
+  ];
 
   const extraSections = (
     <div id="company-sections">
@@ -257,7 +346,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
               </Link>
               <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground"><T m={{ ja: "関係の一覧", en: "List of relationships" }} /></h3>
               <div className="mt-3">
-                <RelatedCompanies relations={relations} inbound={inbound} sources={company.sources} />
+                <RelatedCompanies relations={relations} inbound={inbound} sources={company.sources} annotations="collected" />
               </div>
             </div>
           </div>
@@ -286,9 +375,9 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           lead={<T m={{ ja: "図は事業の全体像、下のカードはそれぞれの事業です。区分は同社の開示に基づきます。", en: "The diagram shows the business as a whole, and the cards below show each business. The divisions are based on the company's disclosures." }} />}
           tone="paper"
         >
-          <BusinessStructure company={company} />
+          <BusinessStructure company={company} annotations="collected" />
           <div className="mt-14">
-            <BusinessList businesses={company.businesses} sources={company.sources} />
+            <BusinessList businesses={company.businesses} sources={company.sources} annotations="collected" />
           </div>
         </CompanySection>
       )}
@@ -306,7 +395,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           {chain && (
             <>
               <ValueChainFlow chain={chain} companyName={company.name} />
-              <SourceList sources={company.sources} sourceIds={chainSourceIds} variant="refs" className="mt-4" />
             </>
           )}
           {company.businessModel && (
@@ -316,7 +404,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                 <T m={{ ja: "会社から利益まで、事業の流れを順に並べています。有価証券報告書で確かめられた段階だけを描いています。", en: "Lays out the business flow in order, from the company to profit. Only stages confirmed in the annual securities report are shown." }} />
               </p>
               <div className="mt-6">
-                <BusinessModel model={company.businessModel} sources={company.sources} />
+                <BusinessModel model={company.businessModel} sources={company.sources} annotations="collected" />
               </div>
             </div>
           )}
@@ -330,7 +418,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           title={<T m={{ ja: "どうやって成長し、なぜ勝てるのか", en: "How it grows and why it wins" }} />}
           lead={<T m={{ ja: "文は会社が有価証券報告書に書いた言葉のまま。目標の数字・売上の構図・業界の中の位置は、データから自動で描いています。", en: "The text is in the company's own words from its annual securities report. Target figures, the revenue structure, and position within the industry are drawn automatically from the data." }} />}
         >
-          <PerspectivesSection company={company} />
+          <PerspectivesSection company={company} annotations="collected" />
         </CompanySection>
       )}
 
@@ -346,8 +434,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             trend; the yardsticks (比較の目安) fold into the industry comparison they belong with; the table
             and CSV were already folded inside FinancialSection (L3). The prediction panel moved out to its
             own 学ぶ section. */}
-        {summary && <FinancialSummaryRow summary={summary} />}
-        <FinancialSection company={company} />
+        {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
+        <FinancialSection company={company} annotations="collected" />
         {quarterly && (
           <details className="group mb-14">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
@@ -355,7 +443,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
               四半期の動きを見る
             </span><span data-l="en">View <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span> quarters of movement</span></summary>
             <div className="mt-4">
-              <QuarterlySection view={quarterly} sources={company.sources} />
+              <QuarterlySection view={quarterly} sources={company.sources} annotations="collected" />
             </div>
           </details>
         )}
@@ -365,17 +453,17 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
               title={<T m={{ ja: "業界比較", en: "Industry comparison" }} />}
               teaser={`${comparison.industryName}業界の掲載企業${comparison.members}社の中での位置（売上高・純利益率・5期の伸び・海外売上高比率・平均年間給与の順位と中央値との差）に加え、5期の利益率・自己資本比率・従業員1人あたりの売上と利益・資産と人員の推移を、業界の中央値と重ねて読めます。`}
             >
-              <IndustryComparisonBlock comparison={comparison} />
-              {deepDive && <FinancialDeepDiveBlock deepDive={deepDive} />}
+              <IndustryComparisonBlock comparison={comparison} annotations="collected" />
+              {deepDive && <FinancialDeepDiveBlock deepDive={deepDive} annotations="collected" />}
               {metrics && (
                 <div className="mt-14">
-                  <CompanyMetrics metrics={metrics} sources={company.sources} />
+                  <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
                 </div>
               )}
             </PremiumGate>
           </div>
         ) : (
-          metrics && <CompanyMetrics metrics={metrics} sources={company.sources} />
+          metrics && <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
         )}
         {/* JCE-126: the premium report's card that sat here (JCE-073) is removed — its entrance is now the
             band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
@@ -388,7 +476,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           title={<T m={{ ja: "事業・ブランド（公式サイト）", en: "Business and brands (official site)" }} />}
           lead={<T m={{ ja: "公式サイトが事業・ブランド・サービスとして載せているページです。ページ名と説明文は公式サイトの表示のままで、選ぶと公式サイトの各ページが開きます。", en: "Pages the official website lists under its business, brands and services. Names and descriptions are shown as the site prints them; select one to open that page." }} />}
         >
-          <BrandCatalog items={brandCatalog} generatedAt={await brandCatalogRepository.generatedAt()} />
+          <BrandCatalog items={brandCatalog} generatedAt={brandCatalogGeneratedAt} annotations="collected" />
         </CompanySection>
       )}
 
@@ -399,7 +487,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           title={<T m={{ ja: "企業の発表（公式サイト）", en: "Company announcements (official site)" }} />}
           lead={<T m={{ ja: "公式サイトに載った発表の見出しを新しい順に並べています。見出しは公式サイトの表示のままで、選ぶと公式サイトの各発表が開きます。", en: "Headlines of announcements on the official website, newest first. Headlines are shown as the site prints them; select one to open that announcement." }} />}
         >
-          <CompanyAnnouncements announcements={announcements} generatedAt={await announcementRepository.generatedAt()} />
+          <CompanyAnnouncements announcements={announcements} generatedAt={announcementsGeneratedAt} annotations="collected" />
         </CompanySection>
       )}
 
@@ -411,7 +499,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           lead={<T m={{ ja: "すべての出来事ではなく、現在の事業につながる転換点だけを選んでいます。", en: "Not every event, only the turning points that lead to the current business." }} />}
           tone="paper"
         >
-          <HistoryTimeline events={company.history} sources={company.sources} />
+          <HistoryTimeline events={company.history} sources={company.sources} annotations="collected" />
         </CompanySection>
       )}
 
@@ -489,6 +577,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         }
         extraSections={extraSections}
         extraSectionDefs={extraSectionDefs}
+        extraAnnotations={extraAnnotations}
       />
       <CompanyNotes notes={publicNotes(company)} />
       {/* JCE-232: the way into the editorial layer (features, learn, articles) from every company page. */}

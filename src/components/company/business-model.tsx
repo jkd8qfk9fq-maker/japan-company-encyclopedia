@@ -8,6 +8,8 @@ import type { BusinessModel as BusinessModelData, BusinessModelStepKind } from "
 import type { Source } from "@/types/source";
 import { T } from "@/components/i18n/t";
 import { ContentText } from "@/components/i18n/content-text";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 const STEP_LABEL: Record<BusinessModelStepKind, string> = {
   company: "会社",
@@ -25,7 +27,20 @@ const STEP_ORDER: BusinessModelStepKind[] = ["company", "offering", "customer", 
  * end — profit — is the dark card. A step the entry does not have is not drawn: the flow says only what the
  * filing supports. Every step's full description opens below the flow, so nothing is cut, only folded.
  */
-export function BusinessModel({ model, sources }: { model: BusinessModelData; sources: Source[] }) {
+/** The model's source reference, for the page-bottom 注釈・出典 when collected there. */
+export function businessModelAnnotations(model: BusinessModelData, sources: Source[]): ReactNode[] {
+  return [<SourceList key="sources" sources={sources} sourceIds={model.sourceIds} variant="refs" />];
+}
+
+export function BusinessModel({
+  model,
+  sources,
+  annotations = "inline",
+}: {
+  model: BusinessModelData;
+  sources: Source[];
+  annotations?: AnnotationPlacement;
+}) {
   const steps = STEP_ORDER.map((kind) => model.flow.find((s) => s.kind === kind)).filter(
     (s): s is NonNullable<typeof s> => s !== undefined,
   );
@@ -99,7 +114,9 @@ export function BusinessModel({ model, sources }: { model: BusinessModelData; so
           </div>
         )}
       </div>
-      <SourceList sources={sources} sourceIds={model.sourceIds} variant="refs" className="mt-6" />
+      {annotations === "inline" && (
+        <SourceList sources={sources} sourceIds={model.sourceIds} variant="refs" className="mt-6" />
+      )}
     </div>
   );
 }

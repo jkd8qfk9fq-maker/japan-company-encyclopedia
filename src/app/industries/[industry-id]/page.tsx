@@ -199,10 +199,9 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
                   </span>
                 </summary>
               </details>
-              <SourceList sources={industry.sources} sourceIds={industry.sourceIds} className="mt-2" />
               {industry.categories.length > 0 && (
                 <div className="mt-6">
-                  <ValueChain industry={industry} companies={companies} />
+                  <ValueChain industry={industry} companies={companies} annotations="collected" />
                 </div>
               )}
             </div>
@@ -287,7 +286,6 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
                             <p className="mt-1 text-sm leading-6">
                               <RichText text={link.description} />
                             </p>
-                            <SourceList sources={industry.sources} sourceIds={link.sourceIds} className="mt-1" />
                           </li>
                         ))}
                       </ul>
@@ -362,6 +360,46 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
         <PageAnnotations
           title={<T m={{ ja: "注釈・出典", en: "Notes and sources" }} />}
           groups={[
+            ...(industry
+              ? [
+                  {
+                    id: "annotations-industry-about",
+                    title: <T m={{ ja: "業界の仕組み・分類", en: "How this industry works and its categories" }} />,
+                    notes: [
+                      <span key="about">
+                        <T m={{ ja: "業界の解説：", en: "Industry explanation: " }} />
+                        <SourceList sources={industry.sources} sourceIds={industry.sourceIds} />
+                      </span>,
+                      ...industry.categories
+                        .filter((category) => category.sourceIds && category.sourceIds.length > 0)
+                        .map((category) => (
+                          <span key={category.id}>
+                            <ContentText text={category.name} />
+                            <T m={{ ja: "：", en: ": " }} />
+                            <SourceList sources={industry.sources} sourceIds={category.sourceIds} />
+                          </span>
+                        )),
+                    ],
+                  },
+                  ...(links.length > 0
+                    ? [
+                        {
+                          id: "annotations-industry-links",
+                          title: <T m={{ ja: "つながる業界", en: "Connected industries" }} />,
+                          notes: links
+                            .filter((link) => link.sourceIds && link.sourceIds.length > 0)
+                            .map((link) => (
+                              <span key={`${link.direction}-${link.industryId}`}>
+                                <T m={{ ja: INDUSTRY_LABELS[link.industryId].name, en: INDUSTRY_LABELS[link.industryId].nameEn }} />
+                                <T m={{ ja: "：", en: ": " }} />
+                                <SourceList sources={industry.sources} sourceIds={link.sourceIds} />
+                              </span>
+                            )),
+                        },
+                      ]
+                    : []),
+                ]
+              : []),
             {
               id: "annotations-industry-scope",
               title: <T m={{ ja: "対象期・対象・出典", en: "Period, coverage and source" }} />,

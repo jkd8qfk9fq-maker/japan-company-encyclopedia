@@ -4,6 +4,8 @@ import { firstSentence } from "@/lib/rich-text";
 import type { Company, RelatedCompany, RelationshipKind } from "@/types/company";
 import type { Source } from "@/types/source";
 import { L } from "@/components/i18n/label";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 export const RELATIONSHIP_LABEL: Record<RelationshipKind, string> = {
   "same-industry": "同じ業界",
@@ -22,7 +24,7 @@ export const RELATIONSHIP_LABEL: Record<RelationshipKind, string> = {
 
 export type ResolvedRelation = { company: Company; relation: RelatedCompany };
 
-function Row({ company, label, description, sources, sourceIds, from }: {
+function Row({ company, label, description, sources, sourceIds, from, annotations = "inline" }: {
   company: Company;
   label: string;
   description: string;
@@ -30,6 +32,7 @@ function Row({ company, label, description, sources, sourceIds, from }: {
   sourceIds: string[];
   /** Set for a tie written in another company's entry: the label is in that company's words. */
   from?: string;
+  annotations?: AnnotationPlacement;
 }) {
   const short = firstSentence(description);
   return (
@@ -56,7 +59,9 @@ function Row({ company, label, description, sources, sourceIds, from }: {
       {/* JCE-094: this entry's own ties reference the page's 出典一覧 by number. A tie written in another
           company's entry rests on that company's sources, which are not in this page's index, so it keeps
           the full folded list — the claim is its filing's, and its sources travel with it. */}
-      <SourceList sources={sources} sourceIds={sourceIds} variant={from ? "details" : "refs"} />
+      {annotations === "inline" && (
+        <SourceList sources={sources} sourceIds={sourceIds} variant={from ? "details" : "refs"} />
+      )}
     </li>
   );
 }
@@ -66,14 +71,43 @@ function Row({ company, label, description, sources, sourceIds, from }: {
  * and the first sentence of why — the rest opens in place. Ties written in another company's entry come last, in
  * that company's words and with that company's sources, because the claim is its filing's, not this company's.
  */
+/**
+ * Every tie's source reference, for the page-bottom 注釈・出典 when collected
+ * there: own ties by number into the page's 出典一覧, inbound ties as the
+ * full folded list of that company's sources, as inline. Each note is headed
+ * by the company the tie is with.
+ */
+export function relatedCompaniesAnnotations(
+  relations: ResolvedRelation[],
+  inbound: ResolvedRelation[],
+  sources: Source[],
+): ReactNode[] {
+  return [
+    ...relations.map(({ company, relation }) => (
+      <span key={`${relation.relationship}-${company.id}`}>
+        <L s={company.name} />（{RELATIONSHIP_LABEL[relation.relationship]}）：
+        <SourceList sources={sources} sourceIds={relation.sourceIds} variant="refs" />
+      </span>
+    )),
+    ...inbound.map(({ company, relation }) => (
+      <span key={`inbound-${relation.relationship}-${company.id}`}>
+        <L s={company.name} />（{company.name}から見て「{RELATIONSHIP_LABEL[relation.relationship]}」）：
+        <SourceList sources={company.sources} sourceIds={relation.sourceIds} variant="details" />
+      </span>
+    )),
+  ];
+}
+
 export function RelatedCompanies({
   relations,
   inbound,
   sources,
+  annotations = "inline",
 }: {
   relations: ResolvedRelation[];
   inbound: ResolvedRelation[];
   sources: Source[];
+  annotations?: AnnotationPlacement;
 }) {
   return (
     <ul className="border-t border-border">
@@ -85,6 +119,7 @@ export function RelatedCompanies({
           description={relation.description}
           sources={sources}
           sourceIds={relation.sourceIds}
+          annotations={annotations}
         />
       ))}
       {inbound.map(({ company, relation }) => (
@@ -96,6 +131,7 @@ export function RelatedCompanies({
           sources={company.sources}
           sourceIds={relation.sourceIds}
           from={company.name}
+          annotations={annotations}
         />
       ))}
     </ul>

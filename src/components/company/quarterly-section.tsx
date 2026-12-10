@@ -5,6 +5,8 @@ import type { Source } from "@/types/source";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 const change = (v: number | null) => (v === null ? null : `${v >= 0 ? "▲" : "▼"}${Math.abs(v * 100).toFixed(1)}%`);
 const SOURCE_NOTE = { "edinet-db": "決算短信（EDINET DB）", hanki: "半期報告書", yuho: "有価証券報告書" } as const;
@@ -18,7 +20,29 @@ const SOURCE_NOTE = { "edinet-db": "決算短信（EDINET DB）", hanki: "半期
  * are printed under the table whenever a figure here came from it. The disclaimer is kept compact (JCE-156: the
  * site's notes are collected in one place) and the full text lives in /about#notes, linked from here.
  */
-export function QuarterlySection({ view, sources }: { view: QuarterlyView; sources: Source[] }) {
+/**
+ * The 前年同期比 formula note and the source reference, for the page-bottom
+ * 注釈・出典 when collected there. The EDINET DB attribution and disclaimer
+ * box is not part of this: its terms ask for it wherever the data is shown
+ * (JCE-049), so it stays under the table in both placements.
+ */
+export function quarterlySectionAnnotations(view: QuarterlyView, sources: Source[]): ReactNode[] {
+  const sourceIds = [...new Set(view.points.flatMap((p) => p.sourceIds))];
+  return [
+    <T key="formula" m={{ ja: "前年同期比は計算値：今期の累計 ÷ 前期の同じ時点の累計 − 1（前期が0以下のときは付けません）。▲▼は増減の向きで、良し悪しではありません。純利益は親会社株主（所有者）に帰属する純利益。通期の行は前期の有価証券報告書の数値です。", en: "Year-on-year change is computed: current cumulative total ÷ cumulative total at the same point in the previous fiscal year − 1 (not shown when the previous fiscal year is 0 or less). ▲▼ show the direction of change, not good or bad. Net income is net income attributable to owners of the parent. Full-year rows use figures from the previous fiscal year's annual securities report." }} />,
+    <SourceList key="sources" sources={sources} sourceIds={sourceIds} variant="refs" />,
+  ];
+}
+
+export function QuarterlySection({
+  view,
+  sources,
+  annotations = "inline",
+}: {
+  view: QuarterlyView;
+  sources: Source[];
+  annotations?: AnnotationPlacement;
+}) {
   const max = Math.max(1, ...view.points.flatMap((p) => [p.revenue ?? 0, p.priorRevenue ?? 0]));
   const sourceIds = [...new Set(view.points.flatMap((p) => p.sourceIds))];
   return (
@@ -51,9 +75,11 @@ export function QuarterlySection({ view, sources }: { view: QuarterlyView; sourc
           </div>
         ))}
       </dl>
+      {annotations === "inline" && (
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
         <T m={{ ja: "前年同期比は計算値：今期の累計 ÷ 前期の同じ時点の累計 − 1（前期が0以下のときは付けません）。▲▼は増減の向きで、良し悪しではありません。純利益は親会社株主（所有者）に帰属する純利益。通期の行は前期の有価証券報告書の数値です。", en: "Year-on-year change is computed: current cumulative total ÷ cumulative total at the same point in the previous fiscal year − 1 (not shown when the previous fiscal year is 0 or less). ▲▼ show the direction of change, not good or bad. Net income is net income attributable to owners of the parent. Full-year rows use figures from the previous fiscal year's annual securities report." }} />
       </p>
+      )}
       {view.usesEdinetDb && (
         <div className="mt-3 rounded-md border border-border bg-card p-3 text-xs leading-5 text-muted-foreground">
           <p>
@@ -73,7 +99,9 @@ export function QuarterlySection({ view, sources }: { view: QuarterlyView; sourc
           </p>
         </div>
       )}
-      <SourceList sources={sources} sourceIds={sourceIds} variant="refs" className="mt-2" />
+      {annotations === "inline" && (
+        <SourceList sources={sources} sourceIds={sourceIds} variant="refs" className="mt-2" />
+      )}
     </div>
   );
 }

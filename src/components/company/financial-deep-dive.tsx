@@ -3,6 +3,8 @@ import { formatYen } from "@/lib/utils/format";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
 import { PREMIUM_FEATURES_OPEN } from "@/lib/premium-open";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 /**
  * 財務の深掘り (JCE-044), drawn on the server: one small chart per reading, the company in ink and the industry
@@ -78,7 +80,32 @@ const GROUPS: { title: React.ReactNode; lead: React.ReactNode; keys: string[] }[
   { title: <T m={{ ja: "規模の推移", en: "Scale trends" }} />, lead: <T m={{ ja: "5期前を100として、資産・自己資本・人員がどう動いたか。", en: "How assets, equity and headcount have moved, with 5 fiscal years ago as 100." }} />, keys: ["total-assets-index", "net-assets-index", "employees-index"] },
 ];
 
-export function FinancialDeepDiveBlock({ deepDive }: { deepDive: DeepDive }) {
+/**
+ * Each trend's formula line (headed by the trend's title) and the closing
+ * note, for the page-bottom 注釈・出典 when collected there.
+ */
+export function financialDeepDiveAnnotations(deepDive: DeepDive): ReactNode[] {
+  const shown = new Set(GROUPS.flatMap((g) => g.keys));
+  return [
+    ...deepDive.trends
+      .filter((trend) => shown.has(trend.key))
+      .map((trend) => (
+        <span key={trend.key}>
+          <span data-l="ja"><L s={trend.title} />：計算値：<L s={trend.formula} />。業界 {trend.industryCompanies}社。
+          </span><span data-l="en"><L s={trend.title} />: Computed: <L s={trend.formula} />. Industry: {trend.industryCompanies} companies.</span>
+        </span>
+      )),
+    <T key="basis" m={{ ja: "すべて有価証券報告書に印字された同じ年度の数値どうしの割り算です。数値の無い年度は線が途切れ、補っていません。株価にもとづく指標（ROE・PER など）は扱いません。", en: "All are ratios between figures from the same fiscal year as printed in the annual securities reports. Where a year has no figure, the line breaks and is not filled in. Share price–based indicators (ROE, PER, etc.) are not covered." }} />,
+  ];
+}
+
+export function FinancialDeepDiveBlock({
+  deepDive,
+  annotations = "inline",
+}: {
+  deepDive: DeepDive;
+  annotations?: AnnotationPlacement;
+}) {
   const byKey = new Map(deepDive.trends.map((t) => [t.key, t]));
   return (
     <div className="mb-12">
@@ -106,18 +133,22 @@ export function FinancialDeepDiveBlock({ deepDive }: { deepDive: DeepDive }) {
                   <div className="mt-2 max-w-xs">
                     <TrendChart trend={trend} />
                   </div>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    <span data-l="ja">計算値：<L s={trend.formula} />。業界 {trend.industryCompanies}社。
-                  </span><span data-l="en">Computed: <L s={trend.formula} />. Industry: {trend.industryCompanies} companies.</span></p>
+                  {annotations === "inline" && (
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                      <span data-l="ja">計算値：<L s={trend.formula} />。業界 {trend.industryCompanies}社。
+                    </span><span data-l="en">Computed: <L s={trend.formula} />. Industry: {trend.industryCompanies} companies.</span></p>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
         );
       })}
+      {annotations === "inline" && (
       <p className="mt-6 text-xs leading-5 text-muted-foreground">
         <T m={{ ja: "すべて有価証券報告書に印字された同じ年度の数値どうしの割り算です。数値の無い年度は線が途切れ、補っていません。株価にもとづく指標（ROE・PER など）は扱いません。", en: "All are ratios between figures from the same fiscal year as printed in the annual securities reports. Where a year has no figure, the line breaks and is not filled in. Share price–based indicators (ROE, PER, etc.) are not covered." }} />
       </p>
+      )}
     </div>
   );
 }

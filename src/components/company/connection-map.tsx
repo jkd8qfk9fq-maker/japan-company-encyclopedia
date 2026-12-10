@@ -192,7 +192,7 @@ export function ConnectionMap({ company, lanes }: { company: Company; lanes: Rec
       </div>
       {has("other") && <LaneBox lane="other" items={lanes.other} className="mt-6" />}
       <figcaption id={`${company.id}-connections-caption`} className="mt-5 text-xs leading-5 text-muted-foreground">
-        <T m={{ ja: "有価証券報告書に書かれた関係だけを表示しています。矢印はモノやサービスの流れ、縦の線は資本関係、点線の枠は向きのない関係です。 関係ごとの説明と出典は下の一覧にあります。", en: "Only relationships stated in the annual securities report are shown. Arrows indicate the flow of goods or services, vertical lines indicate capital relationships, and dotted frames indicate relationships with no direction. Explanations and sources for each relationship are in the list below." }} />
+        <T m={{ ja: "有価証券報告書に書かれた関係だけを表示しています。矢印はモノやサービスの流れ、縦の線は資本関係、点線の枠は向きのない関係です。 関係ごとの説明と出典はページ最下部の「注釈・出典」にあります。", en: "Only relationships stated in the annual securities report are shown. Arrows indicate the flow of goods or services, vertical lines indicate capital relationships, and dotted frames indicate relationships with no direction. Explanations and sources for each relationship are in the notes and sources section at the bottom of this page." }} />
       </figcaption>
     </figure>
   );

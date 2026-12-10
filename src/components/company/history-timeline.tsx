@@ -5,6 +5,8 @@ import type { HistoryEvent } from "@/types/company";
 import type { Source } from "@/types/source";
 import { T } from "@/components/i18n/t";
 import { ContentText } from "@/components/i18n/content-text";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 const COLUMN = 176;
 
@@ -15,7 +17,21 @@ const COLUMN = 176;
  * what the line is for — and the full year | 出来事 | 意味 table opens below, so the 意味 column (why the event
  * explains the company today, the reason this section exists) is one click away, never dropped.
  */
-export function HistoryTimeline({ events, sources }: { events: HistoryEvent[]; sources: Source[] }) {
+/** The timeline's source reference, for the page-bottom 注釈・出典 when collected there. */
+export function historyTimelineAnnotations(events: HistoryEvent[], sources: Source[]): ReactNode[] {
+  const allSourceIds = [...new Set(events.flatMap((e) => e.sourceIds))];
+  return [<SourceList key="sources" sources={sources} sourceIds={allSourceIds} variant="refs" />];
+}
+
+export function HistoryTimeline({
+  events,
+  sources,
+  annotations = "inline",
+}: {
+  events: HistoryEvent[];
+  sources: Source[];
+  annotations?: AnnotationPlacement;
+}) {
   const sorted = [...events].sort((a, b) => a.year - b.year);
   const allSourceIds = [...new Set(sorted.flatMap((e) => e.sourceIds))];
   const width = Math.max(sorted.length * COLUMN, 0);
@@ -109,7 +125,9 @@ export function HistoryTimeline({ events, sources }: { events: HistoryEvent[]; s
         </dl>
       </details>
 
-      <SourceList sources={sources} sourceIds={allSourceIds} variant="refs" className="mt-2" />
+      {annotations === "inline" && (
+        <SourceList sources={sources} sourceIds={allSourceIds} variant="refs" className="mt-2" />
+      )}
     </div>
   );
 }

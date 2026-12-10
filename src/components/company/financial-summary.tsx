@@ -2,6 +2,8 @@ import { CHANGE_FORMULA, type FinancialSummary } from "@/lib/financial-summary";
 import { formatYen } from "@/lib/utils/format";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 const signed = (change: number) => `${change >= 0 ? "▲" : "▼"}${Math.abs(change * 100).toFixed(1)}%`;
 
@@ -9,7 +11,25 @@ const signed = (change: number) => `${change >= 0 ? "▲" : "▼"}${Math.abs(cha
  * The latest year at a glance (JCE-047): each printed line with its 前期比. The arrow says which way the number moved,
  * not whether that is good — no red, no green, the same ▲▼ the industry figures use.
  */
-export function FinancialSummaryRow({ summary }: { summary: FinancialSummary }) {
+/** The 前期比 formula note, for the page-bottom 注釈・出典 when collected there. */
+export function financialSummaryAnnotations(summary: FinancialSummary): ReactNode[] {
+  const withChange = summary.items.some((i) => i.change !== null);
+  if (!withChange || !summary.previousYear) return [];
+  return [
+    <span key="change-formula">
+      <span data-l="ja">前期比は計算値：{CHANGE_FORMULA}（{summary.previousYear}との比較）。会計基準や売上の範囲が変わった年、前期が0以下の項目には付けていません。▲▼は増減の向きで、良し悪しではありません。
+    </span><span data-l="en">Year-on-year change is computed: {CHANGE_FORMULA} (compared with {summary.previousYear}). It is not shown for years when accounting standards or the scope of revenue changed, or for items where the prior year was 0 or less. ▲▼ show the direction of change, not good or bad.</span>
+    </span>,
+  ];
+}
+
+export function FinancialSummaryRow({
+  summary,
+  annotations = "inline",
+}: {
+  summary: FinancialSummary;
+  annotations?: AnnotationPlacement;
+}) {
   if (summary.items.length === 0) return null;
   const withChange = summary.items.some((i) => i.change !== null);
   return (
@@ -31,7 +51,7 @@ export function FinancialSummaryRow({ summary }: { summary: FinancialSummary }) 
           </div>
         ))}
       </dl>
-      {withChange && summary.previousYear && (
+      {annotations === "inline" && withChange && summary.previousYear && (
         <p className="mt-2 text-xs leading-5 text-muted-foreground">
           <span data-l="ja">前期比は計算値：{CHANGE_FORMULA}（{summary.previousYear}との比較）。会計基準や売上の範囲が変わった年、前期が0以下の項目には付けていません。▲▼は増減の向きで、良し悪しではありません。
         </span><span data-l="en">Year-on-year change is computed: {CHANGE_FORMULA} (compared with {summary.previousYear}). It is not shown for years when accounting standards or the scope of revenue changed, or for items where the prior year was 0 or less. ▲▼ show the direction of change, not good or bad.</span></p>

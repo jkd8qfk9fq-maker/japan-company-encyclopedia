@@ -7,6 +7,8 @@ import { ChartTabs } from "./chart-tabs";
 import { FinancialBars } from "./financial-bars";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
+import type { AnnotationPlacement } from "@/components/annotations/page-annotations";
+import type { ReactNode } from "react";
 
 /** 前期比 of one table cell, only between comparable years (same standard; revenue and net income in the same scope). */
 function ChangeNote({ records, index, pick, scoped }: { records: FinancialRecord[]; index: number; pick: (r: FinancialRecord) => number | null; scoped: boolean }) {
@@ -48,14 +50,25 @@ function flatten(businesses: Business[]): Business[] {
  * What the latest revenue is made of, as the filing prints it: by business (セグメント情報) and by region
  * (地域ごとの情報). Each is one year's printed amounts, split as printed — the shares are computed (JCE-038).
  */
-function Breakdown({ company }: { company: Company }) {
+function breakdownSourceIds(company: Company): string[] {
+  const segment = company.segmentRevenue;
+  const regional = company.regionalRevenue;
+  const segmentParts = segment ? segment.items.length : 0;
+  const regionalParts = regional ? regional.items.length : 0;
+  // Same condition as the donuts below: a breakdown is drawn only with 2+ parts.
+  const drawn = (n: number) => n >= 2;
+  if (!drawn(segmentParts) && !drawn(regionalParts)) return [];
+  return [...new Set([...(drawn(segmentParts) ? segment!.sourceIds : []), ...(drawn(regionalParts) ? regional!.sourceIds : [])])];
+}
+
+function Breakdown({ company, annotations = "inline" }: { company: Company; annotations?: AnnotationPlacement }) {
   const names = new Map(flatten(company.businesses).map((b) => [b.id, b.shortName ?? b.name]));
   const segment = company.segmentRevenue;
   const regional = company.regionalRevenue;
   const segmentParts = segment ? partsOf(segment.items.map((i) => ({ id: i.businessId, name: names.get(i.businessId) ?? i.businessId, value: i.amount }))) : [];
   const regionalParts = regional ? partsOf(regional.items.map((i, k) => ({ id: `region-${k}`, name: i.region, value: i.amount }))) : [];
   if (segmentParts.length < 2 && regionalParts.length < 2) return null;
-  const sourceIds = [...new Set([...(segmentParts.length > 1 ? segment!.sourceIds : []), ...(regionalParts.length > 1 ? regional!.sourceIds : [])])];
+  const sourceIds = breakdownSourceIds(company);
   return (
     <div className="mt-12">
       <h3 className="font-serif text-lg font-semibold"><T m={{ ja: "売上の内訳", en: "Revenue breakdown" }} /></h3>
@@ -78,21 +91,16 @@ function Breakdown({ company }: { company: Company }) {
           />
         )}
       </div>
-      <SourceList sources={company.sources} sourceIds={sourceIds} variant="refs" className="mt-4" />
+      {annotations === "inline" && (
+        <SourceList sources={company.sources} sourceIds={sourceIds} variant="refs" className="mt-4" />
+      )}
     </div>
   );
 }
 
-export function FinancialSection({ company }: { company: Company }) {
-  const { name: companyName, financials: records, sources } = company;
-  if (records.length === 0) {
-    return (
-      <p className="prose-ja text-muted-foreground">
-        <span data-l="ja">{companyName}の業績データは、出典を確認できた範囲がまだないため掲載していません。
-      </span><span data-l="en">Performance data for {companyName} is not shown because there is not yet a range for which sources could be confirmed.</span></p>
-    );
-  }
-
+/** The readings of the records that both the section and its annotations need. */
+function financialDerived(company: Company) {
+  const records = company.financials;
   const sorted = [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
   const standards = [...new Set(sorted.map((r) => r.accountingStandard))];
   const revenueLabels = [...new Set(sorted.map((r) => r.revenueLabel))];
@@ -123,6 +131,172 @@ export function FinancialSection({ company }: { company: Company }) {
     else runs.push({ basis, first: r.fiscalYear, last: r.fiscalYear });
     return runs;
   }, []).map((run) => ({ basis: run.basis, years: run.first === run.last ? run.first : `${run.first}〜${run.last}` }));
+  return {
+    sorted,
+    standards,
+    revenueLabels,
+    netIncomeLabels,
+    profitLabels,
+    totalAssetsLabels,
+    netAssetsLabels,
+    hasProfit,
+    hasTotalAssets,
+    hasNetAssets,
+    hasEmployees,
+    sourceIds,
+    notes,
+    mismatched,
+    bases,
+  };
+}
+
+type FinancialDerived = ReturnType<typeof financialDerived>;
+
+/** The comparability notes under the charts, in reading order. */
+function chartNotes(d: FinancialDerived): ReactNode[] {
+  const { sorted, standards, revenueLabels, netIncomeLabels, bases, mismatched, notes } = d;
+  return [
+    standards.length === 1 ? (
+      <p key="standard"><span data-l="ja">すべての年度が{STANDARD_NAME[standards[0]]}による数値です。</span><span data-l="en">All fiscal years use figures under {STANDARD_NAME[standards[0]]}.</span></p>
+    ) : (
+      <p key="standard">
+        <span data-l="ja">会計基準が異なる年度を含みます（
+        {standards.map((s) => STANDARD_NAME[s]).join("・")}
+        ）。基準をまたぐ年度の数値は、厳密には比較できません。
+      </span><span data-l="en">Includes fiscal years under different accounting standards ({standards.map((s) => STANDARD_NAME[s]).join("・")}). Figures across standards are not strictly comparable.</span></p>
+    ),
+    ...(revenueLabels.length > 1
+      ? [<p key="revenue-labels"><span data-l="ja">売上にあたる項目の名称が年度により異なります（{revenueLabels.join("・")}）。</span><span data-l="en">The name of the item corresponding to revenue differs by fiscal year ({revenueLabels.join("・")}).</span></p>]
+      : []),
+    ...(bases.length > 1
+      ? [
+          <p key="bases">
+            <span data-l="ja">売上の集計範囲が年度により異なります（
+            {bases.map((b) => `${b.years}：${b.basis}`).join("／")}
+            ）。範囲をまたぐ年度の売上は、そのままでは比較できません。
+          </span><span data-l="en">The scope of revenue aggregation differs by fiscal year ({bases.map((b) => `${b.years}：${b.basis}`).join("／")}). Revenue across different scopes cannot be compared as is.</span></p>,
+        ]
+      : []),
+    ...(mismatched.length > 0
+      ? [
+          <p key="mismatched" className="font-medium text-foreground">
+            <span data-l="ja">{mismatched.length === sorted.length ? <T m={{ ja: "全年度", en: "All years" }} /> : spanLabel(mismatched)}は、売上と純利益の集計範囲が異なります（売上：
+            {mismatched.at(-1)!.revenueBasis}／純利益：{mismatched.at(-1)!.netIncomeBasis}）。この期間の2本の棒の差は、利益率を表しません。
+          </span><span data-l="en">For {mismatched.length === sorted.length ? <T m={{ ja: "全年度", en: "All years" }} /> : spanLabel(mismatched)}, the scope of revenue and net income differs (revenue: {mismatched.at(-1)!.revenueBasis} / net income: {mismatched.at(-1)!.netIncomeBasis}). The gap between the two bars in this period does not represent the profit margin.</span></p>,
+        ]
+      : []),
+    ...notes.map((r) => (
+      <p key={r.periodEnd}>
+        <F s={r.fiscalYear} />：{r.note}
+      </p>
+    )),
+    ...(netIncomeLabels.length > 1
+      ? [<p key="net-income-labels"><span data-l="ja">純利益にあたる項目の名称が年度により異なります（{netIncomeLabels.join("・")}）。</span><span data-l="en">The name of the item corresponding to net income differs by fiscal year ({netIncomeLabels.join("・")}).</span></p>]
+      : []),
+    <p key="rounding"><T m={{ ja: "グラフの数値は単位未満を四捨五入しています。正確な数値は財務の詳細の表をご覧ください。", en: "Chart values are rounded to the nearest unit. See the table in the financial details section for exact figures." }} /></p>,
+  ];
+}
+
+/*
+ * The headings are short so the table stays readable, but 「利益」 and
+ * 「純資産」 are not the same line at every company — a 商社 prints
+ * 売上総利益 where a manufacturer prints 経常利益 or 税引前利益, and some
+ * filers report equity attributable to the parent rather than the total.
+ * So the filing's own wording is stated here rather than hidden behind a
+ * tidy column header.
+ */
+function tableDefinitions(d: FinancialDerived): ReactNode[] {
+  const { hasProfit, profitLabels, hasTotalAssets, totalAssetsLabels, hasNetAssets, netAssetsLabels, hasEmployees } = d;
+  return [
+    ...(hasProfit
+      ? [
+          <span key="profit">
+            <span data-l="ja">「利益」は有価証券報告書が売上と純利益の間に掲げている行です（{profitLabels.join("・")}）。</span><span data-l="en">&quot;Profit&quot; is the line the annual securities report presents between revenue and net income ({profitLabels.join("・")}).</span>
+          </span>,
+        ]
+      : []),
+    ...(hasTotalAssets && totalAssetsLabels.length > 0
+      ? [
+          <span key="total-assets">
+            <span data-l="ja">「総資産」は{totalAssetsLabels.join("・")}。</span><span data-l="en">&quot;Total assets&quot; is {totalAssetsLabels.join("・")}.</span>
+          </span>,
+        ]
+      : []),
+    ...(hasNetAssets && netAssetsLabels.length > 0
+      ? [
+          <span key="net-assets">
+            <span data-l="ja">「純資産」は{netAssetsLabels.join("・")}。</span><span data-l="en">&quot;Net assets&quot; is {netAssetsLabels.join("・")}.</span>
+          </span>,
+        ]
+      : []),
+    ...(hasEmployees
+      ? [
+          <span key="employees">
+            <span data-l="ja">従業員数は各年度末時点の連結従業員数です。</span><span data-l="en">Employees are the consolidated number of employees at the end of each fiscal year.</span>
+          </span>,
+        ]
+      : []),
+  ];
+}
+
+/**
+ * The breakdown's source reference, the comparability notes, the table's
+ * column definitions and the section's source reference, for the page-bottom
+ * 注釈・出典 when collected there. The period line over the charts, the
+ * table caption (unit) and the CSV note stay beside the figures they label.
+ */
+export function financialSectionAnnotations(company: Company): ReactNode[] {
+  if (company.financials.length === 0) return [];
+  const d = financialDerived(company);
+  const breakdownIds = breakdownSourceIds(company);
+  return [
+    ...(breakdownIds.length > 0
+      ? [
+          <span key="breakdown-sources">
+            <T m={{ ja: "売上の内訳：", en: "Revenue breakdown: " }} />
+            <SourceList sources={company.sources} sourceIds={breakdownIds} variant="refs" />
+          </span>,
+        ]
+      : []),
+    ...chartNotes(d),
+    ...tableDefinitions(d),
+    <span key="sources">
+      <T m={{ ja: "売上と利益の推移：", en: "Revenue and profit trends: " }} />
+      <SourceList sources={company.sources} sourceIds={d.sourceIds} variant="refs" />
+    </span>,
+  ];
+}
+
+export function FinancialSection({
+  company,
+  annotations = "inline",
+}: {
+  company: Company;
+  annotations?: AnnotationPlacement;
+}) {
+  const { name: companyName, financials: records, sources } = company;
+  if (records.length === 0) {
+    return (
+      <p className="prose-ja text-muted-foreground">
+        <span data-l="ja">{companyName}の業績データは、出典を確認できた範囲がまだないため掲載していません。
+      </span><span data-l="en">Performance data for {companyName} is not shown because there is not yet a range for which sources could be confirmed.</span></p>
+    );
+  }
+
+  const derived = financialDerived(company);
+  const {
+    sorted,
+    revenueLabels,
+    netIncomeLabels,
+    profitLabels,
+    totalAssetsLabels,
+    netAssetsLabels,
+    hasProfit,
+    hasTotalAssets,
+    hasNetAssets,
+    hasEmployees,
+    sourceIds,
+  } = derived;
 
   const pair = (a: React.ReactNode, b: React.ReactNode) => <div className="grid gap-10 md:grid-cols-2">{a}{b}</div>;
   // Only the charts the filings can fill: a bank prints no 営業利益, and an empty tab would read as missing data.
@@ -178,44 +352,13 @@ export function FinancialSection({ company }: { company: Company }) {
         <span data-l="ja">{spanLabel(sorted)}・連結。グラフは数字ごとに目盛りが別です（数値はそれぞれの棒に表示）。
       </span><span data-l="en">{spanLabel(sorted)}, consolidated. Each chart has its own scale (values are shown on each bar).</span></p>
 
-      <Breakdown company={company} />
+      <Breakdown company={company} annotations={annotations} />
 
-      <div className="mt-8 max-w-3xl space-y-2 text-xs leading-6 text-muted-foreground">
-        {standards.length === 1 ? (
-          <p><span data-l="ja">すべての年度が{STANDARD_NAME[standards[0]]}による数値です。</span><span data-l="en">All fiscal years use figures under {STANDARD_NAME[standards[0]]}.</span></p>
-        ) : (
-          <p>
-            <span data-l="ja">会計基準が異なる年度を含みます（
-            {standards.map((s) => STANDARD_NAME[s]).join("・")}
-            ）。基準をまたぐ年度の数値は、厳密には比較できません。
-          </span><span data-l="en">Includes fiscal years under different accounting standards ({standards.map((s) => STANDARD_NAME[s]).join("・")}). Figures across standards are not strictly comparable.</span></p>
-        )}
-        {revenueLabels.length > 1 && (
-          <p><span data-l="ja">売上にあたる項目の名称が年度により異なります（{revenueLabels.join("・")}）。</span><span data-l="en">The name of the item corresponding to revenue differs by fiscal year ({revenueLabels.join("・")}).</span></p>
-        )}
-        {bases.length > 1 && (
-          <p>
-            <span data-l="ja">売上の集計範囲が年度により異なります（
-            {bases.map((b) => `${b.years}：${b.basis}`).join("／")}
-            ）。範囲をまたぐ年度の売上は、そのままでは比較できません。
-          </span><span data-l="en">The scope of revenue aggregation differs by fiscal year ({bases.map((b) => `${b.years}：${b.basis}`).join("／")}). Revenue across different scopes cannot be compared as is.</span></p>
-        )}
-        {mismatched.length > 0 && (
-          <p className="font-medium text-foreground">
-            <span data-l="ja">{mismatched.length === sorted.length ? <T m={{ ja: "全年度", en: "All years" }} /> : spanLabel(mismatched)}は、売上と純利益の集計範囲が異なります（売上：
-            {mismatched.at(-1)!.revenueBasis}／純利益：{mismatched.at(-1)!.netIncomeBasis}）。この期間の2本の棒の差は、利益率を表しません。
-          </span><span data-l="en">For {mismatched.length === sorted.length ? <T m={{ ja: "全年度", en: "All years" }} /> : spanLabel(mismatched)}, the scope of revenue and net income differs (revenue: {mismatched.at(-1)!.revenueBasis} / net income: {mismatched.at(-1)!.netIncomeBasis}). The gap between the two bars in this period does not represent the profit margin.</span></p>
-        )}
-        {notes.map((r) => (
-          <p key={r.periodEnd}>
-            <F s={r.fiscalYear} />：{r.note}
-          </p>
-        ))}
-        {netIncomeLabels.length > 1 && (
-          <p><span data-l="ja">純利益にあたる項目の名称が年度により異なります（{netIncomeLabels.join("・")}）。</span><span data-l="en">The name of the item corresponding to net income differs by fiscal year ({netIncomeLabels.join("・")}).</span></p>
-        )}
-        <p><T m={{ ja: "グラフの数値は単位未満を四捨五入しています。正確な数値は下の表をご覧ください。", en: "Chart values are rounded to the nearest unit. See the table below for exact figures." }} /></p>
-      </div>
+      {annotations === "inline" && (
+        <div className="mt-8 max-w-3xl space-y-2 text-xs leading-6 text-muted-foreground">
+          {chartNotes(derived)}
+        </div>
+      )}
 
       <details className="group mt-6">
         <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
@@ -291,44 +434,19 @@ export function FinancialSection({ company }: { company: Company }) {
               ))}
             </tbody>
           </table>
-          {/*
-            The headings are short so the table stays readable, but 「利益」 and
-            「純資産」 are not the same line at every company — a 商社 prints
-            売上総利益 where a manufacturer prints 経常利益 or 税引前利益, and some
-            filers report equity attributable to the parent rather than the total.
-            So the filing's own wording is stated here rather than hidden behind a
-            tidy column header.
-          */}
-          <dl className="mt-3 space-y-1 text-xs text-muted-foreground">
-            {hasProfit && (
-              <div className="flex gap-2">
-                <dt className="shrink-0"><T m={{ ja: "「利益」は", en: "\"Profit\" is" }} /></dt>
-                <dd><span data-l="ja">有価証券報告書が売上と純利益の間に掲げている行です（{profitLabels.join("・")}）。</span><span data-l="en">the line the annual securities report presents between revenue and net income ({profitLabels.join("・")}).</span></dd>
-              </div>
-            )}
-            {hasTotalAssets && totalAssetsLabels.length > 0 && (
-              <div className="flex gap-2">
-                <dt className="shrink-0"><T m={{ ja: "「総資産」は", en: "\"Total assets\" is" }} /></dt>
-                <dd>{totalAssetsLabels.join("・")}。</dd>
-              </div>
-            )}
-            {hasNetAssets && netAssetsLabels.length > 0 && (
-              <div className="flex gap-2">
-                <dt className="shrink-0"><T m={{ ja: "「純資産」は", en: "\"Net assets\" is" }} /></dt>
-                <dd>{netAssetsLabels.join("・")}。</dd>
-              </div>
-            )}
-            {hasEmployees && (
-              <div className="flex gap-2">
-                <dt className="shrink-0"><T m={{ ja: "従業員数は", en: "Employees are" }} /></dt>
-                <dd><T m={{ ja: "各年度末時点の連結従業員数です。", en: "the consolidated number of employees at the end of each fiscal year." }} /></dd>
-              </div>
-            )}
-          </dl>
+          {annotations === "inline" && (
+            <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+              {tableDefinitions(derived).map((definition, i) => (
+                <p key={i}>{definition}</p>
+              ))}
+            </div>
+          )}
         </div>
       </details>
 
-      <SourceList sources={sources} sourceIds={sourceIds} variant="refs" className="mt-2" />
+      {annotations === "inline" && (
+        <SourceList sources={sources} sourceIds={sourceIds} variant="refs" className="mt-2" />
+      )}
     </div>
   );
 }
