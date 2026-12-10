@@ -32,7 +32,7 @@ import { imageBase64 as FeatureSegmentConcentration } from "@/assets/magazine/da
 import { imageBase64 as FeaturesHero } from "@/assets/magazine/data/features-hero";
 
 /**
- * The magazine photographs as files (JCE-262). Each JPEG travels in the repository as a
+ * The magazine photographs as files (JCE-263). Each JPEG travels in the repository as a
  * base64 text module (src/assets/magazine/data) because the push path carries UTF-8 text
  * only — the JCE-167 precedent — and this route decodes it back at build time, so a
  * feature's or article's hero and its og:image are ordinary image addresses under
