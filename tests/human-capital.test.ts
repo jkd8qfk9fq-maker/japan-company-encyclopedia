@@ -63,6 +63,34 @@ describe("human-capital data (JCE-261)", () => {
     expect(workforceDisagreements(entry, { ...agreeing, employees: null })).toEqual([]);
   });
 
+  it("excuses only the verified salary tag error, on that exact document (JCE-266)", () => {
+    // 加藤製作所 S100YG4R prints 平均年間給与 6,001千円 (= registered 6,001,000円) but tags
+    // 60,010,000円. Employees and tenure agree, so the document is the workforce's own.
+    const entry = JSON.parse(readFileSync("src/data/companies/kato-works.json", "utf8"));
+    const figures = {
+      employees: entry.workforce.employees,
+      averageAnnualSalary: 60_010_000,
+      averageTenureYears: entry.workforce.averageTenureYears,
+      averageTenureMonths: entry.workforce.averageTenureMonths,
+    };
+    expect(entry.workforce.averageAnnualSalary).toBe(6_001_000);
+    expect(workforceDisagreements(entry, figures, "S100YG4R")).toEqual([]);
+    // Any other document, or any other tagged value, is still a disagreement.
+    expect(workforceDisagreements(entry, figures, "S100Y8NY")).toHaveLength(1);
+    expect(workforceDisagreements(entry, { ...figures, averageAnnualSalary: 60_020_000 }, "S100YG4R")).toHaveLength(1);
+    expect(workforceDisagreements(entry, { ...figures, employees: 826 }, "S100YG4R")).toHaveLength(1);
+    // And the four items the hold kept out are now recorded as printed.
+    expect(data.companies["kato-works"]).toMatchObject({
+      fiscalYear: "2026年3月期",
+      docId: "S100YG4R",
+      averageAgeYears: 40.9,
+      femaleManagerRatio: 0.015,
+      maleChildcareLeaveRatio: 0.64,
+      maleChildcareLeaveMethod: "childcare-leave",
+      genderWageGapRatio: 0.714,
+    });
+  });
+
   it("builds no block when the filing tags none of the items", () => {
     const entry = { workforce: { fiscalYear: "2026年3月期", asOf: "2026-03-31" } };
     const none = {
