@@ -6,6 +6,7 @@ import { formatYen } from "@/lib/utils/format";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import { StackedRows } from "@/components/company/stacked-rows";
 
 /**
  * The industry figures (JCE-041), drawn on the server: ranked bars, one hue, widest first, the value at the tip.
@@ -259,8 +260,39 @@ export function IndustryFiguresOverview({ data }: { data: IndustryFiguresData })
       </div>
 
       <details className="mt-10">
-        <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground"><T m={{ ja: "表で見る（全指標）", en: "View as table (all metrics)" }} /></summary>
-        <div className="mt-4 overflow-x-auto">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm text-muted-foreground hover:text-foreground"><T m={{ ja: "表で見る（全指標）", en: "View as table (all metrics)" }} /></summary>
+        <StackedRows
+          className="mt-2"
+          rows={industries.map((i) => ({
+            key: i.id,
+            title: link(i),
+            cells: [
+              { label: <T m={{ ja: "企業", en: "Companies" }} />, value: i.companies },
+              { label: <T m={{ ja: "売上高", en: "Revenue" }} />, value: <F s={formatYen(i.revenue.total)} />, strong: true },
+              { label: <T m={{ ja: "純利益率", en: "Net margin" }} />, value: i.netProfitMargin ? percent(i.netProfitMargin.value) : "—" },
+              { label: <T m={{ ja: "5期の伸び", en: "5-year growth" }} />, value: i.revenueGrowth5y ? times(i.revenueGrowth5y.value) : "—" },
+              { label: <T m={{ ja: "上位3社", en: "Top 3 companies" }} />, value: i.top3Share ? percent(i.top3Share.value) : "—" },
+              {
+                label: <T m={{ ja: "海外比率", en: "Overseas ratio" }} />,
+                value: i.overseasSalesRatio ? `${percent(i.overseasSalesRatio.value)} (${i.overseasSalesRatio.companies})` : "—",
+              },
+              { label: <T m={{ ja: "自己資本比率", en: "Equity ratio" }} />, value: i.equityRatio ? percent(i.equityRatio.value) : "—" },
+              {
+                label: <T m={{ ja: "1人あたり売上", en: "Revenue per employee" }} />,
+                value: i.revenuePerEmployee ? manYen(i.revenuePerEmployee.value) : "—",
+              },
+              {
+                label: <T m={{ ja: "赤字", en: "Loss-making" }} />,
+                value: i.lossMaking.of > 0 ? `${i.lossMaking.companies}/${i.lossMaking.of}` : "—",
+              },
+              {
+                label: <T m={{ ja: "従業員", en: "Employees" }} />,
+                value: i.employees.companies > 0 ? `${Math.round(i.employees.total / 10000).toLocaleString("ja-JP")}万人` : "—",
+              },
+            ],
+          }))}
+        />
+        <div className="mt-4 hidden overflow-x-auto md:block print:block">
           <table className="figures w-full min-w-[56rem] text-sm">
             <thead>
               <tr className="border-b border-foreground text-left text-xs text-muted-foreground">

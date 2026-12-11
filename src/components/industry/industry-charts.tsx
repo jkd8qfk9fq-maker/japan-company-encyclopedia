@@ -4,6 +4,7 @@ import { formatYen } from "@/lib/utils/format";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import { StackedRows } from "@/components/company/stacked-rows";
 
 /**
  * The chart forms of the figures tab (JCE-042), after the look of the operator's economic data book: a row of
@@ -179,7 +180,49 @@ export function PerformanceTable({ industries, reference }: { industries: Indust
   };
   const tone = (up: boolean | null) => (up === null ? undefined : { color: up ? "oklch(0.45 0.12 150)" : "oklch(0.5 0.17 25)" });
   return (
-    <div className="overflow-x-auto">
+    <div>
+      <StackedRows
+        rows={industries.map((i) => {
+          const m = mark(i.netProfitMargin?.value, reference.netProfitMargin);
+          const g = mark(i.revenueGrowth5y?.value, reference.revenueGrowth5y);
+          return {
+            key: i.id,
+            title: (
+              <Link href={`/industries/${i.id}#figures`} className="inline-flex min-h-11 items-center hover:underline">
+                <L s={i.name} />
+              </Link>
+            ),
+            cells: [
+              { label: <T m={{ ja: "企業", en: "Companies" }} />, value: i.companies },
+              { label: <T m={{ ja: "売上高", en: "Revenue" }} />, value: <F s={formatYen(i.revenue.total)} />, strong: true },
+              {
+                label: <T m={{ ja: "純利益率", en: "Net margin" }} />,
+                value: (
+                  <>
+                    {i.netProfitMargin ? percent(i.netProfitMargin.value) : "—"}{" "}
+                    <span style={tone(m.up)}>
+                      <L s={m.text} />
+                    </span>
+                  </>
+                ),
+              },
+              {
+                label: <T m={{ ja: "5期の伸び", en: "5-year growth" }} />,
+                value: (
+                  <>
+                    {i.revenueGrowth5y ? `${i.revenueGrowth5y.value.toFixed(2)}倍` : "—"}{" "}
+                    <span style={tone(g.up)}>
+                      <L s={g.text} />
+                    </span>
+                  </>
+                ),
+              },
+              { label: <T m={{ ja: "上位3社", en: "Top 3 companies" }} />, value: i.top3Share ? percent(i.top3Share.value) : "—" },
+            ],
+          };
+        })}
+      />
+      <div className="hidden overflow-x-auto md:block print:block">
       <table className="figures w-full min-w-[36rem] text-sm">
         <thead>
           <tr className="border-b border-foreground text-left text-xs text-muted-foreground">
@@ -216,6 +259,7 @@ export function PerformanceTable({ industries, reference }: { industries: Indust
           })}
         </tbody>
       </table>
+      </div>
       <p className="mt-2 text-xs text-muted-foreground"><T m={{ ja: "▲＝全業界の値を上回る　▼＝下回る（良し悪しの判定ではありません）。全業界の純利益率は全社の純利益の合計 ÷ 売上高の合計、5期の伸びは全社の中央値。", en: "▲ = above the all-industry value; ▼ = below it (not a judgment of good or bad). The all-industry net margin is total net income of all companies ÷ total revenue; 5-year growth is the median across all companies." }} /></p>
     </div>
   );

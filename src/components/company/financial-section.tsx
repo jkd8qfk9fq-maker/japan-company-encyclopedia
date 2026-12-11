@@ -4,6 +4,7 @@ import { changeBetween, financialCsv } from "@/lib/financial-summary";
 import { formatMillionYen, formatYen } from "@/lib/utils/format";
 import type { AccountingStandard, Business, Company, FinancialRecord } from "@/types/company";
 import { ChartTabs } from "./chart-tabs";
+import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
 import { FinancialBars } from "./financial-bars";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
@@ -376,7 +377,123 @@ export function FinancialSection({
           </a>
           <span className="ml-2"><T m={{ ja: "円単位・印字どおりの値。各値の下は前期比（計算値）。", en: "Values in yen, as printed. Below each value is the year-on-year change (computed)." }} /></span>
         </p>
-        <div className="mt-3 overflow-x-auto">
+        <StackedRows
+          layout="periods"
+          className="mt-2"
+          rows={[
+            {
+              key: "revenue",
+              title: <T m={{ ja: "売上（億円）", en: "Revenue (¥100M)" }} />,
+              cells: sorted.map((r, i) => ({
+                label: shortFiscalYear(r.fiscalYear),
+                value: (
+                  <>
+                    {r.revenue === null ? <T m={{ ja: "確認できず", en: "Not confirmed" }} /> : formatOku(r.revenue)}
+                    <ChangeNote records={sorted} index={i} pick={(x) => x.revenue} scoped />
+                  </>
+                ),
+                strong: i === sorted.length - 1,
+              })),
+            },
+            ...(hasProfit
+              ? [
+                  {
+                    key: "profit",
+                    title: <T m={{ ja: "利益（億円）", en: "Profit (¥100M)" }} />,
+                    cells: sorted.map((r, i) => ({
+                      label: shortFiscalYear(r.fiscalYear),
+                      value: (
+                        <>
+                          {formatOku(r.profit)}
+                          <ChangeNote records={sorted} index={i} pick={(x) => x.profit} scoped={false} />
+                        </>
+                      ),
+                      strong: i === sorted.length - 1,
+                    })),
+                  },
+                ]
+              : []),
+            {
+              key: "net-income",
+              title: <T m={{ ja: "純利益（億円）", en: "Net income (¥100M)" }} />,
+              cells: sorted.map((r, i) => ({
+                label: shortFiscalYear(r.fiscalYear),
+                value: (
+                  <>
+                    {r.netIncome === null ? <T m={{ ja: "確認できず", en: "Not confirmed" }} /> : formatOku(r.netIncome)}
+                    <ChangeNote records={sorted} index={i} pick={(x) => x.netIncome} scoped />
+                  </>
+                ),
+                strong: i === sorted.length - 1,
+              })),
+            },
+            ...(hasTotalAssets
+              ? [
+                  {
+                    key: "total-assets",
+                    title: <T m={{ ja: "総資産（億円）", en: "Total assets (¥100M)" }} />,
+                    cells: sorted.map((r, i) => ({
+                      label: shortFiscalYear(r.fiscalYear),
+                      value: (
+                        <>
+                          {formatOku(r.totalAssets)}
+                          <ChangeNote records={sorted} index={i} pick={(x) => x.totalAssets} scoped={false} />
+                        </>
+                      ),
+                      strong: i === sorted.length - 1,
+                    })),
+                  },
+                ]
+              : []),
+            ...(hasNetAssets
+              ? [
+                  {
+                    key: "net-assets",
+                    title: <T m={{ ja: "純資産（億円）", en: "Net assets (¥100M)" }} />,
+                    cells: sorted.map((r, i) => ({
+                      label: shortFiscalYear(r.fiscalYear),
+                      value: (
+                        <>
+                          {formatOku(r.netAssets)}
+                          <ChangeNote records={sorted} index={i} pick={(x) => x.netAssets} scoped={false} />
+                        </>
+                      ),
+                      strong: i === sorted.length - 1,
+                    })),
+                  },
+                ]
+              : []),
+            ...(hasEmployees
+              ? [
+                  {
+                    key: "employees",
+                    title: <T m={{ ja: "従業員数（人）", en: "Employees (people)" }} />,
+                    cells: sorted.map((r, i) => ({
+                      label: shortFiscalYear(r.fiscalYear),
+                      value: (
+                        <>
+                          {r.employees === null ? "—" : r.employees.toLocaleString("ja-JP")}
+                          <ChangeNote records={sorted} index={i} pick={(x) => x.employees} scoped={false} />
+                        </>
+                      ),
+                      strong: i === sorted.length - 1,
+                    })),
+                  },
+                ]
+              : []),
+          ]}
+        />
+        <StackedOkuNote>
+          <span data-l="ja">
+            金額は印字値を億円に丸めた表示で、各値の下は前期比（計算値）です。正式な印字値はCSVと最下部「注釈・出典」にあります。会計基準：
+            {sorted.map((r) => `${r.fiscalYear} ${STANDARD_NAME[r.accountingStandard]}`).join("、")}。
+          </span>
+          <span data-l="en">
+            Amounts are printed values rounded to ¥100M; below each value is the year-on-year change (computed). Exact printed values are in the CSV and the
+            annotations at the bottom. Accounting standard: {sorted.map((r) => `${r.fiscalYear} ${STANDARD_NAME[r.accountingStandard]}`).join(", ")}.
+          </span>
+        </StackedOkuNote>
+        <div className="mt-3 hidden overflow-x-auto md:block print:block">
           <table className="figures w-full min-w-[46rem] border-collapse text-sm">
             <caption className="pb-2 text-left text-xs text-muted-foreground">
               <span data-l="ja">単位：百万円{hasEmployees ? <T m={{ ja: "（従業員数は人）", en: "(employees in people)" }} /> : ""}</span><span data-l="en">Unit: million yen{hasEmployees ? <T m={{ ja: "（従業員数は人）", en: "(employees in people)" }} /> : ""}</span>

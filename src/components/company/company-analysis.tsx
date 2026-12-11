@@ -9,6 +9,7 @@ import { AnalysisGate, MeaningGate } from "./analysis-gate";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
 
 /**
  * The five-perspective analysis on the report page (JCE-078, Phase 1–2). The free part — each
@@ -24,7 +25,7 @@ const formatValue = formatAnalysisValue;
 function RowTitle({ row }: { row: AnalysisRow }) {
   return (
     <>
-      <span className="whitespace-nowrap"><L s={row.title} /></span>
+      <span className="break-words"><L s={row.title} /></span>
       <span className="ml-2 rounded-sm border border-border px-1 py-0.5 text-[0.65rem] whitespace-nowrap text-muted-foreground">
         {row.kind === "computed" ? <T m={{ ja: "計算値", en: "Computed" }} /> : row.kind === "estimated" ? "推計値" : "印字値"}
       </span>
@@ -38,65 +39,109 @@ function RowTitle({ row }: { row: AnalysisRow }) {
 
 function FreeTable({ rows }: { rows: AnalysisRow[] }) {
   return (
-    <div className="mt-3 overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-foreground/40 text-left">
-            <th scope="col" className="sticky left-0 bg-background py-2 pr-3 font-medium whitespace-nowrap"><T m={{ ja: "指標", en: "Metric" }} /></th>
-            <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "自社", en: "Company" }} /></th>
-            <th scope="col" className="py-2 text-right font-medium whitespace-nowrap"><T m={{ ja: "業界の中央値", en: "Industry median" }} /></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key} className="border-b border-border/70 align-top">
-              <th scope="row" className="sticky left-0 max-w-[13rem] bg-background py-2 pr-3 text-left font-normal">
-                <RowTitle row={row} />
-              </th>
-              <td className="figures py-2 pr-3 text-right font-medium whitespace-nowrap">{formatValue(row, row.value)}</td>
-              <td className="figures py-2 text-right whitespace-nowrap">{row.industry ? formatValue(row, row.industry.median) : "—"}</td>
+    <>
+      <StackedRows
+        className="mt-1"
+        rows={rows.map((row) => ({
+          key: row.key,
+          title: <RowTitle row={row} />,
+          cells: [
+            { label: <T m={{ ja: "自社", en: "Company" }} />, value: formatValue(row, row.value), strong: true },
+            {
+              label: <T m={{ ja: "業界の中央値", en: "Industry median" }} />,
+              value: row.industry ? formatValue(row, row.industry.median) : "—",
+            },
+          ],
+        }))}
+      />
+      <div className="mt-3 hidden overflow-x-auto md:block print:block">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-foreground/40 text-left">
+              <th scope="col" className="sticky left-0 bg-background py-2 pr-3 font-medium whitespace-nowrap"><T m={{ ja: "指標", en: "Metric" }} /></th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "自社", en: "Company" }} /></th>
+              <th scope="col" className="py-2 text-right font-medium whitespace-nowrap"><T m={{ ja: "業界の中央値", en: "Industry median" }} /></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key} className="border-b border-border/70 align-top">
+                <th scope="row" className="sticky left-0 max-w-[13rem] bg-background py-2 pr-3 text-left font-normal">
+                  <RowTitle row={row} />
+                </th>
+                <td className="figures py-2 pr-3 text-right font-medium whitespace-nowrap">{formatValue(row, row.value)}</td>
+                <td className="figures py-2 text-right whitespace-nowrap">{row.industry ? formatValue(row, row.industry.median) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
 function DetailTable({ rows }: { rows: AnalysisRow[] }) {
   return (
-    <div className="mt-3 overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-foreground/40 text-left">
-            <th scope="col" className="sticky left-0 bg-background py-2 pr-3 font-medium whitespace-nowrap"><T m={{ ja: "指標", en: "Metric" }} /></th>
-            <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "自社", en: "Company" }} /></th>
-            <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "業界の中央値", en: "Industry median" }} /></th>
-            <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "四分位（第1〜第3）", en: "Quartiles (1st–3rd)" }} /></th>
-            <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "順位", en: "Rank" }} /></th>
-            <th scope="col" className="py-2 text-right font-medium whitespace-nowrap"><T m={{ ja: "パーセンタイル", en: "Percentile" }} /></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key} className="border-b border-border/70 align-top">
-              <th scope="row" className="sticky left-0 max-w-[13rem] bg-background py-2 pr-3 text-left font-normal">
-                <RowTitle row={row} />
-              </th>
-              <td className="figures py-2 pr-3 text-right font-medium whitespace-nowrap">{formatValue(row, row.value)}</td>
-              <td className="figures py-2 pr-3 text-right whitespace-nowrap">{row.industry ? formatValue(row, row.industry.median) : "—"}</td>
-              <td className="figures py-2 pr-3 text-right whitespace-nowrap">
-                {row.industry ? `${formatValue(row, row.industry.q1)} 〜 ${formatValue(row, row.industry.q3)}` : "—"}
-              </td>
-              <td className="figures py-2 pr-3 text-right whitespace-nowrap">
-                {row.industry ? `${row.industry.rank}位 / ${row.industry.members}社` : "—"}
-              </td>
-              <td className="figures py-2 text-right whitespace-nowrap">{row.industry ? row.industry.percentile : "—"}</td>
+    <>
+      <StackedRows
+        className="mt-1"
+        rows={rows.map((row) => ({
+          key: row.key,
+          title: <RowTitle row={row} />,
+          cells: [
+            { label: <T m={{ ja: "自社", en: "Company" }} />, value: formatValue(row, row.value), strong: true },
+            {
+              label: <T m={{ ja: "業界の中央値", en: "Industry median" }} />,
+              value: row.industry ? formatValue(row, row.industry.median) : "—",
+            },
+            {
+              label: <T m={{ ja: "四分位（第1〜第3）", en: "Quartiles (1st–3rd)" }} />,
+              value: row.industry ? `${formatValue(row, row.industry.q1)} 〜 ${formatValue(row, row.industry.q3)}` : "—",
+            },
+            {
+              label: <T m={{ ja: "順位", en: "Rank" }} />,
+              value: row.industry ? `${row.industry.rank}位 / ${row.industry.members}社` : "—",
+            },
+            {
+              label: <T m={{ ja: "パーセンタイル", en: "Percentile" }} />,
+              value: row.industry ? row.industry.percentile : "—",
+            },
+          ],
+        }))}
+      />
+      <div className="mt-3 hidden overflow-x-auto md:block print:block">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-foreground/40 text-left">
+              <th scope="col" className="sticky left-0 bg-background py-2 pr-3 font-medium whitespace-nowrap"><T m={{ ja: "指標", en: "Metric" }} /></th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "自社", en: "Company" }} /></th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "業界の中央値", en: "Industry median" }} /></th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "四分位（第1〜第3）", en: "Quartiles (1st–3rd)" }} /></th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap"><T m={{ ja: "順位", en: "Rank" }} /></th>
+              <th scope="col" className="py-2 text-right font-medium whitespace-nowrap"><T m={{ ja: "パーセンタイル", en: "Percentile" }} /></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key} className="border-b border-border/70 align-top">
+                <th scope="row" className="sticky left-0 max-w-[13rem] bg-background py-2 pr-3 text-left font-normal">
+                  <RowTitle row={row} />
+                </th>
+                <td className="figures py-2 pr-3 text-right font-medium whitespace-nowrap">{formatValue(row, row.value)}</td>
+                <td className="figures py-2 pr-3 text-right whitespace-nowrap">{row.industry ? formatValue(row, row.industry.median) : "—"}</td>
+                <td className="figures py-2 pr-3 text-right whitespace-nowrap">
+                  {row.industry ? `${formatValue(row, row.industry.q1)} 〜 ${formatValue(row, row.industry.q3)}` : "—"}
+                </td>
+                <td className="figures py-2 pr-3 text-right whitespace-nowrap">
+                  {row.industry ? `${row.industry.rank}位 / ${row.industry.members}社` : "—"}
+                </td>
+                <td className="figures py-2 text-right whitespace-nowrap">{row.industry ? row.industry.percentile : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -240,7 +285,7 @@ export function CompanyAnalysisSection({
           );
           return folded ? (
             <details key={p.id} open={openFolds || undefined} className="group rounded-xl border border-border bg-card px-4 py-3 sm:px-5">
-              <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
                 <span>
                   <span className="block font-serif text-base font-semibold"><L s={p.title} /></span>
                   <span className="mt-0.5 block text-sm leading-6 text-muted-foreground">{p.intro}</span>
@@ -280,7 +325,25 @@ export function CompanyAnalysisSection({
                 {p.series && (
                   <div className="mt-5">
                     <h4 className="font-serif text-base font-semibold"><L s={p.series.title} /></h4>
-                    <div className="mt-2 overflow-x-auto">
+                    <StackedRows
+                        layout="periods"
+                        className="mt-1"
+                        rows={[
+                          {
+                            key: "amount",
+                            title: <T m={{ ja: "金額（億円）", en: "Amount (¥100M)" }} />,
+                            cells: p.series.points.map((pt, i) => ({
+                              label: shortFiscalYear(pt.fiscalYear),
+                              value: formatOku(pt.value),
+                              strong: i === p.series!.points.length - 1,
+                            })),
+                          },
+                        ]}
+                      />
+                      <StackedOkuNote>
+                        <T m={{ ja: "金額は印字値を億円に丸めた表示です。正式な印字値はデスクトップ表示・印刷の表にあります。", en: "Amounts are printed values rounded to ¥100M. The exact printed values are in the desktop and print table." }} />
+                      </StackedOkuNote>
+                      <div className="mt-2 hidden overflow-x-auto md:block print:block">
                       <table className="border-collapse text-sm">
                         <tbody>
                           <tr className="border-b border-border/70">
@@ -306,7 +369,20 @@ export function CompanyAnalysisSection({
                     <p className="mt-1 text-sm text-muted-foreground">
                       <span data-l="ja"><L s={company.segmentRevenue.label} />の内訳は有価証券報告書の印字値、割合は計算値です。
                     </span><span data-l="en">The <L s={company.segmentRevenue.label} /> breakdown shows values as printed in the annual securities report; percentages are computed.</span></p>
-                    <table className="mt-2 w-full max-w-xl border-collapse text-sm">
+                    <StackedRows
+                        className="mt-1"
+                        rows={[...company.segmentRevenue.items]
+                          .sort((a, b) => b.amount - a.amount)
+                          .map((i) => ({
+                            key: i.businessId,
+                            title: businessNames.get(i.businessId) ?? i.businessId,
+                            cells: [
+                              { label: <T m={{ ja: "金額（印字値）", en: "Amount (printed)" }} />, value: <F s={formatYen(i.amount)} />, strong: true },
+                              { label: <T m={{ ja: "割合（計算値）", en: "Share (computed)" }} />, value: `${((i.amount / segmentTotal) * 100).toFixed(1)}%` },
+                            ],
+                          }))}
+                      />
+                      <table className="mt-2 hidden w-full max-w-xl border-collapse text-sm md:table print:table">
                       <tbody>
                         {[...company.segmentRevenue.items]
                           .sort((a, b) => b.amount - a.amount)
@@ -357,7 +433,7 @@ export function CompanyAnalysisSection({
         );
         return folded ? (
           <details open={openFolds || undefined} className="group mt-3 rounded-xl border border-border bg-card px-4 py-3 sm:px-5">
-            <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
               <span>
                 <span className="block font-serif text-base font-semibold"><T m={{ ja: "分布の全体像・推移・経済指標", en: "Full distribution, trends, and economic indicators" }} /></span>
                 <span className="mt-0.5 block text-sm leading-6 text-muted-foreground"><T m={{ ja: "5観点それぞれの四分位・順位・パーセンタイルと、5期の推移、業界に対応づけた公的統計。", en: "Quartiles, rank, and percentile for each of the 5 perspectives, the 5-fiscal-year trend, and official statistics matched to the industry." }} /></span>
