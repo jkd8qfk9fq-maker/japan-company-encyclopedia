@@ -7,6 +7,14 @@
  * → URLs under a business path (/business/ /service/ /products/ /brand/ and plurals) → each page's
  * og:title / og:description, stored verbatim as 公式サイト記載. og:image is never fetched or shown.
  *
+ * Stage 4 (business detail, JCE-274): the business/service/product pages themselves — index
+ * page linked from the top page, business-path URLs from the sitemap (shallow first), child
+ * links of the first page, and common-path probes only while fewer than three usable pages
+ * are in hand. Headings and body paragraphs are quoted verbatim (never summarised), capped
+ * at 6 pages, 6 headings and 4 paragraphs per page, ~420 characters per paragraph (cut with
+ * an explicit …), ~6,000 characters per company, duplicates removed within the company.
+ * Shown on a noindex /companies/<id>/business/ page, apart from the filing-verified sections.
+ *
  * Stage 3 (announcements): the site's own RSS/Atom feed when the top page advertises one, otherwise
  * date-adjacent headline links extracted from its IR/news page. Headline + date + link only — the
  * article body is never fetched, stored or shown. PR TIMES / @Press / TDnet are not used.
@@ -28,7 +36,7 @@
  * below 90% of the committed data — or a cache covering under 90% of websites.json — is refused
  * and nothing is written. The weekly wrapper is scripts/pipeline/official-site-weekly.mjs.
  *
- * Usage: node scripts/pipeline/official-site.mjs [--only brand|announcements|both]
+ * Usage: node scripts/pipeline/official-site.mjs [--only brand|announcements|business-detail|both]
  * [--ids id,id] [--limit N] [--concurrency 6] [--force] [--dry-run] [--force-write]
  * --force-write bypasses the shrink guard for an intentional rebuild; automation never uses it.
  * --dry-run crawls nothing and writes nothing: it regenerates from the cache in memory and
@@ -755,6 +763,209 @@ export function selectAnnouncements(
   return kept;
 }
 
+// ---------------------------------------------------------------------------
+// Stage 4: business detail (JCE-274). Pure helpers first, so tests can drive them.
+
+const BUSINESS_DETAIL_EXCLUDE = new Set([
+  ...CATALOG_EXCLUDE,
+  "investor", "investors", "stock", "shareholder", "governance", "history",
+  "message", "philosophy", "vision", "access", "map", "outline", "profile",
+  "overview", "recruiting", "careers", "terms", "event",
+]);
+const BUSINESS_INDEX_LABEL =
+  /事業(紹介|内容|案内|・サービス|とサービス|領域)?$|サービス(紹介|一覧)?$|製品(情報|紹介|一覧)?$|商品(情報|紹介|一覧)?$|ブランド(紹介|一覧)?$|business|services?|products?|brands?/i;
+const BUSINESS_BOILER =
+  /cookie|プライバシー|個人情報|利用規約|サイトマップ|お問い合わせ|採用|copyright|all rights reserved|javascript|ブラウザ|推奨環境/i;
+
+function pathSegments(url) {
+  try {
+    return new URL(url).pathname
+      .toLowerCase()
+      .split("/")
+      .filter(Boolean)
+      .map((seg) => seg.replace(/\.(html?|php|aspx?)$/, ""));
+  } catch {
+    return [];
+  }
+}
+
+export function isBusinessDetailUrl(url) {
+  const segments = pathSegments(url);
+  if (segments.some((seg) => BUSINESS_DETAIL_EXCLUDE.has(seg))) return false;
+  return segments.some((seg) => CATALOG_SEGMENTS.has(seg));
+}
+
+/**
+ * Headings (h1-h3) and body paragraphs (p/li/dd) of one official-site page, verbatim.
+ * Navigation, header, footer and aside are removed first; when the page has a main or
+ * article element only that is read. Paragraphs must be mostly Japanese and free of
+ * boilerplate; near-duplicates within the page are dropped. Pure.
+ */
+export function extractBusinessBody(html) {
+  const stripped = String(html ?? "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<header[\s\S]*?<\/header>/gi, " ")
+    .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+    .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
+    .replace(/<aside[\s\S]*?<\/aside>/gi, " ");
+  const main =
+    stripped.match(/<main[\s\S]*?<\/main>/i)?.[0] ??
+    stripped.match(/<article[\s\S]*?<\/article>/i)?.[0] ??
+    stripped;
+  const headings = [];
+  for (const match of main.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi)) {
+    const text = cleanText(match[2]);
+    if (text.length < 2 || text.length > 80) continue;
+    if (BUSINESS_BOILER.test(text) || headings.includes(text)) continue;
+    headings.push(text);
+  }
+  const paragraphs = [];
+  for (const match of main.matchAll(/<(?:p|li|dd)\b[^>]*>([\s\S]*?)<\/(?:p|li|dd)>/gi)) {
+    const text = cleanText(match[1]);
+    if (text.length < 40 || text.length > 2000) continue;
+    if (BUSINESS_BOILER.test(text)) continue;
+    const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
+    if (japanese / text.length < 0.3) continue;
+    if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
+    paragraphs.push(text);
+    if (paragraphs.length >= 6) break;
+  }
+  return { headings: headings.slice(0, 8), paragraphs };
+}
+
+/**
+ * Business-detail candidate URLs for one company, best first: business index links on
+ * the top page, other business-path links there, sitemap business paths shallow-first,
+ * then common-path probes (flagged, fetched only while usable pages are still few).
+ * Pure.
+ */
+export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
+  const base = new URL(baseUrl);
+  const topLinks = anchorsIn(topHtml, baseUrl).filter((a) => {
+    try {
+      return sameHost(new URL(a.url).hostname, base.hostname);
+    } catch {
+      return false;
+    }
+  });
+  const indexLinks = topLinks
+    .filter(
+      (a) =>
+        BUSINESS_INDEX_LABEL.test(a.text.trim()) &&
+        !pathSegments(a.url).some((seg) => BUSINESS_DETAIL_EXCLUDE.has(seg)),
+    )
+    .map((a) => a.url);
+  const topBusiness = topLinks.filter((a) => isBusinessDetailUrl(a.url)).map((a) => a.url);
+  const sitemapBusiness = (sitemapUrls ?? [])
+    .filter((u) => {
+      try {
+        return sameHost(new URL(u).hostname, base.hostname);
+      } catch {
+        return false;
+      }
+    })
+    .filter(isBusinessDetailUrl)
+    .sort((a, b) => pathSegments(a).length - pathSegments(b).length);
+  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/"].map(
+    (path) => new URL(path, baseUrl).href,
+  );
+  const candidates = [];
+  const seen = new Set();
+  const baseKey = baseUrl.replace(/\/$/, "");
+  for (const [url, probe] of [
+    ...indexLinks.map((u) => [u, false]),
+    ...topBusiness.map((u) => [u, false]),
+    ...sitemapBusiness.map((u) => [u, false]),
+    ...probes.map((u) => [u, true]),
+  ]) {
+    const key = url.replace(/\/$/, "");
+    if (seen.has(key) || key === baseKey) continue;
+    seen.add(key);
+    candidates.push({ url, probe });
+    if (candidates.length >= 14) break;
+  }
+  return candidates;
+}
+
+/** Child business links of an index page, to extend the candidate queue. Pure. */
+export function businessChildLinks(html, pageUrl) {
+  const base = new URL(pageUrl);
+  return anchorsIn(html, pageUrl)
+    .filter((a) => {
+      try {
+        return sameHost(new URL(a.url).hostname, base.hostname);
+      } catch {
+        return false;
+      }
+    })
+    .filter((a) => isBusinessDetailUrl(a.url) || BUSINESS_INDEX_LABEL.test(a.text.trim()))
+    .map((a) => a.url);
+}
+
+export const BUSINESS_DETAIL_LIMITS = {
+  pages: 6,
+  headings: 6,
+  paragraphs: 4,
+  paragraphChars: 420,
+  totalChars: 6000,
+  minPageChars: 120,
+};
+
+/**
+ * Apply the display caps to raw fetched pages: at most 6 pages, 6 headings and
+ * 4 paragraphs each, each paragraph cut at ~420 characters with an explicit …,
+ * ~6,000 characters per company, and paragraphs duplicated across the company's
+ * pages (index vs child) kept only once. A page needs 120+ characters of body.
+ * Text is otherwise verbatim — nothing is summarised or rewritten. Pure.
+ */
+export function normalizeBusinessDetail(pages) {
+  const kept = [];
+  const seenParagraphs = [];
+  const seenTitles = new Set();
+  let total = 0;
+  for (const page of pages ?? []) {
+    if (kept.length >= BUSINESS_DETAIL_LIMITS.pages) break;
+    if (!page?.url || !page?.title) continue;
+    const titleKey = page.title.toLowerCase();
+    if (seenTitles.has(titleKey)) continue;
+    const headings = [...new Set(page.headings ?? [])]
+      .filter((h) => h.length >= 2 && h.length <= 80)
+      .slice(0, BUSINESS_DETAIL_LIMITS.headings);
+    const paragraphs = [];
+    for (const raw of page.paragraphs ?? []) {
+      if (paragraphs.length >= BUSINESS_DETAIL_LIMITS.paragraphs) break;
+      const text = String(raw).trim();
+      if (text.length < 40) continue;
+      if (seenParagraphs.some((p) => p.includes(text) || text.includes(p))) continue;
+      const cut =
+        text.length > BUSINESS_DETAIL_LIMITS.paragraphChars
+          ? `${text.slice(0, BUSINESS_DETAIL_LIMITS.paragraphChars)}…`
+          : text;
+      if (total + cut.length > BUSINESS_DETAIL_LIMITS.totalChars && total >= 3000) break;
+      paragraphs.push(cut);
+      seenParagraphs.push(text);
+      total += cut.length;
+    }
+    if (paragraphs.join("").length < BUSINESS_DETAIL_LIMITS.minPageChars) {
+      // Roll back this page's paragraphs so a later page can still use them.
+      for (const p of paragraphs) {
+        const i = seenParagraphs.findIndex((seen) => seen.startsWith(p.replace(/…$/, "")));
+        if (i >= 0) seenParagraphs.splice(i, 1);
+        total -= p.length;
+      }
+      continue;
+    }
+    seenTitles.add(titleKey);
+    kept.push({ url: page.url, title: page.title, headings, paragraphs });
+    if (total >= BUSINESS_DETAIL_LIMITS.totalChars) break;
+  }
+  return kept;
+}
+
+
 function decodeBody(buffer, contentType) {
   if (buffer.length > 2 && buffer[0] === 0x1f && buffer[1] === 0x8b) {
     try {
@@ -915,11 +1126,12 @@ class CompanyCrawler {
     };
   }
 
-  async crawl() {
+  async crawl({ only = "both" } = {}) {
     const result = {
       brand: [],
       announcements: [],
       announcementSource: null,
+      businessDetail: [],
       requests: 0,
       note: null,
     };
@@ -955,7 +1167,15 @@ class CompanyCrawler {
     ];
     const visitedSitemaps = new Set();
     let childBudget = 6;
-    while (sitemapQueue.length > 0 && sitemapUrls.length === 0) {
+    const topBusinessLinks =
+      only === "business-detail"
+        ? businessDetailCandidates(top.text, baseUrl, []).filter((c) => !c.probe)
+        : [];
+    while (
+      sitemapQueue.length > 0 &&
+      sitemapUrls.length === 0 &&
+      topBusinessLinks.length === 0
+    ) {
       const sitemapUrl = sitemapQueue.shift();
       if (visitedSitemaps.has(sitemapUrl)) continue;
       visitedSitemaps.add(sitemapUrl);
@@ -991,10 +1211,17 @@ class CompanyCrawler {
       sitemapUrls: sitemapUrls.length,
       candidates: candidates.length,
     };
+    // Pages fetched for the brand catalog are reused by stage 4 (same host, same
+    // crawl) instead of being requested twice.
+    const fetchedPages = new Map();
     const seenTitles = new Set();
-    for (const candidate of candidates) {
+    for (const candidate of only === "business-detail" ? [] : candidates) {
       if (result.brand.length >= 9) break;
-      const page = await this.fetchText(candidate.url, 384_000);
+      const page = await this.fetchText(candidate.url, 800_000);
+      if (page) {
+        fetchedPages.set(candidate.url.replace(/\/$/, ""), page);
+        fetchedPages.set(page.finalUrl.replace(/\/$/, ""), page);
+      }
       if (!page) continue;
       if (!sameHost(new URL(page.finalUrl).hostname, this.site.hostname))
         continue;
@@ -1014,7 +1241,7 @@ class CompanyCrawler {
 
     // Stage 3: own feed first, IR/news page extraction otherwise.
     const today = new Date().toISOString().slice(0, 10);
-    const advertised = feedLinks(top.text, baseUrl);
+    const advertised = only === "business-detail" ? [] : feedLinks(top.text, baseUrl);
     if (advertised.length === 0 && /wp-content|wp-includes/.test(top.text))
       advertised.push(new URL("/feed/", baseUrl).href);
     for (const feedUrl of advertised.slice(0, 2)) {
@@ -1030,7 +1257,7 @@ class CompanyCrawler {
         break;
       }
     }
-    if (result.announcements.length === 0) {
+    if (result.announcements.length === 0 && only !== "business-detail") {
       for (const irUrl of irCandidates(top.text, baseUrl).slice(0, 2)) {
         const page = await this.fetchText(irUrl);
         if (!page) continue;
@@ -1044,6 +1271,47 @@ class CompanyCrawler {
           break;
         }
       }
+    }
+
+    // Stage 4 (JCE-274): business detail pages, quoted verbatim. Runs last so a
+    // block here cannot take the brand/announcement layers down with it.
+    if (only === "both" || only === "business-detail") {
+      const queue = businessDetailCandidates(top.text, baseUrl, sitemapUrls);
+      const queued = new Set(queue.map((c) => c.url.replace(/\/$/, "")));
+      const rawPages = [];
+      let expandedChildren = false;
+      let attempts = 0;
+      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 9; i += 1) {
+        attempts += 1;
+        const candidate = queue[i];
+        const usableSoFar = rawPages.filter(
+          (page) => page.paragraphs.join("").length >= BUSINESS_DETAIL_LIMITS.minPageChars,
+        ).length;
+        if (candidate.probe && usableSoFar >= 3) continue;
+        const page =
+          fetchedPages.get(candidate.url.replace(/\/$/, "")) ??
+          (await this.fetchText(candidate.url, 800_000));
+        if (!page) continue;
+        if (!sameHost(new URL(page.finalUrl).hostname, this.site.hostname)) continue;
+        const ogp = parseOgp(page.text);
+        const { headings, paragraphs } = extractBusinessBody(page.text);
+        const title =
+          ogp.title && ogp.title.length >= 3 && ogp.title.length <= 80
+            ? ogp.title
+            : (headings[0] ?? ogp.title);
+        if (!title) continue;
+        rawPages.push({ url: page.finalUrl, title, headings, paragraphs });
+        if (!expandedChildren) {
+          expandedChildren = true;
+          for (const childUrl of businessChildLinks(page.text, page.finalUrl)) {
+            const key = childUrl.replace(/\/$/, "");
+            if (queued.has(key) || queue.length >= 18) continue;
+            queued.add(key);
+            queue.push({ url: childUrl, probe: false });
+          }
+        }
+      }
+      result.businessDetail = normalizeBusinessDetail(rawPages);
     }
 
     result.requests = this.requests;
@@ -1082,6 +1350,8 @@ const brandItems = (companies) =>
   Object.values(companies).reduce((n, list) => n + list.length, 0);
 const announcementItems = (companies) =>
   Object.values(companies).reduce((n, entry) => n + entry.items.length, 0);
+const businessItems = (companies) =>
+  Object.values(companies).reduce((n, entry) => n + entry.pages.length, 0);
 
 function layerSummary(before, after, countItems) {
   return {
@@ -1104,15 +1374,24 @@ function layerSummary(before, after, countItems) {
  * `force` — a weekly refresh moves these counts by a few percent at most, so a collapse
  * means the crawl or the cache misbehaved and the committed data stays as it was.
  */
+/**
+ * @param {any} previousBrand
+ * @param {any} previousAnnouncements
+ * @param {any} brandCompanies
+ * @param {any} announcementCompanies
+ * @param {{ force?: boolean, previousBusiness?: any, businessCompanies?: any }} [options]
+ */
 export function planOfficialSiteUpdate(
   previousBrand,
   previousAnnouncements,
   brandCompanies,
   announcementCompanies,
-  { force = false } = {},
+  { force = false, previousBusiness = null, businessCompanies = null } = {},
 ) {
   const beforeBrand = previousBrand?.companies ?? {};
   const beforeAnnouncements = previousAnnouncements?.companies ?? {};
+  const beforeBusiness = previousBusiness?.companies ?? {};
+  const afterBusiness = businessCompanies ?? beforeBusiness;
   const summary = {
     changed: false,
     brand: layerSummary(beforeBrand, brandCompanies, brandItems),
@@ -1121,19 +1400,28 @@ export function planOfficialSiteUpdate(
       announcementCompanies,
       announcementItems,
     ),
+    businessDetail: layerSummary(beforeBusiness, afterBusiness, businessItems),
   };
   const brandChanged = !sameContent(beforeBrand, brandCompanies);
   const announcementsChanged = !sameContent(
     beforeAnnouncements,
     announcementCompanies,
   );
-  if (!brandChanged && !announcementsChanged) {
-    return { ...summary, refused: null, writeBrand: false, writeAnnouncements: false };
+  const businessChanged = !sameContent(beforeBusiness, afterBusiness);
+  if (!brandChanged && !announcementsChanged && !businessChanged) {
+    return {
+      ...summary,
+      refused: null,
+      writeBrand: false,
+      writeAnnouncements: false,
+      writeBusiness: false,
+    };
   }
   if (!force) {
     for (const [name, layer] of [
       ["brand-catalog", summary.brand],
       ["announcements", summary.announcements],
+      ["business-detail", summary.businessDetail],
     ]) {
       if (layer.companiesBefore > 0 && layer.companies < layer.companiesBefore * 0.9) {
         return {
@@ -1141,6 +1429,7 @@ export function planOfficialSiteUpdate(
           refused: `${name} companies ${layer.companiesBefore} -> ${layer.companies}`,
           writeBrand: false,
           writeAnnouncements: false,
+          writeBusiness: false,
         };
       }
       if (layer.itemsBefore > 0 && layer.items < layer.itemsBefore * 0.9) {
@@ -1149,6 +1438,7 @@ export function planOfficialSiteUpdate(
           refused: `${name} items ${layer.itemsBefore} -> ${layer.items}`,
           writeBrand: false,
           writeAnnouncements: false,
+          writeBusiness: false,
         };
       }
     }
@@ -1159,6 +1449,7 @@ export function planOfficialSiteUpdate(
     refused: null,
     writeBrand: brandChanged,
     writeAnnouncements: announcementsChanged,
+    writeBusiness: businessChanged,
   };
 }
 
@@ -1169,7 +1460,11 @@ export function planOfficialSiteUpdate(
  */
 export function shouldPreserveCache(existing, result) {
   if (!existing || !result?.note) return false;
-  return (existing.brand?.length ?? 0) > 0 || (existing.announcements?.length ?? 0) > 0;
+  return (
+    (existing.brand?.length ?? 0) > 0 ||
+    (existing.announcements?.length ?? 0) > 0 ||
+    (existing.businessDetail?.length ?? 0) > 0
+  );
 }
 
 function readJsonIfExists(path) {
@@ -1223,12 +1518,13 @@ async function main() {
         const existing = readJsonIfExists(cachePath);
         let result;
         try {
-          result = await new CompanyCrawler(entry.url).crawl();
+          result = await new CompanyCrawler(entry.url).crawl({ only });
         } catch (error) {
           result = {
             brand: [],
             announcements: [],
             announcementSource: null,
+            businessDetail: [],
             requests: 0,
             note: String(error).slice(0, 120),
           };
@@ -1237,6 +1533,19 @@ async function main() {
         if (result.note === "blocked") blocked += 1;
         if (shouldPreserveCache(existing, result)) {
           preserved += 1;
+        } else if (only === "business-detail" && existing) {
+          // A business-only crawl must not erase the brand/announcement layers
+          // an earlier full crawl put in this cache entry.
+          writeFileSync(
+            cachePath,
+            JSON.stringify({
+              ...existing,
+              businessDetail: result.businessDetail,
+              businessFetchedAt: todayJst(),
+              requests: result.requests,
+              note: result.note,
+            }),
+          );
         } else {
           writeFileSync(
             cachePath,
@@ -1244,6 +1553,7 @@ async function main() {
               id: entry.id,
               url: entry.url,
               fetchedAt: todayJst(),
+              businessFetchedAt: todayJst(),
               ...result,
             }),
           );
@@ -1262,6 +1572,7 @@ async function main() {
   const cacheFiles = readdirSync(CACHE_DIR).filter((f) => f.endsWith(".json"));
   const brandCompanies = {};
   const announcementCompanies = {};
+  const businessCompanies = {};
   let rssCount = 0;
   let irCount = 0;
   let cacheCovered = 0;
@@ -1279,18 +1590,38 @@ async function main() {
       if (cached.announcementSource === "rss") rssCount += 1;
       else irCount += 1;
     }
+    const businessPages = normalizeBusinessDetail(cached.businessDetail ?? []);
+    if (businessPages.length >= 1) {
+      businessCompanies[cached.id] = {
+        fetchedAt: cached.businessFetchedAt ?? cached.fetchedAt,
+        pages: businessPages,
+      };
+    }
   }
 
   const brandPath = join(process.cwd(), "src/data/brand-catalog.json");
   const announcementsPath = join(process.cwd(), "src/data/announcements.json");
+  const businessPath = join(process.cwd(), "src/data/business-detail.json");
   const previousBrand = readJsonIfExists(brandPath);
   const previousAnnouncements = readJsonIfExists(announcementsPath);
+  const previousBusiness = readJsonIfExists(businessPath);
   const plan = planOfficialSiteUpdate(
-    only === "announcements" ? { companies: brandCompanies } : previousBrand,
-    only === "brand" ? { companies: announcementCompanies } : previousAnnouncements,
+    only !== "both" && only !== "brand"
+      ? { companies: brandCompanies }
+      : previousBrand,
+    only !== "both" && only !== "announcements"
+      ? { companies: announcementCompanies }
+      : previousAnnouncements,
     brandCompanies,
     announcementCompanies,
-    { force: process.argv.includes("--force-write") },
+    {
+      force: process.argv.includes("--force-write"),
+      previousBusiness:
+        only !== "both" && only !== "business-detail"
+          ? { companies: businessCompanies }
+          : previousBusiness,
+      businessCompanies,
+    },
   );
   let refused = plan.refused;
   if (!refused && cacheCovered < websiteIds.size * 0.9) {
@@ -1302,7 +1633,7 @@ async function main() {
     refused = `blocked ${blocked}/${crawled} crawled companies (egress rate limit suspected)`;
   }
 
-  const { writeBrand, writeAnnouncements, ...summary } = plan;
+  const { writeBrand, writeAnnouncements, writeBusiness, ...summary } = plan;
   console.log(
     JSON.stringify({
       ...summary,
@@ -1328,12 +1659,12 @@ async function main() {
     console.error(
       dryRun
         ? "dry-run: nothing crawled, nothing written"
-        : "unchanged: brand-catalog.json and announcements.json not rewritten",
+        : "unchanged: official-site data files not rewritten",
     );
     return;
   }
   const today = todayJst();
-  if (writeBrand && only !== "announcements") {
+  if (writeBrand && (only === "both" || only === "brand")) {
     writeJsonAtomic(brandPath, {
       source:
         "各社の公式サイト（sitemap.xmlと各ページのOGP）。公式サイト記載であり、日本企業百科事典による検証は行っていない",
@@ -1341,7 +1672,7 @@ async function main() {
       companies: brandCompanies,
     });
   }
-  if (writeAnnouncements && only !== "brand") {
+  if (writeAnnouncements && (only === "both" || only === "announcements")) {
     writeJsonAtomic(announcementsPath, {
       source:
         "各社の公式サイト（自社RSSまたはIR・ニュースページ）。見出し・日付・リンクのみで、本文は取得していない。日本企業百科事典による検証は行っていない",
@@ -1349,9 +1680,18 @@ async function main() {
       companies: announcementCompanies,
     });
   }
+  if (writeBusiness && (only === "both" || only === "business-detail")) {
+    writeJsonAtomic(businessPath, {
+      source:
+        "各社の公式サイト（事業・サービス・製品ページ）。見出しと本文段落は公式サイトの記載のままの引用で、日本企業百科事典による検証は行っていない",
+      generatedAt: today,
+      companies: businessCompanies,
+    });
+  }
   console.error(
     `wrote brand-catalog: ${Object.keys(brandCompanies).length} companies, ` +
-      `announcements: ${Object.keys(announcementCompanies).length} companies (rss ${rssCount}, ir-page ${irCount})`,
+      `announcements: ${Object.keys(announcementCompanies).length} companies (rss ${rssCount}, ir-page ${irCount}), ` +
+      `business-detail: ${Object.keys(businessCompanies).length} companies`,
   );
 }
 

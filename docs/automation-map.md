@@ -18,7 +18,7 @@
 | 財務諸表詳細（明細）の追随 | **条件待ち** | `statement-details.mjs --bulk`（キャッシュ専用）実装済み、定期実行なし | 手動トランシェ（Step 3）以来 | 同じく JCE-106 追加2。明細保有 2,454/3,970社 |
 | 経済指標スナップショット | **条件待ち** | 取得2本＋検証ゲート実装済み、定期実行なし | updatedAt 最新 2026-11-24（FRED側 11-21） | `docs/jce-121-workflow-addition.md` の Web UI 貼り付けで週次化 |
 | 開示タイムライン | 自動 | 週次 月曜08:00 Hatch cron `jce-disclosure-timeline-weekly` | generatedAt 2026-12-07（3,704社） | 次回 12-14。安全弁90%・冪等・429停止（JCE-226） |
-| 企業発表タイムライン／ブランドカタログ | 自動（JCE-270、PR #337） | 週次再クロール 火曜09:00 cron `jce-official-site-weekly`、差分時のみPR | generatedAt 2026-12-11（発表520社・ブランド254社） | 本監査の対象外。鮮度判定には含めた |
+| 企業発表タイムライン／ブランドカタログ／事業詳細 | 自動（JCE-270、PR #337／JCE-274） | 週次再クロール 火曜09:00 cron `jce-official-site-weekly`、差分時のみPR | generatedAt 2026-12-11（発表520社・ブランド254社）、事業詳細は2026-12-12初回取得 | 本監査の対象外。鮮度判定には含めた。事業詳細は表示中毎週＋非表示4分割ローテーションで継続取得 |
 | 登録キュー138件の前段 | 自動（JCE-271、`queue-prep.py`＋hook `jce-queue-prep` 6時間） | EDINET watcher 日次07:40 が検知・キュー追記、前段は突合・分類のみ（承認・公開なし） | 2026-12-10、キュー138行 | 本文生成・承認は人（設計どおり） |
 | 人的資本レイヤー | 半自動→本監査で月次化可能に | 新規有報分は refresh が entry の workforce に直接入れる。既存層 `human-capital.json` は `backfill-human-capital.mjs --stale-only`（本監査で追加）で月次読み直し | generatedAt 2026-12-09、stale 9社（無行7＋訂正で docId 変化2） | 全社再実行（数十分）不要。90%安全弁つき |
 | 本社所在地 | 手動 | EDINETコードリストを人がダウンロード→`sync-headquarters.mjs --file` | downloadedAt 2026-11-02（39日、上限45日） | 利用規約上ダウンロードは運営者手順（sync-listing と同じ）。月次 |

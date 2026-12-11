@@ -1,0 +1,259 @@
+import { describe, expect, it } from "vitest";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  businessDetailCandidates,
+  extractBusinessBody,
+  isBusinessDetailUrl,
+  normalizeBusinessDetail,
+  planOfficialSiteUpdate,
+  shouldPreserveCache,
+} from "../scripts/pipeline/official-site.mjs";
+import { selectWeeklyIds } from "../scripts/pipeline/official-site-weekly.mjs";
+import businessDetailJson from "@/data/business-detail.json";
+import { businessDetailSchema, parseContent } from "@/lib/content/schemas";
+import { businessIconFor } from "@/components/company/business-detail";
+
+/**
+ * 事業の詳細（公式サイト）(JCE-274): business pages quoted verbatim from the
+ * company's own website, capped and deduplicated, kept apart from the
+ * filing-verified sections. The pure helpers keep navigation, boilerplate
+ * and other companies' pages out; the committed layer stays attached to
+ * real entries within the display caps.
+ */
+
+const para = (n: number, chars = 200) =>
+  `事業${n}の説明です。` + "あ".repeat(Math.max(0, chars - 10));
+
+describe("extractBusinessBody", () => {
+  it("reads headings and paragraphs from main, dropping nav, footer and boilerplate", () => {
+    const html =
+      "<header><h1>ヘッダー見出し</h1></header><nav><p>" +
+      para(0) +
+      "</p></nav><main><h1>物流カンパニー</h1><h2>倉庫事業</h2><p>" +
+      para(1) +
+      "</p><p>Cookieの利用について同意する場合はこちらをご覧ください。詳しくはプライバシーポリシーを確認してください。</p><p>短い文。</p></main><footer><p>" +
+      para(2) +
+      "</p></footer>";
+    const { headings, paragraphs } = extractBusinessBody(html);
+    expect(headings).toEqual(["物流カンパニー", "倉庫事業"]);
+    expect(paragraphs).toHaveLength(1);
+    expect(paragraphs[0]).toContain("事業1の説明です");
+  });
+
+  it("drops paragraphs that are mostly not Japanese", () => {
+    const html =
+      "<main><h1>Business</h1><p>" +
+      "This paragraph is written entirely in English and carries no Japanese text at all, so it is not quoted.".repeat(2) +
+      "</p></main>";
+    expect(extractBusinessBody(html).paragraphs).toEqual([]);
+  });
+});
+
+describe("businessDetailCandidates / isBusinessDetailUrl", () => {
+  it("prefers top-page index links, then sitemap business paths, then probes", () => {
+    const top =
+      '<a href="/business/">事業紹介</a><a href="/ir/">IR情報</a><a href="/company/">会社情報</a>';
+    const candidates = businessDetailCandidates(top, "https://example.co.jp/", [
+      "https://example.co.jp/business/logistics/",
+      "https://example.co.jp/news/2026/release/",
+      "https://other.example.com/business/x/",
+      "https://example.co.jp/en/business/global/",
+    ]);
+    expect(candidates[0]).toEqual({ url: "https://example.co.jp/business/", probe: false });
+    expect(candidates.map((c: { url: string }) => c.url)).toContain(
+      "https://example.co.jp/business/logistics/",
+    );
+    expect(candidates.map((c: { url: string }) => c.url)).not.toContain(
+      "https://example.co.jp/news/2026/release/",
+    );
+    expect(candidates.some((c: { probe: boolean }) => c.probe)).toBe(true);
+  });
+
+  it("rejects IR, recruiting and English paths", () => {
+    expect(isBusinessDetailUrl("https://example.co.jp/business/food/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/ir/business/")).toBe(false);
+    expect(isBusinessDetailUrl("https://example.co.jp/en/products/x/")).toBe(false);
+    expect(isBusinessDetailUrl("https://example.co.jp/company/outline/")).toBe(false);
+  });
+});
+
+describe("normalizeBusinessDetail", () => {
+  it("caps pages, headings, paragraphs and paragraph length, and dedupes within the company", () => {
+    const shared = para(99, 300);
+    const pages = Array.from({ length: 8 }, (_, i) => ({
+      url: `https://example.co.jp/business/${i}/`,
+      title: `事業${i}`,
+      headings: Array.from({ length: 9 }, (_, j) => `見出し${j}`),
+      paragraphs: [shared, para(i, 900), para(100 + i), para(200 + i), para(300 + i)],
+    }));
+    const kept = normalizeBusinessDetail(pages);
+    expect(kept.length).toBeLessThanOrEqual(6);
+    for (const page of kept) {
+      expect(page.headings.length).toBeLessThanOrEqual(6);
+      expect(page.paragraphs.length).toBeLessThanOrEqual(4);
+      for (const p of page.paragraphs) expect(p.length).toBeLessThanOrEqual(421);
+    }
+    const all = kept.flatMap((p: { paragraphs: string[] }) => p.paragraphs);
+    expect(all.filter((p: string) => p === shared)).toHaveLength(1);
+    expect(all.some((p: string) => p.endsWith("…"))).toBe(true);
+    expect(all.join("").length).toBeLessThanOrEqual(6000 + 421);
+  });
+
+  it("drops pages with too little body and repeated titles", () => {
+    const kept = normalizeBusinessDetail([
+      { url: "https://example.co.jp/business/a/", title: "薄い事業", headings: [], paragraphs: [para(1, 60)] },
+      { url: "https://example.co.jp/business/b/", title: "厚い事業", headings: [], paragraphs: [para(2, 300)] },
+      { url: "https://example.co.jp/business/c/", title: "厚い事業", headings: [], paragraphs: [para(3, 300)] },
+    ]);
+    expect(kept.map((p: { title: string }) => p.title)).toEqual(["厚い事業"]);
+  });
+});
+
+describe("planOfficialSiteUpdate with the business layer", () => {
+  const businessOf = (ids: string[]) => ({
+    companies: Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          fetchedAt: "2026-12-12",
+          pages: [{ url: `https://${id}.example/business/`, title: id, headings: [], paragraphs: [para(1)] }],
+        },
+      ]),
+    ),
+  });
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `company-${i}`);
+
+  it("refuses a collapse of the business layer and writes nothing", () => {
+    const plan = planOfficialSiteUpdate(
+      { companies: {} },
+      { companies: {} },
+      {},
+      {},
+      { previousBusiness: businessOf(ids(100)), businessCompanies: businessOf(ids(50)).companies },
+    );
+    expect(plan.refused).toContain("business-detail companies 100 -> 50");
+    expect(plan.writeBusiness).toBe(false);
+  });
+
+  it("writes only the business layer when only it changed", () => {
+    const plan = planOfficialSiteUpdate(
+      { companies: {} },
+      { companies: {} },
+      {},
+      {},
+      { previousBusiness: businessOf(ids(10)), businessCompanies: businessOf(ids(11)).companies },
+    );
+    expect(plan.changed).toBe(true);
+    expect(plan.writeBusiness).toBe(true);
+    expect(plan.writeBrand).toBe(false);
+    expect(plan.writeAnnouncements).toBe(false);
+  });
+
+  it("preserves a cache entry holding only business detail on a blocked refresh", () => {
+    expect(
+      shouldPreserveCache(
+        { brand: [], announcements: [], businessDetail: [{}] },
+        { note: "blocked" },
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("selectWeeklyIds with business detail", () => {
+  it("refreshes business-displayed companies weekly", () => {
+    const websiteIds = Array.from({ length: 40 }, (_, i) => `company-${i}`);
+    const selection = selectWeeklyIds({
+      websiteIds,
+      brandIds: [],
+      announcementIds: [],
+      businessIds: ["company-39"],
+      cachedIds: new Set(websiteIds),
+      shard: 0,
+      shards: 4,
+    });
+    expect(selection.ids).toContain("company-39");
+    expect(selection.displayed).toBe(1);
+  });
+});
+
+describe("businessIconFor", () => {
+  it("matches generic line icons mechanically from the business name", () => {
+    expect(businessIconFor("物流カンパニー")).not.toBe(businessIconFor("食品カンパニー"));
+    expect(businessIconFor("情報カンパニー")).not.toBe(businessIconFor("不動産カンパニー"));
+    // No keyword match falls back to the same generic mark.
+    expect(businessIconFor("KSG-14")).toBe(businessIconFor("事業紹介"));
+  });
+});
+
+describe("src/data/business-detail.json", () => {
+  const data = parseContent(businessDetailSchema, businessDetailJson, "src/data/business-detail.json");
+  const knownIds = new Set(
+    readdirSync(join(process.cwd(), "src", "data", "companies"))
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => f.slice(0, -5)),
+  );
+
+  it("attaches pages only to registered companies, within the JCE-274 caps, no repeated page or paragraph", () => {
+    for (const [companyId, entry] of Object.entries(data.companies)) {
+      expect(knownIds.has(companyId), companyId).toBe(true);
+      expect(entry.pages.length).toBeGreaterThanOrEqual(1);
+      expect(entry.pages.length).toBeLessThanOrEqual(6);
+      expect(new Set(entry.pages.map((p) => p.url)).size).toBe(entry.pages.length);
+      const paragraphs = entry.pages.flatMap((p) => p.paragraphs);
+      expect(new Set(paragraphs).size).toBe(paragraphs.length);
+      expect(paragraphs.join("").length).toBeLessThanOrEqual(6000 + 421);
+      for (const page of entry.pages) {
+        expect(page.headings.length).toBeLessThanOrEqual(6);
+        expect(page.paragraphs.length).toBeLessThanOrEqual(4);
+        expect(page.paragraphs.join("").length).toBeGreaterThanOrEqual(120);
+        for (const p of page.paragraphs) expect(p.length).toBeLessThanOrEqual(421);
+      }
+    }
+  });
+});
+
+describe("business detail rendering", () => {
+  it("band shows tiles, the unverified notice and the way in; cards quote with source and date", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { BusinessDetailBand, BusinessDetailCards, BusinessDetailNotice } = await import(
+      "@/components/company/business-detail"
+    );
+    const detail = {
+      fetchedAt: "2026-12-12",
+      pages: [
+        {
+          url: "https://example.co.jp/business/logistics/",
+          title: "物流カンパニー",
+          headings: ["物流カンパニー", "倉庫事業"],
+          paragraphs: [para(1, 300)],
+        },
+      ],
+    };
+    const band = renderToStaticMarkup(
+      createElement(BusinessDetailBand, {
+        companyId: "example",
+        companyName: "サンプル",
+        detail,
+      }),
+    );
+    expect(band).toContain("物流カンパニー");
+    expect(band).toContain("倉庫事業");
+    expect(band).toContain("検証は行っていません");
+    expect(band).toContain('href="/companies/example/business"');
+    expect(band).toContain("事業の詳細を見る（1件）");
+
+    const cards = renderToStaticMarkup(createElement(BusinessDetailCards, { detail }));
+    expect(cards).toContain("01");
+    expect(cards).toContain("事業1の説明です");
+    expect(cards).toContain("https://example.co.jp/business/logistics/");
+    expect(cards).toContain("公式サイトで詳しく見る");
+
+    const notice = renderToStaticMarkup(
+      createElement(BusinessDetailNotice, { companyName: "サンプル" }),
+    );
+    expect(notice).toContain("公式サイトに記載された内容の引用です");
+    expect(notice).toContain("有価証券報告書の数値とは分けて読んでください");
+  });
+});
