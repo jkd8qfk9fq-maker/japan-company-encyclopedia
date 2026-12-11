@@ -4019,3 +4019,16 @@ JCE-267 で再開した robots.txt 修正後の公式サイト再巡回（公式
 **実測（dry-run、2026-12-11）**: 既存データとの不整合（ブランド254→251社、見出し9社変更）を発見したが、本PRではデータ変更を含めない。初回実実行のPRで差分として扱い、人の確認を経て反映する。
 
 **やらないこと**: 検証ゲートの緩和、学習β計測条件・価格・無料有料境界の変更、GitHub Actions workflow の追加（運営者の Web UI 操作が要るため別途判断）。
+
+## JCE-271 — 2026-12-11: 新規有報キューの前段自動化は「突合・分類・候補生成」までとし、承認・公開はしない
+
+運営者指示「できるところまで自動化の開発で進めたい」による。EDINET watcher のキュー（update-candidate / amendment-* / new-company / needs-operator-review、2026-12-11 時点138件）は、既存レーン（refresh-financials 日次、amendment-audit + apply-amendments-auto、intake/register-figures）が抽出・検証・適用判定を既に担う。欠けていたのはキュー×エントリー×レーンrun記録の突合と保留理由の機械分類だった。決めること:
+
+1. 前段自動化 `scripts/pipeline/queue-prep.py`（決定論・オフライン・読取専用）はキューをエントリーとレーンrun記録に突合し、ready-for-review / ready-for-auto-dryrun / grouped-chain / pending-lane / ready-for-intake-prep / hold（理由クラス付き: restatement / irregular-period / accounting-standard-mix / basis-note-needed / verify-label-mismatch / extractor-no-element / schema-integrity / stale-queue-state / entry-missing）に機械分類して、公開候補リストと会社単位のバッチ充足判定を生成するに留める。
+2. 数字はエントリー済み検証値のコピーのみで新規に作らず、`src/data` へ書かない。EDINET呼び出しなし（429リスクなし）。検証ゲートは緩めない。
+3. **承認・公開はしない。全社がレビュー段階にそろうまで承認・公開バッチは行わない**（運営者ルール維持）。保留の解消（遡及修正・変則決算・ラベル不一致等）は人の作業とし、前段は理由を明示して残す。
+4. 定期実行は agent cron ではなく hook（`jce-queue-prep`、6時間ポーリング、分類カウント変化時のみ起床）。repoパスは main 追随チェックアウトを既定とする。
+
+**実測（dry-run、138件、origin/main cb7e051ca 時点）**: ready-for-review 82、ready-for-auto-dryrun 30、grouped-chain 2、pending-lane 6、ready-for-intake-prep 3、hold 15。会社単位では134社中レビュー可能80社・blocked 54社で**バッチ条件は未充足**。再実行で出力ハッシュ一致（冪等）を確認。
+
+**やらないこと**: 承認・公開・PR作成の自動化、apply-amendments-auto の日次workflow接続（Step4実証終了後、workflow追加は運営者の Web UI 操作）、学習β計測条件・価格・無料有料境界の変更。
