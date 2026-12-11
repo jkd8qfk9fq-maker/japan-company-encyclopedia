@@ -6,6 +6,7 @@ import { formatYen } from "@/lib/utils/format";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import { StackedRows } from "./stacked-rows";
 
 /**
  * The change-point switch of the performance chapter (JCE-205): the reader picks one earlier year of the
@@ -56,7 +57,7 @@ export function ReportChangeTracker({ options }: { options: PeriodComparison[] }
             type="button"
             aria-pressed={o.basePeriodEnd === current.basePeriodEnd}
             onClick={() => setSelected(o.basePeriodEnd)}
-            className={`rounded-full border px-3 py-1.5 text-sm whitespace-nowrap ${o.basePeriodEnd === current.basePeriodEnd ? "border-transparent bg-navy font-medium text-white" : "border-border hover:bg-muted"}`}
+            className={`inline-flex min-h-11 items-center rounded-full border px-3 py-1.5 text-sm whitespace-nowrap ${o.basePeriodEnd === current.basePeriodEnd ? "border-transparent bg-navy font-medium text-white" : "border-border hover:bg-muted"}`}
           >
             <F s={o.baseFiscalYear} />
             <span className="ml-1.5 text-xs opacity-75">
@@ -66,7 +67,7 @@ export function ReportChangeTracker({ options }: { options: PeriodComparison[] }
           </button>
         ))}
       </div>
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-4 hidden overflow-x-auto md:block print:block">
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">
             <T m={{ ja: "選んだ期と最新期の比較（差と変化率は計算値）", en: "Comparison of the selected year and the latest year (differences and change rates are computed values)" }} />
@@ -97,8 +98,43 @@ export function ReportChangeTracker({ options }: { options: PeriodComparison[] }
           </tbody>
         </table>
       </div>
+      <StackedRows
+        layout="triple"
+        className="mt-2"
+        rows={current.rows.map((row) => ({
+          key: row.key,
+          title: <L s={row.label} />,
+          cells: [
+            { label: <F s={current.baseFiscalYear} />, value: valueText(row, row.baseValue) },
+            {
+              label: (
+                <>
+                  <F s={current.latestFiscalYear} />
+                  <T m={{ ja: "（最新）", en: " (latest)" }} />
+                </>
+              ),
+              value: valueText(row, row.latestValue),
+              strong: true,
+            },
+            {
+              label: <T m={{ ja: "差・変化率（計算値）", en: "Difference / change (computed)" }} />,
+              value: (
+                <>
+                  {diffText(row)}
+                  {row.kind === "ratio" && row.diff !== null && <span className="text-xs text-muted-foreground"> <T m={{ ja: "ポイント", en: "pts" }} /></span>}
+                  {row.kind === "people" && row.diff !== null && <span className="text-xs text-muted-foreground"> <T m={{ ja: "人", en: "" }} /></span>}
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {row.changeRate === null ? "—" : signedPercentChange(row.changeRate)}
+                  </span>
+                </>
+              ),
+              strong: true,
+            },
+          ],
+        }))}
+      />
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
-        <T m={{ ja: "「—」は、印字値がないか、会計基準や売上の範囲が最新期と異なるため差を計算していない項目です。比率の差はポイントで示します。表は横にスクロールできます。", en: "\"—\" marks an item with no printed value, or whose difference is not computed because the accounting standard or revenue scope differs from the latest year. Differences of ratios are shown in points. The table scrolls horizontally." }} />
+        <T m={{ ja: "「—」は、印字値がないか、会計基準や売上の範囲が最新期と異なるため差を計算していない項目です。比率の差はポイントで示します。", en: "\"—\" marks an item with no printed value, or whose difference is not computed because the accounting standard or revenue scope differs from the latest year. Differences of ratios are shown in points." }} />
       </p>
     </div>
   );

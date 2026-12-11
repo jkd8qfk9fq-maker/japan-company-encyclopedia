@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode} from "r
 import { currentSectionIndex} from "@/lib/scrollspy";
 import { FavoriteButton} from "@/components/company/favorite-button";
 import { PageAnnotations, type AnnotationGroup} from "@/components/annotations/page-annotations";
+import { StackedRows, shortFiscalYear} from "@/components/company/stacked-rows";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
 import { formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
@@ -291,6 +292,21 @@ aria-label={`${name}を中心とした企業間ネットワークの図。${grou
 </g>
 ))}
 </svg>
+{/* JCE-273: on a phone the four group boxes in one SVG row crushed their
+labels into each other (operator screenshot 2026-12-12). The phone form is
+a 2x2 grid of the same groups with their counts; the SVG stays for wider
+screens and print. */}
+<div className={styles.networkMobile}>
+<p className={styles.networkMobileCenter}>{name}</p>
+<ul className={styles.networkMobileGrid}>
+{groups.map((g) => (
+<li key={g.group} className={styles.networkMobileBox}>
+<span className={styles.networkMobileGroup}>{B(g.group, GROUP_EN[g.group])}</span>
+<span className={styles.networkMobileCount}>{B(`${g.count}件`, `${g.count}`)}</span>
+</li>
+))}
+</ul>
+</div>
 </div>
 );
 }
@@ -939,7 +955,71 @@ B(`／${data.segments!.profitLabel} ${oku(item.profit)}億円（利益率 ${perc
 ))}
 </div>
 </div>
-<div className={styles.tableWrap}>
+<StackedRows
+className="mt-4"
+rows={[
+...data.segments.items.map((item) => ({
+key: item.name,
+title: item.name,
+cells: [
+{
+label: B(`${data.segments!.fiscalYear}（億円）`, `${data.segments!.fiscalYear} (¥100M)`),
+value: `${oku(item.amount)}（${percent(item.sharePercent)}）`,
+strong: true,
+},
+...(data.segments!.previousFiscalYear
+? [
+{
+label: B(`${data.segments!.previousFiscalYear}（億円）`, `${data.segments!.previousFiscalYear} (¥100M)`),
+value: oku(item.previousAmount),
+},
+]
+: []),
+...(data.segments!.profitLabel
+? [
+{
+label: B(`${data.segments!.profitLabel}（億円）`, `${data.segments!.profitLabelEn ?? data.segments!.profitLabel} (¥100M)`),
+value: oku(item.profit),
+},
+{
+label: B("利益率（計算値）", "Margin (computed)"),
+value: percent(item.profitMarginPercent),
+},
+]
+: []),
+],
+})),
+{
+key: "total",
+title: B("合計", "Total"),
+cells: [
+{
+label: B(`${data.segments.fiscalYear}（億円）`, `${data.segments.fiscalYear} (¥100M)`),
+value: `${oku(data.segments.total)}（100.0%）`,
+strong: true,
+},
+...(data.segments.previousFiscalYear
+? [
+{
+label: B(`${data.segments.previousFiscalYear}（億円）`, `${data.segments.previousFiscalYear} (¥100M)`),
+value: oku(data.segments.items.reduce((acc, i) => acc + (i.previousAmount ?? 0), 0)),
+},
+]
+: []),
+...(data.segments.profitLabel
+? [
+{
+label: B(`${data.segments.profitLabel}（億円）`, `${data.segments.profitLabelEn ?? data.segments.profitLabel} (¥100M)`),
+value: oku(data.segments.items.reduce((acc, i) => acc + (i.profit ?? 0), 0)),
+},
+{ label: B("利益率（計算値）", "Margin (computed)"), value: "—" },
+]
+: []),
+],
+},
+]}
+/>
+<div className={`${styles.tableWrap} ${styles.desktopTableWrap}`}>
 <table className={styles.table} aria-label="セグメント別の金額と構成比の表">
 <thead>
 <tr>
@@ -1017,7 +1097,69 @@ data.segments.items.reduce(
 <span className={styles.sectionPeriod}>{B(`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（連結）`, `Periods: ${fin.rows[0]?.fiscalYear}–${latestRow?.fiscalYear} (consolidated)`)}</span>
 </div>
 <FinancialChart data={fin} />
-<div className={styles.tableWrap}>
+<StackedRows
+layout="periods"
+className="mt-4"
+rows={[
+{
+key: "revenue",
+title: B(`${fin.revenueLabel}（億円）`, `${fin.revenueLabelEn} (¥100M)`),
+cells: fin.rows.map((row, i) => ({
+label: shortFiscalYear(row.fiscalYear),
+value: (
+<>
+{oku(row.revenue)}
+<span className="block text-[0.625rem] font-normal text-muted-foreground">{signedPercent(row.revenueYoYPercent)}</span>
+</>
+),
+strong: i === fin.rows.length - 1,
+})),
+},
+...(fin.profitLabel
+? [
+{
+key: "profit",
+title: B(`${fin.profitLabel}（億円）`, `${fin.profitLabelEn ?? fin.profitLabel} (¥100M)`),
+cells: fin.rows.map((row, i) => ({
+label: shortFiscalYear(row.fiscalYear),
+value: (
+<>
+{oku(row.profit)}
+<span className="block text-[0.625rem] font-normal text-muted-foreground">{signedPercent(row.profitYoYPercent)}</span>
+</>
+),
+strong: i === fin.rows.length - 1,
+})),
+},
+]
+: []),
+{
+key: "net-income",
+title: B(`${fin.netIncomeLabel}（億円）`, `${fin.netIncomeLabelEn} (¥100M)`),
+cells: fin.rows.map((row, i) => ({
+label: shortFiscalYear(row.fiscalYear),
+value: oku(row.netIncome),
+strong: i === fin.rows.length - 1,
+})),
+},
+{
+key: "net-margin",
+title: B("純利益率（計算値）", "Net margin (computed)"),
+cells: fin.rows.map((row, i) => ({
+label: shortFiscalYear(row.fiscalYear),
+value: percent(row.netMarginPercent),
+strong: i === fin.rows.length - 1,
+})),
+},
+]}
+/>
+<p className="mt-2 text-xs leading-5 text-muted-foreground md:hidden print:hidden">
+{B(
+"金額は印字値を億円に丸めた表示で、売上・利益の下は前期比（計算値）です。正式な印字値と出典は最下部「注釈・出典」にあります。",
+"Amounts are printed values rounded to ¥100M; below revenue and profit is the year-on-year change (computed). Exact printed values and sources are in the annotations at the bottom.",
+)}
+</p>
+<div className={`${styles.tableWrap} ${styles.desktopTableWrap}`}>
 <table className={styles.table} aria-label="財務推移の数値表">
 <thead>
 <tr>
@@ -1073,7 +1215,21 @@ data.segments.items.reduce(
 <h2 className={styles.sectionTitle}>{B("業界・競合比較", "Industry and peer comparison")}</h2>
 <span className={styles.sectionPeriod}>{B(`${data.peers.industryName}・掲載${data.peers.industryMembers}社`, `${data.peers.industryNameEn}, ${data.peers.industryMembers} listed companies`)}</span>
 </div>
-<div className={styles.tableWrap}>
+<StackedRows
+className="mt-4"
+rows={data.peers.rows.map((row) => ({
+key: row.id,
+title: row.isSelf ? row.name : <Link href={`/companies/${row.id}`} className="inline-flex min-h-11 items-center underline underline-offset-4">{row.name}</Link>,
+subtitle: row.isSelf ? B("当社", "This company") : undefined,
+cells: [
+{ label: B("対象期", "Period"), value: row.fiscalYear },
+{ label: B("売上高（億円）", "Revenue (¥100M)"), value: oku(row.revenue), strong: true },
+{ label: B("純利益率（計算値）", "Net margin (computed)"), value: percent(row.netMarginPercent) },
+{ label: B("平均年間給与", "Avg. annual salary"), value: manYen(row.salaryManYen) },
+],
+}))}
+/>
+<div className={`${styles.tableWrap} ${styles.desktopTableWrap}`}>
 <table className={styles.table} aria-label="業界・競合比較の表">
 <thead>
 <tr>

@@ -20,6 +20,7 @@ import { CompanyAnalysisSection, MeaningBlock, MeaningEntrance } from "./company
 import { DataProvenance } from "./data-provenance";
 import { ReportPrintButton } from "./report-print-button";
 import { ReportChangeTracker } from "./report-change-tracker";
+import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
 import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-charts";
 import styles from "./company-report.module.css";
 import { T } from "@/components/i18n/t";
@@ -60,19 +61,19 @@ function formatValue(metric: ReportMetric, value: number): string {
   }
 }
 
-type Line = { label: React.ReactNode; pick: (r: FinancialRecord) => number | null; format: (v: number) => string; shown: boolean };
+type Line = { label: React.ReactNode; pick: (r: FinancialRecord) => number | null; format: (v: number) => string; shown: boolean; unit: "oku" | "people" };
 
 function printedLines(records: FinancialRecord[]): Line[] {
   const latest = records.at(-1)!;
   const any = (pick: (r: FinancialRecord) => number | null) => records.some((r) => pick(r) !== null);
   const yen = (v: number) => formatYen(v);
   const lines: Line[] = [
-    { label: latest.revenueLabel, pick: (r) => r.revenue, format: yen, shown: any((r) => r.revenue) },
-    { label: latest.profitLabel ?? "利益", pick: (r) => r.profit, format: yen, shown: any((r) => r.profit) },
-    { label: latest.netIncomeLabel, pick: (r) => r.netIncome, format: yen, shown: any((r) => r.netIncome) },
-    { label: latest.totalAssetsLabel ?? "総資産", pick: (r) => r.totalAssets, format: yen, shown: any((r) => r.totalAssets) },
-    { label: latest.netAssetsLabel ?? "純資産", pick: (r) => r.netAssets, format: yen, shown: any((r) => r.netAssets) },
-    { label: <T m={{ ja: "従業員数（連結）", en: "Employees (consolidated)" }} />, pick: (r) => r.employees, format: (v) => `${v.toLocaleString("ja-JP")}人`, shown: any((r) => r.employees) },
+    { label: latest.revenueLabel, pick: (r) => r.revenue, format: yen, shown: any((r) => r.revenue) , unit: "oku" },
+    { label: latest.profitLabel ?? "利益", pick: (r) => r.profit, format: yen, shown: any((r) => r.profit) , unit: "oku" },
+    { label: latest.netIncomeLabel, pick: (r) => r.netIncome, format: yen, shown: any((r) => r.netIncome) , unit: "oku" },
+    { label: latest.totalAssetsLabel ?? "総資産", pick: (r) => r.totalAssets, format: yen, shown: any((r) => r.totalAssets) , unit: "oku" },
+    { label: latest.netAssetsLabel ?? "純資産", pick: (r) => r.netAssets, format: yen, shown: any((r) => r.netAssets) , unit: "oku" },
+    { label: <T m={{ ja: "従業員数（連結）", en: "Employees (consolidated)" }} />, pick: (r) => r.employees, format: (v) => `${v.toLocaleString("ja-JP")}人`, shown: any((r) => r.employees), unit: "people" },
   ];
   return lines.filter((l) => l.shown);
 }
@@ -86,7 +87,18 @@ function Composition({ title, parts, fiscalYear }: { title: React.ReactNode; par
       <h3 className="font-serif text-base font-semibold">
         {title}（<F s={fiscalYear} />）
       </h3>
-      <table className="mt-3 w-full border-collapse text-sm">
+      <StackedRows
+        className="mt-1"
+        rows={sorted.map((p) => ({
+          key: p.name,
+          title: <L s={p.name} />,
+          cells: [
+            { label: <T m={{ ja: "金額（印字値）", en: "Amount (printed)" }} />, value: <F s={formatYen(p.amount)} />, strong: true },
+            { label: <T m={{ ja: "割合（計算値）", en: "Share (computed)" }} />, value: `${((p.amount / total) * 100).toFixed(1)}%` },
+          ],
+        }))}
+      />
+      <table className="mt-3 hidden w-full border-collapse text-sm md:table print:table">
         <tbody>
           {sorted.map((p) => (
             <tr key={p.name} className="border-b border-border/70">
@@ -106,7 +118,7 @@ function Composition({ title, parts, fiscalYear }: { title: React.ReactNode; par
 function Fold({ label, defaultOpen = false, children }: { label: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode }) {
   return (
     <details open={defaultOpen || undefined} className="group mt-4 rounded-lg border border-border">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
         {label}
         <span className="text-xs text-muted-foreground print:hidden">
           <span className="group-open:hidden"><T m={{ ja: "開く ＋", en: "Open +" }} /></span>
@@ -367,7 +379,30 @@ export function CompanyReport({
                     <TrendChart records={records} />
                   </div>
                   <Fold label={`5期の数字の表（${lines.length}項目・印字値）`} defaultOpen={printView}>
-                    <div className="overflow-x-auto">
+                    <StackedRows
+                      layout="periods"
+                      rows={lines.map((line, lineIndex) => ({
+                        key: String(lineIndex),
+                        title: (
+                          <>
+                            {line.label}
+                            {line.unit === "oku" && <T m={{ ja: "（億円）", en: " (¥100M)" }} />}
+                          </>
+                        ),
+                        cells: records.map((r, i) => {
+                          const v = line.pick(r);
+                          return {
+                            label: shortFiscalYear(r.fiscalYear),
+                            value: v === null ? "—" : line.unit === "oku" ? formatOku(v) : v.toLocaleString("ja-JP"),
+                            strong: i === records.length - 1,
+                          };
+                        }),
+                      }))}
+                    />
+                    <StackedOkuNote>
+                      <T m={{ ja: "金額は印字値を億円に丸めた表示です。正式な印字値と出典は、デスクトップ表示・印刷の表と末尾の出典にあります。", en: "Amounts are printed values rounded to ¥100M. The exact printed values and sources are in the desktop and print table and the sources at the end." }} />
+                    </StackedOkuNote>
+                    <div className="hidden overflow-x-auto md:block print:block">
                       <table className="w-full border-collapse text-sm">
                         <caption className="sr-only"><T m={{ ja: "5期の数字（有価証券報告書の印字値）", en: "Five fiscal years of figures (printed values from annual securities reports)" }} /></caption>
                         <thead>
@@ -398,7 +433,7 @@ export function CompanyReport({
                       </table>
                     </div>
                     <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      <T m={{ ja: "金額は有価証券報告書の「主要な経営指標等の推移」に印字されたとおり。項目名は最新期の有報の表記です。表は横にスクロールできます。", en: "Amounts are as printed in the \"Key management indicators\" section of the annual securities report. Item names follow the latest fiscal year's report. The table scrolls horizontally." }} />
+                      <T m={{ ja: "金額は有価証券報告書の「主要な経営指標等の推移」に印字されたとおり。項目名は最新期の有報の表記です。", en: "Amounts are as printed in the \"Key management indicators\" section of the annual securities report. Item names follow the latest fiscal year's report." }} />
                     </p>
                   </Fold>
                   {changeOptions.length > 0 && <ReportChangeTracker options={changeOptions} />}
@@ -443,7 +478,93 @@ export function CompanyReport({
                       <h3 className="font-serif text-base font-semibold">
                         <span data-l="ja">事業別の構成の変化（前期との比較）</span><span data-l="en">Change in the business mix (against the prior year)</span>
                       </h3>
-                      <div className="mt-3 overflow-x-auto">
+                      <StackedRows
+                        className="mt-1"
+                        rows={[
+                          ...segChange.rows.map((row) => ({
+                            key: row.businessId,
+                            title: <L s={row.name} />,
+                            cells: [
+                              {
+                                label: <F s={segChange.currentFiscalYear} />,
+                                value: (
+                                  <>
+                                    <F s={formatYen(row.currentAmount)} />
+                                    <span className="block text-xs font-normal text-muted-foreground">
+                                      <T m={{ ja: "構成比", en: "Share" }} /> {percent(row.currentShare)}
+                                    </span>
+                                  </>
+                                ),
+                                strong: true,
+                              },
+                              {
+                                label: <F s={segChange.previousFiscalYear} />,
+                                value: (
+                                  <>
+                                    <F s={formatYen(row.previousAmount)} />
+                                    <span className="block text-xs text-muted-foreground">
+                                      <T m={{ ja: "構成比", en: "Share" }} /> {percent(row.previousShare)}
+                                    </span>
+                                  </>
+                                ),
+                              },
+                              {
+                                label: <T m={{ ja: "構成比の変化（計算値）", en: "Share change (computed)" }} />,
+                                value: (
+                                  <>
+                                    {`${row.shareChange > 0 ? "+" : row.shareChange < 0 ? "−" : ""}${Math.abs(row.shareChange * 100).toFixed(1)}`}
+                                    <span className="text-xs text-muted-foreground"> <T m={{ ja: "ポイント", en: "pts" }} /></span>
+                                  </>
+                                ),
+                              },
+                              ...(segChange.profitLabel
+                                ? [
+                                    {
+                                      label: (
+                                        <><L s={segChange.profitLabel} /><T m={{ ja: "率（計算値）", en: " margin (computed)" }} /></>
+                                      ),
+                                      value: row.margin === null ? "—" : percent(row.margin),
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          })),
+                          {
+                            key: "total",
+                            title: <T m={{ ja: "合計", en: "Total" }} />,
+                            cells: [
+                              {
+                                label: <F s={segChange.currentFiscalYear} />,
+                                value: (
+                                  <>
+                                    <F s={formatYen(segChange.currentTotal)} />
+                                    <span className="block text-xs font-normal text-muted-foreground">
+                                      <T m={{ ja: "構成比", en: "Share" }} /> 100.0%
+                                    </span>
+                                  </>
+                                ),
+                                strong: true,
+                              },
+                              {
+                                label: <F s={segChange.previousFiscalYear} />,
+                                value: (
+                                  <>
+                                    <F s={formatYen(segChange.previousTotal)} />
+                                    <span className="block text-xs text-muted-foreground">
+                                      <T m={{ ja: "構成比", en: "Share" }} /> 100.0%
+                                    </span>
+                                  </>
+                                ),
+                              },
+                              { label: <T m={{ ja: "構成比の変化（計算値）", en: "Share change (computed)" }} />, value: "—" },
+                              ...(segChange.profitLabel
+                                ? [{ label: (<><L s={segChange.profitLabel} /><T m={{ ja: "率（計算値）", en: " margin (computed)" }} /></>), value: "—" }]
+                                : []),
+                            ],
+                          },
+                        ]}
+                      />
+                      <div className="mt-3 hidden overflow-x-auto md:block print:block">
                         <table className="w-full border-collapse text-sm">
                           <caption className="sr-only"><T m={{ ja: "事業別の金額と構成比の2期比較（構成比とその変化は計算値）", en: "Two-year comparison of amounts and shares by business (shares and their change are computed values)" }} /></caption>
                           <thead>
@@ -494,11 +615,10 @@ export function CompanyReport({
                         <span data-l="ja">金額は両期とも有価証券報告書のセグメント情報の印字値で、前期の金額は同じ有報の前期欄によります。構成比は各期の事業別の<L s={segChange.label} />の合計に対する割合、構成比の変化はその差で、いずれも計算値です。
                         {segChange.profitLabel && <> <L s={segChange.profitLabel} />率は最新期のセグメント情報の印字値から計算した値です。前期のセグメント利益は登録していないため、利益率の変化は示していません。</>}
                         {segChange.oneSided > 0 && <> 片方の期にだけある事業（{segChange.oneSided}件）はこの表に含めていません（各期の合計には含まれます）。</>}
-                        表は横にスクロールできます。
                       </span><span data-l="en">Amounts for both years are printed values from the segment information of the annual securities report; the prior year&apos;s amounts are from the prior-year column of the same filing. Shares are each business&apos;s proportion of that year&apos;s segment total, and the share change is their difference — both computed values.
                         {segChange.profitLabel && <> The {segChange.profitLabel} margin is computed from the printed values of the latest year&apos;s segment information. The prior year&apos;s segment profit is not registered, so no margin change is shown.</>}
                         {segChange.oneSided > 0 && <> Businesses present in only one of the two years ({segChange.oneSided}) are not in this table (they are included in each year&apos;s total).</>}
-                        The table scrolls horizontally.</span></p>
+</span></p>
                     </div>
                   )}
                   </ReportChapterGate>
@@ -552,7 +672,43 @@ export function CompanyReport({
                     </span><span data-l="en">The industry distribution covers {layer.industryName && `（${layer.industryName}）`} listed companies with the same primary industry{layer.industryMembers > 0
                         ? `${layer.industryMembers}社のうち、最新期がこの会社と1年以内に終わる${layer.comparableMembers}社の最新期から同じ計算をしたもので`
                         : <T m={{ ja: "の各社の最新期から同じ計算をしたもので", en: "computed the same way from each company's latest fiscal year in" }} />}. The percentile is the share of companies with a smaller value.</span></p>
-                    <div className="mt-3 overflow-x-auto">
+                    <StackedRows
+                      className="mt-1"
+                      rows={layer.metrics.map((m) => ({
+                        key: m.key,
+                        title: <L s={m.title} />,
+                        subtitle: (
+                          <>
+                            <L s={m.formula} />（<F s={m.fiscalYear} />）
+                            {m.note && (
+                              <span className="block">
+                                <L s={m.note} />
+                              </span>
+                            )}
+                          </>
+                        ),
+                        cells: [
+                          { label: <T m={{ ja: "自社", en: "Company" }} />, value: formatValue(m, m.value), strong: true },
+                          {
+                            label: <T m={{ ja: "業界の中央値", en: "Industry median" }} />,
+                            value: m.industry ? formatValue(m, m.industry.median) : "—",
+                          },
+                          {
+                            label: <T m={{ ja: "四分位（第1〜第3）", en: "Quartiles (1st–3rd)" }} />,
+                            value: m.industry ? `${formatValue(m, m.industry.q1)} 〜 ${formatValue(m, m.industry.q3)}` : "—",
+                          },
+                          {
+                            label: <T m={{ ja: "順位", en: "Rank" }} />,
+                            value: m.industry ? `${m.industry.rank}位 / ${m.industry.members}社` : "—",
+                          },
+                          {
+                            label: <T m={{ ja: "パーセンタイル", en: "Percentile" }} />,
+                            value: m.industry ? m.industry.percentile : "—",
+                          },
+                        ],
+                      }))}
+                    />
+                    <div className="mt-3 hidden overflow-x-auto md:block print:block">
                       <table className="w-full border-collapse text-sm">
                         <caption className="sr-only"><T m={{ ja: "計算値と、業界の中での位置", en: "Computed values and position within the industry" }} /></caption>
                         <thead>
