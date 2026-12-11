@@ -1,7 +1,14 @@
 /**
  * Backfill 平均年齢・人的資本開示 (JCE-261) into src/data/human-capital.json.
  *
- *   node scripts/pipeline/backfill-human-capital.mjs [--write] [--limit N] [<company-id> …]
+ *   node scripts/pipeline/backfill-human-capital.mjs [--write] [--limit N] [--stale-only] [<company-id> …]
+ *
+ * --stale-only is the recurring lane (docs/automation-map.md): it re-reads only the companies
+ * whose layer row no longer matches the workforce it would merge onto — no row, a different
+ * fiscalYear, or a different docId — and merges them into the existing file, so the monthly
+ * run touches the handful of companies a new 有報 moved instead of all ~3,900. Rows for
+ * companies it did not re-read are carried over untouched; a result under 90% of the existing
+ * row count is refused, so a broken run cannot shrink the layer.
  *
  * The figures — 平均年齢, 管理職に占める女性労働者の割合, 男性労働者の育児休業取得率,
  * 労働者の男女の賃金の差異（全労働者）, all of the 提出会社 — are read from the XBRL of the
@@ -108,9 +115,23 @@ export function humanCapitalBlock(entry, docId, figures) {
   return any ? block : null;
 }
 
+/**
+ * Is this company's layer row stale against its workforce? Pure. A row merges only while the
+ * fiscal years agree (static-repositories), so a moved workforce silently drops the row from
+ * the page until it is re-read; a docId change with the same year is a correction to follow.
+ */
+export function isStaleHumanCapital(entry, block) {
+  if (!entry.workforce) return false;
+  if (!block) return true;
+  if (block.fiscalYear !== entry.workforce.fiscalYear) return true;
+  const docId = workforceDocId(entry);
+  return docId !== null && block.docId !== docId;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const write = args.includes("--write");
+  const staleOnly = args.includes("--stale-only");
   const limit = Number(args[args.indexOf("--limit") + 1] ?? 0) || 0;
   const only = args.filter((a, i) => !a.startsWith("--") && !["--limit", "--concurrency", "--checkpoint"].includes(args[i - 1]));
   const checkpointPath = args.includes("--checkpoint") ? args[args.indexOf("--checkpoint") + 1] : null;
@@ -122,15 +143,19 @@ async function main() {
   };
   const root = process.cwd();
   const dir = join(root, "src/data/companies");
+  const layerPath = join(root, "src/data/human-capital.json");
+  const existing = staleOnly && existsSync(layerPath) ? JSON.parse(readFileSync(layerPath, "utf8")) : null;
   const entries = readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
     .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")))
     .filter((e) => e.workforce && (only.length === 0 || only.includes(e.id)))
+    .filter((e) => !staleOnly || isStaleHumanCapital(e, existing?.companies?.[e.id]))
     .sort((a, b) => a.id.localeCompare(b.id));
   const todo = limit > 0 ? entries.slice(0, limit) : entries;
   console.log(`対象 ${todo.length} 社（workforce のある登録済み会社${only.length ? "のうち指定分" : ""}）`);
 
   const companies = {};
+  const noneIds = new Set();
   const counts = { written: 0, none: 0, skipped: 0, failed: 0 };
   const coverage = Object.fromEntries(FIELDS.map((f) => [f, 0]));
   let done = 0;
@@ -139,6 +164,7 @@ async function main() {
     const prior = checkpoint.done[entry.id];
     if (prior) {
       counts[prior.status]++;
+      if (prior.status === "none") noneIds.add(entry.id);
       if (prior.block) {
         companies[entry.id] = prior.block;
         for (const field of FIELDS) if (prior.block[field] !== null) coverage[field]++;
@@ -173,6 +199,7 @@ async function main() {
       const block = humanCapitalBlock(entry, docId, figures);
       if (!block) {
         record("none");
+        noneIds.add(entry.id);
         return;
       }
       companies[entry.id] = block;
@@ -210,18 +237,30 @@ async function main() {
     console.log("ドライランです。書くには --write を付けてください。");
     return;
   }
-  if (only.length > 0 || limit > 0) {
+  if ((only.length > 0 || limit > 0) && !staleOnly) {
     console.error("部分実行では human-capital.json を上書きしません（全社分で作り直すファイルのため）");
     process.exit(1);
+  }
+  // --stale-only merges into the existing layer: re-read rows replace, rows the filing no
+  // longer supports drop, everything else is carried over byte-for-byte in meaning.
+  let merged = companies;
+  if (staleOnly) {
+    merged = { ...(existing?.companies ?? {}), ...companies };
+    for (const id of noneIds) delete merged[id];
+    const before = Object.keys(existing?.companies ?? {}).length;
+    if (before > 0 && Object.keys(merged).length < before * 0.9) {
+      console.error(`安全弁: 結果 ${Object.keys(merged).length} 社が既存 ${before} 社の90%未満のため書き込みを拒否します`);
+      process.exit(1);
+    }
   }
   const data = {
     source:
       "有価証券報告書「従業員の状況」（提出会社の状況・提出会社の指標）の XBRL（EDINET）。各社の workforce が引用する書類そのものから機械的に読み取り、登録済みの従業員数・平均年間給与・平均勤続年数と一致した会社だけを収録する（scripts/pipeline/backfill-human-capital.mjs、JCE-261。印字表と食い違う給与タグは印字で確認した書類だけ例外として記録する、JCE-266）。比率は印字どおりの割合（0.039 = 3.9%）。",
     generatedAt: jstToday(),
-    companies: Object.fromEntries(Object.entries(companies).sort(([a], [b]) => a.localeCompare(b))),
+    companies: Object.fromEntries(Object.entries(merged).sort(([a], [b]) => a.localeCompare(b))),
   };
-  writeFileSync(join(root, "src/data/human-capital.json"), `${JSON.stringify(data, null, 1)}\n`);
-  console.log(`src/data/human-capital.json に ${counts.written} 社を書きました`);
+  writeFileSync(layerPath, `${JSON.stringify(data, null, 1)}\n`);
+  console.log(`src/data/human-capital.json に ${Object.keys(merged).length} 社を書きました（今回の読み直し ${counts.written} 社）`);
 }
 
 if (process.argv[1]?.endsWith("backfill-human-capital.mjs")) await main();

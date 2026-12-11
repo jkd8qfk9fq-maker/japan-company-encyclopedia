@@ -4032,3 +4032,15 @@ JCE-267 で再開した robots.txt 修正後の公式サイト再巡回（公式
 **実測（dry-run、138件、origin/main cb7e051ca 時点）**: ready-for-review 82、ready-for-auto-dryrun 30、grouped-chain 2、pending-lane 6、ready-for-intake-prep 3、hold 15。会社単位では134社中レビュー可能80社・blocked 54社で**バッチ条件は未充足**。再実行で出力ハッシュ一致（冪等）を確認。
 
 **やらないこと**: 承認・公開・PR作成の自動化、apply-amendments-auto の日次workflow接続（Step4実証終了後、workflow追加は運営者の Web UI 操作）、学習β計測条件・価格・無料有料境界の変更。
+
+## JCE-272 — 2026-12-11: 自動化の全体像を棚卸しし、鮮度と本番表示の障害検知を決定論的スクリプトにする
+
+運営者指示「できるところまで自動化の開発で進めたい」による自動化監査。全更新経路を `docs/automation-map.md` に自動／手動／条件待ちで記録した。決めること:
+
+1. レーン鮮度は `scripts/pipeline/automation-audit.mjs` が各層の持つ日付だけで判定し、期限切れで exit 1。定期実行は hook `jce-automation-audit`（日次、STALE時のみ起床）とし、agent cron にしない。
+2. 本番表示は `scripts/production-health.mjs` が接頭辞ごとの公開企業ページ＋トップ/sitemap/updates＋www/http リダイレクトを読み取り専用で確認する。定期実行は hook `jce-production-health`（日次、失敗時のみ起床。再試行で緑にしない）。2026-12-11 実測で www→apex と http→https が 200（301 でない）ことを確認した。Worker コードは正しくアセット層が先に応答するため、Cloudflare Redirect Rule と Always Use HTTPS で直す（手順は automation-map.md、運営者操作待ち）。この既知2件のみの失敗では hook は起床せずログに残す。
+3. 人的資本レイヤーの追随は `backfill-human-capital.mjs --stale-only` で月次行う。全社再実行はしない。90%安全弁と既存の検証ゲートは不変。
+4. 上場状況台帳は 2026-10-16 で止まっており期限切れ（監査で唯一の STALE、56日）。コードリストの取得は利用規約の解釈が運営者判断のため手動のまま月次化し、鮮度監査で可視化する。
+5. Step4 実証終了（12-23）後は、訂正自動適用を workflow に移し、日次実証 cron を週次監視に格下げする（移行設計は automation-map.md）。
+
+**やらないこと**: 検証ゲートの緩和、AUTO_MERGE_FINANCIALS の有効化（判断は12-23週）、学習β計測条件・価格・無料有料境界の変更、コードリストの自動ダウンロード。
