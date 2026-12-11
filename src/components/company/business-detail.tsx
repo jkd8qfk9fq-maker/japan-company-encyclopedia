@@ -208,7 +208,7 @@ export function BusinessDetailCards({ detail }: { detail: CompanyBusinessDetail 
         return (
           <section
             key={page.url}
-            className="mb-4 rounded-[10px] border border-border bg-card p-4 sm:p-5"
+            className="mb-4 rounded-xl border border-border bg-card p-4 sm:p-5"
           >
             <div className="flex items-center gap-2">
               <span className="figures font-mono text-sm font-bold text-ink">

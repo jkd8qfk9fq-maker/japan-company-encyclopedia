@@ -537,7 +537,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                 detail, brands, announcements — in one band after the verified
                 sections and before 注釈・出典, set apart by its background and
                 left rule so the source class is visible before it is read. */}
-            <div className="rounded-[10px] border border-border border-l-4 border-l-ink bg-paper p-4 sm:p-6 md:p-8">
+            <div className="rounded-xl border border-border border-l-4 border-l-ink bg-paper p-4 sm:p-6 md:p-8">
               <p className="text-[0.6875rem] font-bold tracking-[0.1em] text-ink">
                 <T m={{ ja: "公式サイトに記載された内容", en: "As printed on the official website" }} />
               </p>
