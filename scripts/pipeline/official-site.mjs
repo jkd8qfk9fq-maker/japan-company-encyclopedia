@@ -17,17 +17,29 @@
  *
  * Politeness: robots.txt is honoured (Disallow for * and for KigyoHyakkaBot), requests to one host
  * are serial with a pause between them, few companies run at once, every response is size-capped,
- * and a 403/429 stops that company. Per-company results are cached under.cache/official-site/ so a
- * re-run resumes instead of re-crawling; --force ignores the cache.
+ * and a 403/429 stops that company at once. Per-company results are cached (OFFICIAL_SITE_CACHE_DIR,
+ * default .cache/official-site/ under the working directory) so a re-run resumes instead of
+ * re-crawling; --force re-crawls the selected companies. A refresh that ends blocked or
+ * top-unreachable never overwrites a cache entry that already holds displayable data, so a
+ * transient failure cannot erase a company from the site.
+ *
+ * Regeneration is guarded like the disclosure timeline (JCE-226): an unchanged companies map is
+ * not rewritten (generatedAt does not churn), and a result whose company or item count falls
+ * below 90% of the committed data — or a cache covering under 90% of websites.json — is refused
+ * and nothing is written. The weekly wrapper is scripts/pipeline/official-site-weekly.mjs.
  *
  * Usage: node scripts/pipeline/official-site.mjs [--only brand|announcements|both]
- * [--ids id,id] [--limit N] [--concurrency 6] [--force]
+ * [--ids id,id] [--limit N] [--concurrency 6] [--force] [--dry-run] [--force-write]
+ * --force-write bypasses the shrink guard for an intentional rebuild; automation never uses it.
+ * --dry-run crawls nothing and writes nothing: it regenerates from the cache in memory and
+ * prints the same one-line JSON summary, so a caller can verify "no diff" before a real run.
  */
 import {
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -36,7 +48,9 @@ import { spawn } from "node:child_process";
 
 export const USER_AGENT =
   "Mozilla/5.0 (compatible; KigyoHyakkaBot/1.0; +https://kigyo-hyakka.com/)";
-const CACHE_DIR = join(process.cwd(), ".cache", "official-site");
+const CACHE_DIR =
+  process.env.OFFICIAL_SITE_CACHE_DIR ??
+  join(process.cwd(), ".cache", "official-site");
 const REQUEST_PAUSE_MS = 200;
 const TIMEOUT_MS = 20000;
 
@@ -1044,16 +1058,142 @@ function argValue(name) {
   return i >= 0 ? process.argv[i + 1] : null;
 }
 
+/** Today in Japan: generatedAt is read by Japanese readers, and a morning JST run is yesterday in UTC. */
+export function todayJst(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo" }).format(now);
+}
+
+/** Key-order-insensitive comparison: committed JSON key order is not a content change. */
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonical(value[key])]),
+    );
+  }
+  return value;
+}
+const sameContent = (a, b) =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+
+const brandItems = (companies) =>
+  Object.values(companies).reduce((n, list) => n + list.length, 0);
+const announcementItems = (companies) =>
+  Object.values(companies).reduce((n, entry) => n + entry.items.length, 0);
+
+function layerSummary(before, after, countItems) {
+  return {
+    companiesBefore: Object.keys(before).length,
+    companies: Object.keys(after).length,
+    itemsBefore: countItems(before),
+    items: countItems(after),
+    companiesAdded: Object.keys(after).filter((id) => !(id in before)).length,
+    companiesRemoved: Object.keys(before).filter((id) => !(id in after)).length,
+    removedIds: Object.keys(before)
+      .filter((id) => !(id in after))
+      .slice(0, 20),
+  };
+}
+
+/**
+ * Decide what a regeneration does to the committed data. Pure, so tests can drive it.
+ * Mirrors planDisclosureUpdate (JCE-226): unchanged maps write nothing, and a collapse
+ * below 90% of the committed company or item count in either layer is refused unless
+ * `force` — a weekly refresh moves these counts by a few percent at most, so a collapse
+ * means the crawl or the cache misbehaved and the committed data stays as it was.
+ */
+export function planOfficialSiteUpdate(
+  previousBrand,
+  previousAnnouncements,
+  brandCompanies,
+  announcementCompanies,
+  { force = false } = {},
+) {
+  const beforeBrand = previousBrand?.companies ?? {};
+  const beforeAnnouncements = previousAnnouncements?.companies ?? {};
+  const summary = {
+    changed: false,
+    brand: layerSummary(beforeBrand, brandCompanies, brandItems),
+    announcements: layerSummary(
+      beforeAnnouncements,
+      announcementCompanies,
+      announcementItems,
+    ),
+  };
+  const brandChanged = !sameContent(beforeBrand, brandCompanies);
+  const announcementsChanged = !sameContent(
+    beforeAnnouncements,
+    announcementCompanies,
+  );
+  if (!brandChanged && !announcementsChanged) {
+    return { ...summary, refused: null, writeBrand: false, writeAnnouncements: false };
+  }
+  if (!force) {
+    for (const [name, layer] of [
+      ["brand-catalog", summary.brand],
+      ["announcements", summary.announcements],
+    ]) {
+      if (layer.companiesBefore > 0 && layer.companies < layer.companiesBefore * 0.9) {
+        return {
+          ...summary,
+          refused: `${name} companies ${layer.companiesBefore} -> ${layer.companies}`,
+          writeBrand: false,
+          writeAnnouncements: false,
+        };
+      }
+      if (layer.itemsBefore > 0 && layer.items < layer.itemsBefore * 0.9) {
+        return {
+          ...summary,
+          refused: `${name} items ${layer.itemsBefore} -> ${layer.items}`,
+          writeBrand: false,
+          writeAnnouncements: false,
+        };
+      }
+    }
+  }
+  return {
+    ...summary,
+    changed: true,
+    refused: null,
+    writeBrand: brandChanged,
+    writeAnnouncements: announcementsChanged,
+  };
+}
+
+/**
+ * A refresh that could not read the site (403/429 block, unreachable top page, crawler
+ * error) must not erase data a previous crawl verified as displayable. Only a crawl that
+ * actually read the site may shrink or remove a company's entry.
+ */
+export function shouldPreserveCache(existing, result) {
+  if (!existing || !result?.note) return false;
+  return (existing.brand?.length ?? 0) > 0 || (existing.announcements?.length ?? 0) > 0;
+}
+
+function readJsonIfExists(path) {
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+}
+
+function writeJsonAtomic(path, value) {
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(value, null, 1)}\n`);
+  renameSync(tmp, path);
+}
+
 async function main() {
   const only = argValue("only") ?? "both";
   const limit = Number(argValue("limit") ?? Infinity);
   const concurrency = Number(argValue("concurrency") ?? 6);
   const force = process.argv.includes("--force");
+  const dryRun = process.argv.includes("--dry-run");
   const idsArg = argValue("ids");
 
   const websites = JSON.parse(
     readFileSync(join(process.cwd(), "src/data/websites.json"), "utf8"),
   );
+  const websiteIds = new Set(Object.keys(websites.companies));
   let entries = Object.entries(websites.companies).map(([id, w]) => ({
     id,
     url: w.url,
@@ -1066,52 +1206,69 @@ async function main() {
   mkdirSync(CACHE_DIR, { recursive: true });
 
   let done = 0;
-  const queue = [...entries];
-  async function worker() {
-    for (;;) {
-      const entry = queue.shift();
-      if (!entry) return;
-      const cachePath = join(CACHE_DIR, `${entry.id}.json`);
-      if (!force && existsSync(cachePath)) {
-        done += 1;
-        continue;
-      }
-      try {
-        const result = await new CompanyCrawler(entry.url).crawl();
-        writeFileSync(
-          cachePath,
-          JSON.stringify({ id: entry.id, url: entry.url, ...result }),
-        );
-      } catch (error) {
-        writeFileSync(
-          cachePath,
-          JSON.stringify({
-            id: entry.id,
-            url: entry.url,
+  let crawled = 0;
+  let preserved = 0;
+  let blocked = 0;
+  if (!dryRun) {
+    const queue = [...entries];
+    async function worker() {
+      for (;;) {
+        const entry = queue.shift();
+        if (!entry) return;
+        const cachePath = join(CACHE_DIR, `${entry.id}.json`);
+        if (!force && existsSync(cachePath)) {
+          done += 1;
+          continue;
+        }
+        const existing = readJsonIfExists(cachePath);
+        let result;
+        try {
+          result = await new CompanyCrawler(entry.url).crawl();
+        } catch (error) {
+          result = {
             brand: [],
             announcements: [],
             announcementSource: null,
             requests: 0,
             note: String(error).slice(0, 120),
-          }),
-        );
+          };
+        }
+        crawled += 1;
+        if (result.note === "blocked") blocked += 1;
+        if (shouldPreserveCache(existing, result)) {
+          preserved += 1;
+        } else {
+          writeFileSync(
+            cachePath,
+            JSON.stringify({
+              id: entry.id,
+              url: entry.url,
+              fetchedAt: todayJst(),
+              ...result,
+            }),
+          );
+        }
+        done += 1;
+        if (done % 100 === 0) console.error(`${done}/${entries.length}`);
       }
-      done += 1;
-      if (done % 100 === 0) console.log(`${done}/${entries.length}`);
     }
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    console.error(`crawled ${crawled}, preserved ${preserved}, blocked ${blocked}`);
   }
-  await Promise.all(Array.from({ length: concurrency }, worker));
-  console.log(`crawled ${done}/${entries.length}`);
 
-  const today = new Date().toISOString().slice(0, 10);
+  // Regenerate from the whole cache, restricted to companies still in websites.json.
+  // A cache covering only a fraction of the register (fresh worktree, wrong cache dir)
+  // would collapse both layers, so it is refused before anything is written.
+  const cacheFiles = readdirSync(CACHE_DIR).filter((f) => f.endsWith(".json"));
   const brandCompanies = {};
   const announcementCompanies = {};
   let rssCount = 0;
   let irCount = 0;
-  for (const file of readdirSync(CACHE_DIR)
-    .filter((f) => f.endsWith(".json"))
-    .sort()) {
+  let cacheCovered = 0;
+  for (const file of cacheFiles.sort()) {
     const cached = JSON.parse(readFileSync(join(CACHE_DIR, file), "utf8"));
+    if (!websiteIds.has(cached.id)) continue;
+    cacheCovered += 1;
     const usableBrand = (cached.brand ?? []).filter((item) => isUsableCatalogTitle(item.title));
     if (usableBrand.length >= 3) brandCompanies[cached.id] = usableBrand;
     if (cached.announcements?.length >= 3) {
@@ -1123,47 +1280,87 @@ async function main() {
       else irCount += 1;
     }
   }
-  if (only === "brand" || only === "both") {
-    writeFileSync(
-      join(process.cwd(), "src/data/brand-catalog.json"),
-      JSON.stringify(
-        {
-          source:
-            "各社の公式サイト（sitemap.xmlと各ページのOGP）。公式サイト記載であり、日本企業百科事典による検証は行っていない",
-          generatedAt: today,
-          companies: brandCompanies,
-        },
-        null,
-        1,
-      ) + "\n",
-    );
-    console.log(
-      `brand-catalog: ${Object.keys(brandCompanies).length} companies`,
-    );
+
+  const brandPath = join(process.cwd(), "src/data/brand-catalog.json");
+  const announcementsPath = join(process.cwd(), "src/data/announcements.json");
+  const previousBrand = readJsonIfExists(brandPath);
+  const previousAnnouncements = readJsonIfExists(announcementsPath);
+  const plan = planOfficialSiteUpdate(
+    only === "announcements" ? { companies: brandCompanies } : previousBrand,
+    only === "brand" ? { companies: announcementCompanies } : previousAnnouncements,
+    brandCompanies,
+    announcementCompanies,
+    { force: process.argv.includes("--force-write") },
+  );
+  let refused = plan.refused;
+  if (!refused && cacheCovered < websiteIds.size * 0.9) {
+    refused = `cache covers ${cacheCovered}/${websiteIds.size} registered websites`;
   }
-  if (only === "announcements" || only === "both") {
-    writeFileSync(
-      join(process.cwd(), "src/data/announcements.json"),
-      JSON.stringify(
-        {
-          source:
-            "各社の公式サイト（自社RSSまたはIR・ニュースページ）。見出し・日付・リンクのみで、本文は取得していない。日本企業百科事典による検証は行っていない",
-          generatedAt: today,
-          companies: announcementCompanies,
-        },
-        null,
-        1,
-      ) + "\n",
+  // Many hosts blocking at once means our egress is being rate-limited, not that the
+  // companies changed: refuse the write and keep the committed data (429 hard stop).
+  if (!refused && crawled >= 50 && blocked > crawled * 0.1) {
+    refused = `blocked ${blocked}/${crawled} crawled companies (egress rate limit suspected)`;
+  }
+
+  const { writeBrand, writeAnnouncements, ...summary } = plan;
+  console.log(
+    JSON.stringify({
+      ...summary,
+      refused,
+      dryRun,
+      crawled,
+      preserved,
+      blocked,
+      cacheCovered,
+      websites: websiteIds.size,
+      rss: rssCount,
+      irPage: irCount,
+      generatedAt:
+        plan.changed && !refused && !dryRun
+          ? todayJst()
+          : (previousAnnouncements?.generatedAt ?? previousBrand?.generatedAt ?? null),
+    }),
+  );
+  if (refused) {
+    throw new Error(`refusing to write official-site data: ${refused}`);
+  }
+  if (dryRun || !plan.changed) {
+    console.error(
+      dryRun
+        ? "dry-run: nothing crawled, nothing written"
+        : "unchanged: brand-catalog.json and announcements.json not rewritten",
     );
-    console.log(
+    return;
+  }
+  const today = todayJst();
+  if (writeBrand && only !== "announcements") {
+    writeJsonAtomic(brandPath, {
+      source:
+        "各社の公式サイト（sitemap.xmlと各ページのOGP）。公式サイト記載であり、日本企業百科事典による検証は行っていない",
+      generatedAt: today,
+      companies: brandCompanies,
+    });
+  }
+  if (writeAnnouncements && only !== "brand") {
+    writeJsonAtomic(announcementsPath, {
+      source:
+        "各社の公式サイト（自社RSSまたはIR・ニュースページ）。見出し・日付・リンクのみで、本文は取得していない。日本企業百科事典による検証は行っていない",
+      generatedAt: today,
+      companies: announcementCompanies,
+    });
+  }
+  console.error(
+    `wrote brand-catalog: ${Object.keys(brandCompanies).length} companies, ` +
       `announcements: ${Object.keys(announcementCompanies).length} companies (rss ${rssCount}, ir-page ${irCount})`,
-    );
-  }
+  );
 }
 
 if (
   process.argv[1] &&
   import.meta.url.endsWith(process.argv[1].split("/").pop())
 ) {
-  await main();
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
 }
