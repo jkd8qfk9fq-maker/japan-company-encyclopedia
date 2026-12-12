@@ -98,10 +98,10 @@ export function Donut({
         </text>
       </svg>
       <figcaption>
-        <p className="text-sm font-medium">{title}</p>
+        <p className="font-serif text-lg font-semibold">{title}</p>
         <ol className="m-0 mt-2 list-none p-0 text-sm">
           {arcs.map((a) => (
-            <li key={a.id} className="grid grid-cols-[0.75rem_1fr_auto_3.5em] items-center gap-2 py-0.5">
+            <li key={a.id} className="grid grid-cols-[0.75rem_1fr_auto_3.5em] items-center gap-2 border-b border-border py-1.5 last:border-b-0">
               <span className="inline-block size-3 rounded-sm" style={{ background: a.ink }} aria-hidden />
               <span className="truncate">{a.href === null ? a.name : <Link href={a.href} className="hover:underline"><L s={a.name} /></Link>}</span>
               <span className="figures text-muted-foreground">{format(a.value)}</span>
@@ -109,6 +109,9 @@ export function Donut({
             </li>
           ))}
         </ol>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          <T m={{ ja: "割合は計算値（各部分 ÷ 合計）。円の大きさは優劣を示しません。", en: "Shares are computed (each part ÷ total). The size of a slice does not show superiority." }} />
+        </p>
       </figcaption>
     </figure>
   );
