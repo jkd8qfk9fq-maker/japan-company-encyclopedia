@@ -157,7 +157,7 @@ describe("the published rankings, against the data files", async () => {
     const growth = of(row.id)
       .map((r) => sorted(r))
       .filter((f) => f.length >= 5)
-      .map((f) => [f[0]!.revenue, f.at(-1)!.revenue] as const)
+      .map((f) => [f.at(-5)!.revenue, f.at(-1)!.revenue] as const)
       .filter(([a, b]) => a !== null && b !== null && a > 0 && b > 0)
       .map(([a, b]) => b! / a!);
     expect(row.value).toBeCloseTo(median(growth), 12);
