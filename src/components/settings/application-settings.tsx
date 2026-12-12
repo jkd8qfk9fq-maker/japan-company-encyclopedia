@@ -5,6 +5,7 @@ import { T } from "@/components/i18n/t";
 import { loadLessons } from "@/components/engagement/load";
 import { useLocalStore } from "@/hooks/use-local-store";
 import { pushCollectionIfEntitled } from "@/lib/account-collection";
+import { pushLearningIfEntitled } from "@/lib/account-learning";
 import { courseAnswerCount, courseFraction } from "@/lib/learning-ui";
 import type { MicroUnit } from "@/lib/micro-lessons";
 import { activityStore, discoveredStore, exploreStepsStore, favoritesStore, microProgressStore, quizStore, recentlyViewedStore, settingsStore } from "@/lib/storage/stores";
@@ -140,8 +141,10 @@ export function ApplicationSettings() {
               exploreStepsStore.clear();
               microProgressStore.clear();
               // The collection record is one of the account's holdings too (JCE-175): the emptied
-              // record goes up as a replace, so the clear-all reaches the account as well.
+              // record goes up as a replace, so the clear-all reaches the account as well. The
+              // learning progress is the same since JCE-276.
               void pushCollectionIfEntitled();
+              void pushLearningIfEntitled();
             }
           }}
           className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm hover:border-foreground disabled:opacity-40"
