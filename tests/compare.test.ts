@@ -110,7 +110,7 @@ describe("the published index", async () => {
     expect(row.netIncome).toBe(latest.netIncome);
     expect(row.employees).toBe(latest.employees);
     expect(row.netMargin).toBe(Math.round((latest.netIncome! / latest.revenue!) * 1000) / 10);
-    expect(row.growth5y).toBe(Math.round((latest.revenue! / years[0]!.revenue!) * 100) / 100);
+    expect(row.growth5y).toBe(Math.round((latest.revenue! / years.at(-5)!.revenue!) * 100) / 100);
     expect(row.source?.url).toBe(raw.sources.find((s) => s.id === latest.sourceIds[0])!.url);
   });
 });
