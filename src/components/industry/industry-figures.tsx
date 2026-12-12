@@ -7,6 +7,7 @@ import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { StackedRows } from "@/components/company/stacked-rows";
+import { MarginDistribution, RevenueMarginScatter } from "@/components/charts/chart-types";
 
 /**
  * The industry figures (JCE-041), drawn on the server: ranked bars, one hue, widest first, the value at the tip.
@@ -468,6 +469,26 @@ export function IndustryFiguresBlock({
                 { series: all, name: "全業界の売上高", style: "faint" },
               ]}
             />
+          </div>
+        </div>
+      )}
+
+      {figures.marginPoints.length >= 10 && (
+        <div className="mt-10">
+          <h3 className="font-serif text-lg font-semibold"><T m={{ ja: `${figures.name} ${figures.marginPoints.length}社 — 純利益率の分布`, en: `${figures.name}: net-margin distribution (${figures.marginPoints.length} companies)` }} /></h3>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground"><T m={{ ja: "中央値だけでは分からない、業界の中でどれくらい散らばっているかを示します。", en: "How widely margins are spread across the industry, which the median alone does not show." }} /></p>
+          <div className="max-w-3xl">
+            <MarginDistribution points={figures.marginPoints} industryName={figures.name} />
+          </div>
+        </div>
+      )}
+
+      {figures.marginPoints.length >= 10 && (
+        <div className="mt-10">
+          <h3 className="font-serif text-lg font-semibold"><T m={{ ja: `${figures.name} ${figures.marginPoints.length}社 — 売上高の規模と純利益率`, en: `${figures.name}: revenue scale and net margin (${figures.marginPoints.length} companies)` }} /></h3>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground"><T m={{ ja: "規模の大きい会社と小さい会社で、利益率の散らばり方がどう違うかが見えます。", en: "How the spread of margins differs between larger and smaller companies." }} /></p>
+          <div className="max-w-3xl">
+            <RevenueMarginScatter points={figures.marginPoints} industryName={figures.name} />
           </div>
         </div>
       )}

@@ -10,6 +10,7 @@ import { FavoriteButton} from "@/components/company/favorite-button";
 import { PageAnnotations, type AnnotationGroup} from "@/components/annotations/page-annotations";
 import { StackedRows, shortFiscalYear} from "@/components/company/stacked-rows";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
+import { MarginDistribution, SegmentTreemap} from "@/components/charts/chart-types";
 import { formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
 import type { CompanyDetailData} from "./detail-data";
@@ -509,6 +510,10 @@ B(
 `表の単位は億円、▲はマイナス。構成比は計算値です。${data.segments.previousFiscalYear? `前期は同じ有価証券報告書のセグメント注記が併記する${data.segments.previousFiscalYear}の数値です。`: ""}`,
 `Table unit: ¥100M; ▲ means negative. Shares are computed values.${data.segments.previousFiscalYear? ` The prior period is ${data.segments.previousFiscalYear}, as presented alongside in the same segment note.` : ""}`,
 ),
+B(
+"事業ごとの大きさの図（ツリーマップ）は、面積がセグメント金額に比例します。構成比は計算値（各事業 ÷ 合計）で、面積の大小は事業の良し悪しを示しません。金額が0以下のセグメントは面積を持てないため図には出さず、表にのみ載せています。",
+"In the size-by-business chart (treemap), area is proportional to the segment amount. Shares are computed (each segment ÷ total), and area does not show whether a business is good or bad. Segments with a non-positive amount have no area and appear only in the table.",
+),
 B(data.segments.sourceNote.ja, data.segments.sourceNote.en),
 ],
 }]
@@ -546,6 +551,10 @@ B(
 B(
 "売上高は各社最新期の印字値（単位：億円）。純利益率＝純利益 ÷ 売上高（計算値）。平均年間給与は提出会社の印字値です。",
 "Revenue is each company's latest printed figure (unit: ¥100M). Net margin = net income ÷ revenue (computed). Average annual salary is the filing company's printed figure.",
+),
+B(
+`純利益率の分布図は、主たる業界が${data.peers.industryName}で最新期の売上高と純利益を印字する${data.peers.marginPoints.length}社が対象です。純利益率＝純利益 ÷ 売上高（計算値）、各社の最新期。箱は第1〜第3四分位（真ん中半分の会社が入る範囲）、赤線は中央値。軸の外の会社は端の印で示し、件数と最大・最小を図の下に明記しています。分布の中の位置は優劣を示しません。`,
+`The net-margin distribution covers the ${data.peers.marginPoints.length} companies whose primary industry is ${data.peers.industryNameEn} and that print both revenue and net income for their latest period. Net margin = net income ÷ revenue (computed), each company's latest period. The box is the first to third quartile (where the middle half of companies sit); the red line is the median. Companies outside the axis are marked at the edge, with counts and extremes stated under the chart. Position in the distribution does not show superiority.`,
 ),
 B(data.peers.sourceNote.ja, data.peers.sourceNote.en),
 ],
@@ -937,6 +946,13 @@ medianText={B(`${hc.tenureMedianYears.toFixed(1)}年`, `${hc.tenureMedianYears.t
 <span className={styles.sectionPeriod}>{B(`対象期：${data.segments.fiscalYear}`, `Period: ${data.segments.fiscalYear}`)}</span>
 </div>
 <div className={styles.card}>
+{data.segments.items.filter((item) => item.amount > 0).length >= 2 && (
+<div className="mb-6">
+<h3 className="mb-1 font-serif text-lg font-semibold">{B(`事業ごとの${data.segments.label}の大きさ`, `Size of each business by ${data.segments.labelEn}`)}</h3>
+<p className="mb-3 text-sm text-muted-foreground">{B("面積が金額に比例します。どの事業が会社の売上の中心か、構成比の表より先に目で分かります。", "Area is proportional to the amount, so which business is at the centre of revenue is visible before the share table.")}</p>
+<SegmentTreemap items={data.segments.items} label={data.segments.label} />
+</div>
+)}
 <div className={styles.segmentRows}>
 {data.segments.items.map((item) => (
 <div key={item.name}>
@@ -1259,6 +1275,13 @@ row.name
 </tbody>
 </table>
 </div>
+{data.peers.marginPoints.length >= 10 && (
+<div className="mt-8">
+<h3 className="mb-1 font-serif text-lg font-semibold">{B(`${data.peers.industryName} ${data.peers.marginPoints.length}社 — 純利益率の分布`, `${data.peers.industryNameEn}: net-margin distribution (${data.peers.marginPoints.length} companies)`)}</h3>
+<p className="mb-3 text-sm text-muted-foreground">{B("業界の中でどれくらい散らばっているかを示します。当社の点だけ色を変えています。", "How widely margins are spread across the industry. Only this company's dot is coloured differently.")}</p>
+<MarginDistribution points={data.peers.marginPoints} industryName={data.peers.industryName} />
+</div>
+)}
 <DetailDisclosure id="detail-peers-detail" label={B("比較の前提を詳しく見る", "Basis of this comparison")} labelText="比較の前提を詳しく見る">
 <p>{B(
 `並べている会社は、${data.peers.industryName}の掲載企業${data.peers.industryMembers}社の中から、最新期の売上高が当社に近い会社を機械的に選んだものです。当社が競合として挙げた会社や、事業内容が似ている会社を選んだものではありません。`,
