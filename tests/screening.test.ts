@@ -178,7 +178,7 @@ describe("the published index", async () => {
       .filter((r) => {
         const f = [...r.financials].sort((a, b) => (a.periodEnd < b.periodEnd ? -1 : 1));
         if (f.length < 5) return false;
-        const [first, last] = [f[0].revenue, f.at(-1)!.revenue];
+        const [first, last] = [f.at(-5)!.revenue, f.at(-1)!.revenue];
         return first !== null && last !== null && first > 0 && last > 0 && Math.round((last / first) * 100) / 100 >= 1.5;
       })
       .map((r) => r.id)

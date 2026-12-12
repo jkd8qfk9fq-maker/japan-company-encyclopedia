@@ -24,6 +24,7 @@ import {
 import type { MicroLesson, MicroUnit, SectorTrack } from "@/lib/micro-lessons";
 import { METRIC_LABELS, verifyPrediction, type PredictionData } from "@/lib/predictions";
 import { dueReviewIds } from "@/lib/review-queue";
+import { reconcileLearning } from "@/lib/account-learning";
 import { jstToday, microProgressStore, predictionsStore, quizStore } from "@/lib/storage/stores";
 import { loadLessons, loadPredictions, loadSectorTracks } from "./load";
 import { ProgressRing } from "./learn-ui";
@@ -53,6 +54,10 @@ export function MicroLessons() {
   const [guidebook, setGuidebook] = useState<string | null>(null);
 
   useEffect(() => {
+    // JCE-276: a signed-in reader with an active plan meets their account's progress here — the
+    // union merge lands in the same store this path reads, so the path redraws joined. Everyone
+    // else's record stays in this browser, and the answer is silent either way.
+    void reconcileLearning();
     loadLessons().then(setUnits, () => setFailed(true));
     // The sector shelf (JCE-229) is an addition to the path, never a gate on it: if the tracks fail
     // to load, the shelf simply does not appear and the course stands as before.

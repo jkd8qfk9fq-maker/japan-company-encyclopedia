@@ -93,6 +93,7 @@ const COMPARISON: { label: string; free: string; premium: string }[] = [
   { label: "企業レポート（5期の数字・売上の内訳・業界の中での位置を、印刷できる1枚にまとめたもの）を読む", free: "1社・第1章のみ無料体験", premium: "○" },
   { label: "保存した企業（マイ企業図鑑）を、ログインするだけで端末をまたいで一括管理する", free: "×", premium: "○" },
   { label: "出会った会社の記録と実績（マイ企業図鑑のコレクション）を、ログインするだけで端末をまたいで引き継ぐ", free: "×", premium: "○" },
+  { label: "学習の進捗（答えた問題・レッスン完了・復習の予定）を、ログインするだけで端末をまたいで引き継ぐ", free: "×", premium: "○" },
   { label: "1社の数字を9つの視点で分解して読み、3つの問い（儲かっているか／何が稼いでいるか／何に力を入れているか）への答えを文章で読む（「この会社の今」）", free: "×", premium: "○" },
   { label: "分解した分析を、印刷・PDFで手元に残す", free: "×", premium: "○" },
   { label: "決算発表のタイミングで、見ている会社の決算に気づける（決算定期便）", free: "×", premium: "○（β期間中は運営者が1社ずつ確認して届けます）" },
@@ -250,7 +251,7 @@ export default function PremiumPage() {
               企業タイプ診断で自分に近い会社と出会い、百科事典の会社ページを出典つきで読み、決算の読み方をレッスンで学べます。企業レポートは、1社の第1章だけ無料で読めます。
             </p>
             <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-              <a href={DIAGNOSIS_URL} className="underline underline-offset-4">企業タイプ診断（無料）</a>
+              <a href={DIAGNOSIS_URL} className="underline underline-offset-4">日本企業百科事典 企業タイプ診断（無料）</a>
               <Link href="/learn" className="underline underline-offset-4">決算の読み方を学ぶ</Link>
             </p>
           </li>

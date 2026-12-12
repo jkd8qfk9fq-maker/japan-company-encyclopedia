@@ -11,6 +11,7 @@ import { verifyPrediction, type PredictionData } from "@/lib/predictions";
 import { hintsForQuestion } from "@/lib/review-hints";
 import { dueReviewIds } from "@/lib/review-queue";
 import { buildReviewSession, pickEasyVariation, REVIEW_SESSION_LIMIT } from "@/lib/review-session";
+import { pushLearningIfEntitled, reconcileLearning } from "@/lib/account-learning";
 import { jstToday, markReviewSubstituted, microProgressStore, predictionsStore, recordMicroAnswer, recordMicroLessonDone, recordTrackCompleted, recordTrackStarted } from "@/lib/storage/stores";
 import { trackEvent } from "@/lib/analytics/runtime";
 import { TrackedLink } from "@/components/analytics/tracked-link";
@@ -177,6 +178,9 @@ function PlayerRun({
     setCheckedHere((m) => ({ ...m, [stepKey]: true }));
     setSessionAnswered((n) => n + 1);
     onSessionAnswer();
+    // JCE-276: the answer (and any lesson/track completion onSessionAnswer just recorded) goes
+    // up to the account, for a reader entitled to the sync; silent for everyone else.
+    void pushLearningIfEntitled();
   };
 
   const next = () => {
@@ -435,6 +439,8 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
   const predictions = useLocalStore(predictionsStore);
 
   useEffect(() => {
+    // JCE-276: join the account's progress before the answered questions prefill from the store.
+    void reconcileLearning();
     loadLessons().then(setUnits, () => setFailed(true));
     loadPredictions().then(setPredData, () => setPredData(null));
   }, []);
@@ -539,7 +545,10 @@ export function ReviewPlayer() {
   const firedRef = useRef(false);
 
   useEffect(() => {
-    Promise.all([loadLessons(), loadReviewPool().catch(() => [] as MicroQuestion[])]).then(
+    // JCE-276: the account's queue joins this browser's before the session is built, so a question
+    // that came due on another device is in today's session here too. A failed sync answers
+    // "error" and the session builds from this browser's record as before.
+    Promise.all([loadLessons(), loadReviewPool().catch(() => [] as MicroQuestion[]), reconcileLearning()]).then(
       ([loaded, pool]) => {
         setUnits(loaded);
         // The session is frozen at entry: answering a question reschedules it, and the run should not
@@ -560,6 +569,7 @@ export function ReviewPlayer() {
               trackEvent("variation_served");
             }
           }
+          void pushLearningIfEntitled();
         }
         setSession({ items: built.items.map((item) => item.q), universe, dueTotal: built.dueTotal });
       },
@@ -660,7 +670,8 @@ export function SectorTrackPlayer({ sectorId }: { sectorId: string }) {
   const progress = useLocalStore(microProgressStore);
 
   useEffect(() => {
-    Promise.all([loadLessons(), loadSectorTracks()]).then(
+    // JCE-276: join the account's progress first, so a graduation settled on another device stands.
+    Promise.all([loadLessons(), loadSectorTracks(), reconcileLearning()]).then(
       ([loadedUnits, loadedTracks]) => {
         setUnits(loadedUnits);
         setTracks(loadedTracks);
@@ -669,6 +680,7 @@ export function SectorTrackPlayer({ sectorId }: { sectorId: string }) {
         const track = loadedTracks.find((t) => t.id === sectorId);
         if (track && trackProgress(track, microProgressStore.get()).graduated && recordTrackCompleted(track.id)) {
           trackEvent("track_complete");
+          void pushLearningIfEntitled();
         }
       },
       () => setFailed(true),
@@ -791,7 +803,10 @@ export function SectorTrackPlayer({ sectorId }: { sectorId: string }) {
               <button
                 type="button"
                 onClick={() => {
-                  if (recordTrackStarted(track.id)) trackEvent("track_start");
+                  if (recordTrackStarted(track.id)) {
+                    trackEvent("track_start");
+                    void pushLearningIfEntitled();
+                  }
                   setSelectedId(lesson.id);
                 }}
                 className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left"

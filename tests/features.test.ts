@@ -574,7 +574,7 @@ describe("features (JCE-074)", () => {
       .map((c) => {
         const records = [...c.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
         if (records.length < 5) return null;
-        const first = records[0]!;
+        const first = records.at(-5)!;
         const last = records.at(-1)!;
         if (first.employees === null || last.employees === null || first.employees <= 0) return null;
         const revGrowth =

@@ -15,6 +15,35 @@ export type CollectionRecord = {
   exploreSteps: number;
 };
 
+/**
+ * The learning progress an account holds (JCE-276): the micro-lesson record the /learn path, the
+ * review queue and the マイページ are drawn from — answers by question id (the chosen option id,
+ * whether it was correct, and the day; the option id is what lets another device show the reader
+ * their own first answer back, and it is never free text), finished lessons by day, the review
+ * queue's schedule, the concept layer's practice facts and the sector tracks' days. The same shape
+ * the browser's microProgressStore holds (src/lib/storage/stores.ts), so neither side translates.
+ */
+export type LearningRecord = {
+  answers: Record<string, { choice: string; correct: boolean; day: string }>;
+  lessons: Record<string, string>;
+  review: Record<string, { stage: number; due: string; sub?: boolean }>;
+  concepts: Record<
+    string,
+    {
+      companies: string[];
+      authored: string[];
+      days: string[];
+      totalCorrect: number;
+      totalWrong: number;
+      streak: number;
+      bestStage: number;
+      mastered: boolean;
+      masteredAt?: string;
+    }
+  >;
+  tracks: Record<string, { started: string; completed?: string }>;
+};
+
 export interface AccountStore {
   /** Creates the account row the first time an address asks for a link; later calls only touch updated_at. */
   ensureAccount(email: string, now: string): Promise<void>;
@@ -54,6 +83,10 @@ export interface AccountStore {
   collectionForEmail(email: string): Promise<CollectionRecord | null>;
   /** Replaces the account's collection record with the one a browser sent (JCE-175). */
   replaceCollection(email: string, record: CollectionRecord, now: string): Promise<void>;
+  /** The account's learning progress (JCE-276); null when no entitled browser has ever sent one. */
+  learningForEmail(email: string): Promise<LearningRecord | null>;
+  /** Replaces the account's learning progress with the one a browser sent (JCE-276). */
+  replaceLearning(email: string, record: LearningRecord, now: string): Promise<void>;
   /** Drops expired login tokens and sessions. Opportunistic housekeeping, run on login requests. */
   prune(nowMs: number): Promise<void>;
 }
@@ -175,6 +208,24 @@ export function d1AccountStore(db: D1Like): AccountStore {
         .bind(email, JSON.stringify(record), now)
         .run();
     },
+    async learningForEmail(email) {
+      const row = await db
+        .prepare("SELECT record FROM account_learning WHERE email = ?")
+        .bind(email)
+        .first<{ record: string }>();
+      if (!row) return null;
+      try {
+        return JSON.parse(row.record) as LearningRecord;
+      } catch {
+        return null; // a row this code did not write reads as no record, never as someone else's
+      }
+    },
+    async replaceLearning(email, record, now) {
+      await db
+        .prepare("INSERT INTO account_learning (email, record, updated_at) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at")
+        .bind(email, JSON.stringify(record), now)
+        .run();
+    },
     async prune(nowMs) {
       await db.prepare("DELETE FROM login_tokens WHERE expires_at <= ?").bind(nowMs).run();
       await db.prepare("DELETE FROM account_sessions WHERE expires_at <= ?").bind(nowMs).run();
@@ -190,13 +241,15 @@ export function memoryAccountStore() {
   const codes = new Map<string, Set<string>>();
   const favorites = new Map<string, string[]>();
   const collections = new Map<string, CollectionRecord>();
-  const store: AccountStore & { accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites; collections: typeof collections } = {
+  const learnings = new Map<string, LearningRecord>();
+  const store: AccountStore & { accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites; collections: typeof collections; learnings: typeof learnings } = {
     accounts,
     tokens,
     sessions,
     codes,
     favorites,
     collections,
+    learnings,
     async ensureAccount(email) {
       accounts.add(email);
     },
@@ -255,6 +308,13 @@ export function memoryAccountStore() {
     },
     async replaceCollection(email, record) {
       collections.set(email, JSON.parse(JSON.stringify(record)) as CollectionRecord);
+    },
+    async learningForEmail(email) {
+      const record = learnings.get(email);
+      return record ? (JSON.parse(JSON.stringify(record)) as LearningRecord) : null;
+    },
+    async replaceLearning(email, record) {
+      learnings.set(email, JSON.parse(JSON.stringify(record)) as LearningRecord);
     },
     async prune(nowMs) {
       for (const [hash, t] of tokens) if (t.expiresAt <= nowMs) tokens.delete(hash);

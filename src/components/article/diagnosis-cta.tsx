@@ -20,7 +20,7 @@ export function DiagnosisCta() {
       <p className="mx-auto mt-4 max-w-[520px] text-[14.5px] leading-[1.95]">
         <T
           m={{
-            ja: "自分に近いのは、どんなタイプの会社か。企業タイプ診断（無料）では、16の質問から近い産業と会社が分かります。回答はブラウザの外に送られません。",
+            ja: "自分に近いのは、どんなタイプの会社か。日本企業百科事典の公式診断「企業タイプ診断」（無料）では、16の質問から近い産業と会社が分かります。回答はブラウザの外に送られません。",
             en: "Which type of company is close to you? The Company Type Quiz (free, in Japanese) finds a nearby industry and company from 16 questions. Your answers never leave your browser.",
           }}
         />
@@ -31,7 +31,7 @@ export function DiagnosisCta() {
           event="article_to_diagnosis"
           className="text-[12px] tracking-[0.18em] text-[#1c1c1c] underline decoration-[#c9c9c9] underline-offset-8 hover:decoration-[#1c1c1c]"
         >
-          <T m={{ ja: "企業タイプ診断を受ける", en: "Take the Company Type Quiz" }} />
+          <T m={{ ja: "日本企業百科事典 企業タイプ診断を受ける", en: "Take the Company Type Quiz" }} />
         </TrackedLink>
       </p>
     </div>

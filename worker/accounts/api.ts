@@ -3,7 +3,7 @@ import type { BillingStore } from "../billing/store";
 import { mailOn, sendMail, type MailEnv, type Mailer } from "../mail/api";
 import type { RateLimit } from "../push/api";
 import { randomKey, sha256 } from "../sync/api";
-import type { AccountStore, CollectionRecord } from "./store";
+import type { AccountStore, CollectionRecord, LearningRecord } from "./store";
 
 /**
  * Accounts (JCE-173): signing in by e-mail — a mailed one-time link, no password — so the entitlement
@@ -27,6 +27,12 @@ import type { AccountStore, CollectionRecord } from "./store";
  * the daily quiz's answers and the explore count — the raw records the streak and the achievements
  * are computed from. The achievements themselves are never stored, here or in the browser; carrying
  * the records carries them.
+ *
+ * JCE-276 adds the learning progress the same way: the micro-lesson record (answers, finished
+ * lessons, the review queue's schedule, the concept layer's facts, the sector tracks' days), so
+ * /learn continues on another device. The judgement is JCE-174's unchanged — signed in, and an
+ * active plan of either kind — because the record is the reader's own; what the plan opens does
+ * not move.
  *
  * JCE-177: the mail now also carries a six-digit code. A link can only sign in the browser that opens
  * it, and a home-screen app's storage is separate from every browser's — on iOS no outside link can
@@ -79,6 +85,14 @@ const QUIZ_LIMIT = 1000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A record is bigger than a code or a list — thousands of ids — so its writes get a larger body cap. */
 const COLLECTION_BODY_BYTES = 512 * 1024;
+/** The learning record's bounds (JCE-276): every question there is to answer, and then some. */
+const LEARNING_ANSWERS_LIMIT = 20000;
+const LEARNING_LESSONS_LIMIT = 1000;
+const LEARNING_CONCEPTS_LIMIT = 100;
+const LEARNING_TRACKS_LIMIT = 100;
+const LEARNING_COUNT_LIMIT = 1_000_000;
+/** Answers carry an option id each, so the record is the largest of the three; its cap follows. */
+const LEARNING_BODY_BYTES = 1024 * 1024;
 
 /** An id list as it may be stored: well-formed ids only, no duplicates, the sender's order kept. */
 function settleIdList(value: unknown, limit: number): string[] | null {
@@ -127,6 +141,94 @@ function settleCollection(value: unknown): CollectionRecord | null {
   if (Object.keys(quizAnswers).length > QUIZ_LIMIT) return null;
   if (typeof v.exploreSteps !== "number" || !Number.isInteger(v.exploreSteps) || v.exploreSteps < 0 || v.exploreSteps > 1_000_000_000) return null;
   return { discovered, activityDays: [...v.activityDays], quizAnswers, exploreSteps: v.exploreSteps };
+}
+
+const isRecordOf = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+const settleCount = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= LEARNING_COUNT_LIMIT ? value : null;
+
+/** A capped id/day list inside a concept state, held to the browser store's own caps (JCE-192). */
+function settleCappedList(value: unknown, limit: number, pattern: RegExp): string[] | null {
+  if (!Array.isArray(value) || value.length > limit) return null;
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string" || !pattern.test(item) || seen.has(item)) return null;
+    seen.add(item);
+  }
+  return [...value] as string[];
+}
+
+/**
+ * A learning record as it may be stored (JCE-276): the same shapes the browser's microProgressStore
+ * parses (src/lib/storage/stores.ts), held to the same bounds — kebab-case ids, JST days, the
+ * concept lists' caps. Anything malformed refuses the write whole: the browser only ever sends
+ * what its store parsed, so a malformed write is not a reader's progress. The answer's `choice`
+ * is an option id (an ordering answer joins option ids with commas); it is length-capped and
+ * never free text the reader typed, because no question here takes typed input.
+ */
+function settleLearning(value: unknown): LearningRecord | null {
+  if (!isRecordOf(value)) return null;
+  const v = value as Partial<LearningRecord>;
+
+  if (!isRecordOf(v.answers) || Object.keys(v.answers).length > LEARNING_ANSWERS_LIMIT) return null;
+  const answers: LearningRecord["answers"] = {};
+  for (const [id, a] of Object.entries(v.answers)) {
+    const x = a as Partial<LearningRecord["answers"][string]>;
+    if (!COMPANY_ID.test(id) || typeof x?.choice !== "string" || x.choice.length === 0 || x.choice.length > 500 || typeof x.correct !== "boolean" || typeof x.day !== "string" || !DAY.test(x.day)) return null;
+    answers[id] = { choice: x.choice, correct: x.correct, day: x.day };
+  }
+
+  if (!isRecordOf(v.lessons) || Object.keys(v.lessons).length > LEARNING_LESSONS_LIMIT) return null;
+  const lessons: LearningRecord["lessons"] = {};
+  for (const [id, day] of Object.entries(v.lessons)) {
+    if (!COMPANY_ID.test(id) || typeof day !== "string" || !DAY.test(day)) return null;
+    lessons[id] = day;
+  }
+
+  if (!isRecordOf(v.review) || Object.keys(v.review).length > LEARNING_ANSWERS_LIMIT) return null;
+  const review: LearningRecord["review"] = {};
+  for (const [id, s] of Object.entries(v.review)) {
+    const x = s as Partial<LearningRecord["review"][string]>;
+    const stage = settleCount(x?.stage);
+    if (!COMPANY_ID.test(id) || stage === null || stage > 99 || typeof x?.due !== "string" || !DAY.test(x.due) || (x.sub !== undefined && x.sub !== true)) return null;
+    review[id] = { stage, due: x.due, ...(x.sub === true ? { sub: true } : {}) };
+  }
+
+  if (!isRecordOf(v.concepts) || Object.keys(v.concepts).length > LEARNING_CONCEPTS_LIMIT) return null;
+  const concepts: LearningRecord["concepts"] = {};
+  for (const [id, s] of Object.entries(v.concepts)) {
+    const x = s as Partial<LearningRecord["concepts"][string]>;
+    const companies = settleCappedList(x?.companies, 16, COMPANY_ID);
+    const authored = settleCappedList(x?.authored, 24, COMPANY_ID);
+    const days = settleCappedList(x?.days, 12, DAY);
+    const totalCorrect = settleCount(x?.totalCorrect);
+    const totalWrong = settleCount(x?.totalWrong);
+    const streak = settleCount(x?.streak);
+    const bestStage = settleCount(x?.bestStage);
+    if (
+      !COMPANY_ID.test(id) || !companies || !authored || !days ||
+      totalCorrect === null || totalWrong === null || streak === null || bestStage === null || bestStage > 99 ||
+      typeof x?.mastered !== "boolean" ||
+      (x.masteredAt !== undefined && (typeof x.masteredAt !== "string" || !DAY.test(x.masteredAt)))
+    ) return null;
+    concepts[id] = {
+      companies, authored, days, totalCorrect, totalWrong, streak, bestStage,
+      mastered: x.mastered,
+      ...(x.masteredAt ? { masteredAt: x.masteredAt } : {}),
+    };
+  }
+
+  if (!isRecordOf(v.tracks) || Object.keys(v.tracks).length > LEARNING_TRACKS_LIMIT) return null;
+  const tracks: LearningRecord["tracks"] = {};
+  for (const [id, s] of Object.entries(v.tracks)) {
+    const x = s as Partial<LearningRecord["tracks"][string]>;
+    if (!COMPANY_ID.test(id) || typeof x?.started !== "string" || !DAY.test(x.started) || (x.completed !== undefined && (typeof x.completed !== "string" || !DAY.test(x.completed)))) return null;
+    tracks[id] = { started: x.started, ...(x.completed ? { completed: x.completed } : {}) };
+  }
+
+  return { answers, lessons, review, concepts, tracks };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -251,12 +353,22 @@ export async function handleAccount(
     if (!plan.active) return json({ error: "plan" }, 403);
     return json({ collection: await accounts.collectionForEmail(email) });
   }
-  if (request.method !== "POST" && !(request.method === "PUT" && (url.pathname === "/api/account/favorites" || url.pathname === "/api/account/collection"))) {
+  // The account's learning progress (JCE-276): the same judgement as the favorites and the
+  // collection — signed in, and the account's own subscriptions active (either plan kind: the
+  // progress is the reader's own record, not the paid content layer).
+  if (request.method === "GET" && url.pathname === "/api/account/learning") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    if (!plan.active) return json({ error: "plan" }, 403);
+    return json({ learning: await accounts.learningForEmail(email) });
+  }
+  if (request.method !== "POST" && !(request.method === "PUT" && (url.pathname === "/api/account/favorites" || url.pathname === "/api/account/collection" || url.pathname === "/api/account/learning"))) {
     return json({ error: "method" }, 405);
   }
   if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "content-type" }, 415);
-  const bodyLimit = url.pathname === "/api/account/collection" ? COLLECTION_BODY_BYTES : MAX_BODY_BYTES;
+  const bodyLimit = url.pathname === "/api/account/learning" ? LEARNING_BODY_BYTES : url.pathname === "/api/account/collection" ? COLLECTION_BODY_BYTES : MAX_BODY_BYTES;
   if (Number(request.headers.get("content-length") ?? "0") > bodyLimit) return json({ error: "too-large" }, 413);
   if (env.ACCOUNT_LIMIT) {
     const { success } = await env.ACCOUNT_LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "unknown" });
@@ -370,6 +482,18 @@ export async function handleAccount(
     if (!collection) return json({ error: "input" }, 400);
     await accounts.replaceCollection(email, collection, iso);
     return json({ collection });
+  }
+
+  if (url.pathname === "/api/account/learning") {
+    if (request.method !== "PUT") return json({ error: "method" }, 405);
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    if (!plan.active) return json({ error: "plan" }, 403);
+    const learning = settleLearning(body.learning);
+    if (!learning) return json({ error: "input" }, 400);
+    await accounts.replaceLearning(email, learning, iso);
+    return json({ learning });
   }
 
   if (url.pathname === "/api/account/bind") {

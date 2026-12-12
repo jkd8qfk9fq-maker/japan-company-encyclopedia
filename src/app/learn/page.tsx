@@ -44,7 +44,7 @@ export default function LearnPage() {
       <p className="eyebrow" aria-hidden>Reading filings</p>
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">有報の読み方入門</h1>
       <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">
-        実際の決算で、読む→予測する→答え合わせを繰り返し、企業を見る力を鍛えます。進み具合はこのブラウザにだけ残ります。
+        実際の決算で、読む→予測する→答え合わせを繰り返し、企業を見る力を鍛えます。進み具合はこのブラウザに残り、プレミアムに申し込んだ方がログインすると端末をまたいで引き継げます。
       </p>
       <TrainingInstall />
 
