@@ -326,6 +326,13 @@ export type FinancialRecord = Sourced & {
   currency: "JPY";
   accountingStandard: AccountingStandard;
   /**
+   * 連結 (true, the default when absent) or 個別/提出会社 (false). The five-year
+   * table is consolidated; a year older than it (JCE-276) may only have been
+   * printed as 個別, and then the record says so rather than mixing perimeters
+   * silently. Differences across a change of this flag are not computed.
+   */
+  consolidated?: boolean;
+  /**
    * What the revenue figure covers, when that differs across the series.
    * Sony's latest 有報 shows revenue WITH the financial business for two years
    * and WITHOUT it (discontinued after the spin-off) for three. Same standard,

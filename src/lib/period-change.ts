@@ -1,7 +1,8 @@
 import type { FinancialRecord } from "@/types/company";
+import { comparableYears } from "@/lib/financial-history";
 
 /**
- * One earlier year against the latest, from the printed five-year records (JCE-205): the two printed values,
+ * One earlier year against the latest, from the printed records (JCE-205; older years of the long history included since JCE-276): the two printed values,
  * their difference, and the change between them — every derived figure a 計算値 computed here, never stored.
  * The rows are the report's printed lines (revenue, the profit line, net income, total assets, net assets,
  * employees) plus the two ratios the report layer already computes from one year's printed figures
@@ -64,8 +65,6 @@ export function periodComparisons(records: FinancialRecord[]): PeriodComparison[
   const sorted = byPeriod(records);
   const latest = sorted.at(-1);
   if (!latest || sorted.length < 3) return [];
-  const sameStandard = (r: FinancialRecord) => r.accountingStandard === latest.accountingStandard;
-  const sameScope = (r: FinancialRecord) => r.revenueBasis === latest.revenueBasis;
 
   return sorted.slice(0, -1).map((base, j) => {
     const rows: PeriodChangeRow[] = [];
@@ -74,7 +73,7 @@ export function periodComparisons(records: FinancialRecord[]): PeriodComparison[
       const baseValue = line.pick(base);
       const latestValue = line.pick(latest);
       if (label === null || (baseValue === null && latestValue === null)) continue;
-      const comparable = sameStandard(base) && (!line.scopeBound || sameScope(base));
+      const comparable = comparableYears(base, latest, line.scopeBound);
       const diff = comparable && baseValue !== null && latestValue !== null ? latestValue - baseValue : null;
       rows.push({
         key: line.key,
@@ -89,7 +88,7 @@ export function periodComparisons(records: FinancialRecord[]): PeriodComparison[
     const ratioRow = (key: string, label: string, pick: (r: FinancialRecord) => number | null, scopeBound: boolean): PeriodChangeRow => {
       const baseValue = pick(base);
       const latestValue = pick(latest);
-      const comparable = sameStandard(base) && (!scopeBound || sameScope(base));
+      const comparable = comparableYears(base, latest, scopeBound);
       return {
         key,
         label,

@@ -146,6 +146,7 @@ export const companySchema = z.strictObject({
       employees: z.number().int().nonnegative().nullable(),
       currency: z.literal("JPY"),
       accountingStandard: z.enum(["ifrs", "jgaap", "usgaap"]),
+      consolidated: z.boolean().optional(),
       revenueBasis: text.optional(),
       netIncomeBasis: text.optional(),
       note: text.optional(),

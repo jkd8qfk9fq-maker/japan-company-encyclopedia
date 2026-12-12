@@ -1,5 +1,6 @@
 import { chooseScale, columnPath } from "@/lib/charts/financial-chart-geometry";
 import type { FinancialRecord } from "@/types/company";
+import { consolidationLabel } from "@/lib/financial-history";
 import { L } from "@/components/i18n/label";
 
 const W = 560;
@@ -78,6 +79,7 @@ export function FinancialBars({
   const breaks = records.slice(1).flatMap((r, i) => {
     const before = records[i];
     if (before.accountingStandard !== r.accountingStandard) return [{ index: i + 1, reason: "会計基準の変更" }];
+    if (consolidationLabel(before) !== consolidationLabel(r)) return [{ index: i + 1, reason: "連結・個別の変更" }];
     if (breakOnBasis && before.revenueBasis !== r.revenueBasis) return [{ index: i + 1, reason: "集計範囲の変更" }];
     return [];
   });

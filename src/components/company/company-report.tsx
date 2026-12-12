@@ -177,7 +177,10 @@ export function CompanyReport({
    */
   printView?: boolean;
 }) {
-  const records = byPeriod(company.financials);
+  const allRecords = byPeriod(company.financials);
+  // JCE-276: the report's 5期の数字 and trend chart stay the latest five
+  // printed years; the change-point switch below may pick older years too.
+  const records = allRecords.slice(-5);
   const latest = records.at(-1);
   const lines = records.length > 0 ? printedLines(records) : [];
   const layer = reportMetrics(company, companies);
@@ -198,7 +201,7 @@ export function CompanyReport({
 
   const usedSourceIds = [
     ...new Set([
-      ...records.flatMap((r) => r.sourceIds),
+      ...allRecords.flatMap((r) => r.sourceIds),
       ...(company.segmentRevenue?.sourceIds ?? []),
       ...(company.regionalRevenue?.sourceIds ?? []),
       ...layer.metrics.flatMap((m) => m.sourceIds),
@@ -217,7 +220,7 @@ export function CompanyReport({
   // JCE-205: the segment note's two years side by side, and the change-point switch over the printed
   // series — both computed from registered figures only, both absent whole where their conditions fail.
   const segChange = segmentChange(company);
-  const changeOptions = periodComparisons(records);
+  const changeOptions = periodComparisons(allRecords);
   const regionParts = company.regionalRevenue?.items.map((i) => ({ name: i.region, amount: i.amount })) ?? [];
   const positioned = layer.metrics.filter((m) => m.industry);
 

@@ -102,7 +102,9 @@ function Breakdown({ company, annotations = "inline" }: { company: Company; anno
 /** The readings of the records that both the section and its annotations need. */
 function financialDerived(company: Company) {
   const records = company.financials;
-  const sorted = [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+  // JCE-276: this section is the five printed years. Older registered years
+  // are drawn by the long-history block, not by widening these charts/tables.
+  const sorted = [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-5);
   const standards = [...new Set(sorted.map((r) => r.accountingStandard))];
   const revenueLabels = [...new Set(sorted.map((r) => r.revenueLabel))];
   const netIncomeLabels = [...new Set(sorted.map((r) => r.netIncomeLabel))];
@@ -344,7 +346,7 @@ export function FinancialSection({
       ),
     },
   ].filter(Boolean) as { id: string; label: React.ReactNode; panel: React.ReactElement }[];
-  const csv = financialCsv(companyName, sorted);
+  const csv = financialCsv(companyName, company.financials); // every registered year, long history included
 
   return (
     <div>

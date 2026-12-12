@@ -1,4 +1,5 @@
 import type { FinancialRecord } from "@/types/company";
+import { comparableYears, consolidationLabel } from "@/lib/financial-history";
 
 /**
  * The free financial section's summary and tools: the latest year's figures as printed, each beside its 前期比, and
@@ -49,15 +50,13 @@ export function financialSummary(records: FinancialRecord[]): FinancialSummary |
   const latest = sorted.at(-1);
   if (!latest) return null;
   const previous = sorted.at(-2) ?? null;
-  const sameStandard = previous !== null && previous.accountingStandard === latest.accountingStandard;
-  const sameScope = previous !== null && previous.revenueBasis === latest.revenueBasis;
 
   const items = LINES.flatMap((line): SummaryItem[] => {
     const value = line.pick(latest);
     const label = line.label(latest);
     if (value === null || label === null) return [];
     // Revenue and net income follow the revenue scope; a changed scope makes their 前期比 a different perimeter.
-    const comparable = sameStandard && (line.key === "revenue" || line.key === "netIncome" ? sameScope : true);
+    const comparable = previous !== null && comparableYears(previous, latest, line.key === "revenue" || line.key === "netIncome");
     return [{ key: line.key, label, value, unit: line.unit, change: comparable ? changeBetween(value, line.pick(previous!)) : null }];
   });
   return { fiscalYear: latest.fiscalYear, previousYear: previous?.fiscalYear ?? null, items };
@@ -77,7 +76,7 @@ const cell = (value: string | number | null) => {
  */
 export function financialCsv(companyName: string, records: FinancialRecord[]): string {
   const sorted = byPeriod(records);
-  const header = ["年度", "決算日", "売上の項目", "売上（円）", "利益の項目", "利益（円）", "純利益の項目", "純利益（円）", "総資産（円）", "純資産（円）", "従業員数（人）", "会計基準"];
+  const header = ["年度", "決算日", "売上の項目", "売上（円）", "利益の項目", "利益（円）", "純利益の項目", "純利益（円）", "総資産（円）", "純資産（円）", "従業員数（人）", "会計基準", "連結・個別"];
   const rows = sorted.map((r) => [
     r.fiscalYear,
     r.periodEnd,
@@ -91,6 +90,7 @@ export function financialCsv(companyName: string, records: FinancialRecord[]): s
     r.netAssets,
     r.employees,
     STANDARD[r.accountingStandard],
+    consolidationLabel(r),
   ]);
   const lines = [
     [`${companyName} 主要な経営指標等の推移（有価証券報告書に印字された数値・日本企業百科事典）`],

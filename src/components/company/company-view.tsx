@@ -27,6 +27,7 @@ import { CompanySection } from "./company-section";
 import { ConnectionMap, placeConnections } from "./connection-map";
 import { ConnectionNetwork } from "./connection-network";
 import { FinancialSection, financialSectionAnnotations } from "./financial-section";
+import { LongHistorySection, longHistoryAnnotations } from "./long-history-section";
 import { FinancialSummaryRow, financialSummaryAnnotations } from "./financial-summary";
 import { financialSummary } from "@/lib/financial-summary";
 import { quarterlyView } from "@/lib/quarterly";
@@ -232,6 +233,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       notes: [
         ...(summary ? financialSummaryAnnotations(summary) : []),
         ...financialSectionAnnotations(company),
+        ...longHistoryAnnotations(company),
         ...(quarterly ? quarterlySectionAnnotations(quarterly, company.sources) : []),
         ...(comparison ? industryComparisonAnnotations() : []),
         ...(comparison && deepDive ? financialDeepDiveAnnotations(deepDive) : []),
@@ -446,6 +448,9 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             own 学ぶ section. */}
         {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
         <FinancialSection company={company} annotations="collected" />
+        {/* JCE-276: years older than the five-year table, as their own block.
+            Renders nothing until older years are registered for the company. */}
+        <LongHistorySection company={company} />
         {quarterly && (
           <details className="group mb-14">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">

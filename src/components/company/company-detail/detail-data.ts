@@ -324,9 +324,10 @@ sourceNote: sourceNote(company, seg.sourceIds),
 };
 }
 
-// --- 財務推移 (spec §5): the five printed years, oldest first.
+// --- 財務推移 (spec §5): the five printed years, oldest first. JCE-276: older
+// years of the long history do not widen this block; they have their own.
 let financials: CompanyDetailData["financials"] = null;
-const sorted = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+const sorted = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-5);
 if (sorted.length > 0 && latest) {
 financials = {
 revenueLabel: latest.revenueLabel,

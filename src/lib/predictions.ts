@@ -102,7 +102,7 @@ function explanationFor(company: Company): CompanyPredictionData["explanation"] 
 }
 
 export function predictionDataFor(company: Company, options: { explain?: boolean } = {}): CompanyPredictionData {
-  const records = byPeriodEnd(company.financials);
+  const records = byPeriodEnd(company.financials).slice(-5); // JCE-276: five printed years, as before
   const usedIds = new Set(records.flatMap((r) => r.sourceIds));
   const sources: Record<string, string> = {};
   for (const s of company.sources) if (usedIds.has(s.id)) sources[s.id] = s.title;
