@@ -1,28 +1,48 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocalStore } from "@/hooks/use-local-store";
 import { loadLessons } from "@/components/engagement/load";
 import type { MicroUnit } from "@/lib/micro-lessons";
+import { reconcileLearning, type AccountLearning } from "@/lib/account-learning";
+import { refreshAccount, useAccount } from "@/lib/plan";
 import { microProgressStore } from "@/lib/storage/stores";
 import { T } from "@/components/i18n/t";
 
 /**
  * 学習の進捗 (JCE-174): the training course's progress, shown on the マイページ from the same two
  * sources /learn itself reads — the built course (/lessons.json) and this browser's record of
- * finished lessons (microProgressStore). Nothing is estimated and nothing is synced: the record
- * lives in this browser (the server sync of JCE-174 covers the followed companies only), and the
- * section says so, so the number is never mistaken for an account-wide one.
+ * finished lessons (microProgressStore). Nothing is estimated. Since JCE-276 the record is also
+ * the account's, for a reader signed in with an active plan: opening this section reconciles it
+ * with the account's (the union merge, as the followed companies' does), so the number shown is
+ * the joined one, and the section says which state it is in.
  */
+
+type SyncState = "waiting" | AccountLearning["status"];
+
 export function LearningProgress() {
   const progress = useLocalStore(microProgressStore);
+  const account = useAccount();
   const [course, setCourse] = useState<MicroUnit[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [sync, setSync] = useState<SyncState>("waiting");
+  const reconciledFor = useRef<string | null>(null);
 
   useEffect(() => {
     loadLessons().then(setCourse, () => setFailed(true));
-  }, []);
+    if (!account) void refreshAccount();
+  }, [account]);
+
+  useEffect(() => {
+    const email = account?.email;
+    if (!email || reconciledFor.current === email) return;
+    reconciledFor.current = email;
+    reconcileLearning().then(
+      (result) => setSync(result.status),
+      () => setSync("error"),
+    );
+  }, [account?.email]);
 
   const units = (course ?? []).map((unit) => {
     const done = unit.lessons.filter((lesson) => progress.lessons[lesson.id]).length;
@@ -76,7 +96,21 @@ export function LearningProgress() {
         </>
       )}
       <p className="mt-4 max-w-2xl text-xs leading-5 text-muted-foreground">
-        <T m={{ ja: "進捗は、この端末での記録です（保存した企業のような端末間の同期は、学習の進捗にはまだありません）。", en: "Progress is this device's record (unlike saved companies, learning progress does not sync across devices yet)." }} />{" "}
+        {account?.email && sync === "ok" ? (
+          <T m={{ ja: "進捗（答えた問題・レッスン完了・復習の予定）はアカウントと同期されています。別の端末でも、同じメールアドレスでログインすれば続きから進められます。", en: "Your progress (answers, finished lessons, the review schedule) is synced with your account. Sign in with the same address on another device and continue where you left off." }} />
+        ) : account?.email && sync === "plan" ? (
+          <>
+            <T m={{ ja: "いまの進捗はこの端末の中だけにあります。端末をまたいだ引き継ぎは、プレミアムの機能です。", en: "Your progress currently lives only in this device. Carrying it across devices is a Premium feature." }} />{" "}
+            <Link href="/premium" className="underline underline-offset-4">
+              <T m={{ ja: "プレミアムで開くものを見る", en: "See what Premium opens" }} />
+            </Link>
+            <T m={{ ja: "。", en: "." }} />
+          </>
+        ) : account?.email && sync === "error" ? (
+          <T m={{ ja: "アカウントとの同期を確認できませんでした。この端末の進捗はそのまま使えます。", en: "Could not confirm the sync with your account. This device's progress keeps working as it is." }} />
+        ) : (
+          <T m={{ ja: "進捗は、この端末での記録です。プレミアムに申し込んだ方がログインすると、学習の進捗も端末をまたいで引き継げます。", en: "Progress is this device's record. Subscribers who sign in can carry their learning progress across devices too." }} />
+        )}{" "}
         <Link href="/learn" className="underline underline-offset-4">
           <T m={{ ja: "学習をはじめる・つづける", en: "Start or continue learning" }} />
         </Link>
