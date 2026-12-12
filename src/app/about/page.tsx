@@ -183,6 +183,18 @@ export default function AboutPage() {
         </p>
       </section>
 
+      {/* 運営と関連サービス（JCE-276）。ブランド名で検索した人と検索エンジンの双方に、百科事典・診断・
+          運営者が同一の運営であることを本文でも明示する。 */}
+      <section id="operator" aria-labelledby="operator-heading" className="mt-16 scroll-mt-28">
+        <h2 id="operator-heading" className="font-serif text-xl font-semibold">運営と関連サービス</h2>
+        <p className="prose-ja mt-4">
+          {SITE_NAME}（kigyo-hyakka.com）は、YUGENQ が運営しています。同じ運営者の公式診断に、
+          <a href="https://shindan.kigyo-hyakka.com/" className="link-ink">日本企業百科事典 企業タイプ診断</a>
+          があります。16の質問に答えると、4つの軸で分析した60の産業と上場企業の中から、自分に近い産業と会社を無料で見つけられ、そのままこの百科事典の企業ページで事業と数字を確かめられます。運営者のサイトは
+          <a href="https://yugenq.kigyo-hyakka.com/" className="link-ink">YUGENQ</a>です。
+        </p>
+      </section>
+
       <p className="mt-16 text-muted-foreground">
         誤りを見つけた場合は、<Link href="/contact" className="link-ink">お問い合わせ・誤りの報告</Link>からお知らせください。
         個人情報の扱いは<Link href="/privacy" className="link-ink">プライバシーポリシー</Link>をご覧ください。

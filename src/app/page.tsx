@@ -124,7 +124,7 @@ export default async function HomePage() {
               <div className="min-w-0">
                 <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.2em] text-white/60">
                   <span className="inline-block h-3 w-0.5 bg-white/50" aria-hidden />
-                  <T m={{ ja: "企業タイプ診断 ・ 3分", en: "COMPANY TYPE QUIZ · 3 MINUTES" }} />
+                  <T m={{ ja: "日本企業百科事典 企業タイプ診断 ・ 3分", en: "COMPANY TYPE QUIZ · 3 MINUTES" }} />
                 </p>
                 <h2 id="home-course" className="mt-1 font-serif text-lg leading-snug font-semibold break-keep sm:text-xl md:text-2xl">
                   <T m={{ ja: "あなたに近い会社は？", en: "Which company is close to you?" }} />

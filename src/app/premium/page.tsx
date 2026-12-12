@@ -250,7 +250,7 @@ export default function PremiumPage() {
               企業タイプ診断で自分に近い会社と出会い、百科事典の会社ページを出典つきで読み、決算の読み方をレッスンで学べます。企業レポートは、1社の第1章だけ無料で読めます。
             </p>
             <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-              <a href={DIAGNOSIS_URL} className="underline underline-offset-4">企業タイプ診断（無料）</a>
+              <a href={DIAGNOSIS_URL} className="underline underline-offset-4">日本企業百科事典 企業タイプ診断（無料）</a>
               <Link href="/learn" className="underline underline-offset-4">決算の読み方を学ぶ</Link>
             </p>
           </li>
