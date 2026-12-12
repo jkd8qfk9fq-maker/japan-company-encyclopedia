@@ -448,7 +448,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             own 学ぶ section. */}
         {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
         <FinancialSection company={company} annotations="collected" />
-        {/* JCE-282: years older than the five-year table, as their own block.
+        {/* JCE-283: years older than the five-year table, as their own block.
             Renders nothing until older years are registered for the company. */}
         <LongHistorySection company={company} />
         {quarterly && (

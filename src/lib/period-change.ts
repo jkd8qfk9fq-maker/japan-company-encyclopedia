@@ -2,7 +2,7 @@ import type { FinancialRecord } from "@/types/company";
 import { comparableYears } from "@/lib/financial-history";
 
 /**
- * One earlier year against the latest, from the printed records (JCE-205; older years of the long history included since JCE-282): the two printed values,
+ * One earlier year against the latest, from the printed records (JCE-205; older years of the long history included since JCE-283): the two printed values,
  * their difference, and the change between them — every derived figure a 計算値 computed here, never stored.
  * The rows are the report's printed lines (revenue, the profit line, net income, total assets, net assets,
  * employees) plus the two ratios the report layer already computes from one year's printed figures
