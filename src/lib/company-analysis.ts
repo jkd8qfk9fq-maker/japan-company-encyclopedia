@@ -165,7 +165,7 @@ function printedRows(company: Company, peers: Company[]): AnalysisRow[] {
 }
 
 function seriesOf(company: Company, pick: (r: FinancialRecord) => number | null): AnalysisSeriesPoint[] {
-  // JCE-276: the analysis layer's trend is the five printed years; older years
+  // JCE-282: the analysis layer's trend is the five printed years; older years
   // belong to the long-history block, not to this series.
   return byPeriod(company.financials).slice(-5)
     .map((r) => {

@@ -10,7 +10,7 @@ import { periodComparisons } from "../src/lib/period-change";
 import type { Company, FinancialRecord } from "../src/types/company";
 
 /**
- * JCE-276: older years registered for the long history must not move the
+ * JCE-282: older years registered for the long history must not move the
  * five-year displays or calculations, and a change of standard / 連結・個別 /
  * revenue scope must divide the series instead of being read across.
  */

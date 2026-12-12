@@ -327,7 +327,7 @@ export type FinancialRecord = Sourced & {
   accountingStandard: AccountingStandard;
   /**
    * 連結 (true, the default when absent) or 個別/提出会社 (false). The five-year
-   * table is consolidated; a year older than it (JCE-276) may only have been
+   * table is consolidated; a year older than it (JCE-282) may only have been
    * printed as 個別, and then the record says so rather than mixing perimeters
    * silently. Differences across a change of this flag are not computed.
    */

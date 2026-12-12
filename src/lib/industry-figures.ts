@@ -147,7 +147,7 @@ function sum(companies: Company[], pick: (latest: FinancialRecord) => number | n
 
 /** Latest revenue ÷ the earliest of the five printed years; null unless the window is complete and both positive. */
 export function revenueGrowth5y(company: Company): number | null {
-  // JCE-276: the window is the latest five printed years even when older
+  // JCE-282: the window is the latest five printed years even when older
   // years are registered for the long history.
   const records = byPeriod(company.financials).slice(-5);
   if (records.length < 5) return null;

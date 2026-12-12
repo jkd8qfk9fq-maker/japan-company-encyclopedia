@@ -17,7 +17,7 @@ import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 
 /**
- * JCE-276: 長期推移 — the years older than the latest filing's five-year
+ * JCE-282: 長期推移 — the years older than the latest filing's five-year
  * table, registered from older filings, drawn as their own block so the
  * existing five-year display does not move. Shown only where older years are
  * actually registered; a five-year entry draws nothing here.
