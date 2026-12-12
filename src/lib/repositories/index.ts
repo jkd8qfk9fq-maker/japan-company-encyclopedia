@@ -6,6 +6,7 @@ export {
   announcementRepository,
   articleRepository,
   brandCatalogRepository,
+  businessDetailRepository,
   companyRepository,
   disclosureRepository,
   featureRepository,

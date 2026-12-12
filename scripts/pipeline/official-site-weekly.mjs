@@ -1,6 +1,6 @@
 /**
  * Weekly refresh of the official-site layers (brand catalog + company announcements,
- * JCE-227) without re-crawling all 3,400 registered websites every week.
+ * JCE-227, and business detail, JCE-274) without re-crawling all 3,400 registered websites every week.
  *
  * Selection (the freshness/coverage trade-off, decided for the weekly automation):
  * - Every company currently displayed in either layer is re-crawled every week, so
@@ -49,15 +49,20 @@ export function currentShard(now = new Date(), shards = WEEKLY_SHARDS) {
  * reports: displayed companies refreshed weekly, the rotating discovery shard, and
  * cache-missing companies pulled in out of turn.
  */
+/**
+ * @param {{ websiteIds: string[], brandIds: string[], announcementIds: string[],
+ *   businessIds?: string[], cachedIds: Set<string>, shard: number, shards?: number }} selection
+ */
 export function selectWeeklyIds({
   websiteIds,
   brandIds,
   announcementIds,
+  businessIds = [],
   cachedIds,
   shard,
   shards = WEEKLY_SHARDS,
 }) {
-  const displayed = new Set([...brandIds, ...announcementIds]);
+  const displayed = new Set([...brandIds, ...announcementIds, ...businessIds]);
   const selected = new Set();
   let displayedCount = 0;
   let shardCount = 0;
@@ -101,6 +106,9 @@ function main() {
   const websites = read("src/data/websites.json");
   const brand = read("src/data/brand-catalog.json");
   const announcements = read("src/data/announcements.json");
+  const business = existsSync(join(process.cwd(), "src/data/business-detail.json"))
+    ? read("src/data/business-detail.json")
+    : { companies: {} };
   const cachedIds = new Set(
     existsSync(cacheDir)
       ? readdirSync(cacheDir)
@@ -112,6 +120,7 @@ function main() {
     websiteIds: Object.keys(websites.companies),
     brandIds: Object.keys(brand.companies),
     announcementIds: Object.keys(announcements.companies),
+    businessIds: Object.keys(business.companies),
     cachedIds,
     shard,
     shards,

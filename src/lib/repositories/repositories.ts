@@ -10,6 +10,7 @@ import type { Disclosure } from "@/types/disclosure";
 import type { RecentDisclosure } from "@/lib/recent-disclosures";
 import type { BrandCatalogItem } from "@/types/brand-catalog";
 import type { CompanyAnnouncements } from "@/types/announcement";
+import type { CompanyBusinessDetail } from "@/types/business-detail";
 
 /**
  * The only way the UI reads content.
@@ -112,6 +113,15 @@ export interface AnnouncementRepository {
   /** The company's own announcement headlines, newest first; null when none qualify. */
   get(companyId: string): Promise<CompanyAnnouncements | null>;
   /** YYYY-MM-DD the headlines were generated from the official sites. */
+  generatedAt(): Promise<string>;
+}
+
+export interface BusinessDetailRepository {
+  /** The company's business detail pages as its official site prints them; null when none qualify. */
+  get(companyId: string): Promise<CompanyBusinessDetail | null>;
+  /** Company ids that have a business detail page, for static generation. */
+  listIds(): Promise<string[]>;
+  /** YYYY-MM-DD the layer was generated from the official sites. */
   generatedAt(): Promise<string>;
 }
 

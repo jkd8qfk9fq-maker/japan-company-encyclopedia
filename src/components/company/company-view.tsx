@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { announcementRepository, brandCatalogRepository, companyRepository, websiteRepository } from "@/lib/repositories";
+import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -37,6 +37,7 @@ import { PremiumGate } from "./premium-gate";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
+import { BusinessDetailBand, businessDetailAnnotations } from "./business-detail";
 import { PerspectivesSection, perspectivesAnnotations } from "./perspectives-section";
 import { RelatedCompanies, relatedCompaniesAnnotations, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
 import type { AnnotationGroup } from "@/components/annotations/page-annotations";
@@ -114,6 +115,9 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const announcements = await announcementRepository.get(company.id);
   const brandCatalogGeneratedAt = brandCatalog.length > 0 ? await brandCatalogRepository.generatedAt() : "";
   const announcementsGeneratedAt = announcements ? await announcementRepository.generatedAt() : "";
+  // 事業の詳細 (JCE-274): business pages quoted from the company's own site; null when none qualify.
+  const businessDetail = await businessDetailRepository.get(company.id);
+  const hasOfficialSite = businessDetail !== null || brandCatalog.length > 0 || announcements !== null;
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
   const tieKindCounts = new Map<RelationshipKind, number>();
@@ -128,11 +132,10 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
     ...(company.perspectives ? [{ id: "perspectives", label: <T m={{ ja: "戦略と強み", en: "Strategy and strengths" }} /> }] : []),
     { id: "financials", label: <T m={{ ja: "財務の詳細", en: "Financials in detail" }} /> },
-    ...(brandCatalog.length > 0 ? [{ id: "brand-catalog", label: <T m={{ ja: "ブランド", en: "Brands" }} /> }] : []),
-    ...(announcements ? [{ id: "announcements", label: <T m={{ ja: "発表", en: "Announcements" }} /> }] : []),
     ...(company.history.length > 0 ? [{ id: "history", label: <T m={{ ja: "歴史", en: "History" }} /> }] : []),
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
     ...(company.sources.length > 0 ? [{ id: "sources", label: <T m={{ ja: "出典", en: "Sources" }} /> }] : []),
+    ...(hasOfficialSite ? [{ id: "official-site", label: <T m={{ ja: "公式サイト", en: "Official site" }} /> }] : []),
     { id: "report", label: <T m={{ ja: "分析・レポート", en: "Analysis & report" }} /> },
   ];
 
@@ -235,6 +238,20 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         ...(metrics ? companyMetricsAnnotations(metrics, company.sources) : []),
       ],
     },
+    ...(company.history.length > 0
+      ? [{
+          id: "annotations-history",
+          title: <T m={{ ja: "歴史", en: "History" }} />,
+          notes: historyTimelineAnnotations(company.history, company.sources),
+        }]
+      : []),
+    ...(businessDetail
+      ? [{
+          id: "annotations-business-detail-official",
+          title: <T m={{ ja: "事業の詳細（公式サイト）", en: "Businesses in detail (official site)" }} />,
+          notes: businessDetailAnnotations(businessDetail),
+        }]
+      : []),
     ...(brandCatalog.length > 0
       ? [{
           id: "annotations-brand-catalog",
@@ -247,13 +264,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           id: "annotations-announcements",
           title: <T m={{ ja: "発表", en: "Announcements" }} />,
           notes: companyAnnouncementsAnnotations(announcements, announcementsGeneratedAt),
-        }]
-      : []),
-    ...(company.history.length > 0
-      ? [{
-          id: "annotations-history",
-          title: <T m={{ ja: "歴史", en: "History" }} />,
-          notes: historyTimelineAnnotations(company.history, company.sources),
         }]
       : []),
   ];
@@ -469,28 +479,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
       </CompanySection>
 
-      {brandCatalog.length > 0 && (
-        <CompanySection
-          id="brand-catalog"
-          eyebrow="Official site"
-          title={<T m={{ ja: "事業・ブランド（公式サイト）", en: "Business and brands (official site)" }} />}
-          lead={<T m={{ ja: "公式サイトが事業・ブランド・サービスとして載せているページです。ページ名と説明文は公式サイトの表示のままで、選ぶと公式サイトの各ページが開きます。", en: "Pages the official website lists under its business, brands and services. Names and descriptions are shown as the site prints them; select one to open that page." }} />}
-        >
-          <BrandCatalog items={brandCatalog} generatedAt={brandCatalogGeneratedAt} annotations="collected" />
-        </CompanySection>
-      )}
-
-      {announcements && (
-        <CompanySection
-          id="announcements"
-          eyebrow="Official site"
-          title={<T m={{ ja: "企業の発表（公式サイト）", en: "Company announcements (official site)" }} />}
-          lead={<T m={{ ja: "公式サイトに載った発表の見出しを新しい順に並べています。見出しは公式サイトの表示のままで、選ぶと公式サイトの各発表が開きます。", en: "Headlines of announcements on the official website, newest first. Headlines are shown as the site prints them; select one to open that announcement." }} />}
-        >
-          <CompanyAnnouncements announcements={announcements} generatedAt={announcementsGeneratedAt} annotations="collected" />
-        </CompanySection>
-      )}
-
       {company.history.length > 0 && (
         <CompanySection
           id="history"
@@ -535,6 +523,78 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             <span data-l="en">If you find an error in these sources or in the content above, let us know via <Link href={`/contact?company=${company.id}`} className="link-ink">Report an error</Link>.</span>
           </p>
         </CompanySection>
+      )}
+
+      {hasOfficialSite && (
+        <section
+          id="official-site"
+          data-tab-panel="official-site"
+          aria-labelledby="official-site-heading"
+          className="scroll-mt-28 py-10 md:py-16"
+        >
+          <div className="mx-auto max-w-6xl px-5 md:px-8">
+            {/* JCE-274: everything from the company's own website — business
+                detail, brands, announcements — in one band after the verified
+                sections and before 注釈・出典, set apart by its background and
+                left rule so the source class is visible before it is read. */}
+            <div className="rounded-xl border border-border border-l-4 border-l-ink bg-paper p-4 sm:p-6 md:p-8">
+              <p className="text-[0.6875rem] font-bold tracking-[0.1em] text-ink">
+                <T m={{ ja: "公式サイトに記載された内容", en: "As printed on the official website" }} />
+              </p>
+              <h2
+                id="official-site-heading"
+                className="mt-1.5 font-serif text-[1.25rem] font-semibold leading-snug md:text-[1.625rem]"
+              >
+                {businessDetail ? (
+                  <>
+                    <span data-l="ja">{company.name}の事業</span>
+                    <span data-l="en">{company.name}&apos;s businesses</span>
+                  </>
+                ) : (
+                  <T m={{ ja: "事業・ブランドと企業の発表", en: "Businesses, brands and announcements" }} />
+                )}
+              </h2>
+
+              {businessDetail && (
+                <div id="business-detail-summary" className="mt-5">
+                  <BusinessDetailBand
+                    companyId={company.id}
+                    companyName={company.name}
+                    detail={businessDetail}
+                  />
+                </div>
+              )}
+
+              {brandCatalog.length > 0 && (
+                <div id="brand-catalog" className="mt-10">
+                  <h3 className="font-serif text-lg font-semibold">
+                    <T m={{ ja: "事業・ブランド（公式サイト）", en: "Business and brands (official site)" }} />
+                  </h3>
+                  <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
+                    <T m={{ ja: "公式サイトが事業・ブランド・サービスとして載せているページです。ページ名と説明文は公式サイトの表示のままで、選ぶと公式サイトの各ページが開きます。", en: "Pages the official website lists under its business, brands and services. Names and descriptions are shown as the site prints them; select one to open that page." }} />
+                  </p>
+                  <div className="mt-5">
+                    <BrandCatalog items={brandCatalog} generatedAt={brandCatalogGeneratedAt} annotations="collected" />
+                  </div>
+                </div>
+              )}
+
+              {announcements && (
+                <div id="announcements" className="mt-10">
+                  <h3 className="font-serif text-lg font-semibold">
+                    <T m={{ ja: "企業の発表（公式サイト）", en: "Company announcements (official site)" }} />
+                  </h3>
+                  <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
+                    <T m={{ ja: "公式サイトに載った発表の見出しを新しい順に並べています。見出しは公式サイトの表示のままで、選ぶと公式サイトの各発表が開きます。", en: "Headlines of announcements on the official website, newest first. Headlines are shown as the site prints them; select one to open that announcement." }} />
+                  </p>
+                  <div className="mt-5">
+                    <CompanyAnnouncements announcements={announcements} generatedAt={announcementsGeneratedAt} annotations="collected" />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       )}
 
     </div>
