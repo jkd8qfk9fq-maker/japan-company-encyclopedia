@@ -284,7 +284,7 @@ const DEFS: Def[] = [
     fiscalYear: latestYear,
     sourceIds: (c) => {
       const records = byPeriod(c.financials);
-      return [...new Set([...(records[0]?.sourceIds ?? []), ...(records.at(-1)?.sourceIds ?? [])])];
+      return [...new Set([...(records.at(-5)?.sourceIds ?? []), ...(records.at(-1)?.sourceIds ?? [])])];
     },
   },
 ];

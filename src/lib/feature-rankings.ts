@@ -96,7 +96,7 @@ export const FEATURE_RANKING_DEFS: Record<string, FeatureRankingDef> = {
       const growth = revenueGrowth5y(company);
       if (growth === null) return null;
       const records = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
-      return { value: growth, detail: `${records[0]!.fiscalYear}→${records.at(-1)!.fiscalYear}` };
+      return { value: growth, detail: `${records.at(-5)!.fiscalYear}→${records.at(-1)!.fiscalYear}` };
     },
   },
   "employees-by-industry": {
@@ -268,7 +268,7 @@ export const FEATURE_RANKING_DEFS: Record<string, FeatureRankingDef> = {
     extract: (company) => {
       const records = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
       if (records.length < 5) return null;
-      const first = records[0]!;
+      const first = records.at(-5)!;
       const last = records.at(-1)!;
       if (first.employees === null || last.employees === null || first.employees <= 0) return null;
       return { value: last.employees / first.employees, detail: `${first.fiscalYear}→${last.fiscalYear}` };

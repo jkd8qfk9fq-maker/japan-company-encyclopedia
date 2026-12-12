@@ -283,7 +283,7 @@ function growthArticle(companies: Company[]): Feature {
   const bigBase = withGrowth
     .map((x) => {
       const records = [...x.company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
-      return { ...x, first: records[0]!, last: records.at(-1)! };
+      return { ...x, first: records.at(-5)!, last: records.at(-1)! };
     })
     .filter((x) => x.first.revenue !== null && x.first.revenue >= 10_000_000_000)
     .sort((a, b) => b.growth - a.growth);
@@ -1382,7 +1382,7 @@ function employeeGrowthArticle(companies: Company[]): Feature {
     .map((c) => {
       const records = [...c.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
       if (records.length < 5) return null;
-      const first = records[0]!;
+      const first = records.at(-5)!;
       const last = records.at(-1)!;
       if (first.employees === null || last.employees === null || first.employees <= 0) return null;
       const revGrowth =
