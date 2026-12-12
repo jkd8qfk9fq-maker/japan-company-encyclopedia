@@ -88,7 +88,7 @@ export default function HelpPage() {
         ))}
       </ol>
       <p className="mt-4 text-sm text-muted-foreground">
-        自分に近い会社から探したいときは、<a href={DIAGNOSIS_URL} className="link-ink">企業タイプ診断</a>（無料）もあります。
+        自分に近い会社から探したいときは、公式診断の<a href={DIAGNOSIS_URL} className="link-ink">日本企業百科事典 企業タイプ診断</a>（無料）もあります。
       </p>
 
       {FAQ.map((group) => (

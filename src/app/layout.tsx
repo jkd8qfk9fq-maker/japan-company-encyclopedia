@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/navigation/site-header";
 import { T } from "@/components/i18n/t";
 import { OfflineIndicator } from "@/components/pwa/offline-indicator";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
-import { ANALYTICS_TOKEN, BASE_PATH, OG_IMAGES, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { ANALYTICS_TOKEN, BASE_PATH, DIAGNOSIS_URL, INSTAGRAM_URL, OG_IMAGES, OPERATOR_NAME, OPERATOR_SITE_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { localeCss } from "@/lib/i18n";
 import { THEME_SCRIPT } from "@/lib/storage/theme-script";
 import "./globals.css";
@@ -75,6 +75,33 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Who runs this site and what its entrance is (JCE-277), stated once for every page: the operator with
+// the three YUGENQ addresses and the official Instagram as one entity, this site as its WebSite, and the
+// 企業タイプ診断 as the free WebApplication that belongs to it. The diagnosis site carries the mirror
+// graph (CTS-055), so a brand search can tie the name 日本企業百科事典 to both.
+const STRUCTURED = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${OPERATOR_SITE_URL}#organization`,
+      name: OPERATOR_NAME,
+      url: OPERATOR_SITE_URL,
+      sameAs: [SITE_URL.toString(), DIAGNOSIS_URL, OPERATOR_SITE_URL, INSTAGRAM_URL],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL.toString()}#website`,
+      name: SITE_NAME,
+      url: SITE_URL.toString(),
+      inLanguage: "ja",
+      description: SITE_DESCRIPTION,
+      publisher: { "@id": `${OPERATOR_SITE_URL}#organization` },
+      hasPart: { "@type": "WebApplication", name: `${SITE_NAME} 企業タイプ診断`, url: DIAGNOSIS_URL },
+    },
+  ],
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -87,6 +114,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         {/* Shows the reader's language and hides the others (JCE-123); the script above sets data-lang. */}
         <style dangerouslySetInnerHTML={{ __html: localeCss() }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED).replace(/</g, "\\u003c") }} />
       </head>
       <body className="flex min-h-dvh flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
         {/* Re-applies the stored theme after hydration, in case the class the script above set is dropped. */}
