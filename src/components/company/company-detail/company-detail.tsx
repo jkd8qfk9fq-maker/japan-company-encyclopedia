@@ -714,7 +714,7 @@ one thin line, so the company name leads the page (operator 2026-12-09). */}
 
 
 {/* §2-2 モード切替＋セクション選択（上部固定） */}
-<div className={styles.stickyBar}>
+<div className={styles.stickyBar} data-top-bar>
 <div className={styles.modeTabs} role="tablist" aria-label="表示モード">
 <button type="button" role="tab" aria-selected={mode === "job"} className={styles.modeTab} onClick={() => setMode("job")}>{B("就活生向け", "For job seekers")}</button>
 <button type="button" role="tab" aria-selected={mode === "investor"} className={styles.modeTab} onClick={() => setMode("investor")}>{B("投資家向け", "For investors")}</button>

@@ -440,6 +440,44 @@ html:has(#discover-feed) {
 }
 
 /*
+ * Top bars follow the scroll direction (operator instruction 2026-12-12):
+ * scrolling down slides the site header and the page's sticky top bar
+ * (section tabs, the company page's mode bar) out of the way so the reading
+ * area grows; scrolling up brings them back, and the top of the page always
+ * shows them. ScrollBars publishes the state as data-bars on <html>; without
+ * JavaScript the attribute is absent and nothing is hidden. The bottom
+ * navigation stays: it is the thumb-reachable way around on a phone.
+ * Keyboard focus inside a bar reveals it, so a focused control is never
+ * off-screen, and hovering the header on a pointer device keeps it.
+ * prefers-reduced-motion above collapses the slide to an instant switch.
+ */
+[data-site-header],
+[data-top-bar] {
+  transition: transform 0.25s ease;
+}
+html[data-bars="hidden"] [data-site-header] {
+  transform: translateY(-100%);
+}
+html[data-bars="hidden"] [data-top-bar] {
+  transform: translateY(calc(-100% - var(--header-height)));
+}
+html[data-bars="hidden"] [data-site-header]:focus-within,
+html[data-bars="hidden"] [data-top-bar]:focus-within {
+  transform: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  html[data-bars="hidden"] [data-site-header]:hover {
+    transform: none;
+  }
+}
+@media print {
+  [data-site-header],
+  [data-top-bar] {
+    transform: none !important;
+  }
+}
+
+/*
  * Press feedback (operator instruction 2026-12-10, after
  * https://kobesoft.co.jp/tech/learn/ui-animation/04/): everything pressable
  * answers the hand. Hover (pointer devices only) lifts a button-like thing

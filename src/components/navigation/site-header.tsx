@@ -26,7 +26,7 @@ export async function SiteHeader() {
 
   return (
     <>
-    <header className="sticky top-0 z-40 h-(--header-height) border-b border-border/70 bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+    <header data-site-header className="sticky top-0 z-40 h-(--header-height) border-b border-border/70 bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-5 md:px-8 2xl:gap-6">
         <HeaderBrand siteName={SITE_NAME} siteNameEn={SITE_NAME_EN} tagline={SITE_TAGLINE} taglineEn={SITE_TAGLINE_EN} appName={TRAINING_APP_NAME} />
 

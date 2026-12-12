@@ -3,6 +3,7 @@ import { Bodoni_Moda, Noto_Sans_JP, Noto_Serif_JP } from "next/font/google";
 import { BottomNavigation } from "@/components/navigation/bottom-navigation";
 import { SiteFooter } from "@/components/navigation/site-footer";
 import { SiteHeader } from "@/components/navigation/site-header";
+import { ScrollBars } from "@/components/navigation/scroll-bars";
 import { T } from "@/components/i18n/t";
 import { OfflineIndicator } from "@/components/pwa/offline-indicator";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
@@ -125,6 +126,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           <T m={{ ja: "本文へ移動", en: "Skip to content" }} />
         </a>
+        <ScrollBars />
         <SiteHeader />
         <OfflineIndicator />
         <main id="main" className="flex-1">
