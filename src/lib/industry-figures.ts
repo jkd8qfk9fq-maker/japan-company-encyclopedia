@@ -151,7 +151,7 @@ function sum(companies: Company[], pick: (latest: FinancialRecord) => number | n
 export function revenueGrowth5y(company: Company): number | null {
   const records = byPeriod(company.financials);
   if (records.length < 5) return null;
-  const first = records[0].revenue;
+  const first = records.at(-5)!.revenue;
   const last = records.at(-1)!.revenue;
   return first !== null && last !== null && first > 0 && last > 0 ? last / first : null;
 }
