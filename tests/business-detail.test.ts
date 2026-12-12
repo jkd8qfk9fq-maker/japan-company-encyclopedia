@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   businessDetailCandidates,
+  businessPageTitle,
   extractBusinessBody,
   isBusinessDetailUrl,
   normalizeBusinessDetail,
@@ -107,6 +108,35 @@ describe("normalizeBusinessDetail", () => {
       { url: "https://example.co.jp/business/c/", title: "厚い事業", headings: [], paragraphs: [para(3, 300)] },
     ]);
     expect(kept.map((p: { title: string }) => p.title)).toEqual(["厚い事業"]);
+  });
+});
+
+describe("businessPageTitle / quality gates", () => {
+  it("keeps the business part of an official page title", () => {
+    expect(businessPageTitle("半導体関連事業 – A&D HOLON Holdings Company, Limited")).toBe("半導体関連事業");
+    expect(businessPageTitle("アクモス株式会社 / 製品・サービス")).toBe("製品・サービス");
+    expect(businessPageTitle("物流カンパニー")).toBe("物流カンパニー");
+  });
+
+  it("drops mojibake, boilerplate headings and same-body pages", () => {
+    const kept = normalizeBusinessDetail([
+      {
+        url: "https://example.co.jp/business/a/",
+        title: "物流事業 | 例示株式会社",
+        headings: ["物流事業", "ニュースリリース", "壊れた�見出し"],
+        paragraphs: [para(1, 300), "壊れた�段落です。" + "あ".repeat(100)],
+      },
+      {
+        url: "https://example.co.jp/business/b/",
+        title: "倉庫事業",
+        headings: ["倉庫事業"],
+        paragraphs: [para(1, 300)],
+      },
+    ]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].title).toBe("物流事業");
+    expect(kept[0].headings).toEqual(["物流事業"]);
+    expect(kept[0].paragraphs).toHaveLength(1);
   });
 });
 

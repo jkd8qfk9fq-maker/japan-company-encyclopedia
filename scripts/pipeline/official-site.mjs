@@ -775,7 +775,40 @@ const BUSINESS_DETAIL_EXCLUDE = new Set([
 const BUSINESS_INDEX_LABEL =
   /事業(紹介|内容|案内|・サービス|とサービス|領域)?$|サービス(紹介|一覧)?$|製品(情報|紹介|一覧)?$|商品(情報|紹介|一覧)?$|ブランド(紹介|一覧)?$|business|services?|products?|brands?/i;
 const BUSINESS_BOILER =
-  /cookie|プライバシー|個人情報|利用規約|サイトマップ|お問い合わせ|採用|copyright|all rights reserved|javascript|ブラウザ|推奨環境/i;
+  /cookie|プライバシー|個人情報|利用規約|サイトマップ|お問い合わせ|採用情報|copyright|all rights reserved|javascript|ブラウザ|推奨環境|ニュースリリース|プレスリリース|最新ニュース|お知らせ一覧|press releases?|news releases?|ページの先頭|トップへ戻る/i;
+/** Headings that name the site furniture, not a business; dropped from tiles and cards. */
+const BUSINESS_GENERIC_HEADINGS = new Set([
+  ...GENERIC_TITLES,
+  "ニュースリリース", "プレスリリース", "お知らせ", "ニュース", "最新ニュース",
+  "新着情報", "トピックス", "メニュー", "menu", "関連リンク", "関連情報",
+  "よくある質問", "faq", "お問い合わせ", "アクセス", "会社概要",
+]);
+const MOJIBAKE = /\uFFFD/;
+
+/**
+ * A page title as the business name: official titles usually append the site
+ * or company name after a separator ("半導体関連事業 – A&D HOLON…",
+ * "アクモス株式会社 / 製品・サービス"). Keep the first part that names the
+ * business itself — not a generic section word, not the company name — so
+ * tiles read as businesses. The kept part is still the site's own words.
+ */
+export function businessPageTitle(rawTitle) {
+  const title = String(rawTitle ?? "").trim();
+  const parts = title
+    .split(/\s*[|｜–—]\s*|\s+\/\s+|\s+-\s+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 2);
+  if (parts.length <= 1) return title;
+  const businessPart = parts.find(
+    (part) =>
+      !BUSINESS_GENERIC_HEADINGS.has(part.toLowerCase()) &&
+      !/株式会社|有限会社|合同会社|company,? limited|corporation|inc\.|ltd\./i.test(part),
+  );
+  const nonCompany = parts.find(
+    (part) => !/株式会社|有限会社|合同会社|company,? limited|corporation|inc\.|ltd\./i.test(part),
+  );
+  return businessPart ?? nonCompany ?? parts[0];
+}
 
 function pathSegments(url) {
   try {
@@ -819,14 +852,17 @@ export function extractBusinessBody(html) {
   for (const match of main.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi)) {
     const text = cleanText(match[2]);
     if (text.length < 2 || text.length > 80) continue;
-    if (BUSINESS_BOILER.test(text) || headings.includes(text)) continue;
+    if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
+    if (BUSINESS_GENERIC_HEADINGS.has(text.toLowerCase())) continue;
+    if (headings.includes(text)) continue;
     headings.push(text);
   }
   const paragraphs = [];
   for (const match of main.matchAll(/<(?:p|li|dd)\b[^>]*>([\s\S]*?)<\/(?:p|li|dd)>/gi)) {
     const text = cleanText(match[1]);
     if (text.length < 40 || text.length > 2000) continue;
-    if (BUSINESS_BOILER.test(text)) continue;
+    if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
+    if (/詳しくはこちら|詳細はこちら|一覧はこちら|こちらをご覧ください。?$/.test(text)) continue;
     const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
     if (japanese / text.length < 0.3) continue;
     if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
@@ -925,20 +961,29 @@ export function normalizeBusinessDetail(pages) {
   const kept = [];
   const seenParagraphs = [];
   const seenTitles = new Set();
+  const seenBodies = new Set();
   let total = 0;
   for (const page of pages ?? []) {
     if (kept.length >= BUSINESS_DETAIL_LIMITS.pages) break;
-    if (!page?.url || !page?.title) continue;
-    const titleKey = page.title.toLowerCase();
+    if (!page?.url || !page?.title || MOJIBAKE.test(page.title)) continue;
+    const title = businessPageTitle(page.title);
+    const titleKey = title.toLowerCase();
     if (seenTitles.has(titleKey)) continue;
     const headings = [...new Set(page.headings ?? [])]
-      .filter((h) => h.length >= 2 && h.length <= 80)
+      .filter(
+        (h) =>
+          h.length >= 2 &&
+          h.length <= 80 &&
+          !MOJIBAKE.test(h) &&
+          !BUSINESS_BOILER.test(h) &&
+          !BUSINESS_GENERIC_HEADINGS.has(h.toLowerCase()),
+      )
       .slice(0, BUSINESS_DETAIL_LIMITS.headings);
     const paragraphs = [];
     for (const raw of page.paragraphs ?? []) {
       if (paragraphs.length >= BUSINESS_DETAIL_LIMITS.paragraphs) break;
       const text = String(raw).trim();
-      if (text.length < 40) continue;
+      if (text.length < 40 || MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
       if (seenParagraphs.some((p) => p.includes(text) || text.includes(p))) continue;
       const cut =
         text.length > BUSINESS_DETAIL_LIMITS.paragraphChars
@@ -958,8 +1003,13 @@ export function normalizeBusinessDetail(pages) {
       }
       continue;
     }
+    // Index and child pages often carry the same body under different titles;
+    // one copy is enough.
+    const bodyKey = paragraphs[0].slice(0, 80);
+    if (seenBodies.has(bodyKey)) continue;
+    seenBodies.add(bodyKey);
     seenTitles.add(titleKey);
-    kept.push({ url: page.url, title: page.title, headings, paragraphs });
+    kept.push({ url: page.url, title, headings, paragraphs });
     if (total >= BUSINESS_DETAIL_LIMITS.totalChars) break;
   }
   return kept;
