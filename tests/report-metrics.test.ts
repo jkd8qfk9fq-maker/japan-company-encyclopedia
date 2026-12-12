@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quantile } from "../src/lib/industry-figures";
-import { industryPosition, profitLineKind, reportMetrics } from "../src/lib/report-metrics";
+import { industryPosition, peerTable, profitLineKind, reportMetrics } from "../src/lib/report-metrics";
 import type { Company, FinancialRecord, IndustryId } from "../src/types/company";
 
 /**
@@ -207,5 +207,59 @@ describe("reportMetrics", () => {
     const metric = reportMetrics(grown, [...retailers, grown]).metrics.find((m) => m.key === "revenue-growth-5y")!;
     expect(metric.value).toBeCloseTo(1); // 1000 / 500 − 1
     expect(metric.sourceIds).toEqual(["s"]);
+  });
+});
+
+describe("peerTable (stage 2 candidate 1, provisional JCE-276)", () => {
+  // Retailers at revenue 400 / 900 / 1000 (self) / 1100 / 2000 / 50000, plus a food company at 1000.
+  const scaled = (id: string, revenue: number, over: Partial<FinancialRecord> = {}, industry: IndustryId = "retail") =>
+    company(id, industry, [prev({ revenue: revenue / 2, netIncome: revenue / 20 }), rec({ revenue, netIncome: revenue / 10, ...over })]);
+  const self = scaled("self", 1000);
+  const universe = [
+    self,
+    scaled("far-small", 400),
+    scaled("near-small", 900),
+    scaled("near-large", 1100),
+    scaled("far-large", 2000),
+    scaled("huge", 50000),
+    scaled("other-industry", 1000, {}, "food"),
+  ];
+
+  it("selects the closest in revenue scale within the same primary industry, self included, largest first", () => {
+    const table = peerTable(self, universe)!;
+    expect(table.industryName).toBe("小売");
+    // huge (50x) is outside the 10x bound and other-industry is another classification.
+    expect(table.rows.map((r) => r.id)).toEqual(["far-large", "near-large", "self", "near-small", "far-small"]);
+    expect(table.rows.find((r) => r.isSelf)!.revenue).toBe(1000);
+    // Every shown column has a value in every row, and the values are the chapter's own metrics.
+    for (const col of table.columns) {
+      for (const row of table.rows) expect(row.values[col.key]).toBeTypeOf("number");
+    }
+    expect(table.rows.find((r) => r.isSelf)!.values["net-margin"]).toBeCloseTo(0.1);
+  });
+
+  it("leaves out peers whose latest year ends more than about a year away", () => {
+    const stale = company("stale", "retail", [rec({ revenue: 1050, fiscalYear: "2022年3月期", periodEnd: "2022-03-31" })]);
+    const table = peerTable(self, [...universe, stale])!;
+    expect(table.rows.map((r) => r.id)).not.toContain("stale");
+  });
+
+  it("drops a column any row cannot compute, rather than leaving a blank cell", () => {
+    const noEmployees = scaled("near-small", 900, { employees: null });
+    const table = peerTable(self, universe.map((c) => (c.id === "near-small" ? noEmployees : c)))!;
+    expect(table.columns.map((c) => c.key)).not.toContain("revenue-per-employee");
+    expect(table.columns.map((c) => c.key)).toContain("net-margin");
+  });
+
+  it("drops the profit-margin column when the rows print different profit lines", () => {
+    const ifrs = scaled("near-large", 1100, { profitLabel: "税引前利益" });
+    const table = peerTable(self, universe.map((c) => (c.id === "near-large" ? ifrs : c)))!;
+    expect(table.columns.map((c) => c.key)).not.toContain("profit-margin");
+  });
+
+  it("is absent whole with fewer than two peers, or without printed revenue", () => {
+    expect(peerTable(self, [self, scaled("only", 900)])).toBeNull();
+    const silent = company("silent", "retail", [rec({ revenue: null })]);
+    expect(peerTable(silent, universe)).toBeNull();
   });
 });

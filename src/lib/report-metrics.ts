@@ -338,3 +338,139 @@ export function reportMetrics(company: Company, companies: Company[]): ReportMet
     metrics,
   };
 }
+
+/**
+ * The named-company side-by-side table (report stage 2, candidate 1; decision number provisional
+ * JCE-276 at preview stage): companies of the same primary industry whose latest printed revenue
+ * is closest to this company's, shown by name beside the same computed metrics the chapter above
+ * uses. The frame is factual — same classification, close revenue scale — and the table never
+ * calls them competitors: same classification does not mean the companies compete, and the
+ * selection criteria are printed beside the table so the reader can see exactly why these names
+ * are here. A metric column appears only when every row can compute it (the all-values rule the
+ * comparison modes already keep), so no cell is ever a blank dressed as a comparison.
+ */
+
+/** At most this many other companies beside this one: five rows in total. */
+export const PEER_MAX = 4;
+/** Below this many other companies there is no side-by-side to show; the table is absent whole. */
+export const PEER_MIN = 2;
+/**
+ * A peer's latest revenue must sit within this multiple of this company's (and vice versa).
+ * Without a bound, the "closest" company in a thin industry can be two orders of magnitude away
+ * and "close in scale" would stop being a fact. Measured 2026-12-12 over the 3,702 released
+ * companies with a primary industry and printed revenue: at 10x, 3,699 (99.9%) still have at
+ * least two peers and 3,691 (99.7%) have the full four.
+ */
+export const PEER_REVENUE_RATIO_MAX = 10;
+
+/** The metric columns the table may show, in reading order: a subset of the chapter's ten. */
+const PEER_KEYS = [
+  "net-margin",
+  "profit-margin",
+  "equity-ratio",
+  "asset-turnover",
+  "revenue-per-employee",
+  "revenue-growth-1y",
+] as const;
+
+export type PeerColumn = { key: string; title: string; unit: MetricUnit };
+
+export type PeerRow = {
+  id: string;
+  name: string;
+  isSelf: boolean;
+  /** Latest printed revenue (the filing's top line, whatever its label), yen. */
+  revenue: number;
+  revenueLabel: string;
+  fiscalYear: string;
+  /** The sources of the latest record, so the row's figures trace like any other on the site. */
+  sourceIds: string[];
+  /** Computed values by column key; every shown column has a value in every row. */
+  values: Record<string, number>;
+};
+
+export type PeerTable = {
+  industryName: string;
+  columns: PeerColumn[];
+  /** This company and its peers, largest latest revenue first. */
+  rows: PeerRow[];
+};
+
+export function peerTable(company: Company, companies: Company[]): PeerTable | null {
+  const industryId = primaryIndustry(company);
+  const own = latestOf(company);
+  if (!industryId || !own || own.revenue === null || own.revenue <= 0) return null;
+
+  // The scan runs over every released company on every report page, so the latest record is
+  // picked by a single pass rather than latestOf's sort.
+  const latestFast = (c: Company): FinancialRecord | undefined =>
+    c.financials.reduce<FinancialRecord | undefined>(
+      (best, r) => (best === undefined || r.periodEnd > best.periodEnd ? r : best),
+      undefined,
+    );
+  const peers = companies
+    .filter((c) => c.id !== company.id && primaryIndustry(c) === industryId)
+    .map((c) => ({ c, latest: latestFast(c) }))
+    .filter(
+      (p): p is { c: Company; latest: FinancialRecord } =>
+        p.latest !== undefined &&
+        p.latest.revenue !== null &&
+        p.latest.revenue > 0 &&
+        Math.abs(Date.parse(p.latest.periodEnd) - Date.parse(own.periodEnd)) <= PEER_WINDOW_DAYS * 86_400_000 &&
+        p.latest.revenue / own.revenue! <= PEER_REVENUE_RATIO_MAX &&
+        own.revenue! / p.latest.revenue <= PEER_REVENUE_RATIO_MAX,
+    )
+    // Closeness of scale is a ratio, so distance is measured on the log scale: half and double
+    // are equally close. Ties break by id so the selection is deterministic.
+    .sort(
+      (a, b) =>
+        Math.abs(Math.log(a.latest.revenue! / own.revenue!)) - Math.abs(Math.log(b.latest.revenue! / own.revenue!)) ||
+        a.c.id.localeCompare(b.c.id),
+    )
+    .slice(0, PEER_MAX)
+    .map((p) => p.c);
+  if (peers.length < PEER_MIN) return null;
+
+  const members = [company, ...peers];
+  const columns: PeerColumn[] = [];
+  const valuesByKey = new Map<string, Map<string, number>>();
+  for (const key of PEER_KEYS) {
+    const def = DEFS.find((d) => d.key === key)!;
+    // The profit line is compared only within its own kind (経常利益 beside 経常利益, never
+    // beside 税引前利益): a mixed set drops the column rather than mixing lines in one column.
+    if (key === "profit-margin") {
+      const kinds = new Set(members.map((c) => profitLineKind(latestOf(c)?.profitLabel)));
+      if (kinds.size !== 1 || kinds.has(null)) continue;
+    }
+    const values = new Map<string, number>();
+    for (const c of members) {
+      const v = def.read(c);
+      if (v === null) break;
+      values.set(c.id, v);
+    }
+    if (values.size !== members.length) continue;
+    columns.push({ key, title: def.title(company), unit: def.unit });
+    valuesByKey.set(key, values);
+  }
+  // Revenue alone is not a comparison table; with fewer than three computed columns the
+  // section stays absent rather than thin.
+  if (columns.length < 3) return null;
+
+  const rows: PeerRow[] = members
+    .map((c) => {
+      const latest = latestOf(c)!;
+      return {
+        id: c.id,
+        name: c.name,
+        isSelf: c.id === company.id,
+        revenue: latest.revenue!,
+        revenueLabel: latest.revenueLabel,
+        fiscalYear: latest.fiscalYear,
+        sourceIds: latest.sourceIds,
+        values: Object.fromEntries(columns.map((col) => [col.key, valuesByKey.get(col.key)!.get(c.id)!])),
+      };
+    })
+    .sort((a, b) => b.revenue - a.revenue || a.id.localeCompare(b.id));
+
+  return { industryName: INDUSTRY_LABELS[industryId].name, columns, rows };
+}
