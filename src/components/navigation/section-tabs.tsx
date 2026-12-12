@@ -166,6 +166,7 @@ export function SectionTabs({
   return (
     <nav
       ref={navRef}
+      data-top-bar
       aria-label="このページの項目"
       className="sticky top-(--header-height) z-30 border-b border-border bg-background/90 backdrop-blur"
     >
