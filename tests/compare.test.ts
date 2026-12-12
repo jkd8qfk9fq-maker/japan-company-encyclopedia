@@ -92,7 +92,7 @@ describe("the published index", async () => {
       "age", "ageYears", "ageMonths", "femaleManagerRatio", "maleChildcareLeaveRatio", "genderWageGapRatio",
       "parentEmployees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "operatingIncome",
       "operatingIncomeLabel", "operatingMargin", "operatingCashFlow", "freeCashFlow", "equityRatio",
-      "netAssetsLabel", "dividendPerShare", "source",
+      "netAssetsLabel", "dividendPerShare", "rdRatio", "source",
     ].sort();
     expect(index.rows.every((r) => JSON.stringify(Object.keys(r).sort()) === JSON.stringify(keys))).toBe(true);
   });
@@ -125,7 +125,7 @@ describe("modes (JCE-260)", () => {
       genderWageGapRatio: null,
       parentEmployees: null, parentRatio: null, revenuePerEmployee: null, netIncomePerEmployee: null,
       operatingIncome: null, operatingIncomeLabel: null, operatingMargin: null, operatingCashFlow: null,
-      freeCashFlow: null, equityRatio: null, netAssetsLabel: null, dividendPerShare: null, source: null,
+      freeCashFlow: null, equityRatio: null, netAssetsLabel: null, dividendPerShare: null, rdRatio: null, source: null,
       ...patch,
     }) as CompareRow;
 
@@ -145,6 +145,9 @@ describe("modes (JCE-260)", () => {
       "revenue", "netMargin",
     ]);
     expect(visibleCompareMetrics("job", [hc, row({ age: 41 })])).not.toContain("femaleManagerRatio");
+    // 研究開発費率（JCE-278）も全社に印字があるときだけ行が出る。
+    expect(visibleCompareMetrics("job", [row({ rdRatio: 4.2 }), row({ rdRatio: 1.1 })])).toContain("rdRatio");
+    expect(visibleCompareMetrics("job", [row({ rdRatio: 4.2 }), row({})])).not.toContain("rdRatio");
   });
 
   it("shows 営業利益・営業CF and their derivatives only when every compared company has them", () => {

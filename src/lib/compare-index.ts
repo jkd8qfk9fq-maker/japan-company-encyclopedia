@@ -89,6 +89,7 @@ latest?.netAssets!= null && latest?.totalAssets!= null && latest.totalAssets > 0
 : null,
 netAssetsLabel: latest?.netAssetsLabel?? null,
 dividendPerShare: company.shareFacts?.dividendPerShare?? null,
+rdRatio: metrics?.rdRatio?.percent?? null,
 source: source? { title: source.title, url: source.url}: null,
 };
 }
