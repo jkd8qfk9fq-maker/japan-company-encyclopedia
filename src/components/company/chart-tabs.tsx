@@ -22,7 +22,7 @@ export function ChartTabs({ tabs, children }: { tabs: { id: string; label: React
             aria-selected={i === active}
             aria-controls={`${base}-panel-${i}`}
             onClick={() => setActive(i)}
-            className={`min-h-9 shrink-0 rounded-full border px-3.5 text-sm transition-colors ${
+            className={`min-h-11 shrink-0 rounded-full border px-3.5 text-sm transition-colors ${
               i === active ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:border-foreground hover:text-foreground"
             }`}
           >

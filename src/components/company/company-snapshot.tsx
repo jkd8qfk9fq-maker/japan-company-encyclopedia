@@ -223,7 +223,7 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
         <a href="#financials" className="block rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40">
           <p className="seal-mark text-[0.8125rem] font-semibold"><T m={{ ja: "業績の推移（連結）", en: "Performance trends (consolidated)" }} /></p>
           <div className="mt-1.5">
-            {trend ? <QuarterlyTrendChart trend={trend} /> : <TrendChart records={company.financials} />}
+            {trend ? <QuarterlyTrendChart trend={trend} /> : <TrendChart records={[...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-5)} />}
           </div>
         </a>
       )}
