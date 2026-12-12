@@ -69,6 +69,8 @@ export type IndustryFigures = {
   /** How many companies' latest year ends in each fiscal year label — the sums are not of one date. */
   fiscalYears: { fiscalYear: string; companies: number }[];
   ranking: RankedCompany[];
+  /** Every primary-industry company with printed revenue and net income (JCE-278 charts). */
+  marginPoints: { id: string; name: string; revenue: number; marginPercent: number }[];
 };
 
 export type IndustryFlowCount = { from: IndustryId; to: IndustryId; ties: number };
@@ -297,6 +299,12 @@ function figuresOf(id: IndustryId, companies: Company[]): IndustryFigures {
     overseasSalesRatio,
     fiscalYears: [...years.entries()].map(([fiscalYear, n]) => ({ fiscalYear, companies: n })).sort((a, b) => b.companies - a.companies),
     ranking: ranked.slice(0, RANKING_SIZE),
+    marginPoints: companies.flatMap((c) => {
+      const latest = byPeriod(c.financials).at(-1);
+      return latest && latest.revenue !== null && latest.revenue > 0 && latest.netIncome !== null
+        ? [{ id: c.id, name: c.name, revenue: latest.revenue, marginPercent: (latest.netIncome / latest.revenue) * 100 }]
+        : [];
+    }),
   };
 }
 

@@ -119,6 +119,9 @@ revenue: number | null;
 netMarginPercent: number | null;
 salaryManYen: number | null;
 }[];
+/** JCE-278: net margin of every primary-industry member that prints both
+* figures, for the box plot with dot distribution (self marked). */
+marginPoints: { id: string; name: string; marginPercent: number; isSelf: boolean}[];
 sourceNote: Message;
 } | null;
 network: {
@@ -378,6 +381,12 @@ netMarginPercent: ratioPercent(r.netIncome, r.revenue),
 salaryManYen:
 c.workforce?.averageAnnualSalary!= null? c.workforce.averageAnnualSalary / 10_000: null,
 })),
+marginPoints: members.flatMap((c) => {
+const r = latestOf(c);
+return r && r.revenue!== null && r.revenue > 0 && r.netIncome!== null
+? [{ id: c.id, name: c.name, marginPercent: (r.netIncome / r.revenue) * 100, isSelf: c.id === company.id}]
+: [];
+}),
 sourceNote: { ja: "出典：各社の有価証券報告書（EDINET）最新期。純利益率は印字値からの計算値。", en: "Source: each company's latest annual securities report (EDINET). Net margin is computed from printed figures."},
 };
 }
