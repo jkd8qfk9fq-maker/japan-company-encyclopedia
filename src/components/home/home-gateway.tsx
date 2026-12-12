@@ -92,7 +92,7 @@ const THEMES: Record<Mode, { title: Message; href: string; image: IndustryId }[]
 function Bar({ value, max }: { value: number | null; max: number }) {
   const width = value === null || max <= 0 ? 0 : Math.max(4, Math.min(100, (Math.abs(value) / max) * 100));
   return (
-    <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+    <span className="block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
       <span
         className={cn("block h-full rounded-full transition-[width] duration-500", value !== null && value < 0 ? "bg-destructive" : "bg-ink")}
         style={{ width: `${width}%` }}
@@ -113,12 +113,17 @@ function IndustryStar({ industry }: { industry: HomeIndustry }) {
         event.stopPropagation();
         toggleFollowedIndustry(industry.id);
       }}
-      className={cn(
-        "inline-flex size-9 shrink-0 items-center justify-center rounded-full border backdrop-blur transition-colors",
-        saved ? "border-ink bg-ink text-white" : "border-border bg-card/90 text-muted-foreground hover:text-foreground",
-      )}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full"
     >
-      <Star className={cn("size-4", saved && "fill-current")} aria-hidden />
+      {/* The visible circle stays small; the button itself is the 44px tap target (JCE-243). */}
+      <span
+        className={cn(
+          "inline-flex size-8 items-center justify-center rounded-full border backdrop-blur transition-colors",
+          saved ? "border-ink bg-ink text-white" : "border-border bg-card/90 text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <Star className={cn("size-4", saved && "fill-current")} aria-hidden />
+      </span>
     </button>
   );
 }
@@ -254,21 +259,21 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             </p>
           </details>
         </div>
-        <ul key={mode} className="mt-3 grid animate-in gap-3 fade-in duration-300 md:grid-cols-3">
+        <ul key={mode} className="mt-2.5 grid animate-in gap-2 fade-in duration-300 md:grid-cols-3">
           {compare.map((industry) => (
             <li key={industry.id} className="relative overflow-hidden rounded-2xl border border-border bg-card">
               <button type="button" onClick={() => setDetail(industry)} className="block w-full text-left">
-                <span className="block px-4 pt-4 text-base font-bold">
+                <span className="block px-3 pt-2 pr-12 text-[0.9375rem] leading-5 font-bold">
                   <T m={{ ja: industry.name, en: industry.nameEn }} />
                 </span>
-                <span className="grid gap-3 p-4">
+                <span className="grid gap-2 px-3 pt-1.5 pb-2.5">
                   {mode === "invest" && (
-                    <span className="grid gap-1">
+                    <span className="grid gap-0.5">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="text-xs font-bold text-muted-foreground">
                           <T m={{ ja: "売上高", en: "Revenue" }} />
                         </span>
-                        <span className="figures text-xl font-bold">100</span>
+                        <span className="figures text-[1.0625rem] leading-[1.375rem] font-bold">100</span>
                       </span>
                       <Bar value={100} max={100} />
                     </span>
@@ -276,12 +281,12 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
                   {metrics.map((metric) => {
                     const value = metric.value(industry);
                     return (
-                      <span key={metric.key} className="grid gap-1">
+                      <span key={metric.key} className="grid gap-0.5">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="text-xs text-muted-foreground">
                             <T m={metric.label} />
                           </span>
-                          <span className="figures text-xl font-bold">{value === null ? "—" : metric.format(value)}</span>
+                          <span className="figures text-[1.0625rem] leading-[1.375rem] font-bold">{value === null ? "—" : metric.format(value)}</span>
                         </span>
                         <Bar value={value} max={mode === "invest" ? Math.max(20, ...compare.flatMap((c) => metrics.map((m) => Math.abs(m.value(c) ?? 0)))) : maxOf(metric, compare)} />
                       </span>
@@ -289,7 +294,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
                   })}
                 </span>
               </button>
-              <span className="absolute top-2 right-2">
+              <span className="absolute top-0 right-0">
                 <IndustryStar industry={industry} />
               </span>
             </li>
@@ -298,7 +303,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
       </section>
 
       {/* Step 3b: VS — two industries, gauges face to face. */}
-      <section aria-labelledby="home-gateway-vs" className="mt-8 rounded-2xl border border-border bg-card p-4 md:p-6">
+      <section aria-labelledby="home-gateway-vs" className="mt-6 rounded-2xl border border-border bg-card p-3 md:p-6">
         <h2 id="home-gateway-vs" className="text-xl font-bold">
           <T m={{ ja: "業界比較", en: "Compare industries" }} />
         </h2>
@@ -330,7 +335,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             と
           </span>
         </div>
-        <div key={mode} className="mt-4 grid animate-in gap-4 fade-in duration-300">
+        <div key={mode} className="mt-3 grid animate-in gap-2.5 fade-in duration-300">
           {metrics.map((metric) => {
             const pair = vsIds.map((id) => byId.get(id)).filter((i): i is HomeIndustry => i !== undefined);
             const values = pair.map((i) => metric.value(i));
@@ -341,15 +346,15 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
                   <T m={metric.label} />
                 </p>
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                  <div className="grid gap-1">
-                    <span className="figures text-right text-lg font-bold">{values[0] == null ? "—" : metric.format(values[0])}</span>
+                  <div className="grid gap-0.5">
+                    <span className="figures text-right text-[1.0625rem] leading-[1.375rem] font-bold">{values[0] == null ? "—" : metric.format(values[0])}</span>
                     <span className="[transform:scaleX(-1)]">
                       <Bar value={values[0] ?? null} max={max} />
                     </span>
                   </div>
                   <span className="w-px self-stretch bg-border" aria-hidden />
-                  <div className="grid gap-1">
-                    <span className="figures text-lg font-bold">{values[1] == null ? "—" : metric.format(values[1])}</span>
+                  <div className="grid gap-0.5">
+                    <span className="figures text-[1.0625rem] leading-[1.375rem] font-bold">{values[1] == null ? "—" : metric.format(values[1])}</span>
                     <Bar value={values[1] ?? null} max={max} />
                   </div>
                 </div>
@@ -357,7 +362,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             );
           })}
         </div>
-        <p className="mt-5 text-center">
+        <p className="mt-3.5 text-center">
           <Link href="/compare" className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-5 text-sm font-bold hover:border-foreground">
             <T m={{ ja: "企業を比べてみる", en: "Compare companies" }} />
             <ArrowRight className="size-4" aria-hidden />
