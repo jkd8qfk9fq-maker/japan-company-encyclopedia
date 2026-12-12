@@ -64,6 +64,8 @@ export type CompareRow = {
   netAssetsLabel: string | null;
   /** 1株当たり配当額（提出会社）, yen as printed (JCE-066). Never a yield. */
   dividendPerShare: number | null;
+  /** 研究開発費 ÷ 売上高（同じ期）, percent (JCE-278, the analysis layer's JCE-110 definition). Computed. */
+  rdRatio: number | null;
   /** The filing the latest year's figures come from. */
   source: { title: string; url: string } | null;
 };
@@ -93,13 +95,14 @@ export type CompareMetricKey =
   | "operatingCashFlow"
   | "freeCashFlow"
   | "equityRatio"
-  | "dividendPerShare";
+  | "dividendPerShare"
+  | "rdRatio";
 
 const MODE_METRICS: Record<CompareMode, CompareMetricKey[]> = {
   general: ["revenue", "netIncome", "netMargin", "growth5y", "employees", "overseas"],
   // 給与→勤続→提出会社／連結の従業員数→割合→1人あたり: scale paired with what it means for one person.
   // 給与→平均年齢→勤続のセットのあと、人的資本開示の各比率（JCE-261）を置く。
-  job: ["salary", "age", "tenure", "femaleManagerRatio", "maleChildcareLeaveRatio", "genderWageGapRatio", "parentEmployees", "employees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "revenue", "netMargin"],
+  job: ["salary", "age", "tenure", "femaleManagerRatio", "maleChildcareLeaveRatio", "genderWageGapRatio", "parentEmployees", "employees", "parentRatio", "revenuePerEmployee", "netIncomePerEmployee", "revenue", "netMargin", "rdRatio"],
   // 売上高→営業利益→営業利益率→純利益→純利益率→営業CF→フリーCF→自己資本比率→1株配当.
   investor: ["revenue", "operatingIncome", "operatingMargin", "netIncome", "netMargin", "operatingCashFlow", "freeCashFlow", "equityRatio", "dividendPerShare"],
 };
@@ -121,6 +124,9 @@ const ALL_PRESENT_ONLY: ReadonlySet<CompareMetricKey> = new Set([
   "femaleManagerRatio",
   "maleChildcareLeaveRatio",
   "genderWageGapRatio",
+  // JCE-278: 研究開発費率も、印字の無い会社があるときは行ごと出さない
+  // （資格・語学の観点の指標。示していないことは、研究をしていないことを意味しない）。
+  "rdRatio",
 ]);
 
 export function visibleCompareMetrics(mode: CompareMode, rows: CompareRow[]): CompareMetricKey[] {

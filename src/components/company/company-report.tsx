@@ -4,6 +4,7 @@ import { RichText } from "@/components/rich-text/rich-text";
 import { PredictionPanel } from "@/components/engagement/prediction-panel";
 import { predictionDataFor } from "@/lib/predictions";
 import { reportMetrics, type ReportMetric } from "@/lib/report-metrics";
+import { overseasCoverage, skillPerspectives, SKILL_PERSPECTIVE_NOTE } from "@/lib/skill-perspectives";
 import { segmentChange } from "@/lib/segment-change";
 import { periodComparisons } from "@/lib/period-change";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
@@ -19,6 +20,7 @@ import { MeaningGate, ReportChapterGate, ReportFullOnly } from "./analysis-gate"
 import { CompanyAnalysisSection, MeaningBlock, MeaningEntrance } from "./company-analysis";
 import { DataProvenance } from "./data-provenance";
 import { ReportPrintButton } from "./report-print-button";
+import { ShindanContextSummary, ShindanFocusMark } from "./shindan-context";
 import { ReportChangeTracker } from "./report-change-tracker";
 import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
 import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-charts";
@@ -181,6 +183,11 @@ export function CompanyReport({
   const latest = records.at(-1);
   const lines = records.length > 0 ? printedLines(records) : [];
   const layer = reportMetrics(company, companies);
+  // JCE-278: the skill perspectives — the diagnosis skill chips' figures for this one company.
+  // Single-company values only: the industry position of the same figures is the position
+  // chapter's (and its peer table's) work, so nothing here ranks or repeats a distribution.
+  const perspectives = skillPerspectives(company);
+  const overseasStated = overseasCoverage(companies);
   const primary = company.industries.find((i) => i.primary) ?? company.industries[0];
   const industryName = primary ? INDUSTRY_LABELS[primary.industryId].name : null;
   const summary = financialSummary(company.financials);
@@ -202,6 +209,7 @@ export function CompanyReport({
       ...(company.segmentRevenue?.sourceIds ?? []),
       ...(company.regionalRevenue?.sourceIds ?? []),
       ...layer.metrics.flatMap((m) => m.sourceIds),
+      ...perspectives.flatMap((row) => row.ratio.sourceIds),
     ]),
   ];
   const usedSources = usedSourceIds.map((id) => company.sources.find((s) => s.id === id)).filter((s) => s !== undefined);
@@ -226,6 +234,7 @@ export function CompanyReport({
     { id: "performance", title: <T m={{ ja: "業績の推移", en: "Performance trends" }} />, shown: records.length > 0 },
     { id: "structure", title: <T m={{ ja: "事業と地域の構成", en: "Business and regional breakdown" }} />, shown: Boolean(company.segmentRevenue || company.regionalRevenue) },
     { id: "position", title: <T m={{ ja: "業界の中での位置", en: "Position within the industry" }} />, shown: layer.metrics.length > 0 },
+    { id: "skill-perspectives", title: <T m={{ ja: "資格・語学の観点から読む", en: "Reading through skill and language perspectives" }} />, shown: perspectives.length > 0 },
     { id: "analysis", title: <T m={{ ja: "5観点の分析", en: "Five-perspective analysis" }} />, shown: analysis.perspectives.length > 0 },
     { id: "check", title: <T m={{ ja: "予測と答え合わせ", en: "Forecasts and results check" }} />, shown: true },
     { id: "sources", title: <T m={{ ja: "出典とデータの来歴", en: "Sources and data provenance" }} />, shown: true },
@@ -753,6 +762,51 @@ export function CompanyReport({
                 </Chapter>
               )}
           </div>
+
+          {perspectives.length > 0 && (
+            <Chapter
+              id="skill-perspectives"
+              number={ch("skill-perspectives").number}
+              title={ch("skill-perspectives").title}
+              lead={<T m={{ ja: "持っている資格・語学から会社を読むための観点です。語学は海外売上高比率、会計・金融は営業利益率と自己資本比率、IT・工学は研究開発費率で読みます。業界の中での位置ではなく、この会社の値だけを示します。", en: "Perspectives for reading a company through the qualifications and languages you hold: language through the overseas revenue ratio, accounting and finance through operating margin and equity ratio, IT and engineering through the R&D ratio. Only this company's values are shown, not its position in the industry." }} />}
+            >
+              <ReportChapterGate>
+              <ShindanContextSummary />
+              <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                {perspectives.map((row) => (
+                  <li key={row.key} className="grid gap-2 px-4 py-3.5 sm:grid-cols-[minmax(0,13rem)_6.5rem_minmax(0,1fr)] sm:items-center sm:gap-4 md:px-5">
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{row.skill}</p>
+                      <p className="mt-0.5 text-sm font-medium">
+                        {row.title}
+                        <ShindanFocusMark metricKey={row.key} />
+                      </p>
+                      <p className="figures text-xs text-muted-foreground">
+                        <F s={row.ratio.fiscalYear} />・計算値
+                      </p>
+                    </div>
+                    <p className="figures text-lg font-semibold sm:text-right">{row.ratio.percent.toFixed(1)}%</p>
+                    <p className="text-sm leading-6 text-muted-foreground">{row.reading}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 max-w-3xl text-xs leading-5 text-muted-foreground">
+                {SKILL_PERSPECTIVE_NOTE}
+                海外売上高比率は、地域別の売上を印字した会社についてだけ計算できます（掲載{overseasStated.total.toLocaleString("ja-JP")}社中{overseasStated.stated.toLocaleString("ja-JP")}社）。
+                示していない指標は、有価証券報告書にその計算のもとになる印字が無いものです。海外売上や研究開発が無いことを意味しません。
+              </p>
+              <Fold label={<T m={{ ja: "計算式（出典は末尾の章にまとめています）", en: "Formulas (sources are gathered in the final chapter)" }} />} defaultOpen={printView}>
+                <ul className="space-y-1.5 text-xs leading-5 text-muted-foreground">
+                  {perspectives.map((row) => (
+                    <li key={row.key}>
+                      {row.title}（計算値）：{row.ratio.formula}（<F s={row.ratio.fiscalYear} />）
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
+              </ReportChapterGate>
+            </Chapter>
+          )}
 
           {analysis.perspectives.length > 0 && (
             <Chapter

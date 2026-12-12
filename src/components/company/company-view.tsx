@@ -46,6 +46,7 @@ import { ValueChainFlow } from "./value-chain-flow";
 import { CompanyNotes } from "@/components/company/company-notes";
 import { EditorialLinks } from "./editorial-links";
 import { FirstCourseBand } from "./first-course-band";
+import { ShindanContextBand } from "./shindan-context";
 import { ReportCta } from "./report-cta";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { publicNotes } from "@/lib/release";
@@ -605,6 +606,9 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
           on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
       <FirstCourseBand companyId={company.id} />
+      {/* JCE-278: the diagnosis context band — only in the browser of a reader who arrived with
+          a result in the address fragment (or earlier in this visit); the server draws nothing. */}
+      <ShindanContextBand companyId={company.id} />
       <CompanyDetail
         data={detailData}
         actions={actions}

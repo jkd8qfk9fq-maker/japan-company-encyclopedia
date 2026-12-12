@@ -20,7 +20,20 @@ export function companyMetricsAnnotations(metrics: Metrics, sources: Source[]): 
   const w = metrics.workforce;
   const s = metrics.shareFacts;
   const sourceIds = [
-    ...new Set([...(metrics.netProfitMargin?.sourceIds ?? []), ...(metrics.overseasSalesRatio?.sourceIds ?? []), ...(w?.sourceIds ?? []), ...(s?.sourceIds ?? [])]),
+    ...new Set([
+      ...(metrics.netProfitMargin?.sourceIds ?? []),
+      ...(metrics.overseasSalesRatio?.sourceIds ?? []),
+      ...(metrics.operatingMargin?.sourceIds ?? []),
+      ...(metrics.equityRatio?.sourceIds ?? []),
+      ...(metrics.rdRatio?.sourceIds ?? []),
+      ...(w?.sourceIds ?? []),
+      ...(s?.sourceIds ?? []),
+    ]),
+  ];
+  const ratioNotes = [
+    { key: "operating-margin", title: "営業利益率", en: "Operating margin", ratio: metrics.operatingMargin },
+    { key: "equity-ratio", title: "自己資本比率", en: "Equity ratio", ratio: metrics.equityRatio },
+    { key: "rd-ratio", title: "研究開発費率", en: "R&D ratio", ratio: metrics.rdRatio },
   ];
   return [
     ...(metrics.netProfitMargin
@@ -39,6 +52,16 @@ export function companyMetricsAnnotations(metrics: Metrics, sources: Source[]): 
           </span>,
         ]
       : []),
+    ...ratioNotes.flatMap(({ key, title, en, ratio }) =>
+      ratio
+        ? [
+            <span key={key}>
+              <span data-l="ja">{title}（計算値）：{ratio.formula}（{ratio.fiscalYear}）</span>
+              <span data-l="en">{en} (computed): {ratio.formula} ({ratio.fiscalYear})</span>
+            </span>,
+          ]
+        : [],
+    ),
     <span key="definition">
       <span data-l="ja">「計算値」は有価証券報告書に印字された数値から当サイトが計算したものです。
       {w && <T m={{ ja: "給与・平均年齢・勤続年数と人的資本開示の各比率は提出会社（グループ全体ではない）の値です。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合です。", en: "Salary, average age, years of service and the human-capital ratios are for the filing company alone, not the whole group. The gender wage gap is women's average wage with men's set to 100." }} />}
@@ -85,6 +108,30 @@ export function CompanyMetrics({
           ? metrics.overseasSalesRatio.fiscalYear
           : `${metrics.overseasSalesRatio.formula}（${metrics.overseasSalesRatio.fiscalYear}）`,
     },
+    metrics.operatingMargin && {
+      label: <T m={{ ja: "営業利益率（計算値）", en: "Operating margin (computed)" }} />,
+      value: `${metrics.operatingMargin.percent.toFixed(1)}%`,
+      note:
+        annotations === "collected"
+          ? metrics.operatingMargin.fiscalYear
+          : `${metrics.operatingMargin.formula}（${metrics.operatingMargin.fiscalYear}）`,
+    },
+    metrics.equityRatio && {
+      label: <T m={{ ja: "自己資本比率（計算値）", en: "Equity ratio (computed)" }} />,
+      value: `${metrics.equityRatio.percent.toFixed(1)}%`,
+      note:
+        annotations === "collected"
+          ? metrics.equityRatio.fiscalYear
+          : `${metrics.equityRatio.formula}（${metrics.equityRatio.fiscalYear}）`,
+    },
+    metrics.rdRatio && {
+      label: <T m={{ ja: "研究開発費率（計算値）", en: "R&D ratio (computed)" }} />,
+      value: `${metrics.rdRatio.percent.toFixed(1)}%`,
+      note:
+        annotations === "collected"
+          ? metrics.rdRatio.fiscalYear
+          : `${metrics.rdRatio.formula}（${metrics.rdRatio.fiscalYear}）`,
+    },
     w && w.averageAnnualSalary !== null && {
       label: <T m={{ ja: "平均年間給与（提出会社）", en: "Average annual salary (filing company)" }} />,
       value: `${Math.round(w.averageAnnualSalary / 10_000).toLocaleString("ja-JP")}万円`,
@@ -126,7 +173,15 @@ export function CompanyMetrics({
   if (items.length === 0) return null;
 
   const sourceIds = [
-    ...new Set([...(metrics.netProfitMargin?.sourceIds ?? []), ...(metrics.overseasSalesRatio?.sourceIds ?? []), ...(w?.sourceIds ?? []), ...(s?.sourceIds ?? [])]),
+    ...new Set([
+      ...(metrics.netProfitMargin?.sourceIds ?? []),
+      ...(metrics.overseasSalesRatio?.sourceIds ?? []),
+      ...(metrics.operatingMargin?.sourceIds ?? []),
+      ...(metrics.equityRatio?.sourceIds ?? []),
+      ...(metrics.rdRatio?.sourceIds ?? []),
+      ...(w?.sourceIds ?? []),
+      ...(s?.sourceIds ?? []),
+    ]),
   ];
 
   return (

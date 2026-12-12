@@ -15,6 +15,15 @@ export type CompanyMetrics = {
   fiscalYear: string;
   netProfitMargin: Ratio | null;
   overseasSalesRatio: Ratio | null;
+  /**
+   * The skill-perspective ratios (JCE-278), each already defined elsewhere on the site —
+   * 営業利益率 and 自己資本比率 in the comparison's investor mode (JCE-260), 研究開発費率 in the
+   * analysis layer (JCE-110) — computed here under those same definitions so the company page
+   * and the report read one set of figures, never a second definition of the same name.
+   */
+  operatingMargin: Ratio | null;
+  equityRatio: Ratio | null;
+  rdRatio: Ratio | null;
   workforce: Company["workforce"] | null;
   /** JCE-066: 1株当たり配当額 and 発行済株式総数 of the 提出会社, as printed. Never a price, a yield or a market value. */
   shareFacts: Company["shareFacts"] | null;
@@ -54,6 +63,48 @@ export function companyMetrics(company: Company): CompanyMetrics | null {
     }
   }
 
+  // 営業利益率 (JCE-260's definition): the operating-income line of the detailed statements,
+  // only where that block is the latest year itself — an older year's statement is never mixed
+  // into the latest year's row, and a filing that prints no such line leaves the ratio out.
+  const statement = [...(company.financialStatements ?? [])].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
+  const operating = statement && statement.periodEnd === latest.periodEnd
+    ? statement.incomeStatement.find((line) => line.role === "operating-income") ?? null
+    : null;
+  const operatingMargin: Ratio | null =
+    operating && latest.revenue !== null && latest.revenue > 0
+      ? {
+          percent: round1((operating.amount / latest.revenue) * 100),
+          formula: `${operating.label} ÷ ${latest.revenueLabel}`,
+          fiscalYear: latest.fiscalYear,
+          sourceIds: [...new Set([...(statement?.sourceIds ?? []), ...latest.sourceIds])],
+        }
+      : null;
+
+  // 自己資本比率 (JCE-260/073): 純資産 ÷ 総資産 of the latest year, the filer's own labels.
+  const equityRatio: Ratio | null =
+    latest.netAssets !== null && latest.totalAssets !== null && latest.totalAssets > 0
+      ? {
+          percent: round1((latest.netAssets / latest.totalAssets) * 100),
+          formula: `${latest.netAssetsLabel ?? "純資産"} ÷ ${latest.totalAssetsLabel ?? "総資産"}`,
+          fiscalYear: latest.fiscalYear,
+          sourceIds: latest.sourceIds,
+        }
+      : null;
+
+  // 研究開発費率 (JCE-110's A5 definition): the printed R&D amount over the revenue of the
+  // same year, matched by period end — never a neighbouring year's revenue.
+  const rd = company.researchAndDevelopment;
+  const rdRecord = rd ? company.financials.find((f) => f.periodEnd === rd.periodEnd) : undefined;
+  const rdRatio: Ratio | null =
+    rd && rdRecord && rdRecord.revenue !== null && rdRecord.revenue > 0
+      ? {
+          percent: round1((rd.amount / rdRecord.revenue) * 100),
+          formula: `${rd.label} ÷ ${rdRecord.revenueLabel}`,
+          fiscalYear: rd.fiscalYear,
+          sourceIds: [...new Set([...rd.sourceIds, ...rdRecord.sourceIds])],
+        }
+      : null;
+
   const amounts = new Map((company.segmentRevenue?.items ?? []).map((i) => [i.businessId, i.amount]));
   const order = company.businesses.map((b, i) => ({ name: b.shortName ?? b.name, amount: amounts.get(b.id), i }));
   const ranked = amounts.size > 0
@@ -64,6 +115,9 @@ export function companyMetrics(company: Company): CompanyMetrics | null {
     fiscalYear: latest.fiscalYear,
     netProfitMargin,
     overseasSalesRatio,
+    operatingMargin,
+    equityRatio,
+    rdRatio,
     workforce: company.workforce ?? null,
     shareFacts: company.shareFacts ?? null,
     topBusinesses: ranked.slice(0, 3).map((b) => b.name),
