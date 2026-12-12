@@ -102,7 +102,7 @@ function Breakdown({ company, annotations = "inline" }: { company: Company; anno
 /** The readings of the records that both the section and its annotations need. */
 function financialDerived(company: Company) {
   const records = company.financials;
-  // JCE-282: this section is the five printed years. Older registered years
+  // JCE-283: this section is the five printed years. Older registered years
   // are drawn by the long-history block, not by widening these charts/tables.
   const sorted = [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-5);
   const standards = [...new Set(sorted.map((r) => r.accountingStandard))];

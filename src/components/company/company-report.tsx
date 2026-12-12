@@ -178,7 +178,7 @@ export function CompanyReport({
   printView?: boolean;
 }) {
   const allRecords = byPeriod(company.financials);
-  // JCE-282: the report's 5期の数字 and trend chart stay the latest five
+  // JCE-283: the report's 5期の数字 and trend chart stay the latest five
   // printed years; the change-point switch below may pick older years too.
   const records = allRecords.slice(-5);
   const latest = records.at(-1);
