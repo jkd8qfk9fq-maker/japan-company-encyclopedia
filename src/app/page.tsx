@@ -223,8 +223,8 @@ export default async function HomePage() {
             <p className="mt-1 text-xs text-muted-foreground">
               <T
                 m={{
-                  ja: `レッスン${MICRO_LESSON_IDS.length}本・今日の1問・決算定期便・復習。進み具合はこのブラウザにだけ残ります。`,
-                  en: `${MICRO_LESSON_IDS.length} lessons, a daily question, a filings digest and review. Your progress stays in this browser.`,
+                  ja: `レッスン${MICRO_LESSON_IDS.length}本・今日の1問・決算定期便・復習。進み具合はこのブラウザに残り、ログインしたプレミアムの方は端末をまたいで引き継げます。`,
+                  en: `${MICRO_LESSON_IDS.length} lessons, a daily question, a filings digest and review. Progress stays in this browser, and signed-in Premium readers carry it across devices.`,
                 }}
               />
             </p>

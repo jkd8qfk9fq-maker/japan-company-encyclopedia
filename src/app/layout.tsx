@@ -75,7 +75,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-// Who runs this site and what its entrance is (JCE-276), stated once for every page: the operator with
+// Who runs this site and what its entrance is (JCE-277), stated once for every page: the operator with
 // the three YUGENQ addresses and the official Instagram as one entity, this site as its WebSite, and the
 // 企業タイプ診断 as the free WebApplication that belongs to it. The diagnosis site carries the mirror
 // graph (CTS-055), so a brand search can tie the name 日本企業百科事典 to both.

@@ -8,7 +8,7 @@ export const TRAINING_APP_NAME = "分析訓練";
 export const TRAINING_APP_DESCRIPTION =
   "決算を読む前に予想し、出た数字で答え合わせする。有価証券報告書の読み方を、1日数分のレッスンと今日の1問で身につける学習アプリ。";
 
-/** The related YUGENQ addresses (JCE-276): the diagnosis that is this site's entrance, the operator's own
+/** The related YUGENQ addresses (JCE-277): the diagnosis that is this site's entrance, the operator's own
  *  site, and the official Instagram. Named once here so the structured data and every anchor agree. */
 export const DIAGNOSIS_URL = "https://shindan.kigyo-hyakka.com/";
 export const OPERATOR_NAME = "YUGENQ";

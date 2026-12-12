@@ -183,7 +183,7 @@ export default function AboutPage() {
         </p>
       </section>
 
-      {/* 運営と関連サービス（JCE-276）。ブランド名で検索した人と検索エンジンの双方に、百科事典・診断・
+      {/* 運営と関連サービス（JCE-277）。ブランド名で検索した人と検索エンジンの双方に、百科事典・診断・
           運営者が同一の運営であることを本文でも明示する。 */}
       <section id="operator" aria-labelledby="operator-heading" className="mt-16 scroll-mt-28">
         <h2 id="operator-heading" className="font-serif text-xl font-semibold">運営と関連サービス</h2>
