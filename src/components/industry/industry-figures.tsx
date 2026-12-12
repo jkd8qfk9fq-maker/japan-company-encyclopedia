@@ -34,7 +34,7 @@ function Bars({
   return (
     <ol className="m-0 list-none p-0">
       {rows.map((row) => (
-        <li key={row.key} className="grid grid-cols-[7.5em_1fr_auto] items-center gap-3 py-1 text-sm sm:grid-cols-[11em_1fr_auto]">
+        <li key={row.key} className="grid grid-cols-[7.5em_1fr_auto] items-center gap-3 border-b border-border py-1.5 text-sm last:border-b-0 sm:grid-cols-[11em_1fr_auto]">
           <span className="truncate">{row.label}</span>
           <span className="relative block h-5" aria-hidden>
             <span

@@ -132,6 +132,14 @@ export function TrendChart({ records }: { records: FinancialRecord[] }) {
       {caption}
       <div className="mt-2 hidden sm:block">{draw(640, 300, false)}</div>
       <div className="mt-2 sm:hidden">{draw(340, 260, true)}</div>
+      <figcaption className="mt-1 text-xs leading-5 text-muted-foreground">
+        <span data-l="ja">
+          対象期：{rows[0]!.fiscalYear}〜{latest.fiscalYear}。棒は有価証券報告書の印字値、線は計算値（{profitLabel} ÷ {latest.revenueLabel}）。棒の長さは優劣を示しません。出典：有価証券報告書。
+        </span>
+        <span data-l="en">
+          Periods: {rows[0]!.fiscalYear}–{latest.fiscalYear}. Bars are printed filing figures; the line is computed ({profitLabel} ÷ {latest.revenueLabel}). Bar length does not show superiority. Source: annual securities report.
+        </span>
+      </figcaption>
     </figure>
   );
 }
@@ -169,16 +177,22 @@ export function Donut({ title, parts, unitLabel }: { title: string; parts: { nam
         <text x={90} y={108} textAnchor="middle" className="fill-muted-foreground text-[10px]">{slices[0]!.name.length > 9 ? `${slices[0]!.name.slice(0, 8)}…` : slices[0]!.name}</text>
       </svg>
       <figcaption className="w-full min-w-0">
-        <p className="text-xs text-muted-foreground"><span data-l="ja"><L s={unitLabel} />に占める割合（計算値）</span><span data-l="en">Share of <L s={unitLabel} /> (computed)</span></p>
-        <ul className="mt-2 space-y-2">
+        <p className="font-serif text-lg font-semibold"><L s={title} /></p>
+        <p className="mt-1 text-xs text-muted-foreground"><span data-l="ja"><L s={unitLabel} />に占める割合（計算値）</span><span data-l="en">Share of <L s={unitLabel} /> (computed)</span></p>
+        <ul className="mt-2">
           {slices.map((s, i) => (
-            <li key={s.name} className="flex items-baseline gap-2 text-sm">
+            <li key={s.name} className="flex items-baseline gap-2 border-b border-border py-1.5 text-sm last:border-b-0">
               <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{ background: SHADES[i % SHADES.length] }} />
               <span className="min-w-0 flex-1"><L s={s.name} /></span>
-              <span className="figures font-semibold">{((s.amount / total) * 100).toFixed(1)}%</span>
+              <span className="figures text-muted-foreground">{formatYen(s.amount)}</span>
+              <span className="figures w-14 text-right font-semibold">{((s.amount / total) * 100).toFixed(1)}%</span>
             </li>
           ))}
         </ul>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          <span data-l="ja">割合は計算値（各区分 ÷ 合計）。円の大きさは優劣を示しません。出典：有価証券報告書。</span>
+          <span data-l="en">Shares are computed (each part ÷ total). The size of a slice does not show superiority. Source: annual securities report.</span>
+        </p>
       </figcaption>
     </figure>
   );

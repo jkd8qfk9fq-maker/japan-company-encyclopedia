@@ -88,8 +88,8 @@ export function FinancialBars({
 
   return (
     <figure className="m-0">
-      <figcaption className="text-sm font-medium">
-        <L s={title} /> <span className="font-normal text-muted-foreground">（<L s={unit.name} />）</span>
+      <figcaption className="font-serif text-base font-semibold">
+        <L s={title} /> <span className="font-sans text-sm font-normal text-muted-foreground">（<L s={unit.name} />）</span>
       </figcaption>
 
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="mt-3 hidden h-auto w-full sm:block">
@@ -158,6 +158,14 @@ export function FinancialBars({
           );
         })}
       </ul>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        <span data-l="ja">
+          対象期：{records[0]!.fiscalYear}〜{records.at(-1)!.fiscalYear}。有価証券報告書の印字値で、濃い棒が最新期です。棒の長さは優劣を示しません。
+        </span>
+        <span data-l="en">
+          Periods: {records[0]!.fiscalYear}–{records.at(-1)!.fiscalYear}. Printed filing figures; the dark bar is the latest period. Bar length does not show superiority.
+        </span>
+      </p>
     </figure>
   );
 }
