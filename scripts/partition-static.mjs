@@ -222,6 +222,29 @@ for (const entry of manifest) {
     fail(`${entry.name} のファイル数が ${entry.files} で上限 ${HARD_LIMIT} を超えています。JCE_SHARD_TARGET_FILES を下げて分割数を増やしてください。`);
   }
 }
+// JCE-288: Workers also rejects any single asset over 25 MiB, and wrangler names only the first
+// one it meets — the 2026-12-13 deploy failure (an industry page's RSC payload at 61.4 MiB) took
+// three diagnostic rounds to read. Name every oversized file here, as an annotation readable
+// without repository admin rights, and fail before the deploy step instead of inside it.
+const ASSET_LIMIT_BYTES = 25 * 1024 * 1024;
+const oversized = [];
+const scanSizes = (dir, prefix) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) scanSizes(path, `${prefix}${entry.name}/`);
+    else if (statSync(path).size > ASSET_LIMIT_BYTES) {
+      oversized.push(`${prefix}${entry.name} (${(statSync(path).size / 1024 / 1024).toFixed(1)} MiB)`);
+    }
+  }
+};
+// ./out itself was renamed into the slices above (JCE-284), so scan the slices that deploy.
+scanSizes(join(root, "out-main"), "out-main/");
+shards.forEach((shard, k) => scanSizes(join(root, `out-shard-${k + 1}`), `out-shard-${k + 1}/`));
+if (oversized.length > 0) {
+  const listed = oversized.slice(0, 20).join(", ");
+  console.log(`::error title=partition-static::25 MiB を超えるアセットが ${oversized.length} 件あります: ${listed}`);
+  fail(`25 MiB を超えるアセットが ${oversized.length} 件あります: ${listed}`);
+}
 writeFileSync(join(root, ".deploy-manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 console.log(`partition-static: ./out ${totalFiles} files →`);
 for (const entry of manifest) console.log(`  ${entry.name}: ${entry.files} files (${entry.config})`);
