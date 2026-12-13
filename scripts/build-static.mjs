@@ -10,7 +10,7 @@
  *
  * The normal server build (`npm run build`) is not affected and is the one that has the admin and the report form.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, renameSync, rmSync, rmdirSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
@@ -33,6 +33,19 @@ if (!siteUrl) {
 
 const work = mkdtempSync(join(tmpdir(), "jce-static-"));
 let failed = false;
+
+// The export is about 22 GB (JCE-129) and the deploy runner's disk is the tightest resource in the
+// pipeline: the build step started failing on 2026-12-12 while the same tree had deployed hours
+// earlier, the pattern of a peak-usage limit crossed by growth (JCE-284). Log the free space at
+// each phase so a future failure names its phase, and never hold two copies of the export at once.
+const logFree = (/** @type {string} */ phase) => {
+  try {
+    const { bavail, bsize } = statfsSync(work);
+    console.log(`build-static: ${phase} — 空き ${((bavail * bsize) / 1e9).toFixed(1)} GB`);
+  } catch {
+    /* the log line is a courtesy, never a reason to fail the build */
+  }
+};
 try {
   for (const name of TOP) {
     const from = join(root, name);
@@ -41,6 +54,7 @@ try {
   }
   // node_modules is shared, not copied (a junction on Windows, a symlink elsewhere).
   symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "junction");
+  logFree("ビルド開始前");
 
   const result = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build", "--webpack"], {
     cwd: work,
@@ -90,9 +104,21 @@ try {
     ].join("\n"),
   );
 
+  logFree("ビルド完了直後");
+  // Free the build cache before the export moves: .next holds a second copy of every page, and the
+  // copy this replaces held a third — together they were the peak that outgrew the runner (JCE-284).
+  rmSync(join(work, ".next"), { recursive: true, force: true });
   rmSync(join(root, "out"), { recursive: true, force: true });
-  mkdirSync(join(root, "out"), { recursive: true });
-  cpSync(join(work, "out"), join(root, "out"), { recursive: true });
+  try {
+    // A rename on the same filesystem (the deploy runner, and most local setups) moves the export
+    // without ever duplicating it.
+    renameSync(join(work, "out"), join(root, "out"));
+  } catch {
+    // Across filesystems (a Windows temp drive, say) a rename cannot work; .next is already gone,
+    // so the copy's peak is the two exports alone.
+    cpSync(join(work, "out"), join(root, "out"), { recursive: true });
+  }
+  logFree("書き出し移動後");
   console.log(`\n静的サイトを ./out に書き出しました（SITE_URL = ${siteUrl}）`);
 } catch (error) {
   failed = true;

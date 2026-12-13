@@ -57,8 +57,10 @@ describe("npm run build:static", () => {
   it("is the script the Cloudflare build runs", () => expect(JSON.parse(read("package.json")).scripts["build:static"]).toBe("node scripts/build-static.mjs"));
 
   it("builds a COPY of the project: it removes only its own temp folder and ./out", () => {
-    const removals = [...script.matchAll(/rmSync\((join\(root, "[^"]+"\)|[a-z]+)/g)].map((m) => m[1].trim());
-    expect(removals.sort()).toEqual(['join(root, "out")', "work"].sort());
+    // join(work, ".next") is inside the temp folder: the build cache goes before the export moves,
+    // so the runner never holds the export twice (JCE-284).
+    const removals = [...script.matchAll(/rmSync\((join\((?:root|work), "[^"]+"\)|[a-z]+)/g)].map((m) => m[1].trim());
+    expect(removals.sort()).toEqual(['join(root, "out")', 'join(work, ".next")', "work"].sort());
     expect(script).toContain("mkdtempSync");
     // …and the left-out server pages are filtered while copying, never deleted from the tree.
     expect(script).toContain("filter:");
