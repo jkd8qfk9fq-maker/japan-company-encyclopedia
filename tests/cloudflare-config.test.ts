@@ -81,3 +81,17 @@ describe("npm run build:static", () => {
     expect(read("next.config.ts")).toContain('process.env.PAGES_EXPORT === "1"');
   });
 });
+
+describe("deploy failure annotations (JCE-285)", () => {
+  it("release-shard-routes names its failure as a check annotation, without the token", () => {
+    const release = read("scripts/release-shard-routes.mjs");
+    expect(release).toContain("::${level} title=release-shard-routes::");
+    expect(release).toContain('annotate("error"');
+    expect(release).toContain('annotate("notice"');
+    expect(release).not.toMatch(/annotate\([^)]*token/);
+  });
+
+  it("partition-static reports slice file counts as a check annotation", () => {
+    expect(read("scripts/partition-static.mjs")).toContain("::notice title=partition-static::");
+  });
+});

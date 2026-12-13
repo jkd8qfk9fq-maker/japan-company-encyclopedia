@@ -225,3 +225,8 @@ for (const entry of manifest) {
 writeFileSync(join(root, ".deploy-manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 console.log(`partition-static: ./out ${totalFiles} files →`);
 for (const entry of manifest) console.log(`  ${entry.name}: ${entry.files} files (${entry.config})`);
+// JCE-285: the same counts as a check annotation, readable without repository admin rights, so a
+// deploy-step failure can be told apart from a slice that outgrew the asset file limit.
+console.log(
+  `::notice title=partition-static::./out ${totalFiles} files → ${manifest.map((entry) => `${entry.name} ${entry.files}`).join(", ")}`,
+);
