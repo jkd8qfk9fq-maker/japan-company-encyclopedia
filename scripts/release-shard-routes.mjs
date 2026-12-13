@@ -71,10 +71,15 @@ const probe = async (label, url) => {
 
 if ((config.routes ?? []).some((r) => typeof r === "object" && r.custom_domain)) {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  await probe("トークン検証", "https://api.cloudflare.com/client/v4/user/tokens/verify");
   if (!accountId) {
     annotate("error", "前段確認 アカウント: CLOUDFLARE_ACCOUNT_ID が空です");
   } else {
+    // The CI token is account-owned: /user/tokens/verify answers "Invalid API Token" for it
+    // (measured 2026-12-13, #264) while every account API answers, so verify on the account side.
+    await probe(
+      "トークン検証",
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/tokens/verify`,
+    );
     const accounts = await probe("アカウント一覧", "https://api.cloudflare.com/client/v4/accounts");
     if (accounts) {
       const match = accounts.some((a) => a.id === accountId);
