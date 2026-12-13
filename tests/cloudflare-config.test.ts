@@ -95,6 +95,12 @@ describe("deploy failure annotations (JCE-285)", () => {
     expect(read("scripts/partition-static.mjs")).toContain("::notice title=partition-static::");
   });
 
+  it("partition-static names every asset over the 25 MiB Workers limit before deploy (JCE-288)", () => {
+    const partition = read("scripts/partition-static.mjs");
+    expect(partition).toContain("25 * 1024 * 1024");
+    expect(partition).toContain("::error title=partition-static::25 MiB");
+  });
+
   it("the wrangler failure tail is annotated, redacted, until the workflow step moves (JCE-287)", () => {
     const release = read("scripts/release-shard-routes.mjs");
     expect(release).toContain('spawnSync("npx", ["-y", "wrangler@4", "deploy"');

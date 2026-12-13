@@ -1,5 +1,5 @@
 import { T } from "@/components/i18n/t";
-import { distributionStats, jitterOf, logTicks, treemapLayout } from "@/lib/chart-types";
+import { distributionStats, jitterOf, logTicks, percentTicks, treemapLayout } from "@/lib/chart-types";
 
 /**
  * The three chart forms of JCE-278, drawn on the server as plain SVG (no
@@ -103,8 +103,7 @@ export function MarginDistribution({ points, industryName }: { points: MarginPoi
   const plotW = width - left - right;
   const x = (value: number) =>
     left + ((Math.min(Math.max(value, stats.axisMin), stats.axisMax) - stats.axisMin) / (stats.axisMax - stats.axisMin)) * plotW;
-  const ticks: number[] = [];
-  for (let v = stats.axisMin; v <= stats.axisMax; v += 5) ticks.push(v);
+  const ticks = percentTicks(stats.axisMin, stats.axisMax);
   const self = points.find((p) => p.isSelf);
   return (
     <figure className="m-0">
@@ -196,8 +195,7 @@ export function RevenueMarginScatter({ points, industryName }: { points: Scatter
   const x = (revenue: number) => left + ((Math.log10(Math.max(revenue, 1)) - logMin) / Math.max(logMax - logMin, 1)) * plotW;
   const y = (margin: number) =>
     top + (1 - (Math.min(Math.max(margin, stats.axisMin), stats.axisMax) - stats.axisMin) / (stats.axisMax - stats.axisMin)) * plotH;
-  const yTicks: number[] = [];
-  for (let v = stats.axisMin; v <= stats.axisMax; v += 5) yTicks.push(v);
+  const yTicks = percentTicks(stats.axisMin, stats.axisMax);
   const labelled = [...points].sort((a, b) => b.revenue - a.revenue).slice(0, 3);
   return (
     <figure className="m-0">

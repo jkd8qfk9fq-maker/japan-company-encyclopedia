@@ -101,18 +101,28 @@ export type DistributionStats = {
 
 /**
  * Quartiles plus a display axis for a percentage distribution. The axis
- * covers the 1st–99th percentile range (and zero), rounded outward to a
- * multiple of 5, so a handful of extreme margins does not crush the rest;
- * values outside the axis are counted, drawn as edge markers, and their
- * extreme is stated in the caption — never silently dropped.
+ * covers the quartile fences (q1/q3 ± 1.5×IQR, and zero), rounded outward
+ * to a multiple of 5, so a handful of extreme margins does not crush the
+ * rest; values outside the axis are counted, drawn as edge markers, and
+ * their extreme is stated in the caption — never silently dropped.
+ *
+ * The fences, not the 1st–99th percentiles (JCE-288): a company whose
+ * printed revenue is a few ten-thousand yen carries a margin of
+ * ▲1,553,513%, and with ~140 companies in the industry the 1st percentile
+ * itself sat near ▲380,000%. The axis followed it, the charts drew a tick
+ * every 5 points across that range (~76,000 ticks), and the page's RSC
+ * payload passed the Workers 25 MiB asset limit, stopping every deploy.
+ * Quartiles cannot be dragged that way: the middle half of the industry
+ * sets the axis, however extreme the tails are.
  */
 export function distributionStats(values: number[]): DistributionStats | null {
   if (values.length === 0) return null;
   const q1 = quantile(values, 0.25)!;
   const median = quantile(values, 0.5)!;
   const q3 = quantile(values, 0.75)!;
-  const lo = Math.min(quantile(values, 0.01)!, 0, q1);
-  const hi = Math.max(quantile(values, 0.99)!, 0, q3);
+  const iqr = q3 - q1;
+  const lo = Math.min(q1 - 1.5 * iqr, 0, q1);
+  const hi = Math.max(q3 + 1.5 * iqr, 0, q3);
   const pad = Math.max((hi - lo) * 0.08, 1);
   const axisMin = Math.floor((lo - pad) / 5) * 5;
   const axisMax = Math.ceil((hi + pad) / 5) * 5;
@@ -128,6 +138,20 @@ export function distributionStats(values: number[]): DistributionStats | null {
     clippedLow: values.filter((v) => v < axisMin).length,
     clippedHigh: values.filter((v) => v > axisMax).length,
   };
+}
+
+/**
+ * Axis ticks for a percentage axis: every 5 points while that stays
+ * readable, then 10, 20, 50, … — never more than about twenty ticks,
+ * however wide the axis is (JCE-288: an unbounded 5-point loop over an
+ * extreme axis is what bloated the page past the asset limit).
+ */
+export function percentTicks(axisMin: number, axisMax: number): number[] {
+  let step = 5;
+  while ((axisMax - axisMin) / step > 20) step *= step % 20 === 0 ? 2.5 : 2;
+  const ticks: number[] = [];
+  for (let v = Math.ceil(axisMin / step) * step; v <= axisMax; v += step) ticks.push(v);
+  return ticks;
 }
 
 /** Deterministic vertical jitter in [0, 1) from an id, so dots do not stack. */

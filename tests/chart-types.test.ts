@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distributionStats, jitterOf, logTicks, treemapLayout } from "@/lib/chart-types";
+import { distributionStats, jitterOf, logTicks, percentTicks, treemapLayout } from "@/lib/chart-types";
 
 describe("treemapLayout", () => {
   it("fills the rectangle with areas proportional to amount, largest first", () => {
@@ -51,6 +51,32 @@ describe("distributionStats", () => {
 
   it("returns null for no values", () => {
     expect(distributionStats([])).toBeNull();
+  });
+
+  it("keeps the axis on the middle half when a tail is extreme (JCE-288)", () => {
+    // A margin of ▲1,553,513% (revenue of a few ten-thousand yen against a
+    // billion-yen loss) among ~140 ordinary margins: the 1st percentile sat
+    // near ▲380,000%, the axis followed, and ~76,000 axis ticks bloated the
+    // page past the Workers 25 MiB asset limit. The quartile fences must not.
+    const values = [-1553513, -608766, -38178, ...Array.from({ length: 138 }, (_, i) => -20 + i / 4)];
+    const stats = distributionStats(values)!;
+    expect(stats.axisMin).toBeGreaterThan(-200);
+    expect(stats.axisMax).toBeLessThan(200);
+    expect(stats.clippedLow).toBeGreaterThanOrEqual(3);
+    expect(stats.min).toBe(-1553513);
+    expect(percentTicks(stats.axisMin, stats.axisMax).length).toBeLessThanOrEqual(21);
+  });
+});
+
+describe("percentTicks", () => {
+  it("ticks every 5 points on an ordinary axis", () => {
+    expect(percentTicks(-10, 20)).toEqual([-10, -5, 0, 5, 10, 15, 20]);
+  });
+
+  it("widens the step instead of multiplying ticks on a wide axis", () => {
+    const ticks = percentTicks(-380000, 40);
+    expect(ticks.length).toBeLessThanOrEqual(21);
+    expect(ticks).toContain(0);
   });
 });
 
