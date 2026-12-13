@@ -94,4 +94,14 @@ describe("deploy failure annotations (JCE-285)", () => {
   it("partition-static reports slice file counts as a check annotation", () => {
     expect(read("scripts/partition-static.mjs")).toContain("::notice title=partition-static::");
   });
+
+  it("the wrangler failure tail is annotated, redacted, until the workflow step moves (JCE-287)", () => {
+    const release = read("scripts/release-shard-routes.mjs");
+    expect(release).toContain('spawnSync("npx", ["-y", "wrangler@4", "deploy"');
+    expect(release).toContain("JCE_SKIP_RELEASE_DEPLOY");
+    expect(release).toContain(".slice(-25)");
+    const slices = read("scripts/deploy-slices.mjs");
+    expect(slices).toContain('JCE_SKIP_RELEASE_DEPLOY: "1"');
+    expect(slices).toContain(".slice(-25)");
+  });
 });

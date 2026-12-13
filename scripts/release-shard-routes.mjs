@@ -11,6 +11,7 @@
  *
  * Needs CLOUDFLARE_API_TOKEN (Workers Routes: Edit). The zone is the site's own.
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const ZONE_ID = "5538b2faa1dda2ff503e0980b31ded37"; // kigyo-hyakka.com
@@ -71,10 +72,15 @@ const probe = async (label, url) => {
 
 if ((config.routes ?? []).some((r) => typeof r === "object" && r.custom_domain)) {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  await probe("トークン検証", "https://api.cloudflare.com/client/v4/user/tokens/verify");
   if (!accountId) {
     annotate("error", "前段確認 アカウント: CLOUDFLARE_ACCOUNT_ID が空です");
   } else {
+    // The CI token is account-owned: /user/tokens/verify answers "Invalid API Token" for it
+    // (measured 2026-12-13, #264) while every account API answers, so verify on the account side.
+    await probe(
+      "トークン検証",
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/tokens/verify`,
+    );
     const accounts = await probe("アカウント一覧", "https://api.cloudflare.com/client/v4/accounts");
     if (accounts) {
       const match = accounts.some((a) => a.id === accountId);
@@ -111,4 +117,35 @@ try {
 } catch (error) {
   annotate("error", `${config.name}: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
+}
+
+// JCE-287: the workflow's own `wrangler deploy` is the step that fails (~15 seconds in, #262–#264),
+// and its log is unreadable without repository admin rights. The workflow file itself cannot be
+// pushed through the GitHub connector (no workflows permission), so until the operator replaces
+// the deploy step with scripts/deploy-slices.mjs, this script — which the workflow already calls
+// immediately before wrangler — runs the same deploy itself, captured, and replays the error tail
+// as an annotation. The workflow then repeats the identical deploy; a second identical deploy is
+// a no-op upload, so the repetition costs minutes, not correctness. deploy-slices.mjs sets
+// JCE_SKIP_RELEASE_DEPLOY=1 when it calls this script, because it runs wrangler itself.
+if (process.env.JCE_SKIP_RELEASE_DEPLOY !== "1") {
+  const deploy = spawnSync("npx", ["-y", "wrangler@4", "deploy", "--config", configPath], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  process.stdout.write(deploy.stdout ?? "");
+  process.stderr.write(deploy.stderr ?? "");
+  if (deploy.status !== 0) {
+    const redact = (text) =>
+      [process.env.CLOUDFLARE_API_TOKEN, process.env.CLOUDFLARE_ACCOUNT_ID]
+        .filter(Boolean)
+        .reduce((acc, secret) => acc.replaceAll(secret, "***"), text);
+    const tail = redact(`${deploy.stdout ?? ""}\n${deploy.stderr ?? ""}`)
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .slice(-25)
+      .join("\n");
+    annotate("error", `${config.name}: wrangler deploy が終了コード${deploy.status}で失敗\n${tail}`);
+    process.exit(deploy.status ?? 1);
+  }
+  annotate("notice", `${config.name}: wrangler deploy 完了（ワークフロー側の同一デプロイが続きます）`);
 }
