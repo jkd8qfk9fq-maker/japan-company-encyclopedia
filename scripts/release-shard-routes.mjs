@@ -48,6 +48,55 @@ const call = async (url, init) => {
 const annotate = (level, message) =>
   console.log(`::${level} title=release-shard-routes::${String(message).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
 
+// JCE-286: JCE-285's annotations showed the routes API answering (63 routes, 0 released) while the
+// deploy step still failed ~12 seconds in, so the failure is inside `wrangler deploy` itself, whose
+// log stays unreadable without repository admin rights. Before the main slice deploys (it goes
+// first), probe the same token against the APIs wrangler needs next — token validity, the account
+// the workflow names, the Workers Scripts list, and the D1 database the main config binds — and
+// leave each result as an annotation. A failed probe names the missing permission; every probe
+// passing points at the assets upload or a binding wrangler validates locally. Probes never print
+// the token or the account id, and a failed probe does not stop the deploy: wrangler's own result
+// stays the verdict, the annotations only explain it.
+const probe = async (label, url) => {
+  try {
+    const result = await call(url);
+    annotate("notice", `前段確認 ${label}: OK`);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    annotate("error", `前段確認 ${label}: ${message.replaceAll(process.env.CLOUDFLARE_ACCOUNT_ID ?? "\0", "***")}`);
+    return null;
+  }
+};
+
+if ((config.routes ?? []).some((r) => typeof r === "object" && r.custom_domain)) {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  await probe("トークン検証", "https://api.cloudflare.com/client/v4/user/tokens/verify");
+  if (!accountId) {
+    annotate("error", "前段確認 アカウント: CLOUDFLARE_ACCOUNT_ID が空です");
+  } else {
+    const accounts = await probe("アカウント一覧", "https://api.cloudflare.com/client/v4/accounts");
+    if (accounts) {
+      const match = accounts.some((a) => a.id === accountId);
+      annotate(match ? "notice" : "error", `前段確認 アカウント照合: ${match ? "一致" : "トークンの届くアカウントに無い"}`);
+    }
+    const scripts = await probe(
+      "Workers Scripts一覧",
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts`,
+    );
+    if (scripts) {
+      const names = scripts.map((s) => s.id).filter((id) => id.startsWith("nihonkigyohyakka"));
+      annotate("notice", `前段確認 対象Worker: ${names.length}件（${names.join(", ")}）`);
+    }
+    for (const db of config.d1_databases ?? []) {
+      await probe(
+        `D1 ${db.database_name}`,
+        `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${db.database_id}`,
+      );
+    }
+  }
+}
+
 try {
   const routes = await call(API);
   let released = 0;
