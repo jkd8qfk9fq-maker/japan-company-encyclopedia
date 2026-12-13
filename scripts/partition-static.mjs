@@ -130,14 +130,21 @@ shards.forEach((shard, k) => {
   for (const atom of shard.atoms) for (const id of atoms.get(atom).companies) shardOfCompany.set(id, k);
 });
 
-// --- Build the slices: out-main starts as a full copy, company entries move out to their shard. ---
+// --- Build the slices: out itself becomes out-main by rename, company entries move out to their shard.
+// The export is about 22 GB (JCE-129); the full copy this replaces doubled it on the deploy runner,
+// whose disk the build had already outgrown (JCE-284). The rename consumes ./out — a second run
+// needs a fresh build, and says so at the companies check above. What the workflow still reads from
+// ./out afterwards is only _next/static (the previous-chunks step), so that alone is copied back. ---
 for (let k = 0; k < shardCount; k++) rmSync(join(root, `out-shard-${k + 1}`), { recursive: true, force: true });
 rmSync(join(root, "out-main"), { recursive: true, force: true });
 rmSync(join(root, ".deploy-manifest.json"), { force: true });
 for (let k = 0; k <= shardCount; k++) {
   rmSync(join(root, k === 0 ? "wrangler.generated.main.jsonc" : `wrangler.generated.shard-${k}.jsonc`), { force: true });
 }
-cpSync(OUT, join(root, "out-main"), { recursive: true });
+const totalFiles = countFiles(OUT); // counted now: the rename below consumes ./out (JCE-284)
+renameSync(OUT, join(root, "out-main"));
+mkdirSync(join(OUT, "_next"), { recursive: true });
+cpSync(join(root, "out-main", "_next", "static"), join(OUT, "_next", "static"), { recursive: true });
 shards.forEach((shard, k) => {
   const sliceCompanies = join(root, `out-shard-${k + 1}`, "companies");
   mkdirSync(sliceCompanies, { recursive: true });
@@ -149,7 +156,7 @@ shards.forEach((shard, k) => {
     }
   }
   // not_found_handling: "404-page" needs a 404.html inside the slice itself.
-  const notFound = join(OUT, "404.html");
+  const notFound = join(root, "out-main", "404.html");
   if (existsSync(notFound)) cpSync(notFound, join(root, `out-shard-${k + 1}`, "404.html"));
 });
 
@@ -206,7 +213,6 @@ shards.forEach((shard, k) => {
 const mainFiles = countFiles(join(root, "out-main"));
 accounted += mainFiles;
 manifest.push({ name: "nihonkigyohyakka", config: "wrangler.generated.main.jsonc", files: mainFiles });
-const totalFiles = countFiles(OUT);
 const shardCopies = shardCount; // one extra 404.html copy per shard slice
 if (accounted !== totalFiles + shardCopies) {
   fail(`ファイル数の照合に失敗しました (slices ${accounted} != ./out ${totalFiles} + 404 copies ${shardCopies})。`);
