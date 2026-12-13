@@ -39,10 +39,27 @@ const call = async (url, init) => {
   return body.result;
 };
 
-const routes = await call(API);
-for (const route of routes) {
-  if (wanted.has(route.pattern) && route.script && route.script !== config.name) {
-    console.log(`release-shard-routes: ${route.pattern} を ${route.script} から外します（${config.name} が引き継ぎます）`);
-    await call(`${API}/${route.id}`, { method: "DELETE" });
+// JCE-285: the deploy step failed 17 seconds in on 2026-12-13 (#262) after the static build had
+// succeeded, and the job log is not readable without repository admin rights — only the check
+// annotations are. So a failure here names itself as an annotation (the Cloudflare error codes,
+// never the token), and success leaves a notice, which together tell the next failure apart:
+// annotation from this script = the routes API (token or permissions); notice but a failed step
+// = wrangler itself.
+const annotate = (level, message) =>
+  console.log(`::${level} title=release-shard-routes::${String(message).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
+
+try {
+  const routes = await call(API);
+  let released = 0;
+  for (const route of routes) {
+    if (wanted.has(route.pattern) && route.script && route.script !== config.name) {
+      console.log(`release-shard-routes: ${route.pattern} を ${route.script} から外します（${config.name} が引き継ぎます）`);
+      await call(`${API}/${route.id}`, { method: "DELETE" });
+      released++;
+    }
   }
+  annotate("notice", `${config.name}: ルート${routes.length}件を確認し、${released}件を外しました`);
+} catch (error) {
+  annotate("error", `${config.name}: ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
 }
