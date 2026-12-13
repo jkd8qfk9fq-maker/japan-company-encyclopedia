@@ -34,6 +34,8 @@ for (const i of order) {
   console.log(`== Deploying ${name} with ${config}`);
   const release = spawnSync("node", ["scripts/release-shard-routes.mjs", config], {
     stdio: "inherit",
+    // This script runs wrangler itself; the release script's interim deploy (JCE-287) stays off.
+    env: { ...process.env, JCE_SKIP_RELEASE_DEPLOY: "1" },
   });
   if (release.status !== 0) process.exit(release.status ?? 1);
   const deploy = spawnSync("npx", ["-y", "wrangler@4", "deploy", "--config", config], {
