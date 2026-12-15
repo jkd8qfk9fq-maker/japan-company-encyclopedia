@@ -29,7 +29,6 @@ import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { ContentText } from "@/components/i18n/content-text";
 import { PageAnnotations } from "@/components/annotations/page-annotations";
-import { TrackedLink } from "@/components/analytics/tracked-link";
 
 export const dynamicParams = false;
 
@@ -91,13 +90,6 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
     ...(features.length > 0 ? [{ id: "features", label: <T m={{ ja: "特集", en: "Features" }} /> }] : []),
   ];
 
-  // JCE-238: the first screen's company entry — one example company per researched
-  // category (the first company placed in it), deduplicated. Not a ranking or a
-  // representative pick; the label below says so. Without categories, the head of
-  // the company list as it stands.
-  const byId = new Map(companies.map((c) => [c.id, c]));
-  const exampleIds = [...new Set((industry?.categories ?? []).map((cat) => cat.companyIds.find((id) => byId.has(id))).filter((id): id is string => !!id))];
-  const examples = (exampleIds.length > 0 ? exampleIds.map((id) => byId.get(id)!) : companies.slice(0, 6)).slice(0, 6);
   const topFiscalYear = figures?.fiscalYears[0] ?? null;
 
   return (
@@ -141,40 +133,16 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
               </p>
             </details>
           )}
-          {examples.length > 0 && (
-            <div className="mt-4">
-              <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">
-                <T m={{ ja: "気になる会社から見る", en: "Start with a company" }} />
-                {exampleIds.length > 0 && (
-                  <span className="ml-2 font-normal tracking-normal">
-                    <T m={{ ja: "（分類ごとに1社を例として挙げています）", en: "(one example company per category)" }} />
-                  </span>
-                )}
-              </p>
-              <ul className="mt-2 flex flex-wrap gap-1.5">
-                {examples.map((company) => (
-                  <li key={company.id}>
-                    <TrackedLink
-                      external={false}
-                      event="industry_to_company"
-                      href={`/companies/${company.id}`}
-                      className="inline-flex min-h-11 items-center rounded-full border border-foreground bg-background/80 px-3.5 text-sm hover:bg-foreground hover:text-background"
-                    >
-                      <L s={company.name} />
-                    </TrackedLink>
-                  </li>
-                ))}
-                <li>
-                  <Link
-                    href="#companies"
-                    className="inline-flex min-h-11 items-center rounded-full px-2 text-sm font-medium link-ink"
-                  >
-                    <span data-l="ja">この業界の企業{companies.length.toLocaleString("ja-JP")}社をすべて見る →</span>
-                    <span data-l="en">See all {companies.length.toLocaleString("en-US")} companies →</span>
-                  </Link>
-                </li>
-              </ul>
-            </div>
+          {companies.length > 0 && (
+            <p className="mt-2">
+              <Link
+                href="#companies"
+                className="inline-flex min-h-11 items-center text-sm font-medium link-ink"
+              >
+                <span data-l="ja">この業界の企業{companies.length.toLocaleString("ja-JP")}社をすべて見る →</span>
+                <span data-l="en">See all {companies.length.toLocaleString("en-US")} companies →</span>
+              </Link>
+            </p>
           )}
         </div>
       </header>
