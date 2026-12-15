@@ -227,19 +227,43 @@ for (const entry of manifest) {
 // three diagnostic rounds to read. Name every oversized file here, as an annotation readable
 // without repository admin rights, and fail before the deploy step instead of inside it.
 const ASSET_LIMIT_BYTES = 25 * 1024 * 1024;
+// JCE-292: warn at half the limit, while there is still room to fix the page instead of the
+// deploy. The largest assets are named on every run so growth is visible before it is fatal.
+const ASSET_WARN_BYTES = ASSET_LIMIT_BYTES / 2;
 const oversized = [];
+const largest = [];
 const scanSizes = (dir, prefix) => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) scanSizes(path, `${prefix}${entry.name}/`);
-    else if (statSync(path).size > ASSET_LIMIT_BYTES) {
-      oversized.push(`${prefix}${entry.name} (${(statSync(path).size / 1024 / 1024).toFixed(1)} MiB)`);
+    else {
+      const size = statSync(path).size;
+      largest.push({ name: `${prefix}${entry.name}`, size });
+      if (size > ASSET_LIMIT_BYTES) {
+        oversized.push(`${prefix}${entry.name} (${(size / 1024 / 1024).toFixed(1)} MiB)`);
+      }
     }
   }
 };
 // ./out itself was renamed into the slices above (JCE-284), so scan the slices that deploy.
 scanSizes(join(root, "out-main"), "out-main/");
 shards.forEach((shard, k) => scanSizes(join(root, `out-shard-${k + 1}`), `out-shard-${k + 1}/`));
+largest.sort((a, b) => b.size - a.size);
+const largestListed = largest
+  .slice(0, 5)
+  .map((entry) => `${entry.name} ${(entry.size / 1024 / 1024).toFixed(1)} MiB`)
+  .join(", ");
+console.log(`::notice title=partition-static::最大アセット: ${largestListed}`);
+const nearLimit = largest.filter((entry) => entry.size > ASSET_WARN_BYTES && entry.size <= ASSET_LIMIT_BYTES);
+if (nearLimit.length > 0) {
+  const listed = nearLimit
+    .slice(0, 20)
+    .map((entry) => `${entry.name} (${(entry.size / 1024 / 1024).toFixed(1)} MiB)`)
+    .join(", ");
+  console.log(
+    `::warning title=partition-static::25 MiB上限の半分を超えるアセットが ${nearLimit.length} 件あります: ${listed}`,
+  );
+}
 if (oversized.length > 0) {
   const listed = oversized.slice(0, 20).join(", ");
   console.log(`::error title=partition-static::25 MiB を超えるアセットが ${oversized.length} 件あります: ${listed}`);
