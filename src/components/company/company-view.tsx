@@ -384,10 +384,16 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           id="business"
           eyebrow="Business Structure"
           title={<T m={{ ja: "何でできている会社か", en: "What the company is made of" }} />}
-          lead={<T m={{ ja: "図は事業の全体像、下のカードはそれぞれの事業です。区分は同社の開示に基づきます。", en: "The diagram shows the business as a whole, and the cards below show each business. The divisions are based on the company's disclosures." }} />}
+          lead={
+            businessDetail ? (
+              <T m={{ ja: "図は事業の全体像、下のカードはそれぞれの事業です。区分は同社の開示に基づきます。事業名をタップすると、公式サイトの事業詳細へ進みます。", en: "The diagram shows the business as a whole, and the cards below show each business. The divisions are based on the company's disclosures. Tap a business name to open its detail on the official website." }} />
+            ) : (
+              <T m={{ ja: "図は事業の全体像、下のカードはそれぞれの事業です。区分は同社の開示に基づきます。", en: "The diagram shows the business as a whole, and the cards below show each business. The divisions are based on the company's disclosures." }} />
+            )
+          }
           tone="paper"
         >
-          <BusinessStructure company={company} annotations="collected" />
+          <BusinessStructure company={company} annotations="collected" businessDetail={businessDetail} />
           <div className="mt-14">
             <BusinessList businesses={company.businesses} sources={company.sources} annotations="collected" />
           </div>

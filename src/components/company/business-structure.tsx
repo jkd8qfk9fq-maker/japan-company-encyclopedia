@@ -1,4 +1,7 @@
+import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { businessDetailHref } from "@/lib/business-detail-link";
+import type { CompanyBusinessDetail } from "@/types/business-detail";
 import type { Business, Company } from "@/types/company";
 import styles from "./business-structure.module.css";
 import { T } from "@/components/i18n/t";
@@ -57,17 +60,51 @@ function RootNode({ company, align }: { company: Company; align: "center" | "sta
   );
 }
 
-function NodeName({ business, index }: { business: Business; index: number }) {
+function NodeName({
+  business,
+  index,
+  href,
+}: {
+  business: Business;
+  index: number;
+  /** JCE-291: into the official-site detail page, when the company has one. */
+  href?: string;
+}) {
   const label = business.shortName ?? business.name;
-  return (
-    <span className="flex min-h-12 items-center justify-center gap-2.5 rounded-md border border-foreground bg-background px-4 py-2 font-serif text-[1.0625rem] leading-snug font-semibold">
+  const className =
+    "flex min-h-12 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-md border border-foreground bg-background px-4 py-2 font-serif text-[1.0625rem] leading-snug font-semibold";
+  const body = (
+    <>
       <SegmentMark index={index} />
       <ContentText text={label} />
       {business.shortName && business.shortName !== business.name && (
         <span className="sr-only">（<L s={business.name} />）</span>
       )}
-    </span>
+      {href && (
+        <>
+          <span className="rounded-full border border-navy/40 px-2 py-0.5 font-sans text-[0.625rem] font-bold whitespace-nowrap text-navy">
+            <T m={{ ja: "公式サイト詳細", en: "Official site" }} />
+          </span>
+          <span aria-hidden className="font-sans text-navy">›</span>
+        </>
+      )}
+    </>
   );
+  if (!href) return <span className={className}>{body}</span>;
+  return (
+    <Link href={href} className={cn(className, "transition-colors hover:bg-muted active:bg-muted")}>
+      {body}
+    </Link>
+  );
+}
+
+/** The detail-page href for one branch, or undefined when the company has none. */
+function branchHref(
+  company: Company,
+  business: Business,
+  businessDetail: CompanyBusinessDetail | null | undefined,
+): string | undefined {
+  return businessDetail ? businessDetailHref(company.id, business, businessDetail) : undefined;
 }
 
 /** A single reportable segment drawn between the company and its sub-businesses. */
@@ -80,7 +117,7 @@ function ViaNode({ business }: { business: Business }) {
   );
 }
 
-function Columns({ company, branches, via }: { company: Company; branches: Business[]; via: Business | null }) {
+function Columns({ company, branches, via, businessDetail }: { company: Company; branches: Business[]; via: Business | null; businessDetail?: CompanyBusinessDetail | null }) {
   const n = branches.length;
   return (
     <div className="flex flex-col items-center">
@@ -100,7 +137,7 @@ function Columns({ company, branches, via }: { company: Company; branches: Busin
           const { items, kind } = leavesOf(business);
           return (
             <li key={business.id} className={styles.branch}>
-              <NodeName business={business} index={index} />
+              <NodeName business={business} index={index} href={branchHref(company, business, businessDetail)} />
               {items.length > 0 && (
                 <ul
                   className={cn(styles.leaves, "space-y-1 text-sm leading-6 text-muted-foreground")}
@@ -122,7 +159,7 @@ function Columns({ company, branches, via }: { company: Company; branches: Busin
   );
 }
 
-function Spine({ company, branches, via }: { company: Company; branches: Business[]; via: Business | null }) {
+function Spine({ company, branches, via, businessDetail }: { company: Company; branches: Business[]; via: Business | null; businessDetail?: CompanyBusinessDetail | null }) {
   return (
     <div>
       <RootNode company={company} align="start" />
@@ -138,7 +175,7 @@ function Spine({ company, branches, via }: { company: Company; branches: Busines
             <li key={business.id} className={styles.row}>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-5">
                 <div className="shrink-0 sm:w-56">
-                  <NodeName business={business} index={index} />
+                  <NodeName business={business} index={index} href={branchHref(company, business, businessDetail)} />
                 </div>
                 {items.length > 0 && (
                   // Space, not "/" separators: a separator wraps to the start of a line.
@@ -177,9 +214,12 @@ export function businessStructureAnnotations(company: Company): ReactNode[] {
 export function BusinessStructure({
   company,
   annotations = "inline",
+  businessDetail,
 }: {
   company: Company;
   annotations?: AnnotationPlacement;
+  /** JCE-291: when present, every branch node links into the detail page. */
+  businessDetail?: CompanyBusinessDetail | null;
 }) {
   if (company.businesses.length === 0) return null;
 
@@ -197,15 +237,15 @@ export function BusinessStructure({
       {fitsColumns ? (
         <>
           <div className="hidden md:block">
-            <Columns company={company} branches={branches} via={via} />
+            <Columns company={company} branches={branches} via={via} businessDetail={businessDetail} />
           </div>
           <div className="md:hidden">
-            <Spine company={company} branches={branches} via={via} />
+            <Spine company={company} branches={branches} via={via} businessDetail={businessDetail} />
           </div>
         </>
       ) : (
         <div className="mx-auto max-w-3xl">
-          <Spine company={company} branches={branches} via={via} />
+          <Spine company={company} branches={branches} via={via} businessDetail={businessDetail} />
         </div>
       )}
       {annotations === "inline" && (
