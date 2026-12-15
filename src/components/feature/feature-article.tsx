@@ -125,7 +125,7 @@ function ExploreRow({ href, children }: { href: string; children: React.ReactNod
     <li className={`border-b ${LINE}`}>
       <Link href={href} className={`group flex min-h-11 items-center justify-between gap-4 py-2 text-[15px] ${INK}`}>
         <span className="group-hover:underline group-hover:underline-offset-4">{children}</span>
-        <ArrowRight className="size-4 shrink-0 text-[#c9c9c9] transition-transform group-hover:translate-x-0.5" aria-hidden />
+        <ArrowRight className="arrow-icon size-4 shrink-0 text-[#c9c9c9]" aria-hidden />
       </Link>
     </li>
   );
@@ -264,7 +264,7 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
                       <p className={`mt-2 font-serif text-[21px] font-medium group-hover:underline group-hover:underline-offset-4 ${INK}`}><L s={company.name} /></p>
                       <p className="mx-auto mt-4 max-w-[520px] text-[14.5px] leading-[1.95] text-[#595959]"><CL s={block.text} /></p>
                       <span className={`mt-5 inline-flex items-center gap-1.5 text-[12px] tracking-[0.18em] ${INK} underline decoration-[#c9c9c9] underline-offset-8 group-hover:decoration-[#1c1c1c]`}>
-                        <span data-l="ja">企業ページを見る <ArrowRight className="inline size-3.5" aria-hidden /></span><span data-l="en">View company page <ArrowRight className="inline size-3.5" aria-hidden /></span>
+                        <span data-l="ja">企業ページを見る <ArrowRight className="arrow-icon inline size-3.5" aria-hidden /></span><span data-l="en">View company page <ArrowRight className="arrow-icon inline size-3.5" aria-hidden /></span>
                       </span>
                     </Link>
                   );

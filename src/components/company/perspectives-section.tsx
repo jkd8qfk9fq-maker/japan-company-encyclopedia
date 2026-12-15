@@ -610,8 +610,8 @@ function IndustryPosition({
           </>
         )}
         <Link href={`/industries/${industry.id}`} className="inline-flex min-h-11 items-center text-sm text-ink">
-          <span data-l="ja"><L s={industry.name} />業界のしくみを見る →
-        </span><span data-l="en">See how the <L s={industry.name} /> industry works →</span></Link>
+          <span data-l="ja"><L s={industry.name} />業界のしくみを見る <span className="arrow-icon" aria-hidden>→</span>
+        </span><span data-l="en">See how the <L s={industry.name} /> industry works <span className="arrow-icon" aria-hidden>→</span></span></Link>
       </div>
     </figure>
   );

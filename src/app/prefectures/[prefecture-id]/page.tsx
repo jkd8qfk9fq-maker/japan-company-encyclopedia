@@ -139,7 +139,7 @@ export default async function PrefecturePage({ params }: PageProps<"/prefectures
               )}
               {next && (
                 <Link href={`/prefectures/${next.id}`} className="inline-flex min-h-11 items-center hover:underline">
-                  <L s={next.name} /> →
+                  <L s={next.name} /> <span className="arrow-icon" aria-hidden>→</span>
                 </Link>
               )}
             </nav>

@@ -52,7 +52,7 @@ export async function CompanyIndustries({ company }: { company: Company }) {
                   return (
                     <li key={category.id} className="flex items-center gap-2">
                       {i > 0 && industry.structure === "chain" && category.role !== "input" && (
-                        <ArrowRight aria-hidden className="size-3 text-muted-foreground" />
+                        <ArrowRight aria-hidden className="arrow-icon size-3 text-muted-foreground" />
                       )}
                       {firstInput && <span className="ml-2 text-xs text-muted-foreground"><T m={{ ja: "支える産業：", en: "Industries it supports:" }} /></span>}
                       <TrackedLink
@@ -126,7 +126,7 @@ export async function CompanyIndustries({ company }: { company: Company }) {
             className="mt-auto inline-flex min-h-11 items-center gap-1.5 pt-6 text-sm font-medium"
           >
             <span data-l="ja"><T m={{ ja: INDUSTRY_LABELS[ref.industryId].name, en: INDUSTRY_LABELS[ref.industryId].nameEn }} />業界を見る
-            <ArrowRight className="size-4" aria-hidden /></span><span data-l="en"><T m={{ ja: INDUSTRY_LABELS[ref.industryId].name, en: INDUSTRY_LABELS[ref.industryId].nameEn }} />View the industry<ArrowRight className="size-4" aria-hidden /></span>
+            <ArrowRight className="arrow-icon size-4" aria-hidden /></span><span data-l="en"><T m={{ ja: INDUSTRY_LABELS[ref.industryId].name, en: INDUSTRY_LABELS[ref.industryId].nameEn }} />View the industry<ArrowRight className="arrow-icon size-4" aria-hidden /></span>
           </TrackedLink>
         </li>
       ))}

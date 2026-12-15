@@ -101,7 +101,7 @@ export function FeaturedCompanyCard({ company }: { company: Company }) {
         </svg>
         <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-ink">
           この企業を読む
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
+          <ArrowRight className="arrow-icon size-4" aria-hidden />
         </p>
       </div>
     </article>

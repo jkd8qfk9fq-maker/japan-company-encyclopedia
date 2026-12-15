@@ -202,8 +202,10 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
                   </span>
                 </button>
                 <IndustryStar industry={industry} />
-                <Link href={`/industries/${industry.id}`} aria-label={`${industry.name}の業界ページへ`} className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground">
-                  <ArrowRight className="size-4" aria-hidden />
+                <Link href={`/industries/${industry.id}`} aria-label={`${industry.name}の業界ページへ`} className="arrow-link shrink-0 text-muted-foreground hover:text-foreground">
+                  <span className="arrow-circle">
+                    <ArrowRight className="arrow-icon size-4" aria-hidden />
+                  </span>
                 </Link>
               </li>
             );
@@ -365,7 +367,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
         <p className="mt-3.5 text-center">
           <Link href="/compare" className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-5 text-sm font-bold hover:border-foreground">
             <T m={{ ja: "企業を比べてみる", en: "Compare companies" }} />
-            <ArrowRight className="size-4" aria-hidden />
+            <ArrowRight className="arrow-icon size-4" aria-hidden />
           </Link>
         </p>
       </section>
@@ -384,7 +386,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
                 </span>
                 <span className="flex items-center justify-between gap-2 p-3 font-bold">
                   <T m={theme.title} />
-                  <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" aria-hidden />
+                  <ArrowRight className="arrow-icon size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </span>
               </Link>
             </li>
@@ -484,7 +486,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             <p className="p-4 pt-1">
               <Link href={`/industries/${detail.id}`} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 font-bold text-white">
                 <T m={{ ja: "この業界の会社を見る", en: "See its companies" }} />
-                <ArrowRight className="size-4" aria-hidden />
+                <ArrowRight className="arrow-icon size-4" aria-hidden />
               </Link>
             </p>
           </div>

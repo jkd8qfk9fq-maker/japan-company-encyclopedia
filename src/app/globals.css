@@ -639,3 +639,69 @@ a[href]:active {
     translate: -2px 0;
   }
 }
+
+/*
+ * Arrow press UI (operator instruction 2026-12-15, preview approved same day):
+ * every navigational arrow answers the hand the same way. Hover on a pointer
+ * device slides it 2px right; the press slides it 6px in 180ms with the
+ * overshoot ease, composing with the link press scale (0.985) above. The
+ * standalone arrow link (home industry cards) is a 44px target with a 36px
+ * circle that fills with ink on press while the arrow turns white, so the
+ * tap reads before the page changes. Diagram arrows (connection map, value
+ * chain) carry meaning and do not get .arrow-icon. prefers-reduced-motion
+ * above collapses every duration here to an instant switch.
+ */
+.arrow-icon {
+  display: inline-block;
+  transition:
+    translate 180ms var(--ease-overshoot),
+    color 120ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  a[href]:hover .arrow-icon,
+  button:not(:disabled):hover .arrow-icon {
+    translate: 2px 0;
+  }
+}
+a[href]:active .arrow-icon,
+button:not(:disabled):active .arrow-icon {
+  translate: 6px 0;
+}
+.arrow-link {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 9999px;
+}
+.arrow-circle {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9999px;
+}
+.arrow-circle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--ink);
+  scale: 0.55;
+  opacity: 0;
+  transition:
+    scale 180ms var(--ease-overshoot),
+    opacity 120ms ease-out;
+}
+.arrow-circle .arrow-icon {
+  position: relative;
+}
+.arrow-link:active .arrow-circle::before {
+  scale: 1;
+  opacity: 1;
+}
+.arrow-link:active .arrow-icon {
+  color: #fff;
+}

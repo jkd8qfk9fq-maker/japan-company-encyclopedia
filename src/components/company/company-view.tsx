@@ -343,7 +343,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                   <span className="block font-medium"><T m={{ ja: "立体のネットワークで見る", en: "View as a 3D network" }} /></span>
                   <span className="block text-xs text-white/60"><T m={{ ja: "この会社を真ん中に、取引先・資本・競合のつながりを回して眺める", en: "Place this company at the center and rotate to view its trading partner, capital, and competitor connections" }} /></span>
                 </span>
-                <span aria-hidden>→</span>
+                <span aria-hidden className="arrow-icon">→</span>
               </Link>
               {/* JCE-052: from the map to the walk — the same relations, one company at a time. */}
               <Link
@@ -354,7 +354,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                   <span className="block font-medium"><T m={{ ja: "つながりをたどる", en: "Follow the connections" }} /></span>
                   <span className="block text-xs text-muted-foreground"><T m={{ ja: "取引先・競合・親子会社を1社ずつ移りながら、知らない会社に出会う", en: "Move from one trading partner, competitor, or parent/subsidiary to the next and discover companies you don't know" }} /></span>
                 </span>
-                <span aria-hidden>→</span>
+                <span aria-hidden className="arrow-icon">→</span>
               </Link>
               <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground"><T m={{ ja: "関係の一覧", en: "List of relationships" }} /></h3>
               <div className="mt-3">

@@ -189,10 +189,10 @@ export function BusinessDetailBand({
         className="mt-4 flex min-h-11 items-center justify-center rounded-lg bg-navy px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
       >
         <span data-l="ja">
-          事業の詳細を見る（{detail.pages.length}件）→
+          事業の詳細を見る（{detail.pages.length}件）<span className="arrow-icon" aria-hidden>→</span>
         </span>
         <span data-l="en">
-          See {companyName}&apos;s businesses in detail ({detail.pages.length}) →
+          See {companyName}&apos;s businesses in detail ({detail.pages.length}) <span className="arrow-icon" aria-hidden>→</span>
         </span>
       </Link>
     </div>
@@ -254,7 +254,7 @@ export function BusinessDetailCards({ detail }: { detail: CompanyBusinessDetail 
                   rel="noreferrer"
                   className="link-ink inline-flex min-h-11 items-center font-bold"
                 >
-                  公式サイトで詳しく見る →
+                  公式サイトで詳しく見る <span className="arrow-icon" aria-hidden>→</span>
                 </a>
               </span>
               <span data-l="en">
@@ -275,7 +275,7 @@ export function BusinessDetailCards({ detail }: { detail: CompanyBusinessDetail 
                   rel="noreferrer"
                   className="link-ink inline-flex min-h-11 items-center font-bold"
                 >
-                  Read more on the official website →
+                  Read more on the official website <span className="arrow-icon" aria-hidden>→</span>
                 </a>
               </span>
             </p>
