@@ -35,7 +35,7 @@ export function ReportCta({ companyId }: { companyId: string }) {
       <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block md:text-[0.8125rem]">
         「この会社の今」と5期の数字を、印刷できる1枚に
       </span>
-      <span aria-hidden className="ml-auto shrink-0 text-base text-muted-foreground">
+      <span aria-hidden className="arrow-icon ml-auto shrink-0 text-base text-muted-foreground">
         →
       </span>
     </Link>

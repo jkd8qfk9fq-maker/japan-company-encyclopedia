@@ -176,7 +176,7 @@ export default async function FeaturesPage() {
             <p className="mt-2 font-serif text-[1.5rem] leading-snug font-semibold md:text-[2rem]"><T m={{ ja: "何をしている会社かが、わかる。", en: "Understand what a company does." }} /></p>
           </div>
           <span className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-white/70 px-5 py-2.5 text-sm font-medium group-hover:bg-white group-hover:text-navy md:self-auto">
-            <span data-l="ja">日本企業百科事典について <ArrowRight className="size-4" aria-hidden /></span><span data-l="en">About the Japanese Company Encyclopedia <ArrowRight className="size-4" aria-hidden /></span>
+            <span data-l="ja">日本企業百科事典について <ArrowRight className="arrow-icon size-4" aria-hidden /></span><span data-l="en">About the Japanese Company Encyclopedia <ArrowRight className="arrow-icon size-4" aria-hidden /></span>
           </span>
         </Link>
       </div>

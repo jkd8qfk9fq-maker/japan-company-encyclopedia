@@ -40,7 +40,7 @@ export function BetaOffer() {
           className="inline-flex min-h-11 items-center gap-2 rounded-full bg-foreground px-5 text-sm font-semibold text-background transition-opacity hover:opacity-90"
         >
           申し込む（Stripeの決済ページへ）
-          <ArrowRight className="size-4" aria-hidden />
+          <ArrowRight className="arrow-icon size-4" aria-hidden />
         </TrackedLink>
         <Link href="/tokushoho" className="text-sm underline underline-offset-4">
           特定商取引法に基づく表記

@@ -138,7 +138,7 @@ export default async function HomePage() {
                 className="inline-flex min-h-11 shrink-0 items-center gap-1.5 bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 md:px-5 md:text-sm"
               >
                 <T m={{ ja: "診断をはじめる", en: "Start the quiz" }} />
-                <ArrowRight className="size-4" aria-hidden />
+                <ArrowRight className="arrow-icon size-4" aria-hidden />
               </CourseStartLink>
             </div>
           </section>
@@ -155,7 +155,7 @@ export default async function HomePage() {
               <h2 id="home-companies" className="seal-mark text-base font-semibold"><T m={{ ja: "解説つきの主な企業", en: "Major companies with profiles" }} /></h2>
               <Link href="/companies" className="inline-flex min-h-11 items-center gap-1 text-xs text-ink">
                 <T m={{ ja: "すべて見る", en: "See all" }} />
-                <ArrowRight className="size-3.5" aria-hidden />
+                <ArrowRight className="arrow-icon size-3.5" aria-hidden />
               </Link>
             </div>
             <ul className="-mx-4 mt-2 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-4 px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:px-0">
@@ -231,7 +231,7 @@ export default async function HomePage() {
           </div>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-growth px-4 py-2 text-sm font-semibold text-white transition-transform group-hover:translate-x-0.5">
             <T m={{ ja: "はじめる", en: "Start" }} />
-            <ArrowRight className="size-4" aria-hidden />
+            <ArrowRight className="arrow-icon size-4" aria-hidden />
           </span>
         </Link>
       </section>
@@ -246,7 +246,7 @@ export default async function HomePage() {
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground"><T m={{ ja: "今日の3社・つながる会社をたどる・マイ企業図鑑", en: "Today's three · follow the ties · your collection" }} /></p>
           </div>
-          <ArrowRight className="size-5 shrink-0 text-seal transition-transform group-hover:translate-x-1" aria-hidden />
+          <ArrowRight className="arrow-icon size-5 shrink-0 text-seal" aria-hidden />
         </Link>
       </section>
 
@@ -278,7 +278,7 @@ export default async function HomePage() {
               className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full border border-foreground px-5 text-sm hover:bg-foreground hover:text-background"
             >
               <T m={{ ja: "47都道府県の一覧と地図を見る", en: "All 47 prefectures and the map" }} />
-              <ArrowRight className="size-4" aria-hidden />
+              <ArrowRight className="arrow-icon size-4" aria-hidden />
             </Link>
           </div>
           <figure className="m-0">
@@ -299,7 +299,7 @@ export default async function HomePage() {
             <SectionTitle id="home-featured"><T m={{ ja: "解説つきの企業", en: "Companies with profiles" }} /></SectionTitle>
             <Link href="/companies" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm text-ink">
               <T m={{ ja: "すべての企業を見る", en: "All companies" }} />
-              <ArrowRight className="size-4" aria-hidden />
+              <ArrowRight className="arrow-icon size-4" aria-hidden />
             </Link>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -323,7 +323,7 @@ export default async function HomePage() {
                     <Link href={item.href} className="group block py-4">
                       <span className="flex items-start justify-between gap-3 font-serif text-base leading-snug font-semibold">
                         <span className="group-hover:underline group-hover:underline-offset-4"><L s={item.title} /></span>
-                        <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <ArrowRight className="arrow-icon mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
                       </span>
                       {item.text && <span className="mt-1.5 line-clamp-2 block text-xs leading-5 text-muted-foreground"><L s={item.text} /></span>}
                     </Link>
@@ -332,7 +332,7 @@ export default async function HomePage() {
               </ul>
               <Link href={reading.href} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-ink">
                 <T m={reading.all} />
-                <ArrowRight className="size-4" aria-hidden />
+                <ArrowRight className="arrow-icon size-4" aria-hidden />
               </Link>
             </section>
           )}

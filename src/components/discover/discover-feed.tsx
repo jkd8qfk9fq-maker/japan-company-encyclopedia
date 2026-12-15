@@ -418,7 +418,7 @@ function CompanyCard({
                   >
                     <span className="text-[0.6875rem] text-amber-300">{r.label}</span>
                     <span className="font-medium">{r.name}</span>
-                    <ArrowRight className="size-3.5 text-white/60" aria-hidden />
+                    <ArrowRight className="arrow-icon size-3.5 text-white/60" aria-hidden />
                   </button>
                 </li>
               ))}
@@ -507,7 +507,7 @@ function PromoCard({ index, n }: { index: number; n: number }) {
         className="mt-6 inline-flex w-fit items-center gap-2 rounded-full bg-amber-300 px-5 py-2.5 text-sm font-semibold text-neutral-950 hover:bg-amber-200"
       >
         {first ? "最初の一社を見つける" : "診断してみる"}
-        <ArrowRight className="size-4" aria-hidden />
+        <ArrowRight className="arrow-icon size-4" aria-hidden />
       </a>
       <p className="mt-6 text-xs text-white/45">上にスワイプすると、フィードの続き。</p>
     </Screen>
@@ -580,10 +580,10 @@ function PauseCard({ index, met }: { index: number; met: number }) {
       </h2>
       {streak.current > 0 && <p className="mt-3 text-sm text-white/75">{streak.current}日続けて、日本の会社を知っています。</p>}
       <ul className="mt-6 grid max-w-sm gap-2 text-sm">
-        <li><Link href="/quiz" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">今日の1問に答える<ArrowRight className="size-4" aria-hidden /></Link></li>
-        <li><Link href="/learn" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">有報の読み方入門（12ステップ）に挑戦する<ArrowRight className="size-4" aria-hidden /></Link></li>
-        <li><Link href="/explore" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">気になった会社のつながりをたどる<ArrowRight className="size-4" aria-hidden /></Link></li>
-        <li><Link href="/discover/collection" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">マイ企業図鑑と記録を見る<ArrowRight className="size-4" aria-hidden /></Link></li>
+        <li><Link href="/quiz" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">今日の1問に答える<ArrowRight className="arrow-icon size-4" aria-hidden /></Link></li>
+        <li><Link href="/learn" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">有報の読み方入門（12ステップ）に挑戦する<ArrowRight className="arrow-icon size-4" aria-hidden /></Link></li>
+        <li><Link href="/explore" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">気になった会社のつながりをたどる<ArrowRight className="arrow-icon size-4" aria-hidden /></Link></li>
+        <li><Link href="/discover/collection" className="flex items-center justify-between rounded-xl border border-white/15 bg-white/5 px-4 py-3 hover:bg-white/10">マイ企業図鑑と記録を見る<ArrowRight className="arrow-icon size-4" aria-hidden /></Link></li>
       </ul>
       <p className="mt-6 text-xs text-white/50">まだ続けるなら、上にスワイプ。</p>
     </Screen>

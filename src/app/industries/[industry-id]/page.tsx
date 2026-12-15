@@ -139,8 +139,8 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
                 href="#companies"
                 className="inline-flex min-h-11 items-center text-sm font-medium link-ink"
               >
-                <span data-l="ja">この業界の企業{companies.length.toLocaleString("ja-JP")}社をすべて見る →</span>
-                <span data-l="en">See all {companies.length.toLocaleString("en-US")} companies →</span>
+                <span data-l="ja">この業界の企業{companies.length.toLocaleString("ja-JP")}社をすべて見る <span className="arrow-icon" aria-hidden>→</span></span>
+                <span data-l="en">See all {companies.length.toLocaleString("en-US")} companies <span className="arrow-icon" aria-hidden>→</span></span>
               </Link>
             </p>
           )}

@@ -57,7 +57,7 @@ export default function SettingsPage() {
                     <span className="block font-medium"><T m={item.label} /></span>
                     <span className="block text-sm text-muted-foreground"><T m={item.note} /></span>
                   </span>
-                  <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <ArrowRight className="arrow-icon size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
             ))}

@@ -123,7 +123,7 @@ export function LessonReading({ lessonId }: { lessonId: string }) {
           </Link>
         {next && (
           <Link href={`/learn/lesson/${next.id}`} className="underline underline-offset-2">
-            次のレッスン：<L s={next.title} /> →
+            次のレッスン：<L s={next.title} /> <span className="arrow-icon" aria-hidden>→</span>
           </Link>
         )}
       </nav>

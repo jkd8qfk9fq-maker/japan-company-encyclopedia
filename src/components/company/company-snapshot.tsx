@@ -249,7 +249,7 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
                   </li>
                 ))}
               </ul>
-              <span className="mt-auto pt-1.5 text-[0.6875rem] text-ink"><span data-l="ja">全{ties.length}件を見る →</span><span data-l="en">See all {ties.length} →</span></span>
+              <span className="mt-auto pt-1.5 text-[0.6875rem] text-ink"><span data-l="ja">全{ties.length}件を見る <span className="arrow-icon" aria-hidden>→</span></span><span data-l="en">See all {ties.length} <span className="arrow-icon" aria-hidden>→</span></span></span>
             </a>
           )}
         </div>

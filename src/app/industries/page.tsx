@@ -213,7 +213,7 @@ export default async function IndustriesPage() {
       <p className="mx-auto max-w-6xl px-5 pb-12 text-xs text-muted-foreground md:px-8">
         <Link href="/companies" className="inline-flex min-h-11 items-center gap-1.5 hover:text-foreground">
           <span data-l="ja">企業の一覧から探す
-          <ArrowRight className="size-3.5" aria-hidden /></span><span data-l="en">Browse the company list <ArrowRight className="size-3.5" aria-hidden /></span>
+          <ArrowRight className="arrow-icon size-3.5" aria-hidden /></span><span data-l="en">Browse the company list <ArrowRight className="arrow-icon size-3.5" aria-hidden /></span>
         </Link>
       </p>
     </div>

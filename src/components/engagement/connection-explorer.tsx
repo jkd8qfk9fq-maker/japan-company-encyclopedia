@@ -105,7 +105,7 @@ export function ConnectionExplorer() {
                     <span className="block truncate text-sm font-medium">{n.name}</span>
                     <span className="block text-xs text-muted-foreground">{n.industryName} ・ {adjacency.get(n.id)?.length ?? 0}のつながり</span>
                   </span>
-                  <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <ArrowRight className="arrow-icon size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </button>
               </li>
             ))}
@@ -183,7 +183,7 @@ export function ConnectionExplorer() {
                           {visited && "・たどった会社"}
                         </span>
                       </span>
-                      <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                      <ArrowRight className="arrow-icon size-4 shrink-0 text-muted-foreground" aria-hidden />
                     </button>
                   </li>
                 );
