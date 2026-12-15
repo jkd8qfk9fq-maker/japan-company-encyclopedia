@@ -627,7 +627,7 @@
 .chip {
   display: flex;
   align-items: center;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0 1rem;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -1742,4 +1742,47 @@
   .networkMobile {
     display: none;
   }
+}
+
+/* JCE-294: section tabs at every width. Panels stay in the document; the
+   script hides the ones that are not selected (hidden attribute). */
+.page [data-tab-panel][hidden] {
+  display: none !important;
+}
+
+.reportPanel {
+  margin-top: 2.25rem;
+}
+
+.reportPanelLink {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--navy);
+  background: var(--card);
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+.reportPanelTitle {
+  font-family: var(--font-serif, serif);
+  font-weight: 600;
+}
+
+.reportPanelGloss {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.reportPanelLink .arrow-icon {
+  margin-left: auto;
+}
+
+.bottomTab {
+  font: inherit;
+  background: none;
+  cursor: pointer;
 }
