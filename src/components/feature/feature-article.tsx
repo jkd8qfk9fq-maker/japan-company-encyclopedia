@@ -28,7 +28,8 @@ import { CL } from "@/components/i18n/content-label";
  * 今後の記事デザインは VOGUE デザインを採用し、記事のテンプレートを作成する). The frame —
  * centred header, hero, stat band, share buttons, READ NEXT — is
  * src/components/magazine/magazine-article.tsx, the same one the articles use (JCE-182); this
- * file keeps only what is the feature's own: the sticky contents chips (JCE-150), the finding
+ * file keeps only what is the feature's own: the contents chips fixed above the bottom
+ * navigation (JCE-150, moved down in JCE-293), the finding
  * first (「この特集のポイント」, JCE-111), the sections in order, a table of numbers shown as
  * bars with the printed value beside each — the bar only draws the value, it carries no figure
  * of its own, and the largest bars are drawn in full ink so the ranking reads by darkness too
@@ -179,11 +180,12 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
         stats={feature.keyFigures?.map((k) => ({ value: <F s={k.value} />, caption: <CL s={k.label} /> }))}
         readNext={{ label: <T m={{ ja: "次に読む特集", en: "Next features to read" }} />, cards: others.slice(0, 3).map(featureCardModel) }}
       >
-        <div id="feature-body" className="pt-12">
+        <div id="feature-body" className="pt-12 pb-20">
           {sections.length > 0 && (
-            // The table of contents is a sticky row of chips (JCE-150): it stays under the header while reading,
-            // so where you are and what is left are always one tap away. Anchor links only.
-            <nav aria-label="目次" className="sticky top-[calc(var(--header-height)+0.5rem)] z-20 overflow-x-auto rounded-full border border-[#e6e6e6] bg-white/95 px-2 py-1.5 shadow-sm backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            // The table of contents is a row of chips (JCE-150) fixed above the bottom
+            // navigation (JCE-293): under the header it covered the line being read once
+            // the header hid on scroll. Anchor links only.
+            <nav aria-label="目次" className="fixed inset-x-3 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.625rem)] z-30 overflow-x-auto rounded-full border border-[#e6e6e6] bg-white/95 px-2 py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.14)] backdrop-blur [scrollbar-width:none] md:inset-x-auto md:left-1/2 md:bottom-4 md:w-[min(720px,calc(100vw-2rem))] md:-translate-x-1/2 [&::-webkit-scrollbar]:hidden">
               <ul className="flex gap-1">
                 {feature.takeaways && feature.takeaways.length > 0 && (
                   <li className="shrink-0">
