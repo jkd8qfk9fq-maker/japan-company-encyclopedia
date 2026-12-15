@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import type { CompanyBusinessDetail } from "@/types/business-detail";
 import { formatDateJa } from "@/lib/utils/format";
+import { businessDetailAnchor } from "@/lib/business-detail-link";
 import { F } from "@/components/i18n/figure";
 
 /**
@@ -208,7 +209,8 @@ export function BusinessDetailCards({ detail }: { detail: CompanyBusinessDetail 
         return (
           <section
             key={page.url}
-            className="mb-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+            id={businessDetailAnchor(index)}
+            className="mb-4 scroll-mt-28 rounded-xl border border-border bg-card p-4 sm:p-5 [&:target]:border-2 [&:target]:border-navy [&:target]:shadow-[0_0_0_4px_var(--muted)]"
           >
             <div className="flex items-center gap-2">
               <span className="figures font-mono text-sm font-bold text-ink">
