@@ -5,6 +5,7 @@ import { companyMetrics } from "@/lib/company-metrics";
 import { leadBarValue } from "@/lib/feature-meta";
 import { buildIndustryFigures, median } from "@/lib/industry-figures";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
+import { withHumanCapital } from "@/lib/human-capital";
 import { isReleased } from "@/lib/release";
 import type { Company, FinancialRecord, IndustryId } from "@/types/company";
 import type { FeatureBlock } from "@/types/feature";
@@ -46,7 +47,7 @@ function prose(featureId: string): string {
 }
 
 describe("features (JCE-074)", () => {
-  it("publishes the nineteen editorial features", () => {
+  it("publishes the twenty editorial features", () => {
     expect(features.map((f) => f.id).sort()).toEqual([
       "average-salary-by-industry",
       "average-tenure-by-industry",
@@ -58,6 +59,7 @@ describe("features (JCE-074)", () => {
       "five-year-revenue-growth",
       "founding-decades",
       "headquarters-concentration",
+      "human-capital-disclosure",
       "how-many-companies-pay-dividends",
       "industry-company-counts",
       "net-margin-and-loss-making",
@@ -81,6 +83,9 @@ describe("features (JCE-074)", () => {
         expect(f.scope.period?.en, f.id).toBeTruthy();
       }
       expect(f.status.state).toBe("published");
+      // JCE-299: every feature carries a real last-revision date, never before its publication.
+      expect(f.updatedAt, f.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(f.updatedAt >= f.publishedAt, f.id).toBe(true);
       expect(f.body.some((b) => b.type === "data-table")).toBe(true);
       for (const block of f.body) {
         if (block.type === "data-table") expect(block.note).toContain("計算値");
@@ -629,6 +634,71 @@ describe("features (JCE-074)", () => {
     const text = prose("five-year-employee-growth");
     expect(text).toContain(times2(median(withGrowth.map((x) => x.ratio))!));
     expect(text).toContain(count(withGrowth.filter((x) => x.ratio > 1).length));
+  });
+  it("human-capital tables are the printed 提出会社 ratios, aggregated per coverage and per childcare basis (JCE-299)", () => {
+    const merged = withHumanCapital(companies).filter(isReleased);
+    const ages = merged
+      .map((c) => (c.workforce?.averageAgeYears != null ? c.workforce.averageAgeYears + (c.workforce.averageAgeMonths ?? 0) / 12 : null))
+      .filter((v): v is number => v !== null);
+    const female = merged.map((c) => c.workforce?.femaleManagerRatio ?? null).filter((v): v is number => v !== null);
+    const wageGap = merged.map((c) => c.workforce?.genderWageGapRatio ?? null).filter((v): v is number => v !== null);
+    const feature = features.find((f) => f.id === "human-capital-disclosure")!;
+    expect(feature.publishedAt).toBe("2026-12-17");
+    expect(feature.updatedAt).toBe("2026-12-17");
+    expect(feature.keyFigures![0].value).toBe(`${median(ages)!.toFixed(1)}歳`);
+    expect(feature.keyFigures![1].value).toBe(pct1(median(female)!));
+    expect(feature.keyFigures![2].value).toBe(pct1(median(wageGap)!));
+    const text = prose("human-capital-disclosure");
+    expect(text).toContain(count(ages.length));
+    expect(text).toContain(count(female.length));
+    expect(text).toContain("印字のない会社は「0」ではなく");
+    // Childcare leave: one row per statutory basis, medians from that basis only, never mixed.
+    const [, , methodTable] = tables("human-capital-disclosure");
+    const byMethod = new Map<string, number[]>();
+    for (const c of merged) {
+      const ratio = c.workforce?.maleChildcareLeaveRatio;
+      const method = c.workforce?.maleChildcareLeaveMethod;
+      if (ratio == null || !method) continue;
+      byMethod.set(method, [...(byMethod.get(method) ?? []), ratio]);
+    }
+    expect(methodTable!.rows).toHaveLength(byMethod.size);
+    const labels: Record<string, string> = {
+      "childcare-leave": "育児・介護休業法施行規則第71条の6第1号",
+      "childcare-leave-etc": "育児・介護休業法施行規則第71条の6第2号",
+      "womens-act": "女性活躍推進法に基づく算出",
+    };
+    for (const row of methodTable!.rows) {
+      const method = Object.keys(labels).find((k) => labels[k] === row.label)!;
+      const values = byMethod.get(method)!;
+      expect(row.values[0], row.label).toBe(pct1(median(values)!));
+      expect(row.values[1], row.label).toBe(count(values.filter((v) => v > 1).length));
+      expect(row.values[2], row.label).toBe(count(values.length));
+    }
+    expect(methodTable!.note).toContain("方法をまたいだ中央値は出していません");
+  });
+
+  it("salary-and-tenure carries the average-age industry medians from the same printed workforce (JCE-299)", () => {
+    const merged = withHumanCapital(companies).filter(isReleased);
+    const feature = features.find((f) => f.id === "salary-and-tenure-by-industry")!;
+    expect(feature.updatedAt).toBe("2026-12-17");
+    const [, ageTable] = tables("salary-and-tenure-by-industry");
+    const byIndustry = new Map<string, number[]>();
+    for (const c of merged) {
+      const id = primaryId(c);
+      const w = c.workforce;
+      if (!id || !w || w.averageAgeYears == null) continue;
+      byIndustry.set(id, [...(byIndustry.get(id) ?? []), w.averageAgeYears + (w.averageAgeMonths ?? 0) / 12]);
+    }
+    const expected = [...byIndustry.entries()]
+      .filter(([, v]) => v.length >= 10)
+      .map(([id, v]) => ({ id: id as IndustryId, age: median(v)!, n: v.length }))
+      .sort((a, b) => b.age - a.age);
+    expect(ageTable!.rows).toHaveLength(expected.length);
+    ageTable!.rows.forEach((row, k) => {
+      expect(row.label).toBe(INDUSTRY_LABELS[expected[k]!.id].name);
+      expect(row.values[0]).toBe(`${expected[k]!.age.toFixed(1)}歳`);
+      expect(row.values[1]).toBe(count(expected[k]!.n));
+    });
   });
 });
 

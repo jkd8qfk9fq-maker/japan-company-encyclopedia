@@ -30,6 +30,11 @@ describe("articles (JCE-180)", () => {
   it("publishes the two Phase 1 articles, newest first", () => {
     expect(articles.map((a) => a.id)).toEqual(["weekly-earnings-2026-11-23", "indicators-digest-2026-11"]);
     expect(articles.map((a) => a.kind)).toEqual(["weekly-earnings", "indicators-digest"]);
+    // JCE-299: last substantive revision (the JCE-183 charts), not the byline addition.
+    for (const a of articles) {
+      expect(a.updatedAt, a.id).toBe("2026-12-03");
+      expect(a.updatedAt >= a.publishedAt, a.id).toBe(true);
+    }
   });
 
   it("weekly earnings: the counts are the digest's own counts for 2026-11-23 – 2026-11-29", () => {

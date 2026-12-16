@@ -392,6 +392,7 @@ export const featureSchema = z.strictObject({
   sources: z.array(sourceSchema),
   status: contentStatusSchema,
   publishedAt: isoDate,
+  updatedAt: isoDate,
 });
 
 /** An economic-indicator snapshot (JCE-078 §4): the publisher's values only, never a site-made figure. */

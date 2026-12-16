@@ -3,6 +3,7 @@ import { FEATURE_IMAGES } from "@/assets/magazine";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FeatureArticle } from "@/components/feature/feature-article";
+import { articleJsonLd } from "@/lib/editorial";
 import { featureRepository } from "@/lib/repositories";
 import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
 
@@ -39,6 +40,8 @@ export async function generateMetadata({ params }: PageProps<"/features/[feature
       type: "article",
       url: `/features/${feature.id}`,
       publishedTime: feature.publishedAt,
+      modifiedTime: feature.updatedAt,
+      authors: ["杉本玲於"],
     },
     twitter: { card: "summary_large_image", title, description, images },
   };
@@ -51,5 +54,17 @@ export default async function FeaturePage({ params }: PageProps<"/features/[feat
   const all = await featureRepository.list();
   const at = all.findIndex((f) => f.id === feature.id);
   const others = [...all.slice(at + 1), ...all.slice(0, Math.max(0, at))];
-  return <FeatureArticle feature={feature} others={others} />;
+  const jsonLd = articleJsonLd({
+    title: feature.title,
+    description: feature.subtitle,
+    path: `/features/${feature.id}/`,
+    publishedAt: feature.publishedAt,
+    updatedAt: feature.updatedAt,
+  });
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <FeatureArticle feature={feature} others={others} />
+    </>
+  );
 }

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { articleImageFor } from "@/assets/magazine";
 import { ArticleView, featureCardModel } from "@/components/article/article-view";
 import type { ArticleCardModel } from "@/components/article/article-card";
+import { articleJsonLd } from "@/lib/editorial";
 import { articleRepository, featureRepository } from "@/lib/repositories";
 import type { Article } from "@/types/article";
 
@@ -32,6 +33,8 @@ export async function generateMetadata({ params }: PageProps<"/articles/[article
       type: "article",
       url: `/articles/${article.id}`,
       publishedTime: article.publishedAt,
+      modifiedTime: article.updatedAt,
+      authors: ["杉本玲於"],
     },
     twitter: { card: "summary_large_image", title: article.title, description: article.lead, images },
   };
@@ -69,5 +72,17 @@ export default async function ArticlePage({ params }: PageProps<"/articles/[arti
   if (!article) notFound();
   const all = await articleRepository.list();
   const isNew = all[0]?.id === article.id;
-  return <ArticleView article={article} isNew={isNew} readNextCards={await readNextCards(article)} />;
+  const jsonLd = articleJsonLd({
+    title: article.title,
+    description: article.lead,
+    path: `/articles/${article.id}/`,
+    publishedAt: article.publishedAt,
+    updatedAt: article.updatedAt,
+  });
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <ArticleView article={article} isNew={isNew} readNextCards={await readNextCards(article)} />
+    </>
+  );
 }

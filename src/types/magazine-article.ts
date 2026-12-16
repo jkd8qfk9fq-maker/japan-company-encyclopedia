@@ -29,6 +29,8 @@ export type MagazineArticleData = {
   lead?: string;
   /** YYYY-MM-DD */
   publishedAt: string;
+  /** YYYY-MM-DD of the last substantive revision (JCE-299), shown beside the editor's name. */
+  updatedAt: string;
   /**
    * 対象期・対象（母数）・出典の最小1行 (JCE-237). Features always carry it; an article whose
    * figures have a period and a coverage states them here too, and one without omits it rather

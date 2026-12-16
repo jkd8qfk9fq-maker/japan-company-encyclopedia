@@ -3,7 +3,7 @@
 ## Pexels
 
 Pexels（https://www.pexels.com）の写真で、Pexels License のもとで使っている（クレジット表記は不要）。
-取得日 2026-12-09。`images.pexels.com` から 1600×640 に切り出した。リポジトリのpush経路がUTF-8テキストのみのため、JPEGは `data/` 配下のbase64テキストモジュールとして持ち、ビルド時に `/magazine-images/<名前>.jpg` として書き出す（JCE-167の前例、JCE-263）。下表のファイル名はその名前。
+取得日 2026-12-09（`feature-human-capital-disclosure.jpg` のみ2026-12-17取得）。`images.pexels.com` から 1600×640 に切り出した。リポジトリのpush経路がUTF-8テキストのみのため、JPEGは `data/` 配下のbase64テキストモジュールとして持ち、ビルド時に `/magazine-images/<名前>.jpg` として書き出す（JCE-167の前例、JCE-263）。下表のファイル名はその名前。
 
 特集・記事ごとに違う写真を使う（2026-12-09 指示）。同じ写真を複数の特集・記事で使い回さない。
 特集は固定の割り当て、週次・月次の記事は `article-pool-*` から記事IDで決定的に選ぶ。
@@ -30,6 +30,7 @@ Pexels（https://www.pexels.com）の写真で、Pexels License のもとで使�
 | `feature-equity-ratio-by-industry.jpg` | 特集 | https://www.pexels.com/photo/8296970/ |
 | `feature-net-margin-and-loss-making.jpg` | 特集 | https://www.pexels.com/photo/7580861/ |
 | `feature-how-many-companies-pay-dividends.jpg` | 特集 | https://www.pexels.com/photo/8296974/ |
+| `feature-human-capital-disclosure.jpg` | 特集 | https://www.pexels.com/photo/8550655/ |
 | `features-hero.jpg` | 特集一覧のヘッダー帯 | https://www.pexels.com/photo/7651922/ |
 | `article-pool-01.jpg` | 記事プール | https://www.pexels.com/photo/7580827/ |
 | `article-pool-02.jpg` | 記事プール | https://www.pexels.com/photo/8297487/ |

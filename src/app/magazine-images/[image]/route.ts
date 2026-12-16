@@ -20,6 +20,7 @@ import { imageBase64 as FeatureFiveYearEmployeeGrowth } from "@/assets/magazine/
 import { imageBase64 as FeatureFiveYearRevenueGrowth } from "@/assets/magazine/data/feature-five-year-revenue-growth";
 import { imageBase64 as FeatureFoundingDecades } from "@/assets/magazine/data/feature-founding-decades";
 import { imageBase64 as FeatureHeadquartersConcentration } from "@/assets/magazine/data/feature-headquarters-concentration";
+import { imageBase64 as FeatureHumanCapitalDisclosure } from "@/assets/magazine/data/feature-human-capital-disclosure";
 import { imageBase64 as FeatureHowManyCompaniesPayDividends } from "@/assets/magazine/data/feature-how-many-companies-pay-dividends";
 import { imageBase64 as FeatureIndustryCompanyCounts } from "@/assets/magazine/data/feature-industry-company-counts";
 import { imageBase64 as FeatureNetMarginAndLossMaking } from "@/assets/magazine/data/feature-net-margin-and-loss-making";
@@ -65,6 +66,7 @@ const IMAGES: Record<string, string> = {
   "feature-five-year-revenue-growth": FeatureFiveYearRevenueGrowth,
   "feature-founding-decades": FeatureFoundingDecades,
   "feature-headquarters-concentration": FeatureHeadquartersConcentration,
+  "feature-human-capital-disclosure": FeatureHumanCapitalDisclosure,
   "feature-how-many-companies-pay-dividends": FeatureHowManyCompaniesPayDividends,
   "feature-industry-company-counts": FeatureIndustryCompanyCounts,
   "feature-net-margin-and-loss-making": FeatureNetMarginAndLossMaking,

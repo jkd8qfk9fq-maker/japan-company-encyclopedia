@@ -36,6 +36,18 @@ const PUBLISHED_AT_JCE159 = "2026-11-29";
 /** The three features added for the AdSense re-review (features expansion) carry this date. */
 const PUBLISHED_AT_FEATURES_EXPANSION = "2026-11-29";
 
+/**
+ * Last substantive revision of each existing feature (JCE-299): the 対象期・母数・出典 scope line
+ * added to every feature on 2026-12-08 (JCE-237). The two five-year features were revised again
+ * on 2026-12-12, when their base year was corrected to five periods back (JCE-280), and the
+ * salary-and-tenure feature on 2026-12-17, when the average-age table was added (JCE-299).
+ * Recomputing figures at publish time never moves these dates.
+ */
+const UPDATED_AT_JCE237 = "2026-12-08";
+const UPDATED_AT_JCE280 = "2026-12-12";
+const PUBLISHED_AT_JCE299 = "2026-12-17";
+const UPDATED_AT_JCE299 = "2026-12-17";
+
 const oku = (v: number) =>
   `${(v / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}億円`;
 
@@ -75,6 +87,13 @@ function latestRecord(company: Company) {
 /** The industry a company is counted under, the same primary-industry rule as `buildIndustryFigures`. */
 function primaryIndustryId(company: Company) {
   return (company.industries.find((ref) => ref.primary) ?? company.industries[0])?.industryId ?? null;
+}
+
+/** Average age of the filing company as printed (JCE-261), in years — months folded in where the filing prints them. */
+function ageOf(company: Company): number | null {
+  const w = company.workforce;
+  if (!w || w.averageAgeYears == null) return null;
+  return w.averageAgeYears + (w.averageAgeMonths ?? 0) / 12;
 }
 
 /** Overseas ratio of one company, from its 地域ごとの情報 as printed (the JCE-038 ratio, via companyMetrics). */
@@ -190,6 +209,7 @@ function overseasArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -261,6 +281,7 @@ function salaryArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -368,6 +389,7 @@ function growthArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT,
+    updatedAt: UPDATED_AT_JCE280,
   };
 }
 
@@ -487,6 +509,7 @@ function employeesArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -600,6 +623,7 @@ function dividendsArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -683,6 +707,7 @@ function revenuePerEmployeeArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -808,6 +833,7 @@ function equityRatioArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE159,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -940,6 +966,7 @@ function netMarginArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE159,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -1024,6 +1051,7 @@ function tenureArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE159,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -1131,6 +1159,7 @@ function segmentConcentrationArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE159,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -1253,6 +1282,7 @@ function capexDepreciationArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_FEATURES_EXPANSION,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -1374,6 +1404,7 @@ function researchAndDevelopmentArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_FEATURES_EXPANSION,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -1510,6 +1541,7 @@ function employeeGrowthArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_FEATURES_EXPANSION,
+    updatedAt: UPDATED_AT_JCE280,
   };
 }
 
@@ -1642,6 +1674,7 @@ function revenueScaleArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE232,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -1737,18 +1770,21 @@ function employeeScaleArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE232,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
 function salaryTenureArticle(companies: Company[]): Feature {
-  const byIndustry = new Map<string, { salaries: number[]; tenures: number[] }>();
+  const byIndustry = new Map<string, { salaries: number[]; tenures: number[]; ages: number[] }>();
   for (const c of companies) {
     const industryId = primaryIndustryId(c);
     const workforce = c.workforce;
     if (!industryId || !workforce) continue;
-    const entry = byIndustry.get(industryId) ?? { salaries: [], tenures: [] };
+    const entry = byIndustry.get(industryId) ?? { salaries: [], tenures: [], ages: [] };
     if (workforce.averageAnnualSalary !== null) entry.salaries.push(workforce.averageAnnualSalary);
     if (workforce.averageTenureYears !== null) entry.tenures.push(workforce.averageTenureYears + (workforce.averageTenureMonths ?? 0) / 12);
+    const age = ageOf(c);
+    if (age !== null) entry.ages.push(age);
     byIndustry.set(industryId, entry);
   }
   const rows = [...byIndustry.entries()]
@@ -1768,6 +1804,13 @@ function salaryTenureArticle(companies: Company[]): Feature {
   const overallTenure = median(allTenures)!;
   const longest = [...rows].sort((a, b) => b.tenure - a.tenure)[0]!;
   const shortest = [...rows].sort((a, b) => a.tenure - b.tenure)[0]!;
+  // JCE-299 update: average age joins the map, so tenure can be read beside the age structure behind it.
+  const ageRows = [...byIndustry.entries()]
+    .filter(([, v]) => v.ages.length >= 10)
+    .map(([id, v]) => ({ id: id as IndustryId, age: median(v.ages)!, n: v.ages.length }))
+    .sort((a, b) => b.age - a.age);
+  const allAges = companies.map(ageOf).filter((v): v is number => v !== null);
+  const overallAge = median(allAges)!;
 
   const body: FeatureBlock[] = [
     {
@@ -1792,6 +1835,28 @@ function salaryTenureArticle(companies: Company[]): Feature {
       text: `給与の中央値がもっとも高いのは[[industry:${rows[0]!.id}|${INDUSTRY_LABELS[rows[0]!.id].name}]]の${manYen(rows[0]!.salary)}、もっとも低いのは[[industry:${rows.at(-1)!.id}|${INDUSTRY_LABELS[rows.at(-1)!.id].name}]]の${manYen(rows.at(-1)!.salary)}でした。勤続年数の中央値では、[[industry:${longest.id}|${INDUSTRY_LABELS[longest.id].name}]]が${longest.tenure.toFixed(1)}年でもっとも長く、[[industry:${shortest.id}|${INDUSTRY_LABELS[shortest.id].name}]]が${shortest.tenure.toFixed(1)}年でもっとも短くなっています。給与の並びと勤続の並びは一致せず、業界ごとに「長く働く人が多い業界」と「給与水準が高い業界」は別の姿をしています。`,
       sourceIds: ["edinet"],
     },
+    { type: "heading", text: "平均年齢を重ねる：勤続の長さの裏側" },
+    {
+      type: "paragraph",
+      text: `同じ「従業員の状況」には、提出会社の平均年齢も印字されています。平均年齢を印字した${count(allAges.length)}の中央値は${overallAge.toFixed(1)}歳でした。勤続年数が長い業界は、年齢構成も高い業界と重なることがあります。逆に、平均年齢が若いのに勤続が長い業界では、若い時期に入社して長く働く人が多い姿がうかがえます。ただし、平均年齢と勤続年数は別の集計で、入社年齢をそのまま引き算で求めることはできません。並べて読むための2つの印字値として扱ってください。`,
+      sourceIds: ["edinet"],
+    },
+    {
+      type: "data-table",
+      title: "業界別の平均年齢（中央値）",
+      columns: ["平均年齢の中央値（計算値）", "対象"],
+      rows: ageRows.map((r) => ({
+        label: INDUSTRY_LABELS[r.id].name,
+        values: [`${r.age.toFixed(1)}歳`, count(r.n)],
+        bar: r.age / ageRows[0]!.age,
+      })),
+      note: "各社の平均年齢は有価証券報告書「従業員の状況」（提出会社）の印字どおりで、「○歳○か月」と印字された会社は月を年の小数に換算しています。中央値は計算値です。対象が10社未満の業界は載せていません。",
+    },
+    {
+      type: "paragraph",
+      text: `平均年齢の中央値がもっとも高いのは[[industry:${ageRows[0]!.id}|${INDUSTRY_LABELS[ageRows[0]!.id].name}]]の${ageRows[0]!.age.toFixed(1)}歳、もっとも低いのは[[industry:${ageRows.at(-1)!.id}|${INDUSTRY_LABELS[ageRows.at(-1)!.id].name}]]の${ageRows.at(-1)!.age.toFixed(1)}歳でした。給与・勤続年数・平均年齢の3つは、どれか1つで業界や会社を順位付けする数字ではありません。雇用の形（単体で現場の従業員を抱えるか、持株会社か）とあわせて、働く人の構成を読むための組み合わせです。`,
+      sourceIds: ["edinet"],
+    },
     { type: "heading", text: "読むときの注意：これは「提出会社」の平均です" },
     {
       type: "paragraph",
@@ -1805,7 +1870,7 @@ function salaryTenureArticle(companies: Company[]): Feature {
 
   return {
     id: "salary-and-tenure-by-industry",
-    scope: { period: { ja: "「従業員の状況」の対象期（会社により異なります）", en: "Period in each report's employee-status section (varies by company)" }, coverage: { ja: `給与${count(allSalaries.length)}・勤続年数${count(allTenures.length)}`, en: `Salary: ${countEn(allSalaries.length)}; tenure: ${countEn(allTenures.length)}` } },
+    scope: { period: { ja: "「従業員の状況」の対象期（会社により異なります）", en: "Period in each report's employee-status section (varies by company)" }, coverage: { ja: `給与${count(allSalaries.length)}・勤続年数${count(allTenures.length)}・平均年齢${count(allAges.length)}`, en: `Salary: ${countEn(allSalaries.length)}; tenure: ${countEn(allTenures.length)}; average age: ${countEn(allAges.length)}` } },
     topic: "給与と勤続",
     keyFigures: [
       { value: manYen(overallSalary), label: `平均年間給与の中央値（対象${count(allSalaries.length)}）` },
@@ -1815,10 +1880,10 @@ function salaryTenureArticle(companies: Company[]): Feature {
     takeaways: [
       `給与の中央値は${manYen(overallSalary)}、勤続年数の中央値は${overallTenure.toFixed(1)}年です。`,
       `勤続がもっとも長い業界は${INDUSTRY_LABELS[longest.id].name}、もっとも短い業界は${INDUSTRY_LABELS[shortest.id].name}で、給与の並びとは一致しません。`,
-      "どちらも提出会社単体の平均で、雇用の形の違いが混ざります。",
+      `平均年齢の中央値は${overallAge.toFixed(1)}歳（対象${count(allAges.length)}）。いずれも提出会社単体の平均で、雇用の形の違いが混ざります。`,
     ],
     title: "給与と勤続年数の業界地図",
-    subtitle: "平均年間給与と平均勤続年数を業界ごとに並べると、給与水準の高い業界と長く働く人が多い業界は別の姿をしています。",
+    subtitle: "平均年間給与と平均勤続年数を業界ごとに並べ、平均年齢を重ねると、給与水準の高い業界と長く働く人が多い業界は別の姿をしています。",
     body,
     relatedCompanies: [],
     relatedIndustries: [rows[0]!.id, longest.id, shortest.id],
@@ -1826,6 +1891,7 @@ function salaryTenureArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE232,
+    updatedAt: UPDATED_AT_JCE299,
   };
 }
 
@@ -1894,6 +1960,7 @@ function headquartersArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE232,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -1980,6 +2047,7 @@ function foundingDecadesArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE232,
+    updatedAt: UPDATED_AT_JCE237,
   };
 }
 
@@ -2042,11 +2110,184 @@ function industryCountsArticle(companies: Company[]): Feature {
     sources: [EDINET],
     status: { state: "published" },
     publishedAt: PUBLISHED_AT_JCE232,
+    updatedAt: UPDATED_AT_JCE237,
+  };
+}
+
+/**
+ * The human-capital feature (JCE-299): 平均年齢 and the three 人的資本開示 ratios JCE-261 registered,
+ * read across the released companies for the first time as an editorial piece. Every ratio is the
+ * filing's printed fraction for the 提出会社; medians, counts and shares computed here are labelled
+ * 計算値 with their coverage. A company that does not print an item is left out of that item's
+ * coverage, never counted as zero. 男性育児休業取得率 is aggregated per statutory basis only — the
+ * bases differ by company, so no median mixes them. No ranking of companies and no judgement word:
+ * the tables are industry medians and distributions, the same form as the salary features.
+ */
+function humanCapitalArticle(companies: Company[]): Feature {
+  const ages = companies.map(ageOf).filter((v): v is number => v !== null);
+  const female = companies
+    .map((c) => c.workforce?.femaleManagerRatio ?? null)
+    .filter((v): v is number => v !== null);
+  const wageGap = companies
+    .map((c) => c.workforce?.genderWageGapRatio ?? null)
+    .filter((v): v is number => v !== null);
+  const ageMedian = median(ages)!;
+  const femaleMedian = median(female)!;
+  const wageGapMedian = median(wageGap)!;
+
+  const ageBands: [(v: number) => boolean, string][] = [
+    [(v) => v < 35, "35歳未満"],
+    [(v) => v >= 35 && v < 40, "35歳以上40歳未満"],
+    [(v) => v >= 40 && v < 45, "40歳以上45歳未満"],
+    [(v) => v >= 45, "45歳以上"],
+  ];
+
+  // Industry medians of the two ratios, each from its own coverage; an industry needs ten
+  // companies printing the item before its median is shown, as in the salary features.
+  const byIndustry = new Map<string, { female: number[]; wageGap: number[] }>();
+  for (const c of companies) {
+    const industryId = primaryIndustryId(c);
+    const w = c.workforce;
+    if (!industryId || !w) continue;
+    const entry = byIndustry.get(industryId) ?? { female: [], wageGap: [] };
+    if (w.femaleManagerRatio != null) entry.female.push(w.femaleManagerRatio);
+    if (w.genderWageGapRatio != null) entry.wageGap.push(w.genderWageGapRatio);
+    byIndustry.set(industryId, entry);
+  }
+  const industryRows = [...byIndustry.entries()]
+    .filter(([, v]) => v.female.length >= 10 && v.wageGap.length >= 10)
+    .map(([id, v]) => ({
+      id: id as IndustryId,
+      female: median(v.female)!,
+      wageGap: median(v.wageGap)!,
+      femaleN: v.female.length,
+      wageGapN: v.wageGap.length,
+    }))
+    .sort((a, b) => b.female - a.female);
+
+  const METHOD_LABELS = {
+    "childcare-leave": "育児・介護休業法施行規則第71条の6第1号",
+    "childcare-leave-etc": "育児・介護休業法施行規則第71条の6第2号",
+    "womens-act": "女性活躍推進法に基づく算出",
+  } as const;
+  const childcare = companies
+    .map((c) => ({ ratio: c.workforce?.maleChildcareLeaveRatio ?? null, method: c.workforce?.maleChildcareLeaveMethod ?? null }))
+    .filter((x): x is { ratio: number; method: keyof typeof METHOD_LABELS } => x.ratio !== null && x.method !== null);
+  const methodRows = (Object.keys(METHOD_LABELS) as (keyof typeof METHOD_LABELS)[])
+    .map((method) => {
+      const values = childcare.filter((x) => x.method === method).map((x) => x.ratio);
+      return { method, values, med: values.length > 0 ? median(values)! : null, over100: values.filter((v) => v > 1).length };
+    })
+    .filter((r) => r.values.length > 0);
+  const over100Total = childcare.filter((x) => x.ratio > 1).length;
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `有価証券報告書の「従業員の状況」には、提出会社（単体）の平均年齢と並んで、管理職に占める女性労働者の割合、男性労働者の育児休業取得率、労働者の男女の賃金の差異（全労働者）が印字されています。2023年3月期から義務化された人的資本開示の項目です。掲載企業${count(companies.length)}のうち、平均年齢を印字した会社は${count(ages.length)}、管理職に占める女性労働者の割合は${count(female.length)}、男女の賃金の差異は${count(wageGap.length)}、男性労働者の育児休業取得率は${count(childcare.length)}でした。この特集は、印字した会社だけを対象に集計したものです。印字のない会社は「0」ではなく「分からない」ため、対象から除いています。対象期は会社により異なります。`,
+      sourceIds: ["edinet"],
+    },
+    {
+      type: "paragraph",
+      text: `平均年齢の中央値は${ageMedian.toFixed(1)}歳、管理職に占める女性労働者の割合の中央値は${pct1(femaleMedian)}、男女の賃金の差異の中央値は${pct1(wageGapMedian)}でした。男女の賃金の差異は、男性労働者の平均賃金を100とした女性労働者の平均賃金の割合です。いずれも中央値は計算値で、各社の印字値を並べた真ん中の値です。平均ではなく中央値を使うのは、提出会社の従業員がごく少ない持株会社など、極端な印字値に全体が引っ張られないためです。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "平均年齢の分布：40歳前後が中心" },
+    {
+      type: "data-table",
+      title: "提出会社の平均年齢の分布",
+      columns: ["割合（計算値）", "会社数（計算値）"],
+      rows: ageBands.map(([inBand, label]) => {
+        const n = ages.filter(inBand).length;
+        return { label, values: [pct1(n / ages.length), count(n)], bar: n / ages.length };
+      }),
+      note: "各社の平均年齢は有価証券報告書「従業員の状況」（提出会社）の印字どおりで、「○歳○か月」と印字された会社は月を年の小数に換算しています。割合と会社数は計算値です。対象は平均年齢を印字した会社のみです。",
+    },
+    {
+      type: "paragraph",
+      text: "平均年齢は、連結グループ全体ではなく提出会社単体の平均です。店舗や現場の従業員を単体で雇用する会社と、本社の専門職だけが単体に残る持株会社では、同じ業界でも平均年齢の出方が変わります。分布の形は「上場企業で働く人の年齢」そのものではなく、提出会社という単位で見た姿として読んでください。業界ごとの平均年齢の中央値は、特集「給与と勤続年数の業界地図」に給与・勤続年数と並べて載せています。",
+    },
+    { type: "heading", text: "女性管理職の割合と男女の賃金の差異：業界の中央値" },
+    {
+      type: "data-table",
+      title: "業界別の管理職に占める女性労働者の割合と男女の賃金の差異（中央値）",
+      columns: ["女性管理職の割合の中央値（計算値）", "男女の賃金の差異の中央値（計算値）", "対象（女性管理職／賃金の差異）"],
+      rows: industryRows.map((r) => ({
+        label: INDUSTRY_LABELS[r.id].name,
+        values: [pct1(r.female), pct1(r.wageGap), `${count(r.femaleN)}／${count(r.wageGapN)}`],
+        bar: r.female,
+      })),
+      note: "各社の割合は有価証券報告書「従業員の状況」（提出会社）の印字どおり。中央値は計算値で、2つの項目はそれぞれ印字した会社だけを対象に集計しています（対象会社が項目ごとに異なるため、対象数を分けて示しています）。対象が10社未満の業界は載せていません。男女の賃金の差異は男性の平均賃金を100とした女性の平均賃金の割合（全労働者）です。",
+    },
+    {
+      type: "paragraph",
+      text: `女性管理職の割合の中央値がもっとも高いのは[[industry:${industryRows[0]!.id}|${INDUSTRY_LABELS[industryRows[0]!.id].name}]]の${pct1(industryRows[0]!.female)}、もっとも低いのは[[industry:${industryRows.at(-1)!.id}|${INDUSTRY_LABELS[industryRows.at(-1)!.id].name}]]の${pct1(industryRows.at(-1)!.female)}でした。この割合は、管理職の人数が少ない提出会社では1人の異動で大きく動きます。業界の中央値で見るのは、その揺れをならして業界の姿として読むためです。男女の賃金の差異も、正規・非正規の構成、職種の構成、勤続年数の構成の違いがそのまま反映される数字で、同じ仕事の賃金の差だけを測ったものではありません。2つの数字は、どちらも「構成の違いを含む印字値」として、従業員の構成とあわせて読む必要があります。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "男性の育児休業取得率：算出方法ごとに分けて読む" },
+    {
+      type: "data-table",
+      title: "算出方法別の男性労働者の育児休業取得率（中央値）",
+      columns: ["取得率の中央値（計算値）", "100%を超える会社（計算値）", "対象"],
+      rows: methodRows.map((r) => ({
+        label: METHOD_LABELS[r.method],
+        values: [pct1(r.med!), count(r.over100), count(r.values.length)],
+        bar: Math.min(r.med!, 1),
+      })),
+      note: "各社の取得率は有価証券報告書「従業員の状況」（提出会社）の印字どおりで、算出方法も印字された区分で分けています。中央値と100%を超える会社数は計算値です。算出方法が会社により異なるため、方法をまたいだ中央値は出していません。",
+    },
+    {
+      type: "paragraph",
+      text: `男性労働者の育児休業取得率は、算出方法が会社により異なります。対象${count(childcare.length)}の内訳は、${methodRows.map((r) => `${METHOD_LABELS[r.method]}が${count(r.values.length)}`).join("、")}でした。方法が違えば、対象者の数え方も取得者の数え方も同じではありません。この特集では方法ごとに分けて集計し、全体の中央値は出していません。また、取得率が100%を超える印字が${count(over100Total)}ありました。取得した人の数え方と対象者の数え方の時期がずれると100%を超えることがあり、「全員が取得した」という意味ではありません。100%を超える印字を見たら、まず算出方法を確認するのが読み方です。`,
+      sourceIds: ["edinet"],
+    },
+    { type: "heading", text: "読むときの注意：開示した会社だけの姿です" },
+    {
+      type: "paragraph",
+      text: "人的資本開示の各比率は、平均年齢より対象会社が少なくなっています。義務化の対象期や、提出会社として開示の対象になるかどうかで、印字の有無が分かれるためです。印字のない会社について、この特集は何も言っていません。有給休暇取得率のように有報に決まった要素のない項目は、定義が会社ごとに異なるため、この百科事典では登録していません。確認できない数字は、推測で補わずに空欄のままにしています。",
+    },
+    {
+      type: "paragraph",
+      text: "各社の企業ページでは、平均年間給与・平均年齢・平均勤続年数と並んで、印字のある人的資本開示の項目を表示しています。就職先や取引先として会社を読むときは、1つの割合だけで判断せず、事業の中身、従業員数、給与と勤続年数とあわせて、その会社の働く人の構成として読んでください。この特集の数字は、その読み方のための地図です。",
+    },
+  ];
+
+  return {
+    id: "human-capital-disclosure",
+    scope: {
+      period: { ja: "「従業員の状況」の対象期（会社により異なります）", en: "Period in each report's employee-status section (varies by company)" },
+      coverage: {
+        ja: `平均年齢${count(ages.length)}・女性管理職${count(female.length)}・育児休業${count(childcare.length)}・賃金の差異${count(wageGap.length)}`,
+        en: `Average age: ${countEn(ages.length)}; female managers: ${countEn(female.length)}; childcare leave: ${countEn(childcare.length)}; wage gap: ${countEn(wageGap.length)}`,
+      },
+    },
+    topic: "人的資本",
+    keyFigures: [
+      { value: `${ageMedian.toFixed(1)}歳`, label: `平均年齢の中央値（対象${count(ages.length)}）` },
+      { value: pct1(femaleMedian), label: `管理職に占める女性労働者の割合の中央値（対象${count(female.length)}）` },
+      { value: pct1(wageGapMedian), label: `男女の賃金の差異の中央値（対象${count(wageGap.length)}）` },
+    ],
+    takeaways: [
+      `平均年齢の中央値は${ageMedian.toFixed(1)}歳、管理職に占める女性労働者の割合の中央値は${pct1(femaleMedian)}、男女の賃金の差異の中央値は${pct1(wageGapMedian)}です（いずれも計算値）。`,
+      `男性労働者の育児休業取得率は算出方法が会社により異なるため、方法ごとに分けて集計しています。100%を超える印字が${count(over100Total)}あります。`,
+      "いずれも提出会社単体の印字値で、印字のない会社は0として数えていません。",
+    ],
+    title: "人的資本開示から見る、働く人の姿",
+    subtitle: "平均年齢、女性管理職の割合、男性の育児休業取得率、男女の賃金の差異。有価証券報告書に印字された提出会社の数字を、対象会社数と算出方法を明記して集計しました。",
+    body,
+    relatedCompanies: [],
+    relatedIndustries: [industryRows[0]!.id, industryRows.at(-1)!.id],
+    relatedTerms: ["annual-securities-report"],
+    sources: [EDINET],
+    status: { state: "published" },
+    publishedAt: PUBLISHED_AT_JCE299,
+    updatedAt: UPDATED_AT_JCE299,
   };
 }
 
 export function buildFeatures(companies: Company[]): Feature[] {
   return [
+    humanCapitalArticle(companies),
     overseasArticle(companies),
     salaryArticle(companies),
     growthArticle(companies),
