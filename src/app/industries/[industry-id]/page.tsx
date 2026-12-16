@@ -4,17 +4,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdSlot } from "@/components/ads/ad-slot";
-import { CompanyCard } from "@/components/company/company-card";
 import { CompanySection } from "@/components/company/company-section";
 import { PremiumGate } from "@/components/company/premium-gate";
 import { SectionTabs, type SectionLink } from "@/components/navigation/section-tabs";
 import { INDUSTRY_IMAGES } from "@/assets/industries";
+import { IndustryCompanyList } from "@/components/industry/industry-company-list";
 import { IndustryFiguresBlock } from "@/components/industry/industry-figures";
 import { JobPath } from "@/components/industry/job-path";
 import { IndustryNetwork } from "@/components/industry/industry-network";
 import { ValueChain } from "@/components/industry/value-chain";
 import { RichText } from "@/components/rich-text/rich-text";
 import { SourceList } from "@/components/sources/source-list";
+import { toIndustryCompanyItem } from "@/lib/industry-company-list";
 import { toCompanySummary } from "@/lib/company-summary";
 import { listIndustryPages } from "@/lib/industries";
 import { buildIndustryFigures } from "@/lib/industry-figures";
@@ -188,13 +189,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
             <T m={{ ja: "この業界に関係する企業を表示しています（主たる業界が他の業界の企業を含みます）。", en: "This list shows every company related to this industry, including companies whose primary industry is another one." }} />
           </p>
           {companies.length > 0 ? (
-            <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {companies.map((company) => (
-                <li key={company.id}>
-                  <CompanyCard company={toCompanySummary(company)} />
-                </li>
-              ))}
-            </ul>
+            <IndustryCompanyList items={companies.map((company) => toIndustryCompanyItem(company, toCompanySummary(company)))} />
           ) : (
             <p className="text-muted-foreground"><T m={{ ja: "この業界の企業はまだ掲載していません。", en: "No companies in this industry have been listed yet." }} /></p>
           )}
@@ -387,6 +382,13 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
                   }}
                 />,
                 <T key="source" m={{ ja: "出典：有価証券報告書（EDINET）", en: "Source: annual securities reports (EDINET)" }} />,
+                <T
+                  key="company-list-sort"
+                  m={{
+                    ja: "企業一覧の並び替え：各社最新期の有価証券報告書の印字値による降順で、対象期は会社ごとに異なります。売上高・純利益・総資産の見出しは各社の印字ラベル（売上収益など）をそのまま使い、従業員数は連結、平均年間給与と平均年齢は提出会社の印字値です。値のない会社は末尾に置きます。順位はこの業界の中での位置で、優劣を示すものではありません。",
+                    en: "Company list sorting: descending by each company's latest printed figure in its annual securities report; periods differ by company. Revenue, net income and total assets keep each filer's printed label, employees are consolidated, and average salary and age are the filing company's printed figures. Companies without a figure sit at the end. Rank is a position within this industry, not a judgment.",
+                  }}
+                />,
               ],
             },
           ]}
