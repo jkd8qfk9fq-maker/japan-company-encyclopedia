@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { JapanMap } from "@/components/region/japan-map";
 import { HeadquartersSource } from "@/components/region/headquarters-source";
 import { PrefectureCompanies } from "@/components/region/prefecture-companies";
-import { PREFECTURES, prefectureById } from "@/lib/prefectures";
+import { PREFECTURES, isPrefectureIndexable, prefectureById } from "@/lib/prefectures";
 import { companiesByPrefecture, type PlacedCompany } from "@/lib/regions";
 import { L } from "@/components/i18n/label";
 
@@ -19,7 +19,11 @@ export async function generateMetadata({ params }: PageProps<"/prefectures/[pref
   if (!prefecture) return {};
   const title = `${prefecture.name}に本社がある企業`;
   const description = `${prefecture.name}に本社を置く日本の上場企業の一覧。市区町村ごとに、何をしている会社かを調べられます。`;
-  return { title, description, alternates: { canonical: `/prefectures/${prefecture.id}` }, openGraph: { title, description } };
+  // JCE-297: ten or fewer listed companies is a short templated list — live and linked, but
+  // noindex and out of the sitemap until the count reaches the threshold (src/lib/prefectures.ts).
+  const { counts } = await companiesByPrefecture();
+  const robots = isPrefectureIndexable(counts[prefecture.id] ?? 0) ? undefined : { index: false, follow: true };
+  return { title, description, alternates: { canonical: `/prefectures/${prefecture.id}` }, openGraph: { title, description }, robots };
 }
 
 const collator = new Intl.Collator("ja-JP");

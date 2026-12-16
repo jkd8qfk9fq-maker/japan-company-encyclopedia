@@ -366,6 +366,43 @@ export default async function HomePage() {
         </aside>
       </div>
 
+      {/* The editorial layer in words (JCE-297): features, articles, the lessons, the diagnosis and
+          the operator page, linked from body text — the nav and cards above are visual doors, and a
+          reader (or reviewer) landing here should meet the reading matter as prose too. */}
+      <section aria-labelledby="home-editorial" className="border-t border-border">
+        <div className="mx-auto max-w-7xl px-4 py-10 md:px-8">
+          <SectionTitle id="home-editorial"><T m={{ ja: "読む・学ぶ", en: "Read and learn" }} /></SectionTitle>
+          <p className="prose-ja mt-4 max-w-3xl text-sm leading-7 text-muted-foreground">
+            <T
+              m={{
+                ja: "会社を1社ずつ読むだけでなく、業界をまたいで比べる読みものも用意しています。給与と勤続、海外売上、設立年代などを掲載企業の印字値から集計した",
+                en: "Beyond reading one company at a time, there is reading that compares across industries: ",
+              }}
+            />
+            <Link href="/features" className="link-ink"><T m={{ ja: "特集", en: "features" }} /></Link>
+            <T m={{ ja: "、決算の読み方を実際の開示でたどる", en: " aggregating printed figures on pay, tenure, overseas sales and founding eras, " }} />
+            <Link href="/articles" className="link-ink"><T m={{ ja: "記事", en: "articles" }} /></Link>
+            <T m={{ ja: "、有価証券報告書の読み方を短いレッスンで身につける", en: " following real filings, and " }} />
+            <Link href="/learn" className="link-ink"><T m={{ ja: "有報の読み方入門", en: "an introduction to reading securities reports" }} /></Link>
+            <T
+              m={{
+                ja: "があります。どの会社から読めばよいか迷ったら、16の質問で近い産業と会社を見つける",
+                en: " in short lessons. If you do not know where to start, the ",
+              }}
+            />
+            <a href={SHINDAN_URL} className="link-ink"><T m={{ ja: "企業タイプ診断", en: "company type quiz" }} /></a>
+            <T
+              m={{
+                ja: "からどうぞ。この百科事典の作り方、出典の扱い、編集体制は",
+                en: " finds a close industry and company from 16 questions. How this encyclopedia is made, sourced and edited is on ",
+              }}
+            />
+            <Link href="/about" className="link-ink"><T m={{ ja: "このサービスについて", en: "the about page" }} /></Link>
+            <T m={{ ja: "に書いています。", en: "." }} />
+          </p>
+        </div>
+      </section>
+
       <AdSlot placement="home-feature" />
     </>
   );

@@ -66,7 +66,7 @@ export function MicroLessons() {
   }, []);
 
   if (failed) return <p className="text-sm" style={{ color: LEARN.muted }}>レッスンを読み込めませんでした。</p>;
-  if (!units) return <p className="text-sm" style={{ color: LEARN.muted }}>レッスンを用意しています…</p>;
+  if (!units) return <div aria-hidden className="h-40 animate-pulse rounded-2xl" style={{ backgroundColor: LEARN.track }} />;
 
   const states = nodeStates(units, progress);
   const course = courseFraction(units, progress);

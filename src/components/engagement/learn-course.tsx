@@ -25,7 +25,7 @@ export function LearnCourse() {
   }, []);
 
   if (failed) return <p className="text-sm text-muted-foreground">コースを読み込めませんでした。</p>;
-  if (!steps) return <p className="text-sm text-muted-foreground">コースを用意しています…</p>;
+  if (!steps) return <div aria-hidden className="h-40 animate-pulse rounded-2xl bg-muted" />;
   if (steps.length === 0) return <p className="text-sm text-muted-foreground">コースの問題がまだ用意できていません。</p>;
 
   const done = steps.filter((s) => answers[s.question.id]).length;

@@ -51,6 +51,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${ranking.industryName}の${ranking.metric}ランキング${titleEn}`,
     description: `特集「${feature.title}」の${ranking.metric}を、${ranking.industryName}に属する会社ごとに高い順に並べました。${ranking.formula}。${descriptionEn}`,
     alternates: { canonical: `/features/${featureId}/rankings/${industryId}` },
+    // JCE-297: templated ranking tables stay live and linked from the feature, but out of the
+    // search index and the sitemap — 259 near-identical tables diluted the editorial layer.
+    robots: { index: false, follow: true },
   };
 }
 

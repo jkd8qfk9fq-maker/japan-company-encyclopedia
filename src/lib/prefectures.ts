@@ -58,5 +58,15 @@ export type PrefectureName = Prefecture["name"];
 export const PREFECTURE_NAMES = PREFECTURES.map((p) => p.name) as [PrefectureName, ...PrefectureName[]];
 export const REGIONS = [...new Set(PREFECTURES.map((p) => p.region))];
 
+/**
+ * Indexing threshold (JCE-297): a prefecture page listing ten or fewer companies is a short
+ * list with a templated introduction, so it stays live and linked but out of the sitemap and
+ * the search index, like the figures-only company pages (JCE-232). At eleven or more listed
+ * companies it returns to the index on its own. The sitemap and the page's own metadata read
+ * this one rule, so the two can never disagree.
+ */
+export const PREFECTURE_INDEX_MIN_COMPANIES = 11;
+export const isPrefectureIndexable = (companyCount: number) => companyCount >= PREFECTURE_INDEX_MIN_COMPANIES;
+
 export const prefectureById = (id: string) => PREFECTURES.find((p) => p.id === id) ?? null;
 export const prefectureByName = (name: string) => PREFECTURES.find((p) => p.name === name) ?? null;
