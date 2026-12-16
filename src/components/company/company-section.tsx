@@ -12,14 +12,16 @@ export function CompanySection({
   lead,
   children,
   className,
+  contentClassName,
   tone = "plain",
 }: {
   id: string;
-  eyebrow: React.ReactNode;
+  eyebrow?: React.ReactNode;
   title: React.ReactNode;
   lead?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  contentClassName?: string;
   tone?: "plain" | "paper";
 }) {
   return (
@@ -36,14 +38,16 @@ export function CompanySection({
       )}
     >
       <div className="mx-auto max-w-6xl px-5 md:px-8">
-        <p className="eyebrow" aria-hidden>
-          {eyebrow}
-        </p>
+        {eyebrow && (
+          <p className="eyebrow" aria-hidden>
+            {eyebrow}
+          </p>
+        )}
         <h2 id={`${id}-heading`} className="seal-mark mt-1 font-serif text-[1.25rem] leading-snug font-semibold md:text-[1.625rem]">
           {title}
         </h2>
         {lead && <div className="mt-3 max-w-3xl text-sm leading-7 text-muted-foreground">{lead}</div>}
-        <div className="mt-7 md:mt-9">{children}</div>
+        <div className={cn("mt-7 md:mt-9", contentClassName)}>{children}</div>
       </div>
     </section>
   );

@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 // disclosure. JCE-289: the operator (2026-12-15) removed the example-company
 // chips from the first screen. JCE-295: the operator (2026-12-16) removed the
 // all-companies link too (the 企業 tab carries it) and compacted the hero.
+// JCE-296: a further ~130px compaction so the production-stage cards start
+// inside the first screen.
 
 const root = join(__dirname, "..");
 const page = readFileSync(join(root, "src/app/industries/[industry-id]/page.tsx"), "utf8");
@@ -49,5 +51,13 @@ describe("JCE-249 industry first screen", () => {
     expect(annotations).toContain("出典：有価証券報告書（EDINET）");
     // The annotations come after all body content.
     expect(page.indexOf("<PageAnnotations")).toBeGreaterThan(page.indexOf('placement="industry-inline"'));
+  });
+
+  it("compacts the first panel so the stage cards start in view (JCE-296)", () => {
+    expect(page).toContain('className="pt-3.5 md:pt-12"');
+    expect(page).toContain('contentClassName="mt-2.5 md:mt-9"');
+    expect(page).not.toContain('eyebrow="About"');
+    expect(page).toContain("line-clamp-2 text-sm");
+    expect(page).toContain("compact />");
   });
 });
