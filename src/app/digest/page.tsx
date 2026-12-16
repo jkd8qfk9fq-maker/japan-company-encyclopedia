@@ -12,6 +12,9 @@ export const metadata: Metadata = {
   title: "決算定期便",
   description: "今週と先週に出た決算を、学んだ読み方で自分の予測と照合して読む、分析訓練の実践の場。各社の開示に、対象期間と検証済みの実績、関連するマイクロレッスンと企業レポート（分析5観点）への道筋を付けています。",
   alternates: { canonical: "/digest" },
+  // JCE-297: in a week without filings this page is an empty shell, so it stays live for readers
+  // but out of the search index and the sitemap until its content is stable.
+  robots: { index: false, follow: true },
 };
 
 const KIND: Record<UpdateKind, string> = { yuho: "有価証券報告書", hanki: "半期報告書", tanshin: "決算短信", correction: "訂正" };

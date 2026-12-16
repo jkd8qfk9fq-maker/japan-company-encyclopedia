@@ -446,7 +446,7 @@ export function LessonPlayer({ lessonId }: { lessonId: string }) {
   }, []);
 
   if (failed) return <p className="text-sm" style={{ color: LEARN.muted }}>レッスンを読み込めませんでした。</p>;
-  if (!units) return <p className="text-sm" style={{ color: LEARN.muted }}>レッスンを用意しています…</p>;
+  if (!units) return <div aria-hidden className="h-40 animate-pulse rounded-2xl" style={{ backgroundColor: LEARN.track }} />;
 
   const foundUnit = units
     .map((unit, unitIndex) => ({ unit, unitIndex, lesson: unit.lessons.find((l) => l.id === lessonId) }))
@@ -579,7 +579,7 @@ export function ReviewPlayer() {
   }, [today]);
 
   if (failed) return <p className="text-sm" style={{ color: LEARN.muted }}>復習を読み込めませんでした。</p>;
-  if (!units || !session) return <p className="text-sm" style={{ color: LEARN.muted }}>復習を用意しています…</p>;
+  if (!units || !session) return <div aria-hidden className="h-40 animate-pulse rounded-2xl" style={{ backgroundColor: LEARN.track }} />;
 
   const verifiedCount = predData ? predictions.filter((p) => predData[p.companyId] && verifyPrediction(p, predData[p.companyId]).status === "verified").length : 0;
 
@@ -688,7 +688,7 @@ export function SectorTrackPlayer({ sectorId }: { sectorId: string }) {
   }, [sectorId]);
 
   if (failed) return <p className="text-sm" style={{ color: LEARN.muted }}>トラックを読み込めませんでした。</p>;
-  if (!units || !tracks) return <p className="text-sm" style={{ color: LEARN.muted }}>トラックを用意しています…</p>;
+  if (!units || !tracks) return <div aria-hidden className="h-40 animate-pulse rounded-2xl" style={{ backgroundColor: LEARN.track }} />;
 
   const trackIndex = tracks.findIndex((t) => t.id === sectorId);
   const track = tracks[trackIndex];
