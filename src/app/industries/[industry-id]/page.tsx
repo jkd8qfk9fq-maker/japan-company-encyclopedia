@@ -99,7 +99,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
       <header className="relative overflow-hidden border-b border-border">
         <Image src={INDUSTRY_IMAGES[listing.id]} alt="" fill priority placeholder="blur" sizes="100vw" className="object-cover opacity-40" />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/70 to-background" />
-        <div className="relative mx-auto max-w-6xl px-5 pt-4 pb-3 md:px-8 md:pt-10 md:pb-8">
+        <div className="relative mx-auto max-w-6xl px-5 pt-2 pb-2 md:px-8 md:pt-10 md:pb-8">
           {/* JCE-295: the English wordmark rides the breadcrumb line's right end instead of
               its own row, and the "see all companies" link is gone (the 企業 tab carries it),
               so the explanation starts inside a phone's first screen. */}
@@ -114,13 +114,13 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
               {listing.nameEn}
             </span>
           </p>
-          <h1 className="mt-1 font-serif text-[1.75rem] leading-tight font-semibold md:text-[2.25rem]"><span data-l="ja"><L s={listing.name} />業界</span><span data-l="en"><L s={listing.name} /> industry</span></h1>
+          <h1 className="mt-1 font-serif text-2xl leading-tight font-semibold md:text-[2.25rem]"><span data-l="ja"><L s={listing.name} />業界</span><span data-l="en"><L s={listing.name} /> industry</span></h1>
           {/* JCE-249: the scope line (period, coverage, source) left the first screen at the
               operator's request (2026-12-09) and sits in the annotations at the very bottom
               instead. The industry's make-up is hidden behind a tap-to-open disclosure, so
               the first screen is the name and a company to look at. */}
           {industry && industry.categories.length > 0 && (
-            <details className="group mt-1 max-w-3xl">
+            <details className="group mt-0 max-w-3xl md:mt-1">
               <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-semibold tracking-[0.12em] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
                 <T m={{ ja: "業界の構成", en: "How the industry is made up" }} />
                 <span className="font-normal tracking-normal group-open:hidden"><T m={{ ja: "を見る ＋", en: " — show +" }} /></span>
@@ -139,28 +139,28 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
         </div>
       </header>
 
-      <SectionTabs sections={sections} containerId="industry-tabs" tabbed="always" />
+      <SectionTabs sections={sections} containerId="industry-tabs" tabbed="always" compact />
 
       <div id="industry-tabs">
-        {/* JCE-080: the first panel under the tabs gives up the section's full top padding — the tabs already separate it from the header. */}
-        <CompanySection id="about" eyebrow="About" title={industry?.structure === "chain" ? "業界の流れ" : "業界の仕組み"} className="pt-8 md:pt-12">
+        {/* JCE-296: the first panel is compacted so the production-stage cards start in the first screen. JCE-080: the first panel under the tabs gives up the section's full top padding — the tabs already separate it from the header. */}
+        <CompanySection id="about" title={industry?.structure === "chain" ? "業界の流れ" : "業界の仕組み"} className="pt-3.5 md:pt-12" contentClassName="mt-2.5 md:mt-9">
           {industry ? (
             <div>
               {/* 2026-11-25 (operator): the full explanation pushed the flow diagram below the first screen. It is
                   shown as three lines in a smaller size and opens in place, so the diagram is what the reader meets. */}
               <details className="group max-w-3xl">
                 <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                  <p className="line-clamp-3 text-[0.9375rem] leading-[1.85] group-open:line-clamp-none md:text-base">
+                  <p className="line-clamp-2 text-sm leading-[1.7] group-open:line-clamp-none md:line-clamp-3 md:text-base md:leading-[1.85]">
                     <RichText text={industry.description} />
                   </p>
-                  <span className="mt-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                  <span className="inline-flex min-h-11 items-center md:mt-1 md:min-h-8 gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
                     <span className="group-open:hidden"><T m={{ ja: "続きを読む ＋", en: "Read more +" }} /></span>
                     <span className="hidden group-open:inline"><T m={{ ja: "閉じる －", en: "Close −" }} /></span>
                   </span>
                 </summary>
               </details>
               {industry.categories.length > 0 && (
-                <div className="mt-6">
+                <div className="mt-0.5 md:mt-6">
                   <ValueChain industry={industry} companies={companies} annotations="collected" />
                 </div>
               )}

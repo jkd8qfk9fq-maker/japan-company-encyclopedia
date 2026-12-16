@@ -32,11 +32,14 @@ export function SectionTabs({
   sections,
   containerId,
   tabbed,
+  compact = false,
   trailingLink,
 }: {
   sections: SectionLink[];
   containerId: string;
   tabbed: "mobile" | "always";
+  /** JCE-296: tighter bar padding on the industry page; the tab itself stays a 44px target. */
+  compact?: boolean;
   /**
    * A link that belongs with the sections but is not one: it leads off the page (the company page's
    * 分析・レポート）, so it is rendered after the section anchors as a plain link — never a tab, never
@@ -173,7 +176,7 @@ export function SectionTabs({
       <ul
         ref={listRef}
         role={isTabbed ? "tablist" : undefined}
-        className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-5 py-2.5 [scrollbar-width:none] md:px-8 [&::-webkit-scrollbar]:hidden"
+        className={cn("mx-auto flex max-w-6xl gap-2 overflow-x-auto px-5 py-2.5 [scrollbar-width:none] md:px-8 [&::-webkit-scrollbar]:hidden", compact && "py-1 md:py-2.5")}
       >
         {sections.map((section, i) => (
           <li key={section.id} className="shrink-0" role={isTabbed ? "presentation" : undefined}>
@@ -191,6 +194,7 @@ export function SectionTabs({
               }}
               className={cn(
                 "flex min-h-10 items-center rounded-full border px-4 text-[0.8125rem] whitespace-nowrap transition-colors",
+                compact && "min-h-11 md:min-h-10",
                 active === section.id
                   ? "border-foreground bg-foreground text-background"
                   : "border-border text-foreground hover:border-foreground",

@@ -98,7 +98,7 @@ function Zone({ label, sub, tone }: { label: React.ReactNode; sub: React.ReactNo
   return (
     <div
       className={cn(
-        "flex min-h-14 flex-col justify-center px-5 py-2 [clip-path:polygon(0_0,calc(100%-1rem)_0,100%_50%,calc(100%-1rem)_100%,0_100%)]",
+        "flex min-h-12 flex-col justify-center px-5 py-1 sm:min-h-14 sm:py-2 [clip-path:polygon(0_0,calc(100%-1rem)_0,100%_50%,calc(100%-1rem)_100%,0_100%)]",
         tone === "dark" ? "bg-ink text-background" : "bg-ink/15 text-foreground",
       )}
     >
@@ -131,7 +131,7 @@ export function ValueChain({ industry, companies, annotations = "inline" }: { in
     return (
       <section aria-label={`${industry.name}業界の事業の分類`}>
         <Zone label={<T m={{ ja: "事業の分類", en: "Business classification" }} />} sub={`${industry.categories.length}つの分野に分けて見る`} tone="dark" />
-        <ul className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
+        <ul className="mt-3 flex snap-x sm:mt-5 snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
           {industry.categories.map((category) => (
             <li key={category.id} className="w-[78%] shrink-0 snap-start sm:w-auto">
               <StageCard category={category} industry={industry} byId={byId} annotations={annotations} />
@@ -151,7 +151,7 @@ export function ValueChain({ industry, companies, annotations = "inline" }: { in
       {inputs.length > 0 && (
         <section aria-label="工程を支える産業" className="order-2 lg:order-1">
           <Zone label={<T m={{ ja: "支える産業", en: "Supporting industries" }} />} sub="工程で使われる装置・材料" tone="light" />
-          <ul className="relative mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-1">
+          <ul className="relative mt-3 flex snap-x sm:mt-5 snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0 lg:grid-cols-1">
             {inputs.map((category, i) => (
               <li key={category.id} className="w-[78%] shrink-0 snap-start sm:w-auto">
                 <StageCard
@@ -173,7 +173,7 @@ export function ValueChain({ industry, companies, annotations = "inline" }: { in
         {/* A phone swipes along the cards (as the chain reads) instead of scrolling past a column of them. */}
         <ol
           className={cn(
-            "relative mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0",
+            "relative mt-3 flex snap-x sm:mt-5 snap-mandatory gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0",
             stageCols,
           )}
         >
