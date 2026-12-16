@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 // and the industry's make-up hidden. The scope information moves to the
 // annotations at the very bottom and the make-up sits behind a tap-to-open
 // disclosure. JCE-289: the operator (2026-12-15) removed the example-company
-// chips from the first screen; only the all-companies link stays.
+// chips from the first screen. JCE-295: the operator (2026-12-16) removed the
+// all-companies link too (the 企業 tab carries it) and compacted the hero.
 
 const root = join(__dirname, "..");
 const page = readFileSync(join(root, "src/app/industries/[industry-id]/page.tsx"), "utf8");
@@ -31,9 +32,14 @@ describe("JCE-249 industry first screen", () => {
   it("keeps the example-company chips off the first screen (JCE-289)", () => {
     expect(header).not.toContain("気になる会社から見る");
     expect(header).not.toContain("industry_to_company");
-    // The all-companies link stays.
-    expect(header).toContain("社をすべて見る");
-    expect(header).toContain('href="#companies"');
+  });
+
+  it("keeps the all-companies link out of the hero (JCE-295)", () => {
+    expect(header).not.toContain("社をすべて見る");
+    expect(header).not.toContain('href="#companies"');
+    // The English wordmark rides the breadcrumb line, not its own row.
+    expect(header).toContain("justify-between");
+    expect(header).not.toContain("mt-2 text-[clamp");
   });
 
   it("keeps period, coverage and source in the bottom annotations", () => {

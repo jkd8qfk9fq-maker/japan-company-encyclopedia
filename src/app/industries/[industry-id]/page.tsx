@@ -99,17 +99,20 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
       <header className="relative overflow-hidden border-b border-border">
         <Image src={INDUSTRY_IMAGES[listing.id]} alt="" fill priority placeholder="blur" sizes="100vw" className="object-cover opacity-40" />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/70 to-background" />
-        <div className="relative mx-auto max-w-6xl px-5 pt-5 pb-5 md:px-8 md:pt-10 md:pb-8">
-          <p className="text-xs tracking-[0.18em] text-muted-foreground">
-            <Link href="/industries" className="hover:text-foreground hover:underline">
-              <T m={{ ja: "業界", en: "Industry" }} />
-            </Link>{" "}
-            ／ <L s={listing.name} />
-          </p>
-          {/* A label, not a poster (JCE-077, the company hero rule): break-words stays, "Telecommunications"
-              is wider than a 320px screen even at this size. */}
-          <p className="wordmark mt-2 text-[clamp(1.125rem,4vw,1.5rem)] break-words" aria-hidden>
-            {listing.nameEn}
+        <div className="relative mx-auto max-w-6xl px-5 pt-4 pb-3 md:px-8 md:pt-10 md:pb-8">
+          {/* JCE-295: the English wordmark rides the breadcrumb line's right end instead of
+              its own row, and the "see all companies" link is gone (the 企業 tab carries it),
+              so the explanation starts inside a phone's first screen. */}
+          <p className="flex items-baseline justify-between gap-4 text-xs tracking-[0.18em] text-muted-foreground">
+            <span>
+              <Link href="/industries" className="hover:text-foreground hover:underline">
+                <T m={{ ja: "業界", en: "Industry" }} />
+              </Link>{" "}
+              ／ <L s={listing.name} />
+            </span>
+            <span className="wordmark text-right break-words" aria-hidden>
+              {listing.nameEn}
+            </span>
           </p>
           <h1 className="mt-1 font-serif text-[1.75rem] leading-tight font-semibold md:text-[2.25rem]"><span data-l="ja"><L s={listing.name} />業界</span><span data-l="en"><L s={listing.name} /> industry</span></h1>
           {/* JCE-249: the scope line (period, coverage, source) left the first screen at the
@@ -117,7 +120,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
               instead. The industry's make-up is hidden behind a tap-to-open disclosure, so
               the first screen is the name and a company to look at. */}
           {industry && industry.categories.length > 0 && (
-            <details className="group mt-3 max-w-3xl">
+            <details className="group mt-1 max-w-3xl">
               <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-semibold tracking-[0.12em] text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
                 <T m={{ ja: "業界の構成", en: "How the industry is made up" }} />
                 <span className="font-normal tracking-normal group-open:hidden"><T m={{ ja: "を見る ＋", en: " — show +" }} /></span>
@@ -132,17 +135,6 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
                 ))}
               </p>
             </details>
-          )}
-          {companies.length > 0 && (
-            <p className="mt-2">
-              <Link
-                href="#companies"
-                className="inline-flex min-h-11 items-center text-sm font-medium link-ink"
-              >
-                <span data-l="ja">この業界の企業{companies.length.toLocaleString("ja-JP")}社をすべて見る <span className="arrow-icon" aria-hidden>→</span></span>
-                <span data-l="en">See all {companies.length.toLocaleString("en-US")} companies <span className="arrow-icon" aria-hidden>→</span></span>
-              </Link>
-            </p>
           )}
         </div>
       </header>
