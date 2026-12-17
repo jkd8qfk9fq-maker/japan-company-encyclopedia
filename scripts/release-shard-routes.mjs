@@ -128,7 +128,7 @@ try {
 // a no-op upload, so the repetition costs minutes, not correctness. deploy-slices.mjs sets
 // JCE_SKIP_RELEASE_DEPLOY=1 when it calls this script, because it runs wrangler itself.
 //
-// JCE-300: those minutes are no longer affordable. On 2026-12-17 the deploy hit the workflow's
+// JCE-301: those minutes are no longer affordable. On 2026-12-17 the deploy hit the workflow's
 // 60-minute limit after main + c1–c3, so c4/c5 never deployed; prefixes the repack had moved
 // between shards (d*, p*, so*, … — 328 companies including sony-group) lost their routes when
 // the old shard deployed without them and answered 404. The captured interim deploy now runs
