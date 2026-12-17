@@ -447,26 +447,34 @@ html:has(#discover-feed) {
  * shows them. ScrollBars publishes the state as data-bars on <html>; without
  * JavaScript the attribute is absent and nothing is hidden. The bottom
  * navigation stays: it is the thumb-reachable way around on a phone.
- * Keyboard focus inside a bar reveals it, so a focused control is never
- * off-screen, and hovering the header on a pointer device keeps it.
+ * Both bars move by the same distance (header height + top bar height, the
+ * latter published by ScrollBars as --top-bar-height) over the same time, so
+ * they stay joined and leave and return together.
+ * Keyboard focus inside either bar reveals both, so a focused control is
+ * never off-screen and the two never overlap; hovering the header on a
+ * pointer device keeps both.
  * prefers-reduced-motion above collapses the slide to an instant switch.
  */
 [data-site-header],
 [data-top-bar] {
   transition: transform 0.25s ease;
 }
-html[data-bars="hidden"] [data-site-header] {
-  transform: translateY(-100%);
-}
+html[data-bars="hidden"] [data-site-header],
 html[data-bars="hidden"] [data-top-bar] {
-  transform: translateY(calc(-100% - var(--header-height)));
+  transform: translateY(
+    calc(-1 * (var(--header-height) + var(--top-bar-height, 0px)))
+  );
 }
-html[data-bars="hidden"] [data-site-header]:focus-within,
-html[data-bars="hidden"] [data-top-bar]:focus-within {
+html[data-bars="hidden"]:has(
+    [data-site-header]:focus-within,
+    [data-top-bar]:focus-within
+  )
+  :is([data-site-header], [data-top-bar]) {
   transform: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  html[data-bars="hidden"] [data-site-header]:hover {
+  html[data-bars="hidden"]:has([data-site-header]:hover)
+    :is([data-site-header], [data-top-bar]) {
     transform: none;
   }
 }
