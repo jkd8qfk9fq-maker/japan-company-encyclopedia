@@ -188,6 +188,8 @@ export type AccountState = {
   plan: StoredPlan | null;
   /** When this browser last asked (ms since epoch) — the re-ask rhythm reads it. */
   checkedAt: number;
+  /** When the free registration completed (JCE-300: first proven link/code, ISO); null when unknown. */
+  registeredAt?: string | null;
 };
 
 export const accountStore = createStore<AccountState | null>(STORAGE_KEYS.account, null, (value) => {
@@ -198,6 +200,7 @@ export const accountStore = createStore<AccountState | null>(STORAGE_KEYS.accoun
     email: typeof v.email === "string" && v.email.includes("@") ? v.email : null,
     plan: parseAccountPlan(v.plan),
     checkedAt: v.checkedAt,
+    registeredAt: typeof v.registeredAt === "string" ? v.registeredAt : null,
   };
 });
 

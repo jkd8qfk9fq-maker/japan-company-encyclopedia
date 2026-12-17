@@ -40,6 +40,13 @@ import type { AccountStore, CollectionRecord, LearningRecord } from "./store";
  * The code is typed into the very screen they want to sign in on, and the session is set on that
  * request's context instead. Code and link are one grant (one row, one use, the same half hour);
  * five wrong tries kill the code and leave the link working.
+ *
+ * JCE-300 is the free registration's receiving side: a login request now carries the reader's
+ * consent to the terms and privacy policy (required — no consent, no mail) and which door it came
+ * through, and both are recorded on the account row (first door, first consent). Registration
+ * completes when a mailed link or code is first proven (verified_at), not when the mail is
+ * requested; every sign-in stamps last_login_at. Which features will ask for this free
+ * registration is not decided here — no gate moves in this change.
  */
 
 export type AccountEnv = MailEnv & {
@@ -73,6 +80,10 @@ function loginCode(): string {
   }
   return code;
 }
+/** The terms/privacy version consent is recorded under (JCE-300); bump when either text changes materially. */
+export const CONSENT_VERSION = "2026-12-17";
+/** The doors a registration request may name (JCE-300); anything else records as the account page. */
+const REGISTRATION_SOURCES = new Set(["account", "premium", "report", "learn", "diagnosis", "other"]);
 const SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{8,64}$/;
 /** The same id shape the browser's store accepts back (JCE-174): a stale or hostile value never becomes a route. */
 const COMPANY_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -332,7 +343,8 @@ export async function handleAccount(
   if (request.method === "GET" && url.pathname === "/api/account") {
     const email = await signedInEmail(request, accounts, nowMs);
     if (!email) return json(answerBody(null, { active: false }));
-    return json(answerBody(email, await accountPlan(billing, accounts, email, nowMs)));
+    const registration = await accounts.registrationForEmail(email);
+    return json({ ...answerBody(email, await accountPlan(billing, accounts, email, nowMs)), registration });
   }
   // The account's followed companies (JCE-174): the meeting point entitled browsers reconcile with.
   // Both the reading and the writing judge the same way — signed in, and the account's own
@@ -386,13 +398,16 @@ export async function handleAccount(
     if (!mailOn(env)) return json({ error: "not-configured" }, 503);
     const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
     if (!EMAIL.test(email)) return json({ error: "input" }, 400);
+    // The intake record needs the consent it stands on (JCE-300): no consent, no mail, no row.
+    if (body.consent !== true) return json({ error: "consent" }, 400);
+    const source = typeof body.source === "string" && REGISTRATION_SOURCES.has(body.source) ? body.source : "account";
     // Mailing is the costly and abusable step: each address may be sent a link only a few times a minute.
     if (env.MAIL_LIMIT) {
       const { success } = await env.MAIL_LIMIT.limit({ key: `to:${(await sha256(email)).slice(0, 32)}` });
       if (!success) return json({ error: "rate" }, 429);
     }
     await accounts.prune(nowMs);
-    await accounts.ensureAccount(email, iso);
+    await accounts.ensureAccount(email, iso, { source, consentVersion: CONSENT_VERSION });
     const token = randomKey();
     const tokenHash = await sha256(token);
     // The code rides the same grant as the link (JCE-177) and is hashed with its address, so what is
@@ -429,10 +444,12 @@ export async function handleAccount(
   // A grant proven — by link or by code — becomes a session on this request's context, answered
   // with the account's state. Both doors end here so they can never drift apart.
   const openSession = async (email: string): Promise<Response> => {
+    await accounts.markVerified(email, iso);
     const session = randomKey();
     await accounts.createSession({ sessionHash: await sha256(session), email, expiresAt: nowMs + SESSION_TTL_MS, now: iso });
     const plan = await accountPlan(billing, accounts, email, nowMs);
-    return json(answerBody(email, plan), 200, { "set-cookie": sessionCookie(session, SESSION_TTL_MS / 1000) });
+    const registration = await accounts.registrationForEmail(email);
+    return json({ ...answerBody(email, plan), registration }, 200, { "set-cookie": sessionCookie(session, SESSION_TTL_MS / 1000) });
   };
 
   if (url.pathname === "/api/account/verify") {
@@ -457,6 +474,15 @@ export async function handleAccount(
   if (url.pathname === "/api/account/logout") {
     const token = sessionTokenOf(request);
     if (token) await accounts.deleteSession(await sha256(token));
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+  // Deleting the registration (JCE-300): the signed-in reader removes the account and everything
+  // tied to it here. The billing record stays — it is the subscription ledger, not the account.
+  if (url.pathname === "/api/account/delete") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    await accounts.deleteAccount(email);
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
   }
 

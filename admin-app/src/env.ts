@@ -7,6 +7,8 @@ export type EntranceKv = {
   list: (options: { prefix: string; cursor?: string }) => Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
 };
 
+import type { RegistrationsDb } from "./registrations";
+
 export type AdminEnv = {
   /** Editors: may make pull requests. */
   ADMIN_EMAILS?: string;
@@ -21,6 +23,8 @@ export type AdminEnv = {
   LOGIN_LIMIT?: RateLimit;
   /** The entrance form's answers (personal data) live only here — never in the repository (JCE-117). Unset → the page says so. */
   ENTRANCE_KV?: EntranceKv;
+  /** The free registration's intake ledger (JCE-300): the same D1 the site Worker writes, read-only here. */
+  REGISTRATIONS_DB?: RegistrationsDb;
   /** Cloudflare Access (JCE-109): the team domain and this application's audience tag. When both are set, sign-in is Access's. */
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;

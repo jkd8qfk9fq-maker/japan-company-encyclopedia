@@ -174,7 +174,7 @@ export const isValidCode = (code: string) => CODE_PATTERN.test(code.trim());
  */
 
 /** An account answer as it arrives on the wire: /api/plan's shape plus the signed-in address. */
-type RawAccountResponse = { email?: unknown; active?: unknown; code?: unknown; paidUntil?: unknown; checkAfter?: unknown; plan?: unknown };
+type RawAccountResponse = { email?: unknown; active?: unknown; code?: unknown; paidUntil?: unknown; checkAfter?: unknown; plan?: unknown; registration?: { verifiedAt?: unknown } | null };
 
 /** An account answer settled into what this browser stores (kept pure for tests). */
 export function accountStateFromAnswer(raw: RawAccountResponse, now = Date.now()): AccountState {
@@ -182,7 +182,8 @@ export function accountStateFromAnswer(raw: RawAccountResponse, now = Date.now()
     raw.active === true && typeof raw.code === "string" && typeof raw.paidUntil === "number" && typeof raw.checkAfter === "number"
       ? { code: raw.code, paidUntil: raw.paidUntil, checkAfter: raw.checkAfter, kind: raw.plan === "analysis" ? "analysis" : "premium" }
       : null;
-  return { email: typeof raw.email === "string" ? raw.email : null, plan, checkedAt: now };
+  const verifiedAt = raw.registration && typeof raw.registration.verifiedAt === "string" ? raw.registration.verifiedAt : null;
+  return { email: typeof raw.email === "string" ? raw.email : null, plan, checkedAt: now, registeredAt: verifiedAt };
 }
 
 /**
@@ -263,9 +264,22 @@ async function postAccount(path: string, body: unknown): Promise<RawAccountRespo
   return parsed;
 }
 
-/** Sends the sign-in link to an address. The Worker answers the same whether or not the address has an account. */
-export async function requestLoginLink(email: string): Promise<void> {
-  await postAccount(`${ACCOUNT_ENDPOINT}/login`, { email });
+/**
+ * Sends the sign-in link to an address (JCE-300): the request carries the reader's consent to the
+ * terms and privacy policy and which door it came through, and the Worker records both on the
+ * account row. The Worker answers the same whether or not the address has an account.
+ */
+export async function requestLoginLink(email: string, source = "account"): Promise<void> {
+  await postAccount(`${ACCOUNT_ENDPOINT}/login`, { email, consent: true, source });
+}
+
+/** Deletes the free registration and everything tied to it (JCE-300); the billing record stays. */
+export async function deleteAccount(): Promise<void> {
+  try {
+    await postAccount(`${ACCOUNT_ENDPOINT}/delete`, {});
+  } finally {
+    accountStore.set({ email: null, plan: null, checkedAt: Date.now(), registeredAt: null });
+  }
 }
 
 /** Opens a mailed sign-in link: the Worker sets the session cookie and answers the account's state. */

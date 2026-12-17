@@ -50,7 +50,7 @@ const put = (path: string, body: unknown, headers: Record<string, string> = {}) 
 const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers });
 
 async function signIn(call: ReturnType<typeof setup>["call"], mails: SentMail[], email = EMAIL): Promise<string> {
-  await call(post("/api/account/login", { email }));
+  await call(post("/api/account/login", { email, consent: true }));
   const token = mails.at(-1)?.text.match(/#t=([A-Za-z0-9_-]{43})/)?.[1];
   expect(token).toBeTruthy();
   const response = await call(post("/api/account/verify", { token }));

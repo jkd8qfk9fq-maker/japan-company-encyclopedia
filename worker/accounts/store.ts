@@ -44,9 +44,36 @@ export type LearningRecord = {
   tracks: Record<string, { started: string; completed?: string }>;
 };
 
+/** The registration intake record (JCE-300): what the free registration received, and when. */
+export type RegistrationRecord = {
+  email: string;
+  createdAt: string;
+  /** Which door the first request came through (allowlisted in the API); null for pre-JCE-300 rows. */
+  source: string | null;
+  consentAt: string | null;
+  consentVersion: string | null;
+  /** The first proven link/code — registration completes here, not when the mail is requested. */
+  verifiedAt: string | null;
+  lastLoginAt: string | null;
+};
+
 export interface AccountStore {
-  /** Creates the account row the first time an address asks for a link; later calls only touch updated_at. */
-  ensureAccount(email: string, now: string): Promise<void>;
+  /**
+   * Creates the account row the first time an address asks for a link, recording the intake facts
+   * (JCE-300): the door it came through and the consent given. Later calls touch updated_at and
+   * fill only intake fields still empty — the first door and first consent are the record.
+   */
+  ensureAccount(email: string, now: string, intake?: { source: string; consentVersion: string }): Promise<void>;
+  /** A proven link/code (JCE-300): verified_at is set once, last_login_at on every sign-in. */
+  markVerified(email: string, now: string): Promise<void>;
+  /** The intake record for one address; null when no row exists. */
+  registrationForEmail(email: string): Promise<RegistrationRecord | null>;
+  /**
+   * Deletes the account and everything tied to it here (JCE-300): sessions, login grants, bound
+   * codes, favorites, collection and learning records. The billing record (entitlements) is not
+   * touched — it is the subscription ledger Stripe writes, kept under its own terms.
+   */
+  deleteAccount(email: string): Promise<void>;
   /**
    * Records a fresh login token, replacing any still-unused ones for the address (one live grant at a
    * time). The grant may carry a login code's hash (JCE-177): the code mailed alongside the link,
@@ -103,11 +130,44 @@ type D1Like = {
 
 export function d1AccountStore(db: D1Like): AccountStore {
   return {
-    async ensureAccount(email, now) {
+    async ensureAccount(email, now, intake) {
       await db
-        .prepare("INSERT INTO accounts (email, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET updated_at = excluded.updated_at")
-        .bind(email, now, now)
+        .prepare(
+          "INSERT INTO accounts (email, created_at, updated_at, source, consent_at, consent_version) VALUES (?, ?, ?, ?, ?, ?) " +
+            "ON CONFLICT(email) DO UPDATE SET updated_at = excluded.updated_at, " +
+            "source = COALESCE(accounts.source, excluded.source), " +
+            "consent_at = COALESCE(accounts.consent_at, excluded.consent_at), " +
+            "consent_version = COALESCE(accounts.consent_version, excluded.consent_version)",
+        )
+        .bind(email, now, now, intake?.source ?? null, intake ? now : null, intake?.consentVersion ?? null)
         .run();
+    },
+    async markVerified(email, now) {
+      await db
+        .prepare("UPDATE accounts SET verified_at = COALESCE(verified_at, ?), last_login_at = ?, updated_at = ? WHERE email = ?")
+        .bind(now, now, now, email)
+        .run();
+    },
+    async registrationForEmail(email) {
+      const row = await db
+        .prepare("SELECT email, created_at, source, consent_at, consent_version, verified_at, last_login_at FROM accounts WHERE email = ?")
+        .bind(email)
+        .first<{ email: string; created_at: string; source: string | null; consent_at: string | null; consent_version: string | null; verified_at: string | null; last_login_at: string | null }>();
+      if (!row) return null;
+      return {
+        email: row.email,
+        createdAt: row.created_at,
+        source: row.source,
+        consentAt: row.consent_at,
+        consentVersion: row.consent_version,
+        verifiedAt: row.verified_at,
+        lastLoginAt: row.last_login_at,
+      };
+    },
+    async deleteAccount(email) {
+      for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "accounts"]) {
+        await db.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email).run();
+      }
     },
     async createLoginToken(r) {
       await db.prepare("DELETE FROM login_tokens WHERE email = ? AND used_at IS NULL").bind(r.email).run();
@@ -235,7 +295,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
 
 /** The same contract in memory, for tests. */
 export function memoryAccountStore() {
-  const accounts = new Set<string>();
+  const accounts = new Map<string, RegistrationRecord>();
   const tokens = new Map<string, { email: string; expiresAt: number; usedAt: string | null; codeHash: string | null; codeAttempts: number }>();
   const sessions = new Map<string, { email: string; expiresAt: number }>();
   const codes = new Map<string, Set<string>>();
@@ -250,8 +310,42 @@ export function memoryAccountStore() {
     favorites,
     collections,
     learnings,
-    async ensureAccount(email) {
-      accounts.add(email);
+    async ensureAccount(email, now, intake) {
+      const existing = accounts.get(email);
+      if (!existing) {
+        accounts.set(email, {
+          email,
+          createdAt: now,
+          source: intake?.source ?? null,
+          consentAt: intake ? now : null,
+          consentVersion: intake?.consentVersion ?? null,
+          verifiedAt: null,
+          lastLoginAt: null,
+        });
+      } else if (intake) {
+        existing.source ??= intake.source;
+        existing.consentAt ??= now;
+        existing.consentVersion ??= intake.consentVersion;
+      }
+    },
+    async markVerified(email, now) {
+      const record = accounts.get(email);
+      if (!record) return;
+      record.verifiedAt ??= now;
+      record.lastLoginAt = now;
+    },
+    async registrationForEmail(email) {
+      const record = accounts.get(email);
+      return record ? { ...record } : null;
+    },
+    async deleteAccount(email) {
+      accounts.delete(email);
+      for (const [hash, t] of tokens) if (t.email === email) tokens.delete(hash);
+      for (const [hash, s] of sessions) if (s.email === email) sessions.delete(hash);
+      codes.delete(email);
+      favorites.delete(email);
+      collections.delete(email);
+      learnings.delete(email);
     },
     async createLoginToken(r) {
       for (const [hash, t] of tokens) if (t.email === r.email && t.usedAt === null) tokens.delete(hash);
