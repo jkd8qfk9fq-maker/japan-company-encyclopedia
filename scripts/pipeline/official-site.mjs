@@ -1527,6 +1527,44 @@ function writeJsonAtomic(path, value) {
   renameSync(tmp, path);
 }
 
+
+// Business detail is stored in 4 shard files (JCE-303): one file for all
+// companies exceeds the GitHub connector push limit (413).
+export const BUSINESS_DETAIL_SHARDS = 4;
+export function businessDetailShardPaths(cwd = process.cwd()) {
+  return Array.from({ length: BUSINESS_DETAIL_SHARDS }, (_, n) =>
+    join(cwd, `src/data/business-detail-${n}.json`),
+  );
+}
+export function readBusinessDetail(cwd = process.cwd()) {
+  const shards = businessDetailShardPaths(cwd)
+    .map((path) => readJsonIfExists(path))
+    .filter(Boolean);
+  if (shards.length === 0) return null;
+  return {
+    source: shards[0].source,
+    generatedAt: shards[0].generatedAt,
+    companies: Object.assign({}, ...shards.map((shard) => shard.companies)),
+  };
+}
+export function splitBusinessDetail(companies) {
+  const ids = Object.keys(companies).sort();
+  const sizes = ids.map((id) => JSON.stringify(companies[id]).length);
+  const target = sizes.reduce((a, b) => a + b, 0) / BUSINESS_DETAIL_SHARDS;
+  const shards = [{}];
+  let acc = 0;
+  ids.forEach((id, i) => {
+    if (acc >= target && shards.length < BUSINESS_DETAIL_SHARDS) {
+      shards.push({});
+      acc = 0;
+    }
+    shards[shards.length - 1][id] = companies[id];
+    acc += sizes[i];
+  });
+  while (shards.length < BUSINESS_DETAIL_SHARDS) shards.push({});
+  return shards;
+}
+
 async function main() {
   const only = argValue("only") ?? "both";
   const limit = Number(argValue("limit") ?? Infinity);
@@ -1651,10 +1689,9 @@ async function main() {
 
   const brandPath = join(process.cwd(), "src/data/brand-catalog.json");
   const announcementsPath = join(process.cwd(), "src/data/announcements.json");
-  const businessPath = join(process.cwd(), "src/data/business-detail.json");
   const previousBrand = readJsonIfExists(brandPath);
   const previousAnnouncements = readJsonIfExists(announcementsPath);
-  const previousBusiness = readJsonIfExists(businessPath);
+  const previousBusiness = readBusinessDetail();
   const plan = planOfficialSiteUpdate(
     only !== "both" && only !== "brand"
       ? { companies: brandCompanies }
@@ -1731,11 +1768,14 @@ async function main() {
     });
   }
   if (writeBusiness && (only === "both" || only === "business-detail")) {
-    writeJsonAtomic(businessPath, {
-      source:
-        "各社の公式サイト（事業・サービス・製品ページ）。見出しと本文段落は公式サイトの記載のままの引用で、日本企業百科事典による検証は行っていない",
-      generatedAt: today,
-      companies: businessCompanies,
+    const shardPaths = businessDetailShardPaths();
+    splitBusinessDetail(businessCompanies).forEach((companies, n) => {
+      writeJsonAtomic(shardPaths[n], {
+        source:
+          "各社の公式サイト（事業・サービス・製品ページ）。見出しと本文段落は公式サイトの記載のままの引用で、日本企業百科事典による検証は行っていない",
+        generatedAt: today,
+        companies,
+      });
     });
   }
   console.error(

@@ -106,9 +106,16 @@ function main() {
   const websites = read("src/data/websites.json");
   const brand = read("src/data/brand-catalog.json");
   const announcements = read("src/data/announcements.json");
-  const business = existsSync(join(process.cwd(), "src/data/business-detail.json"))
-    ? read("src/data/business-detail.json")
-    : { companies: {} };
+  const business = {
+    companies: Object.assign(
+      {},
+      ...[0, 1, 2, 3]
+        .filter((n) =>
+          existsSync(join(process.cwd(), `src/data/business-detail-${n}.json`)),
+        )
+        .map((n) => read(`src/data/business-detail-${n}.json`).companies),
+    ),
+  };
   const cachedIds = new Set(
     existsSync(cacheDir)
       ? readdirSync(cacheDir)
