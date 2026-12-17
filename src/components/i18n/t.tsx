@@ -10,7 +10,7 @@ export function T({ m }: { m: Message }) {
     <>
       {LOCALES.map((l) =>
         m[l] ? (
-          // The non-default language is marked hidden with its lang (JCE-301): CSS shows it only when the reader
+          // The non-default language is marked hidden with its lang (JCE-302): CSS shows it only when the reader
           // chose that language, and crawlers read it as the alternate-language text it is, not as page body.
           <span key={l} data-l={l} lang={l === "ja" ? undefined : l} hidden={l !== "ja"}>
             {m[l]}
