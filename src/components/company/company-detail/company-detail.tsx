@@ -70,7 +70,8 @@ return value < 0? `▲${Math.abs(value).toFixed(1)}%`: `+${value.toFixed(1)}%`;
 function manYen(value: number | null): ReactNode {
 if (value === null) return "—";
 const n = value.toLocaleString("ja-JP", { maximumFractionDigits: 1});
-return B(`${n}万円`, `¥${n}0k`);
+const k = Math.round(value * 10).toLocaleString("ja-JP");
+return B(`${n}万円`, `¥${k}k`);
 }
 
 function CompareBars({
@@ -106,16 +107,6 @@ return (
 </div>
 <span className={styles.compareValue}>{medianText}</span>
 </div>
-</div>
-<div className={styles.legend} aria-hidden>
-<span className={styles.legendItem}>
-<span className={styles.swatchCompany} />
-{companyLabel}
-</span>
-<span className={styles.legendItem}>
-<span className={styles.swatchMedian} />
-{medianLabel}
-</span>
 </div>
 </div>
 );
@@ -1006,27 +997,10 @@ medianText={B(`${hc.tenureMedianYears.toFixed(1)}年`, `${hc.tenureMedianYears.t
 {data.segments.items.filter((item) => item.amount > 0).length >= 2 && (
 <div className="mb-6">
 <h3 className="mb-1 font-serif text-lg font-semibold">{B(`事業ごとの${data.segments.label}の大きさ`, `Size of each business by ${data.segments.labelEn}`)}</h3>
-<p className="mb-3 text-sm text-muted-foreground">{B("面積が金額に比例します。どの事業が会社の売上の中心か、構成比の表より先に目で分かります。", "Area is proportional to the amount, so which business is at the centre of revenue is visible before the share table.")}</p>
+{(() => { const items = data.segments!.items.filter((i) => i.amount > 0); const top = [...items].sort((a, b) => b.amount - a.amount)[0]; return top ? <p className="mb-3 text-sm text-muted-foreground">{B(`${data.segments!.fiscalYear}は${items.length}事業のうち「${top.name}」が${percent(top.sharePercent)}（計算値）を占めます${top.sharePercent >= 50 ? "。1事業が半分を超える構成です" : top.sharePercent >= 30 ? "。最大の事業が全体の3割を超える構成です" : "。最大の事業でも全体の3割に届かない構成です"}。面積は金額に比例します。`, `In ${data.segments!.fiscalYear}, ${top.name} accounts for ${percent(top.sharePercent)} (computed) of ${items.length} businesses. Area is proportional to the amount.`)}</p> : null; })()}
 <SegmentTreemap items={data.segments.items} label={data.segments.label} />
 </div>
 )}
-<div className={styles.segmentRows}>
-{data.segments.items.map((item) => (
-<div key={item.name}>
-<div className={styles.segmentHead}>
-<span className={styles.segmentName}>{item.name}</span>
-<span className={styles.segmentFigures}>
-{B(`${oku(item.amount)}億円（${percent(item.sharePercent)}）`, `¥${oku(item.amount)}00M (${percent(item.sharePercent)})`)}
-{item.profit!== null &&
-B(`／${data.segments!.profitLabel} ${oku(item.profit)}億円（利益率 ${percent(item.profitMarginPercent)}）`, ` / ${data.segments!.profitLabelEn} ¥${oku(item.profit)}00M (margin ${percent(item.profitMarginPercent)})`)}
-</span>
-</div>
-<div className={styles.segmentTrack}>
-<div className={styles.segmentFill} style={{ width: `${item.sharePercent}%`}} />
-</div>
-</div>
-))}
-</div>
 </div>
 <StackedRows
 className="mt-4"
