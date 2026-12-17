@@ -4,7 +4,7 @@ import websitesJson from "@/data/websites.json";
 import disclosuresJson from "@/data/disclosures.json";
 import brandCatalogJson from "@/data/brand-catalog.json";
 import announcementsJson from "@/data/announcements.json";
-import businessDetailJson from "@/data/business-detail.json";
+import { businessDetailJson } from "@/lib/business-detail-data";
 import { features } from "@/data/features";
 import { industries } from "@/data/industries";
 import { terms } from "@/data/terms";
@@ -233,7 +233,7 @@ export const announcementRepository: AnnouncementRepository = {
   },
 };
 
-const businessDetail = parseContent(businessDetailSchema, businessDetailJson, "src/data/business-detail.json");
+const businessDetail = parseContent(businessDetailSchema, businessDetailJson, "src/data/business-detail-*.json");
 
 export const businessDetailRepository: BusinessDetailRepository = {
   async get(companyId) {

@@ -11,7 +11,7 @@ import {
   shouldPreserveCache,
 } from "../scripts/pipeline/official-site.mjs";
 import { selectWeeklyIds } from "../scripts/pipeline/official-site-weekly.mjs";
-import businessDetailJson from "@/data/business-detail.json";
+import { businessDetailJson } from "@/lib/business-detail-data";
 import { businessDetailSchema, parseContent } from "@/lib/content/schemas";
 import { businessIconFor } from "@/components/company/business-detail";
 
@@ -216,8 +216,8 @@ describe("businessIconFor", () => {
   });
 });
 
-describe("src/data/business-detail.json", () => {
-  const data = parseContent(businessDetailSchema, businessDetailJson, "src/data/business-detail.json");
+describe("src/data/business-detail-*.json", () => {
+  const data = parseContent(businessDetailSchema, businessDetailJson, "src/data/business-detail-*.json");
   const knownIds = new Set(
     readdirSync(join(process.cwd(), "src", "data", "companies"))
       .filter((f) => f.endsWith(".json"))
