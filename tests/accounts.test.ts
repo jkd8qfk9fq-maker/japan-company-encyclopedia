@@ -43,7 +43,7 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
 const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers });
 
 async function loginToken(call: ReturnType<typeof setup>["call"], mails: SentMail[], email: string): Promise<string> {
-  const response = await call(post("/api/account/login", { email }));
+  const response = await call(post("/api/account/login", { email, consent: true }));
   expect(response.status).toBe(200);
   const match = mails.at(-1)?.text.match(/#t=([A-Za-z0-9_-]{43})/);
   expect(match).not.toBeNull();
@@ -96,14 +96,14 @@ describe("login links", () => {
 
   it("answers 502 and leaves no working token when the mail cannot be sent", async () => {
     const { mails, call } = setup(false);
-    const response = await call(post("/api/account/login", { email: "reader@example.com" }));
+    const response = await call(post("/api/account/login", { email: "reader@example.com", consent: true }));
     expect(response.status).toBe(502);
     expect(mails).toHaveLength(0);
   });
 
   it("rejects a malformed address and a foreign origin", async () => {
     const { call } = setup();
-    expect((await call(post("/api/account/login", { email: "not-an-address" }))).status).toBe(400);
+    expect((await call(post("/api/account/login", { email: "not-an-address", consent: true }))).status).toBe(400);
     const foreign = new Request(`${ORIGIN}/api/account/login`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: "https://example.com" },
@@ -331,6 +331,7 @@ describe("the client's merge (src/lib/plan)", () => {
       email: "r@example.com",
       plan: { code: CODE, paidUntil: 10, checkAfter: 5, kind: "analysis" },
       checkedAt: 7,
+      registeredAt: null,
     });
     expect(accountStateFromAnswer({ email: "r@example.com", active: false }, 7).plan).toBeNull();
     expect(accountStateFromAnswer({ email: null, active: false }, 7).email).toBeNull();

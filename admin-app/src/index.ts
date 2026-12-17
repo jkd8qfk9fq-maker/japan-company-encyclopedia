@@ -5,6 +5,7 @@ import { accessIdentity } from "./access";
 import { applySection, isCompanyTab, renderBasicForm, renderHistoryForm, renderIndustriesForm, renderOverview, renderReadOnly, renderSourcesForm, tabBar } from "./company-form";
 import { CHECK_LABEL, dashboardData, parseRevisionNames, renderDashboard } from "./dashboard";
 import { isEntranceStatus, loadEntrance, renderEntrance, updateEntranceEntry } from "./entrance";
+import { loadRegistrations, renderRegistrations } from "./registrations";
 import { allowedEmails, missingSettings, ROLE_LABEL, roleOf, usesAccess, type AdminEnv } from "./env";
 import { GitHub, mergeBlockers } from "./github";
 import { errorList, esc, navFor, page, redirect, type PageOptions } from "./html";
@@ -255,6 +256,11 @@ ${sent ? `<div class="card ok">登録されているアドレスであれば、�
         body = errorList([`GitHub から読めませんでした：${String(error).slice(0, 160)}`]);
       }
       return view("承認管理", `<h1>承認管理</h1><p class="muted">開いているプルリクエストと、そのテスト（型・lint・全テスト）の結果です。テストが通ったものを「承認」の権限でマージすると公開されます。</p>${body}`, { crumbs: [["承認管理"]] });
+    }
+
+    if (path === "/registrations" && request.method === "GET") {
+      const registrationsView = await loadRegistrations(env.REGISTRATIONS_DB).catch(() => null);
+      return view("登録者", renderRegistrations(registrationsView), { crumbs: [["登録者"]] });
     }
 
     if (path === "/entrance" && request.method === "GET") {

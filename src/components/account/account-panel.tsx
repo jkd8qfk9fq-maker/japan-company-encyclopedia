@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { bindCodeToAccount, isValidCode, logoutAccount, refreshAccount, requestLoginLink, useAccount, verifyLoginCode, verifyLoginToken } from "@/lib/plan";
+import { bindCodeToAccount, deleteAccount, isValidCode, logoutAccount, refreshAccount, requestLoginLink, useAccount, verifyLoginCode, verifyLoginToken } from "@/lib/plan";
 import { isInstalled } from "@/lib/push";
 import { T } from "@/components/i18n/t";
 
@@ -34,6 +34,8 @@ export function AccountPanel() {
   const [codeStatus, setCodeStatus] = useState<"idle" | "sending" | "gone" | "error">("idle");
   // Read in the effect like the clock: the server cannot know this screen is a home-screen app.
   const [standalone, setStandalone] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [deleteState, setDeleteState] = useState<"idle" | "confirm" | "deleting" | "error">("idle");
   const [code, setCode] = useState("");
   const [bindStatus, setBindStatus] = useState<"idle" | "sending" | "done" | "inactive" | "error">("idle");
   // The clock is read in the effect, never in render (the codebase's rule): until it lands, a stored
@@ -62,10 +64,11 @@ export function AccountPanel() {
 
   const submitLogin = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!EMAIL_PATTERN.test(email.trim())) return;
+    if (!EMAIL_PATTERN.test(email.trim()) || !consent) return;
     setLoginStatus("sending");
     try {
-      await requestLoginLink(email.trim());
+      const from = new URLSearchParams(window.location.search).get("from") ?? "account";
+      await requestLoginLink(email.trim(), from);
       setLoginStatus("sent");
     } catch {
       setLoginStatus("error");
@@ -160,6 +163,11 @@ export function AccountPanel() {
         {bindStatus === "inactive" && <p className="mt-2 text-xs text-muted-foreground"><T m={{ ja: "このコードは、いま有効ではありません。", en: "This code is not currently valid." }} /></p>}
         {bindStatus === "error" && <p className="mt-2 text-xs text-muted-foreground"><T m={{ ja: "登録できませんでした。しばらくしてからもう一度お試しください。", en: "Could not bind. Please try again later." }} /></p>}
 
+        {account.registeredAt && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            <T m={{ ja: `無料登録：${new Date(account.registeredAt).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric" })}`, en: `Free registration: ${new Date(account.registeredAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}` }} />
+          </p>
+        )}
         <p className="mt-10">
           <button
             type="button"
@@ -169,6 +177,36 @@ export function AccountPanel() {
             <T m={{ ja: "ログアウト", en: "Sign out" }} />
           </button>
         </p>
+        <div className="mt-8 border-t border-border pt-6">
+          {deleteState === "confirm" || deleteState === "deleting" ? (
+            <div>
+              <p className="max-w-2xl text-sm leading-6">
+                <T m={{ ja: "登録を削除すると、アカウントと、フォローした企業・図鑑・学習の控え、登録した購入コードの結びつきが消えます。有料プランの申し込み記録は残ります。元に戻せません。", en: "Deleting the registration removes the account, its followed companies, collection and learning records, and the purchase-code binding. The paid-plan subscription record remains. This cannot be undone." }} />
+              </p>
+              <p className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={deleteState === "deleting"}
+                  onClick={() => {
+                    setDeleteState("deleting");
+                    deleteAccount().then(() => setDeleteState("idle"), () => setDeleteState("error"));
+                  }}
+                  className="min-h-11 rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+                >
+                  <T m={{ ja: "削除する", en: "Delete" }} />
+                </button>
+                <button type="button" onClick={() => setDeleteState("idle")} className="min-h-11 rounded-md border border-border px-4 py-2 text-sm">
+                  <T m={{ ja: "やめる", en: "Cancel" }} />
+                </button>
+              </p>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setDeleteState("confirm")} className="min-h-11 rounded-md border border-border px-4 py-2 text-sm">
+              <T m={{ ja: "登録を削除する", en: "Delete the registration" }} />
+            </button>
+          )}
+          {deleteState === "error" && <p className="mt-2 text-xs text-muted-foreground"><T m={{ ja: "削除できませんでした。しばらくしてからもう一度お試しください。", en: "Could not delete. Please try again later." }} /></p>}
+        </div>
       </div>
     );
   }
@@ -186,7 +224,7 @@ export function AccountPanel() {
         </p>
       )}
       <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-        <T m={{ ja: "メールアドレスに、ログインリンクと6桁のログインコードを送ります。パスワードはありません。ブラウザではリンクを押すだけ、ホーム画面のアプリでは届いたコードをこの画面に入力するとログインできます。プレミアムに申し込んだ方は、申し込み時のメールアドレスでログインすると、購入コードを入力しなくても企業レポートが開きます。ログインは有料の機能を使うときだけで、無料で読むのにログインは要りません。", en: "We mail you a sign-in link and a six-digit sign-in code — there is no password. In a browser, follow the link; in the home-screen app, enter the code on this screen to sign in. If you subscribed to Premium, sign in with the address you subscribed with and company reports open with no purchase code to enter. Signing in is only for the paid features; reading the free site never needs it." }} />
+        <T m={{ ja: "メールアドレスに、ログインリンクと6桁のログインコードを送ります。パスワードはありません。ブラウザではリンクを押すだけ、ホーム画面のアプリでは届いたコードをこの画面に入力するとログインできます。プレミアムに申し込んだ方は、申し込み時のメールアドレスでログインすると、購入コードを入力しなくても企業レポートが開きます。登録は無料です。今後、一部の機能は無料登録した方だけが使える形にしていきます。", en: "We mail you a sign-in link and a six-digit sign-in code — there is no password. In a browser, follow the link; in the home-screen app, enter the code on this screen to sign in. If you subscribed to Premium, sign in with the address you subscribed with and company reports open with no purchase code to enter. Registration is free. Some features will become available only to registered readers." }} />
       </p>
       {loginStatus === "sent" ? (
         <div className="mt-5">
@@ -249,11 +287,20 @@ export function AccountPanel() {
             placeholder="メールアドレス"
             autoComplete="email"
             spellCheck={false}
-            className="figures min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
+            className="figures min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base"
           />
+          <label className="flex min-h-11 w-full items-center gap-2 text-sm leading-6">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="h-5 w-5 shrink-0" />
+            <span>
+              <Link href="/terms-of-use" className="underline underline-offset-4"><T m={{ ja: "利用規約", en: "Terms" }} /></Link>
+              <T m={{ ja: "と", en: " and " }} />
+              <Link href="/privacy" className="underline underline-offset-4"><T m={{ ja: "プライバシーポリシー", en: "Privacy policy" }} /></Link>
+              <T m={{ ja: "に同意して、無料登録・ログインする", en: " — I agree and register / sign in for free" }} />
+            </span>
+          </label>
           <button
             type="submit"
-            disabled={!EMAIL_PATTERN.test(email.trim()) || loginStatus === "sending"}
+            disabled={!EMAIL_PATTERN.test(email.trim()) || !consent || loginStatus === "sending"}
             data-status={loginStatus === "sending" ? "sending" : loginStatus === "error" ? "error" : undefined}
             className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
           >

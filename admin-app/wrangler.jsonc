@@ -16,6 +16,9 @@
   // JCE-117: the entrance form's answers (a contact email = personal data) live only in this KV namespace, never in
   // the repository. The namespace id is a public identifier, like the Access audience tag above.
   "kv_namespaces": [{ "binding": "ENTRANCE_KV", "id": "f203f7196c0149df9cf44e35aace9f55" }],
+  // JCE-300: the free registration's intake ledger — the same D1 the site Worker writes
+  // (kigyo-push), read-only on the 登録者 screen. The database id is a public identifier.
+  "d1_databases": [{ "binding": "REGISTRATIONS_DB", "database_name": "kigyo-push", "database_id": "9790ec13-5ba6-417c-9c8e-d7d293953af1" }],
   // Sign-in is Cloudflare Access (one-time code by mail, sent by Cloudflare); its team domain and this app's audience
   // tag are public identifiers, not secrets. Who may pass is set in Access and again in ADMIN_EMAILS.
   "vars": {
