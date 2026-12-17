@@ -11,8 +11,8 @@
  *
  * Needs CLOUDFLARE_API_TOKEN (Workers Routes: Edit). The zone is the site's own.
  */
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 
 const ZONE_ID = "5538b2faa1dda2ff503e0980b31ded37"; // kigyo-hyakka.com
 const API = `https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/workers/routes`;
@@ -158,4 +158,68 @@ if (process.env.JCE_SKIP_RELEASE_DEPLOY !== "1" && isMainSlice) {
     process.exit(deploy.status ?? 1);
   }
   annotate("notice", `${config.name}: wrangler deploy 完了（ワークフロー側の同一デプロイが続きます）`);
+
+  // JCE-302: JCE-301 alone was not enough — measured 2026-12-17, each shard deploy still takes
+  // ~6–7 minutes (the upload itself, not the repetition), so build (~35 min) + main + five
+  // serial shards still exceeded the 60-minute limit and c5 never deployed (p*, z*, sk* …,
+  // 141 companies stayed 404). Deploy every shard in parallel here, right after main: the
+  // routes and pages are then correct even if the workflow's serial repetition later hits
+  // the limit, because redeploying the same slice of the same build drops no route.
+  const shardConfigs = [];
+  for (let k = 1; ; k++) {
+    const shardConfig = `wrangler.generated.shard-${k}.jsonc`;
+    if (!existsSync(shardConfig)) break;
+    shardConfigs.push(shardConfig);
+  }
+  const readConfig = (path) =>
+    JSON.parse(
+      readFileSync(path, "utf8")
+        .split("\n")
+        .filter((line) => !/^\s*\/\//.test(line))
+        .join("\n"),
+    );
+  // Free every route the shards are about to claim before any of them deploys.
+  const shardWanted = new Map();
+  for (const shardConfig of shardConfigs) {
+    const shard = readConfig(shardConfig);
+    for (const r of shard.routes ?? []) shardWanted.set(typeof r === "string" ? r : r.pattern, shard.name);
+  }
+  const routes = await call(API);
+  for (const route of routes) {
+    const owner = shardWanted.get(route.pattern);
+    if (owner && route.script && route.script !== owner) {
+      console.log(`release-shard-routes: ${route.pattern} を ${route.script} から外します（${owner} が引き継ぎます）`);
+      await call(`${API}/${route.id}`, { method: "DELETE" });
+    }
+  }
+  const results = await Promise.all(
+    shardConfigs.map(
+      (shardConfig) =>
+        new Promise((resolve) => {
+          const child = spawn("npx", ["-y", "wrangler@4", "deploy", "--config", shardConfig], {
+            encoding: "utf8",
+          });
+          let out = "";
+          child.stdout.on("data", (d) => (out += d));
+          child.stderr.on("data", (d) => (out += d));
+          child.on("close", (status) => resolve({ shardConfig, status: status ?? 1, out }));
+        }),
+    ),
+  );
+  let failed = false;
+  for (const { shardConfig, status, out } of results) {
+    process.stdout.write(out);
+    if (status !== 0) {
+      failed = true;
+      const tail = out
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+        .slice(-25)
+        .join("\n");
+      annotate("error", `${shardConfig}: wrangler deploy が終了コード${status}で失敗\n${tail}`);
+    } else {
+      annotate("notice", `${shardConfig}: 並行デプロイ完了`);
+    }
+  }
+  if (failed) process.exit(1);
 }
