@@ -10,9 +10,9 @@ export function T({ m }: { m: Message }) {
     <>
       {LOCALES.map((l) =>
         m[l] ? (
-          // No `lang` here: only the reader's language is ever shown, and <html lang> already says which (JCE-128 —
-          // the attribute on every span of every page cost the static export about 5% in bytes).
-          <span key={l} data-l={l}>
+          // The non-default language is marked hidden with its lang (JCE-303): CSS shows it only when the reader
+          // chose that language, and crawlers read it as the alternate-language text it is, not as page body.
+          <span key={l} data-l={l} lang={l === "ja" ? undefined : l} hidden={l !== "ja"}>
             {m[l]}
           </span>
         ) : null,
