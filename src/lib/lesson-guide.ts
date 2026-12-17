@@ -136,7 +136,7 @@ export const LESSON_GUIDES: Record<string, LessonGuide> = {
   "pl-map": {
     stumble:
       "「増益」という見出しを見ても、どの利益が増えたのかは分かりません。損益計算書を開くと、利益という名前の行が何本も並んでいて、どれを見ればいいのかで止まってしまいます。",
-    minutes: 6,
+    minutes: 7,
     diagram: {
       caption: "損益計算書の段階の並び（一般的な形）。下へ進むほど、引かれるものが増えていきます。",
       columns: ["段階の利益", "ここまでに引くもの"],
@@ -283,7 +283,7 @@ export const LESSON_GUIDES: Record<string, LessonGuide> = {
   "consolidated-vs-parent": {
     stumble:
       "持株会社の数字を見て「売上の小さい会社だ」と思ったら、それは単体（提出会社だけ）の数字でした。同じ会社に連結と単体の2種類の数字があることに、気づかないのです。",
-    minutes: 6,
+    minutes: 7,
     diagram: {
       caption: "同じ会社でも、物差しが違えば数字は変わります。",
       columns: ["", "連結", "単体（個別）"],
@@ -357,7 +357,7 @@ export const LESSON_GUIDES: Record<string, LessonGuide> = {
   "flow-and-stock": {
     stumble:
       "貸借対照表の現金の行を見て、「1年でこれだけ増えたのか」と思ってしまう。貸借対照表を、損益計算書と同じ種類の表だと思い込んでいるのです。",
-    minutes: 6,
+    minutes: 7,
     diagram: {
       caption: "2つの表は、時間の切り取り方が違います。",
       columns: ["", "損益計算書（P/L）", "貸借対照表（B/S）"],
@@ -553,7 +553,7 @@ export const LESSON_GUIDES: Record<string, LessonGuide> = {
   "map-of-the-filing": {
     stumble:
       "要約の5期表に営業利益の行がないのを見て、「この会社は営業利益を開示していない」と誤解してしまいます。要約と本体の役割の違いを知らないのです。",
-    minutes: 6,
+    minutes: 7,
     diagram: {
       caption: "有価証券報告書の地図です。要約にない項目は、開示されていないのではなく、本体と注記にあります。",
       columns: ["知りたいこと", "載る場所"],
@@ -572,7 +572,7 @@ export const LESSON_GUIDES: Record<string, LessonGuide> = {
   "units-and-triangles": {
     stumble:
       "桁を1つ読み違えて、会社の規模を10倍に誤読してしまいます。単位と符号を最初に確かめる手順を持っていないのです。",
-    minutes: 5,
+    minutes: 6,
     guide: [
       "下の表は、この後の問題に出てくる、実在の会社の地域別の表です。金額を読む前に、まず単位と、どの行が何の地域なのかを確かめてください。それが、桁の読み違いを防ぐ手順です。",
       "マイナスを表す「△」も、同じ確かめ方の対象です。金額の大小を比べるのは、単位と符号を確認したあとにしてください。",

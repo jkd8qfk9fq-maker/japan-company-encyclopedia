@@ -54,7 +54,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/prefectures/") },
     { url: url("/features/") },
     { url: url("/articles/") },
-    ...articles.map((a) => ({ url: url(`/articles/${a.id}/`), lastModified: a.publishedAt })),
+    ...articles.map((a) => ({ url: url(`/articles/${a.id}/`), lastModified: a.updatedAt })),
     { url: url("/terms/") },
     { url: url("/about/") },
     { url: url("/premium/") },
@@ -66,6 +66,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .map((c) => ({ url: url(`/companies/${c.id}/`), lastModified: c.updatedAt })),
     ...industryPages.map((i) => ({ url: url(`/industries/${i.id}/`), lastModified: industryUpdated.get(i.id) })),
     ...PREFECTURES.filter((p) => isPrefectureIndexable(regions.counts[p.id] ?? 0)).map((p) => ({ url: url(`/prefectures/${p.id}/`) })),
-    ...features.map((f) => ({ url: url(`/features/${f.id}/`), lastModified: f.publishedAt })),
+    ...features.map((f) => ({ url: url(`/features/${f.id}/`), lastModified: f.updatedAt })),
   ];
 }

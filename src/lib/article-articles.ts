@@ -23,6 +23,12 @@ import type { Revision } from "@/types/revision";
  * Nothing here forecasts, recommends or scores.
  */
 
+/**
+ * Last substantive revision of the two existing articles (JCE-299): the analysis charts added on
+ * 2026-12-03 (JCE-183). Adding the byline does not move it.
+ */
+const UPDATED_AT_JCE183 = "2026-12-03";
+
 const md = (iso: string) => `${Number(iso.slice(5, 7))}月${Number(iso.slice(8, 10))}日`;
 const KIND_JA: Record<UpdateKind, string> = { yuho: "有価証券報告書", hanki: "半期報告書", tanshin: "決算短信", correction: "訂正" };
 
@@ -218,6 +224,7 @@ function buildWeeklyEarnings(companies: Company[], revisions: Revision[], week: 
     title: `今週の決算情報｜${md(week.start)}〜${md(week.end)}の開示${total}件を読む`,
     lead: `この週に決算定期便へ掲載された開示は${total}件（${kindText}）でした。件数と、各社の開示に印字された数字だけで並べ直します。評価や予測は入れません。`,
     publishedAt: week.publishedAt,
+    updatedAt: UPDATED_AT_JCE183,
     blocks,
     sourceNote: `本記事の数字は、日本企業百科事典「決算定期便」に掲載された各社の開示（有価証券報告書・半期報告書・決算短信）の印字値です。各社の企業ページにも同じ数字を掲載しています。件数の集計（${total}件など）は同ページの掲載内容から数えた計算値です。対象期間は${md(week.start)}〜${md(week.end)}の開示分。予測・推奨は含みません。`,
     readNext: [
@@ -299,6 +306,7 @@ function buildIndicatorsDigest(): Article {
     title: `経済指標ダイジェスト｜${indicators.length}指標の直近の公表値`,
     lead: `物価・生産・雇用・景気判断など、掲載している${indicators.length}の経済指標について、直近の公表値を対象期間と公表元つきで並べます。数字は公表元の発表した値そのものです。`,
     publishedAt,
+    updatedAt: UPDATED_AT_JCE183,
     blocks,
     sourceNote: `本記事の値は、各指標の公表元（総務省統計局・日本銀行・経済産業省・厚生労働省・財務省・FRED ほか）が発表した公表値そのものです。百科事典の指標データは${md(publishedAt)}時点までに取り込んだ公表値で、各指標ページに推移と出典を掲載しています。差分の計算・予測・解釈は含みません。`,
     readNext: [

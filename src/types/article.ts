@@ -53,6 +53,8 @@ export type Article = {
   lead: string;
   /** YYYY-MM-DD */
   publishedAt: string;
+  /** YYYY-MM-DD of the last revision to the body or its charts (JCE-299); never freshened by display alone. */
+  updatedAt: string;
   blocks: ArticleBlock[];
   /** The 出典と数え方 note: where every figure came from and which numbers are 計算値. */
   sourceNote: string;

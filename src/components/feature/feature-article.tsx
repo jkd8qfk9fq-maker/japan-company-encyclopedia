@@ -14,7 +14,6 @@ import { SourceList } from "@/components/sources/source-list";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { featureSections, leadBarValue, readingMinutes } from "@/lib/feature-meta";
 import { companyRepository, termRepository } from "@/lib/repositories";
-import { formatDateJa } from "@/lib/utils/format";
 import type { Feature, FeatureBlock } from "@/types/feature";
 import { FEATURE_IMAGES } from "@/assets/magazine";
 import { ReadingProgress } from "./reading-progress";
@@ -161,6 +160,7 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
           title: feature.title,
           lead: feature.subtitle,
           publishedAt: feature.publishedAt,
+          updatedAt: feature.updatedAt,
           scope: feature.scope,
           stats: feature.keyFigures?.map((k) => ({ value: k.value, caption: k.label })),
           image: heroSrc ? { src: heroSrc, alt: heroAlt, credit: heroAlt || undefined } : undefined,
@@ -170,7 +170,6 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
         sharePath={`/features/${feature.id}`}
         titleNode={<CL s={feature.title} />}
         leadNode={feature.subtitle ? <CL s={feature.subtitle} /> : undefined}
-        dateNode={<F s={formatDateJa(feature.publishedAt)} />}
         metaExtra={
           <>
             <span data-l="ja">約{minutes}分で読めます</span>

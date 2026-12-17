@@ -4,6 +4,8 @@ import Link from "next/link";
 import { DiagnosisCta } from "@/components/article/diagnosis-cta";
 import { dotDate, type ArticleCardModel } from "@/components/article/article-card";
 import { ScopeLine } from "@/components/feature/scope-line";
+import { EDITOR } from "@/lib/editorial";
+import { formatDateJa } from "@/lib/utils/format";
 import { ShareButton } from "@/components/share/share-button";
 import type { MagazineArticleData, MagazineStat } from "@/types/magazine-article";
 
@@ -116,7 +118,6 @@ export function MagazineArticle({
   sharePath,
   titleNode,
   leadNode,
-  dateNode,
   metaExtra,
   isNew = false,
   hero,
@@ -134,9 +135,7 @@ export function MagazineArticle({
   /** The headline as rendered, when it carries the English reference text; defaults to data.title. */
   titleNode?: ReactNode;
   leadNode?: ReactNode;
-  /** The date as rendered, when a piece keeps its own form; defaults to the dot date. */
-  dateNode?: ReactNode;
-  /** One more meta item after the date — a feature's reading time. */
+  /** One more meta item after the byline dates — a feature's reading time. */
   metaExtra?: ReactNode;
   isNew?: boolean;
   hero?: { src: StaticImageData | string; alt: string; caption?: string; priority?: boolean };
@@ -173,10 +172,25 @@ export function MagazineArticle({
         {data.lead && (
           <p className={`mx-auto mt-7 max-w-[720px] text-[15.5px] leading-[2.0] md:text-[17px] ${PAPER_DEK}`}>{leadNode ?? data.lead}</p>
         )}
+        {/* Byline (JCE-299): the editor in charge and the piece's own dates, on every feature and
+            article. 最終更新日 is the last substantive revision, never freshened by display alone. */}
         <p className={`mt-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px] tracking-[0.14em] ${PAPER_MUTED}`}>
           <span className={PAPER_INK}>{data.kindLabel}</span>
           <span aria-hidden>·</span>
-          <span>{dateNode ?? dotDate(data.publishedAt)}</span>
+          <span>
+            <span data-l="ja">{EDITOR.roleJa} {EDITOR.nameJa}</span>
+            <span data-l="en">{EDITOR.roleEn}: {EDITOR.nameEn}</span>
+          </span>
+          <span aria-hidden>·</span>
+          <span>
+            <span data-l="ja">公開 <time dateTime={data.publishedAt}>{formatDateJa(data.publishedAt)}</time></span>
+            <span data-l="en">Published <time dateTime={data.publishedAt}>{dotDate(data.publishedAt)}</time></span>
+          </span>
+          <span aria-hidden>·</span>
+          <span>
+            <span data-l="ja">最終更新 <time dateTime={data.updatedAt}>{formatDateJa(data.updatedAt)}</time></span>
+            <span data-l="en">Updated <time dateTime={data.updatedAt}>{dotDate(data.updatedAt)}</time></span>
+          </span>
           {metaExtra && (
             <>
               <span aria-hidden>·</span>

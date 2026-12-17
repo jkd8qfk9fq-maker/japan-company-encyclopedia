@@ -33,6 +33,7 @@ function magazineImage(name: string): MagazineImage {
  * three steps in ARTICLE_IMAGE_POOL.
  */
 export const FEATURE_IMAGES: Record<string, MagazineImage> = {
+  "human-capital-disclosure": magazineImage("feature-human-capital-disclosure"),
   "average-salary-by-industry": magazineImage("feature-average-salary-by-industry"),
   "salary-and-tenure-by-industry": magazineImage("feature-salary-and-tenure-by-industry"),
   "average-tenure-by-industry": magazineImage("feature-average-tenure-by-industry"),

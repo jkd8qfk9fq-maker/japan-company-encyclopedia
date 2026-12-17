@@ -28,6 +28,8 @@ const TOPIC_ICONS: Record<string, LucideIcon> = {
   雇用: Users,
   配当: Coins,
   生産性: Gauge,
+  人的資本: Users,
+  給与と勤続: Wallet,
 };
 const iconFor = (topic: string) => TOPIC_ICONS[topic] ?? Tag;
 

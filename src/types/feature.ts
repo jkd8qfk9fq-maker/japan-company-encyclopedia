@@ -66,4 +66,10 @@ export type Feature = {
   status: ContentStatus;
   /** YYYY-MM-DD */
   publishedAt: string;
+  /**
+   * YYYY-MM-DD of the last revision to the body or the aggregation method (JCE-299). Recomputing the
+   * figures at publish time and adding the byline do not move it — the date is never freshened without
+   * a substantive change.
+   */
+  updatedAt: string;
 };

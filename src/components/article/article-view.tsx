@@ -274,6 +274,7 @@ export function ArticleView({
         title: article.title,
         lead: article.lead,
         publishedAt: article.publishedAt,
+        updatedAt: article.updatedAt,
         sourceNote: article.sourceNote,
         image: { src: hero, alt: "" },
       }}
@@ -312,6 +313,8 @@ export const FEATURE_TOPIC_EN: Record<string, string> = {
   設備投資: "Capital Investment",
   研究開発: "Research and Development",
   雇用の変化: "Employment Change",
+  人的資本: "Human Capital",
+  給与と勤続: "Salary and Tenure",
 };
 
 export const featureTags = (feature: Feature) => `Feature${feature.topic ? `, ${FEATURE_TOPIC_EN[feature.topic] ?? feature.topic}` : ""}`;
