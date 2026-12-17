@@ -127,7 +127,17 @@ try {
 // as an annotation. The workflow then repeats the identical deploy; a second identical deploy is
 // a no-op upload, so the repetition costs minutes, not correctness. deploy-slices.mjs sets
 // JCE_SKIP_RELEASE_DEPLOY=1 when it calls this script, because it runs wrangler itself.
-if (process.env.JCE_SKIP_RELEASE_DEPLOY !== "1") {
+//
+// JCE-300: those minutes are no longer affordable. On 2026-12-17 the deploy hit the workflow's
+// 60-minute limit after main + c1–c3, so c4/c5 never deployed; prefixes the repack had moved
+// between shards (d*, p*, so*, … — 328 companies including sony-group) lost their routes when
+// the old shard deployed without them and answered 404. The captured interim deploy now runs
+// for the main slice only (it surfaces token/binding failures first, before any shard moves);
+// shards deploy once, in the workflow step, halving the shard deploy time so every slice fits
+// inside the limit. Shard-specific failures lose the annotation tail until the workflow step
+// is replaced with deploy-slices.mjs, which captures every slice.
+const isMainSlice = (config.routes ?? []).some((r) => typeof r === "object" && r.custom_domain);
+if (process.env.JCE_SKIP_RELEASE_DEPLOY !== "1" && isMainSlice) {
   const deploy = spawnSync("npx", ["-y", "wrangler@4", "deploy", "--config", configPath], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
