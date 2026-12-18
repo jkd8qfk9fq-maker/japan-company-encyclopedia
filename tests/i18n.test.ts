@@ -37,8 +37,24 @@ describe("interface languages", () => {
     expect(css).toContain('[data-l]:not([data-l="ja"]){display:none}');
     for (const l of LOCALES.filter((x) => x !== DEFAULT_LOCALE)) {
       expect(css).toContain(`html[data-lang="${l}"] [data-l="ja"]{display:none}`);
-      expect(css).toContain(`html[data-lang="${l}"] [data-l="${l}"]{display:contents}`);
     }
+  });
+
+  it("shows the chosen language over Tailwind's [hidden] rule (JCE-314)", () => {
+    // Preflight, in `@layer base`: [hidden]:where(:not([hidden='until-found'])){display:none !important}, specificity
+    // (0,1,0). <T> marks every non-default language `hidden` (JCE-303), so the rule that shows it must be !important
+    // (a plain declaration loses to any !important) and inside a layer (an unlayered !important loses to a layered
+    // one); inside `base` the cascade then compares specificity, and html[data-lang] [data-l] is (0,2,1).
+    const css = localeCss();
+    const layered = css.match(/@layer base\{(.*)\}$/)?.[1] ?? "";
+    for (const l of LOCALES.filter((x) => x !== DEFAULT_LOCALE)) {
+      const rule = `html[data-lang="${l}"] [data-l="${l}"]{display:contents !important}`;
+      expect(layered).toContain(rule);
+      // Only inside the layer: an unlayered copy would be the version that loses.
+      expect(css.replace(`@layer base{${layered}}`, "")).not.toContain(`[data-l="${l}"]{display:contents`);
+    }
+    // The default language is never `hidden`, and an !important on it would override hiding it for other languages.
+    expect(css).not.toContain(`[data-l="${DEFAULT_LOCALE}"]{display:contents !important}`);
   });
 
   it("sets the language before first paint, accepting only known locales", () => {
