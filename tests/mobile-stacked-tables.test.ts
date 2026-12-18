@@ -33,7 +33,7 @@ describe("JCE-273 stacked phone tables", () => {
     expect(stacked).toContain("formatOku");
     expect(report).toContain("億円に丸めた表示");
     expect(financial).toContain("億円に丸めた表示");
-    expect(detail).toContain("億円に丸めた表示");
+    expect(detail).toContain("金額は億円に丸めている"); // JCE-315: the note moved into the bottom annotations
   });
 
   it("company detail tables hide on a phone and the network diagram is 2x2", () => {
