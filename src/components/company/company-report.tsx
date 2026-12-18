@@ -3,7 +3,7 @@ import { ArrowLeft, BarChart3, Coins, Globe, ListOrdered, Users, Wallet, type Lu
 import { RichText } from "@/components/rich-text/rich-text";
 import { PredictionPanel } from "@/components/engagement/prediction-panel";
 import { predictionDataFor } from "@/lib/predictions";
-import { reportMetrics, type ReportMetric } from "@/lib/report-metrics";
+import { peerTable, reportMetrics, type ReportMetric } from "@/lib/report-metrics";
 import { overseasCoverage, skillPerspectives, SKILL_PERSPECTIVE_NOTE } from "@/lib/skill-perspectives";
 import { segmentChange } from "@/lib/segment-change";
 import { periodComparisons } from "@/lib/period-change";
@@ -50,7 +50,7 @@ const percent = (v: number) => `${(v * 100).toFixed(1).replace("-", "−")}%`;
 const percentChange = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(1)}%`;
 const times = (v: number) => `${v.toFixed(2)}倍`;
 
-function formatValue(metric: ReportMetric, value: number): string {
+function formatValue(metric: Pick<ReportMetric, "unit">, value: number): string {
   switch (metric.unit) {
     case "percent":
       return percent(value);
@@ -231,6 +231,10 @@ export function CompanyReport({
   const changeOptions = periodComparisons(allRecords);
   const regionParts = company.regionalRevenue?.items.map((i) => ({ name: i.region, amount: i.amount })) ?? [];
   const positioned = layer.metrics.filter((m) => m.industry);
+  // Stage 2 candidate 1 (JCE-310): named companies of the same primary
+  // industry whose latest revenue is closest, beside the same computed metrics. Absent whole where
+  // the selection or the all-values columns do not hold.
+  const peers = peerTable(company, companies);
 
   const chapters = [
     { id: "overview", title: <T m={{ ja: "企業概要と要点", en: "Company overview and key points" }} />, shown: true },
@@ -761,6 +765,113 @@ export function CompanyReport({
                       <T m={{ ja: "「—」は、その指標を計算できる会社が業界に少なく、分布を示していないものです（自社の値は印字値から計算できています）。前期比は、会計基準と売上の範囲が前期と同じ場合だけ計算しています。", en: "\"—\" means few companies in the industry allow this metric to be computed, so no distribution is shown (the company's own value can be computed from printed values). Year on year is computed only when the accounting standard and revenue scope match the prior fiscal year." }} />
                     </p>
                   </Fold>
+                  {peers && (
+                    <div className="mt-8">
+                      <h3 className="font-serif text-base font-semibold">
+                        <T m={{ ja: "同じ分類で売上規模が近い会社との横並び", en: "Side by side with companies of the same classification and close revenue scale" }} />
+                      </h3>
+                      <p className="mt-2 max-w-3xl text-xs leading-5 text-muted-foreground">
+                        <span data-l="ja">主たる産業が同じ（<L s={peers.industryName} />）掲載企業のうち、最新期の売上規模（有価証券報告書の最上段の行の印字値。売上高・営業収益・経常収益など会社ごとの表示によります）がこの会社の10分の1〜10倍の範囲にあり、最新期がこの会社と1年以内に終わる会社から、規模の近い順に{peers.rows.length - 1}社を機械的に選んでいます。同じ分類でも競合とは限りません。選定は分類と規模の近さだけによるもので、事業の近さや取引関係を示すものではありません。</span>
+                        <span data-l="en">From listed companies with the same primary industry (<L s={peers.industryName} />) whose latest revenue scale (the printed top line of the annual securities report, labelled as each company labels it) is between one tenth and ten times this company&apos;s and whose latest fiscal year ends within a year of this company&apos;s, {peers.rows.length - 1} companies are selected mechanically, closest in scale first. The same classification does not necessarily mean the companies compete; the selection rests on classification and closeness of scale alone and says nothing about closeness of business or trading relationships.</span>
+                      </p>
+                      <StackedRows
+                        className="mt-2"
+                        rows={peers.rows.map((row) => ({
+                          key: row.id,
+                          title: (
+                            <>
+                              {row.isSelf ? (
+                                <L s={row.name} />
+                              ) : (
+                                <Link href={`/companies/${row.id}`} className="underline-offset-2 hover:underline">
+                                  <L s={row.name} />
+                                </Link>
+                              )}
+                              {row.isSelf && (
+                                <span className="ml-2 rounded-full bg-navy px-2 py-0.5 text-[0.6875rem] font-medium text-white">
+                                  <T m={{ ja: "この会社", en: "This company" }} />
+                                </span>
+                              )}
+                            </>
+                          ),
+                          subtitle: (
+                            <>
+                              <span data-l="ja"><F s={row.fiscalYear} />・<L s={row.revenueLabel} /> <F s={formatYen(row.revenue)} />（印字値）</span>
+                              <span data-l="en"><F s={row.fiscalYear} /> · <L s={row.revenueLabel} /> <F s={formatYen(row.revenue)} /> (printed)</span>
+                            </>
+                          ),
+                          cells: peers.columns.map((col) => ({
+                            label: <L s={col.title} />,
+                            value: formatValue(col, row.values[col.key]!),
+                            strong: row.isSelf,
+                          })),
+                        }))}
+                      />
+                      <div className="mt-3 hidden overflow-x-auto md:block print:block">
+                        <table className="w-full border-collapse text-sm">
+                          <caption className="sr-only">
+                            <T m={{ ja: "同じ分類で売上規模が近い会社との横並び（売上は印字値、各指標は計算値）", en: "Side by side with companies of the same classification and close revenue scale (revenue as printed, metrics computed)" }} />
+                          </caption>
+                          <thead>
+                            <tr className="border-b border-foreground/40 text-left">
+                              <th scope="col" className="sticky left-0 bg-card py-2 pr-3 font-medium whitespace-nowrap">
+                                <T m={{ ja: "会社", en: "Company" }} />
+                              </th>
+                              <th scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap">
+                                <T m={{ ja: "売上規模（印字値）", en: "Revenue scale (printed)" }} />
+                              </th>
+                              {peers.columns.map((col) => (
+                                <th key={col.key} scope="col" className="py-2 pr-3 text-right font-medium whitespace-nowrap last:pr-0">
+                                  <L s={col.title} />
+                                  <span className="block text-xs font-normal text-muted-foreground">
+                                    <T m={{ ja: "計算値", en: "computed" }} />
+                                  </span>
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {peers.rows.map((row) => (
+                              <tr key={row.id} className={`border-b border-border/70 ${row.isSelf ? "bg-muted/60 font-medium" : ""}`}>
+                                <th scope="row" className={`sticky left-0 py-2 pr-3 text-left whitespace-nowrap ${row.isSelf ? "bg-muted" : "bg-card font-normal"}`}>
+                                  {row.isSelf ? (
+                                    <L s={row.name} />
+                                  ) : (
+                                    <Link href={`/companies/${row.id}`} className="underline-offset-2 hover:underline">
+                                      <L s={row.name} />
+                                    </Link>
+                                  )}
+                                  {row.isSelf && (
+                                    <span className="ml-2 rounded-full bg-navy px-2 py-0.5 text-[0.6875rem] font-medium text-white">
+                                      <T m={{ ja: "この会社", en: "This company" }} />
+                                    </span>
+                                  )}
+                                  <span className="block text-xs font-normal text-muted-foreground">
+                                    <F s={row.fiscalYear} />
+                                  </span>
+                                </th>
+                                <td className="figures py-2 pr-3 text-right whitespace-nowrap">
+                                  <F s={formatYen(row.revenue)} />
+                                  <span className="block text-xs font-normal text-muted-foreground">
+                                    <L s={row.revenueLabel} />
+                                  </span>
+                                </td>
+                                {peers.columns.map((col) => (
+                                  <td key={col.key} className="figures py-2 pr-3 text-right whitespace-nowrap last:pr-0">
+                                    {formatValue(col, row.values[col.key]!)}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                        <span data-l="ja">各指標は各社の最新期の印字値から上の表と同じ計算をした計算値で、全社で計算できる指標だけを列にしています。利益率の列は同じ利益の行（経常利益・税引前利益など）を印字する会社同士の場合だけ示します。各社の印字値と出典は、会社名のリンク先の企業ページで確認できます。</span>
+                        <span data-l="en">Each metric is a computed value from each company&apos;s latest printed figures, calculated the same way as in the table above; only metrics computable for every row appear as columns. The profit-margin column appears only when every company prints the same profit line. Each company&apos;s printed figures and sources are on its company page, linked from its name.</span>
+                      </p>
+                    </div>
+                  )}
                   </ReportChapterGate>
                 </Chapter>
               )}
