@@ -3,7 +3,7 @@ import type { BillingStore } from "../billing/store";
 import { mailOn, sendMail, type MailEnv, type Mailer } from "../mail/api";
 import type { RateLimit } from "../push/api";
 import { randomKey, sha256 } from "../sync/api";
-import { loginCodeHash, PROFILE_SEGMENTS, type AccountProfile, type AccountStore, type CollectionRecord, type LearningRecord, type ProfileSegment } from "./store";
+import { CONSENT_PURPOSES, loginCodeHash, PROFILE_SEGMENTS, type AccountProfile, type AccountStore, type CollectionRecord, type ConsentPurpose, type LearningRecord, type ProfileSegment } from "./store";
 
 /**
  * Accounts (JCE-173): signing in by e-mail — a mailed one-time link, no password — so the entitlement
@@ -81,9 +81,9 @@ function loginCode(): string {
   return code;
 }
 /** The terms/privacy version consent is recorded under (JCE-300); bump when either text changes materially. */
-export const CONSENT_VERSION = "2026-12-17";
+export const CONSENT_VERSION = "2026-12-18";
 /** The doors a registration request may name (JCE-300); anything else records as the account page. */
-const REGISTRATION_SOURCES = new Set(["account", "premium", "report", "learn", "diagnosis", "other"]);
+const REGISTRATION_SOURCES = new Set(["account", "premium", "report", "learn", "diagnosis", "gate", "other"]);
 const SUBSCRIPTION_ID = /^sub_[A-Za-z0-9]{8,64}$/;
 /** The same id shape the browser's store accepts back (JCE-174): a stale or hostile value never becomes a route. */
 const COMPANY_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -440,7 +440,13 @@ export async function handleAccount(
     if (!email) return json({ error: "session" }, 401);
     return json({ profile: await accounts.profileForEmail(email) });
   }
-  const putPaths = ["/api/account/favorites", "/api/account/collection", "/api/account/learning", "/api/account/profile"];
+  // The purpose-separated consents (JCE-313): what this reader has agreed to, purpose by purpose.
+  if (request.method === "GET" && url.pathname === "/api/account/consents") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    return json({ consents: await accounts.consentsForEmail(email), version: CONSENT_VERSION });
+  }
+  const putPaths = ["/api/account/favorites", "/api/account/collection", "/api/account/learning", "/api/account/profile", "/api/account/consents"];
   if (request.method !== "POST" && !(request.method === "PUT" && putPaths.includes(url.pathname))) {
     return json({ error: "method" }, 405);
   }
@@ -474,6 +480,9 @@ export async function handleAccount(
     }
     await accounts.prune(nowMs);
     await accounts.ensureAccount(email, iso, { source, consentVersion: CONSENT_VERSION });
+    // The consent this request carries is the essential one (JCE-313): registration and sign-in.
+    // The optional purposes are never granted here — they start unanswered.
+    await accounts.replaceConsent(email, { purpose: "essential", granted: true, version: CONSENT_VERSION, updatedAt: iso });
     const token = randomKey();
     const tokenHash = await sha256(token);
     // The code rides the same grant as the link (JCE-177) and is hashed with the grant's own token
@@ -598,7 +607,26 @@ export async function handleAccount(
     const profile = settleProfile(body.profile, iso);
     if (!profile) return json({ error: "input" }, 400);
     await accounts.replaceProfile(email, profile);
+    // Saving a profile is the profile-analytics consent, given in the same act (JCE-313).
+    await accounts.replaceConsent(email, { purpose: "profile-analytics", granted: true, version: CONSENT_VERSION, updatedAt: iso });
     return json({ profile });
+  }
+
+  // Changing one consent (JCE-313). The essential purpose cannot be withdrawn while the account
+  // stands — that withdrawal is deleting the registration. Withdrawing profile-analytics also
+  // deletes the stored profile, so nothing it covered is kept. Withdrawing third-party-sharing
+  // stops any future sharing; nothing is shared in the first place without this grant.
+  if (url.pathname === "/api/account/consents") {
+    if (request.method !== "PUT") return json({ error: "method" }, 405);
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const purpose = body.purpose;
+    if (typeof purpose !== "string" || !(CONSENT_PURPOSES as readonly string[]).includes(purpose)) return json({ error: "input" }, 400);
+    if (typeof body.granted !== "boolean") return json({ error: "input" }, 400);
+    if (purpose === "essential" && !body.granted) return json({ error: "essential" }, 400);
+    await accounts.replaceConsent(email, { purpose: purpose as ConsentPurpose, granted: body.granted, version: CONSENT_VERSION, updatedAt: iso });
+    if (purpose === "profile-analytics" && !body.granted) await accounts.deleteProfile(email);
+    return json({ consents: await accounts.consentsForEmail(email), version: CONSENT_VERSION });
   }
 
   if (url.pathname === "/api/account/bind") {
@@ -624,8 +652,8 @@ const jstDay = (nowMs: number) => new Date(nowMs + 9 * 60 * 60 * 1000).toISOStri
  * counts under their profile's segment, everyone else under 'guest'. The IP is read only as the
  * rate limiter's key and is not written anywhere.
  *
- * Design only for now: no page sends this beacon yet. Wiring it into the company page is a later,
- * separate change. The id is checked for shape only (the Worker does not hold the company list),
+ * The company page sends this beacon once per view (JCE-313). The id is checked for shape only
+ * (the Worker does not hold the company list),
  * so the counts are a signal, not a ledger — the rate limit is what keeps them from being flooded.
  */
 export async function handleViews(request: Request, env: AccountEnv, accounts: AccountStore | null, now = new Date()): Promise<Response> {

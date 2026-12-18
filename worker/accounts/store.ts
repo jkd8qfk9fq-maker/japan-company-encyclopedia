@@ -33,6 +33,18 @@ export type AccountProfile = {
   consentAt: string;
   updatedAt: string;
 };
+/**
+ * The purposes a reader consents to separately (JCE-313): `essential` is the registration and
+ * sign-in itself (required to hold an account at all — withdrawing it is deleting the account),
+ * `profile-analytics` is storing the optional profile and counting it in aggregate, and
+ * `third-party-sharing` is sharing profile attributes and reading tendencies — never the e-mail
+ * address, never a name (none is collected) — with other companies. The two optional purposes
+ * start ungranted and can be withdrawn at any time from the account page.
+ */
+export const CONSENT_PURPOSES = ["essential", "profile-analytics", "third-party-sharing"] as const;
+export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+export type AccountConsent = { purpose: ConsentPurpose; granted: boolean; version: string; updatedAt: string };
+
 /** A daily view count's segment: a profile's own, or guest for everyone without one. */
 export type ViewSegment = ProfileSegment | "guest";
 
@@ -152,6 +164,12 @@ export interface AccountStore {
   profileForEmail(email: string): Promise<AccountProfile | null>;
   /** Replaces the account's profile with the one the reader sent (already validated by the API). */
   replaceProfile(email: string, profile: AccountProfile): Promise<void>;
+  /** Deletes the profile alone (withdrawing the profile-analytics consent, or clearing it). */
+  deleteProfile(email: string): Promise<void>;
+  /** The reader's purpose-separated consents; a purpose never answered has no row. */
+  consentsForEmail(email: string): Promise<AccountConsent[]>;
+  /** Records one consent choice under the wording version it was made with. */
+  replaceConsent(email: string, consent: AccountConsent): Promise<void>;
   /** Adds one view to the day's count for a company and segment. No address, IP or session is kept. */
   recordView(day: string, companyId: string, segment: ViewSegment): Promise<void>;
   /**
@@ -210,7 +228,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
       };
     },
     async deleteAccount(email) {
-      for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "account_profiles", "accounts"]) {
+      for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "account_profiles", "account_consents", "accounts"]) {
         await db.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email).run();
       }
     },
@@ -375,6 +393,27 @@ export function d1AccountStore(db: D1Like): AccountStore {
         .bind(email, p.segment, p.university, p.faculty, p.grade, p.graduationYear, JSON.stringify(p.targetIndustries), p.industry, p.jobType, p.ageBand, p.consentAt, p.updatedAt)
         .run();
     },
+    async deleteProfile(email) {
+      await db.prepare("DELETE FROM account_profiles WHERE email = ?").bind(email).run();
+    },
+    async consentsForEmail(email) {
+      const { results } = await db
+        .prepare("SELECT purpose, granted, version, updated_at FROM account_consents WHERE email = ?")
+        .bind(email)
+        .all<{ purpose: string; granted: number; version: string; updated_at: string }>();
+      return results
+        .filter((r): r is typeof r & { purpose: ConsentPurpose } => (CONSENT_PURPOSES as readonly string[]).includes(r.purpose))
+        .map((r) => ({ purpose: r.purpose, granted: r.granted !== 0, version: r.version, updatedAt: r.updated_at }));
+    },
+    async replaceConsent(email, c) {
+      await db
+        .prepare(
+          "INSERT INTO account_consents (email, purpose, granted, version, updated_at) VALUES (?, ?, ?, ?, ?) " +
+            "ON CONFLICT(email, purpose) DO UPDATE SET granted = excluded.granted, version = excluded.version, updated_at = excluded.updated_at",
+        )
+        .bind(email, c.purpose, c.granted ? 1 : 0, c.version, c.updatedAt)
+        .run();
+    },
     async recordView(day, companyId, segment) {
       await db
         .prepare("INSERT INTO page_view_daily (day, company_id, segment, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, company_id, segment) DO UPDATE SET views = views + 1")
@@ -406,11 +445,12 @@ export function memoryAccountStore() {
   const collections = new Map<string, CollectionRecord>();
   const learnings = new Map<string, LearningRecord>();
   const profiles = new Map<string, AccountProfile>();
+  const consents = new Map<string, AccountConsent>();
   /** Keyed `day|companyId|segment`, as the table's primary key. */
   const views = new Map<string, number>();
   const store: AccountStore & {
     accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites;
-    collections: typeof collections; learnings: typeof learnings; profiles: typeof profiles; views: typeof views;
+    collections: typeof collections; learnings: typeof learnings; profiles: typeof profiles; consents: typeof consents; views: typeof views;
   } = {
     accounts,
     tokens,
@@ -420,6 +460,7 @@ export function memoryAccountStore() {
     collections,
     learnings,
     profiles,
+    consents,
     views,
     async ensureAccount(email, now, intake) {
       const existing = accounts.get(email);
@@ -458,6 +499,7 @@ export function memoryAccountStore() {
       collections.delete(email);
       learnings.delete(email);
       profiles.delete(email);
+      for (const key of [...consents.keys()]) if (key.startsWith(`${email}|`)) consents.delete(key);
     },
     async createLoginToken(r) {
       for (const [hash, t] of tokens) if (t.email === r.email && t.usedAt === null) tokens.delete(hash);
@@ -529,6 +571,15 @@ export function memoryAccountStore() {
     },
     async replaceProfile(email, p) {
       profiles.set(email, { ...p, targetIndustries: [...p.targetIndustries] });
+    },
+    async deleteProfile(email) {
+      profiles.delete(email);
+    },
+    async consentsForEmail(email) {
+      return [...consents.entries()].filter(([k]) => k.startsWith(`${email}|`)).map(([, v]) => ({ ...v }));
+    },
+    async replaceConsent(email, c) {
+      consents.set(`${email}|${c.purpose}`, { ...c });
     },
     async recordView(day, companyId, segment) {
       const key = `${day}|${companyId}|${segment}`;
