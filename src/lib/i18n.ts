@@ -39,7 +39,14 @@ export function localeCss(): string {
     // The shown language's span is `display: contents`: it adds no box, so a sentence wrapped whole (text and the
     // links inside it, JCE-128) lays out in a flex row or a grid exactly as the bare text and links did.
     `[data-l="${DEFAULT_LOCALE}"]{display:contents}[data-l]:not([data-l="${DEFAULT_LOCALE}"]){display:none}`,
-    ...others.map((l) => `html[data-lang="${l}"] [data-l="${DEFAULT_LOCALE}"]{display:none}html[data-lang="${l}"] [data-l="${l}"]{display:contents}`),
+    ...others.map((l) => `html[data-lang="${l}"] [data-l="${DEFAULT_LOCALE}"]{display:none}`),
+    // JCE-314: <T> marks the other languages `hidden` (JCE-303), and Tailwind's preflight, imported into
+    // `@layer base`, has `[hidden]{display:none !important}`. An !important outside any layer loses to an !important
+    // inside one, so the chosen language's rule has to be !important inside `base` as well; within that one layer the
+    // more specific selector wins — html[data-lang] [data-l] (0,2,1) over [hidden]:where(…) (0,1,0) — so the order
+    // of the two stylesheets does not matter. Japanese spans carry no `hidden`, so its rule stays plain: an
+    // !important there would beat the rule above that hides Japanese when another language is chosen.
+    `@layer base{${others.map((l) => `html[data-lang="${l}"] [data-l="${l}"]{display:contents !important}`).join("")}}`,
     // A block that exists only for another language (LANGUAGE_NOTE) stays hidden for Japanese readers.
   ].join("");
 }
