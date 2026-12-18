@@ -19,8 +19,9 @@ describe("wrangler.jsonc", () => {
       // /api/* handlers, /sw.js and its no-store headers, "$" payload paths (the %24 rewrite) and the share
       // images (their content type) — plus /companies/* since JCE-170: served by the assets layer directly,
       // a company path answered with a trailing-slash 307 and an RSC request with the full HTML, which broke
-      // client navigation to every company page. Other pages still come from the assets layer unbilled.
-      run_worker_first: ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*"],
+      // client navigation to every company page. The company list itself is excluded again (a plain static
+      // page, the main Worker's largest single path); other pages come from the assets layer unbilled.
+      run_worker_first: ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*", "!/companies/"],
     });
   });
   it("is served at kigyo-hyakka.com; its code redirects old addresses (JCE-039) and answers /api/push (JCE-059)", () => {
@@ -91,6 +92,12 @@ describe("deploy failure annotations (JCE-285)", () => {
     expect(release).not.toMatch(/annotate\([^)]*token/);
   });
 
+  it("partition-static copies _headers into every shard slice, so asset-layer answers keep the security headers", () => {
+    const partition = read("scripts/partition-static.mjs");
+    expect(partition).toContain('join(root, "out-main", "_headers")');
+    expect(partition).toContain("shardCount * 2");
+    expect(partition).toContain('"!/companies/"');
+  });
   it("partition-static reports slice file counts as a check annotation", () => {
     expect(read("scripts/partition-static.mjs")).toContain("::notice title=partition-static::");
   });
