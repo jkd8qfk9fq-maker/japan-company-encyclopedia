@@ -225,3 +225,19 @@ describe("modes (JCE-260)", () => {
     expect(r.freeCashFlow).toBeNull();
   });
 });
+
+describe("the pinned company names (JCE-308)", () => {
+  it("take their offset from the site header, not a fixed top-16", () => {
+    const tool = readFileSync("src/components/compare/compare-tool.tsx", "utf8");
+    const header = tool.match(/<div\s+data-compare-header\s+className="([^"]*)"/);
+    expect(header).not.toBeNull();
+    expect(header![1]).toContain("sticky");
+    expect(header![1]).not.toMatch(/\btop-/);
+  });
+  it("sit under the header while it shows and at the very top while it is hidden", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toMatch(/\[data-compare-header\]\s*\{[^}]*top:\s*var\(--header-height\)/);
+    expect(css).toMatch(/html\[data-bars="hidden"\] \[data-compare-header\]\s*\{\s*top:\s*0;/);
+    expect(css).toMatch(/html\[data-bars="hidden"\]:has\(\[data-site-header\]:focus-within\) \[data-compare-header\]\s*\{\s*top:\s*var\(--header-height\)/);
+  });
+});

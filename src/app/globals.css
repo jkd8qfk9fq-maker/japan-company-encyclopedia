@@ -486,6 +486,35 @@ html[data-bars="hidden"]:has(
 }
 
 /*
+ * The compare page's pinned company names (JCE-308) ride with the site header:
+ * right under it while it shows, at the very top while it is hidden, sliding
+ * with the same 0.25s ease so no gap opens above the names and no figure is
+ * half-cut below them. Whenever the header is back on screen while
+ * data-bars="hidden" (focus or hover inside it), the names step back under it.
+ * Added beside the bar rules rather than editing them; keyed to the header
+ * itself, not to --top-bar-height (the compare page has no data-top-bar).
+ */
+[data-compare-header] {
+  top: var(--header-height);
+  transition: top 0.25s ease;
+  box-shadow: 0 6px 12px -8px oklch(0.18 0.03 262 / 25%);
+}
+.dark [data-compare-header] {
+  box-shadow: 0 6px 12px -8px oklch(0 0 0 / 60%);
+}
+html[data-bars="hidden"] [data-compare-header] {
+  top: 0;
+}
+html[data-bars="hidden"]:has([data-site-header]:focus-within) [data-compare-header] {
+  top: var(--header-height);
+}
+@media (hover: hover) and (pointer: fine) {
+  html[data-bars="hidden"]:has([data-site-header]:hover) [data-compare-header] {
+    top: var(--header-height);
+  }
+}
+
+/*
  * Press feedback (operator instruction 2026-12-10, after
  * https://kobesoft.co.jp/tech/learn/ui-animation/04/): everything pressable
  * answers the hand. Hover (pointer devices only) lifts a button-like thing
