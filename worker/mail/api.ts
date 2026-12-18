@@ -13,7 +13,7 @@ export type MailEnv = {
   /** Resend API key, shared with JCE-065's link mails. Without it (and outside development) the feature is off. */
   RESEND_API_KEY?: string;
   MAIL_NOTIFY_FROM?: string;
-  /** Development only (.dev.vars): log the mails instead of sending them. */
+  /** Development only (.dev.vars): log each mail's subject instead of sending it (never its recipient, body or links). */
   SYNC_MAIL_LOG?: string;
   /** Mails sent per scheduled run at most (Workers caps the requests one run may make). Default 40. */
   MAIL_SENDS_PER_RUN?: string;
@@ -242,7 +242,9 @@ export function digest(to: string, stopKey: string, events: Updates["events"], n
 /** The one mail sender of this Worker: JCE-069's notifications, JCE-065's links, and JCE-173's login links all go through it. */
 export async function sendMail(env: MailEnv, mail: { to: string; subject: string; text: string; stopUrl?: string }): Promise<boolean> {
   if (!env.RESEND_API_KEY) {
-    if (env.SYNC_MAIL_LOG === "1") console.log(`[mail, development] to ${mail.to}: ${mail.subject}\n${mail.text}`);
+    // The subject only: a recipient, a body and a link (login tokens and codes ride in the body) must
+    // never reach a log, development or not — logs are kept and shared where mailboxes are not.
+    if (env.SYNC_MAIL_LOG === "1") console.log(`[mail, development] ${mail.subject}`);
     return env.SYNC_MAIL_LOG === "1";
   }
   const response = await fetch("https://api.resend.com/emails", {

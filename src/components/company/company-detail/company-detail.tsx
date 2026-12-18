@@ -9,6 +9,8 @@ import { FavoriteButton} from "@/components/company/favorite-button";
 import { PageAnnotations, type AnnotationGroup} from "@/components/annotations/page-annotations";
 import { StackedRows, shortFiscalYear} from "@/components/company/stacked-rows";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
+import { RegistrationGate} from "@/components/company/registration-gate";
+import { useRegistration} from "@/lib/plan";
 import { MarginDistribution, SegmentTreemap} from "@/components/charts/chart-types";
 import { formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
@@ -543,6 +545,11 @@ extraSectionDefs?: DetailSectionDef[];
 extraAnnotations?: AnnotationGroup[];
 }) {
 const [mode, setMode] = useState<Mode>(data.humanCapital? "job": "investor");
+// Free-registration gate, plan A (JCE-313): 人的資本・セグメント・財務推移・競合比較 and the
+// detail layer's business/financial/official-site sections open after free registration.
+// Overview, connections, history, industry and sources stay free. Same client judgement as
+// PremiumGate — no crawler variant (no cloaking).
+const registered = useRegistration();
 const hc = data.humanCapital;
 const fin = data.financials;
 const latestRow = fin?.rows[fin.rows.length - 1];
@@ -818,9 +825,15 @@ const annotationTab: Record<string, string> = {
 "annotations-brand-catalog": "official-site",
 "annotations-announcements": "official-site",
 };
+const GATED_ANNOTATIONS = new Set([
+"annotations-human", "annotations-segments", "annotations-financials", "annotations-peers",
+"annotations-business-detail", "annotations-value-chain", "annotations-financials-detail",
+"annotations-business-detail-official", "annotations-brand-catalog", "annotations-announcements",
+]);
+const readableAnnotations = registered ? annotationGroups : annotationGroups.filter((g) => !GATED_ANNOTATIONS.has(g.id));
 const visibleAnnotations = !tabbed || activeTab === "sources"
-? annotationGroups
-: annotationGroups.filter((g) => annotationTab[g.id] === activeTab);
+? readableAnnotations
+: readableAnnotations.filter((g) => annotationTab[g.id] === activeTab);
 
 return (
 <div className={styles.page} ref={pageRef}>
@@ -1065,6 +1078,7 @@ className={activeTab === section.id? `${styles.chip} ${styles.chipActive}`: styl
 <span className={styles.sectionPeriod}>{B(`対象期：${hc.fiscalYear}（提出会社）`, `Period: ${hc.fiscalYear} (filing company)`)}</span>
 </div>
 {humanNote && <p className="mb-3 text-sm text-muted-foreground">{B(humanNote.ja, humanNote.en)}</p>}
+<RegistrationGate title={B("給与・待遇・人的資本", "Pay, conditions and people")}>
 <div className={styles.cardGrid}>
 <div className={styles.card}>
 <p className={styles.cardTitle}>{B("平均年間給与", "Average annual salary")}</p>
@@ -1151,6 +1165,7 @@ medianText={B(`${hc.tenureMedianYears.toFixed(1)}年`, `${hc.tenureMedianYears.t
 `The industry median uses each company's latest period, so periods may differ among the ${hc.salaryMedianMembers} (salary) and ${hc.tenureMedianMembers} (years of service) companies.`,
 )}</p>
 </DetailDisclosure>
+</RegistrationGate>
 </section>
 )}
 
@@ -1161,6 +1176,7 @@ medianText={B(`${hc.tenureMedianYears.toFixed(1)}年`, `${hc.tenureMedianYears.t
 <h2 className={styles.sectionTitle}>{B("事業内容・収益構造", "Business and revenue structure")}</h2>
 <span className={styles.sectionPeriod}>{B(`対象期：${data.segments.fiscalYear}`, `Period: ${data.segments.fiscalYear}`)}</span>
 </div>
+<RegistrationGate title={B("事業内容・収益構造", "Business and revenue structure")}>
 <div className={styles.card}>
 {data.segments.items.filter((item) => item.amount > 0).length >= 2 && (
 <div className="mb-6">
@@ -1294,6 +1310,7 @@ data.segments.previousFiscalYear && `Where divisions changed, ${data.segments.pr
 )}</p>
 )}
 </DetailDisclosure>
+</RegistrationGate>
 </section>
 )}
 
@@ -1305,6 +1322,7 @@ data.segments.previousFiscalYear && `Where divisions changed, ${data.segments.pr
 <span className={styles.sectionPeriod}>{B(`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（連結）`, `Periods: ${fin.rows[0]?.fiscalYear}–${latestRow?.fiscalYear} (consolidated)`)}</span>
 </div>
 {financialNote && <p className="mb-3 text-sm text-muted-foreground">{B(financialNote.ja, financialNote.en)}</p>}
+<RegistrationGate title={B("財務推移", "Financial trend")}>
 <FinancialChart data={fin} />
 <StackedRows
 layout="periods"
@@ -1406,6 +1424,7 @@ strong: i === fin.rows.length - 1,
 "Amounts are rounded to ¥100M, so recomputing year-on-year change or net margin from the table may differ slightly. Past periods are as printed in that period's report.",
 )}</p>
 </DetailDisclosure>
+</RegistrationGate>
 </section>
 )}
 
@@ -1417,6 +1436,7 @@ strong: i === fin.rows.length - 1,
 <span className={styles.sectionPeriod}>{B(`${data.peers.industryName}・掲載${data.peers.industryMembers}社`, `${data.peers.industryNameEn}, ${data.peers.industryMembers} listed companies`)}</span>
 </div>
 {peersNote && <p className="mb-3 text-sm text-muted-foreground">{B(peersNote.ja, peersNote.en)}</p>}
+<RegistrationGate title={B("業界・競合比較", "Industry and peer comparison")}>
 <StackedRows
 className="mt-4"
 rows={data.peers.rows.map((row) => ({
@@ -1478,6 +1498,7 @@ row.name
 "Periods differ between companies (see the Period column). Between companies with different business mixes, the same indicator can mean different things.",
 )}</p>
 </DetailDisclosure>
+</RegistrationGate>
 </section>
 )}
 

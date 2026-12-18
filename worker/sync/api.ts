@@ -103,7 +103,8 @@ async function sendMail(env: SyncEnv, to: string, link: string, expiresAt: numbe
     "心当たりがない場合は、このメールを削除してください。リンクは時間が過ぎると使えなくなります。",
   ].join("\n");
   if (!env.RESEND_API_KEY) {
-    if (env.SYNC_MAIL_LOG === "1") console.log(`[sync mail, development] ${link}`);
+    // Never the link: it carries the transfer token, and a log is not where a credential may live.
+    if (env.SYNC_MAIL_LOG === "1") console.log("[sync mail, development] 別の端末へ引き継ぐリンク");
     return env.SYNC_MAIL_LOG === "1";
   }
   const response = await fetch("https://api.resend.com/emails", {

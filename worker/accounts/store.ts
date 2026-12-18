@@ -1,7 +1,52 @@
 /** Where accounts live (JCE-173): D1 in production, memory in tests. Tokens and sessions are hashes only. */
 
+import { sha256 } from "../sync/api";
+
 /** Wrong tries a mailed login code survives (JCE-177); the fifth kills the code, never the link in the same mail. */
 export const LOGIN_CODE_MAX_ATTEMPTS = 5;
+
+/** An unverified account row is kept this long; a request never proven within it is not a registration. */
+export const UNVERIFIED_ACCOUNT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * The stored form of a mailed login code. The grant's own token hash is the salt: a six-digit code
+ * has only a million values, so a hash keyed by the address alone could be reversed for every row of
+ * a leaked table with one precomputed dictionary per address; salted with a 256-bit random value
+ * unique to the grant, each row must be attacked on its own. Grants hashed the older way
+ * (sha256(email:code)) simply stop matching — they expire within 30 minutes, so nothing is migrated.
+ */
+export const loginCodeHash = (tokenHash: string, email: string, code: string) => sha256(`${tokenHash}:${email}:${code}`);
+
+/** Who a reader is, as they chose to say (all optional), for the per-segment view counts. */
+export const PROFILE_SEGMENTS = ["student", "worker", "other"] as const;
+export type ProfileSegment = (typeof PROFILE_SEGMENTS)[number];
+export type AccountProfile = {
+  segment: ProfileSegment | null;
+  university: string | null;
+  faculty: string | null;
+  grade: string | null;
+  graduationYear: number | null;
+  targetIndustries: string[];
+  industry: string | null;
+  jobType: string | null;
+  ageBand: string | null;
+  consentAt: string;
+  updatedAt: string;
+};
+/**
+ * The purposes a reader consents to separately (JCE-313): `essential` is the registration and
+ * sign-in itself (required to hold an account at all — withdrawing it is deleting the account),
+ * `profile-analytics` is storing the optional profile and counting it in aggregate, and
+ * `third-party-sharing` is sharing profile attributes and reading tendencies — never the e-mail
+ * address, never a name (none is collected) — with other companies. The two optional purposes
+ * start ungranted and can be withdrawn at any time from the account page.
+ */
+export const CONSENT_PURPOSES = ["essential", "profile-analytics", "third-party-sharing"] as const;
+export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
+export type AccountConsent = { purpose: ConsentPurpose; granted: boolean; version: string; updatedAt: string };
+
+/** A daily view count's segment: a profile's own, or guest for everyone without one. */
+export type ViewSegment = ProfileSegment | "guest";
 
 /**
  * The discovery collection record an account holds (JCE-175): the raw records the collection page,
@@ -77,7 +122,7 @@ export interface AccountStore {
   /**
    * Records a fresh login token, replacing any still-unused ones for the address (one live grant at a
    * time). The grant may carry a login code's hash (JCE-177): the code mailed alongside the link,
-   * hashed with its address, typed into the screen the reader wants to sign in on.
+   * hashed by `loginCodeHash` (salted with this grant's token hash), typed into the screen the reader wants to sign in on.
    */
   createLoginToken(row: { tokenHash: string; codeHash?: string | null; email: string; expiresAt: number; now: string }): Promise<void>;
   /** Removes a login token (the mail could not be sent, so the link must not work). */
@@ -92,8 +137,9 @@ export interface AccountStore {
    * mail dies with it — and returns the address. A wrong code counts an attempt against the grant, and
    * the fifth wrong attempt kills the code (the link still works). An unknown address, an expired or
    * used grant, a grant mailed without a code and a killed code all answer null, indistinguishably.
+   * The typed code is hashed here, after the grant is found, because its salt is the grant's token hash.
    */
-  takeLoginCode(email: string, codeHash: string, nowMs: number, now: string): Promise<string | null>;
+  takeLoginCode(email: string, code: string, nowMs: number, now: string): Promise<string | null>;
   createSession(row: { sessionHash: string; email: string; expiresAt: number; now: string }): Promise<void>;
   /** The address a live session belongs to; null when the session is unknown or expired. */
   sessionEmail(sessionHash: string, nowMs: number): Promise<string | null>;
@@ -114,7 +160,24 @@ export interface AccountStore {
   learningForEmail(email: string): Promise<LearningRecord | null>;
   /** Replaces the account's learning progress with the one a browser sent (JCE-276). */
   replaceLearning(email: string, record: LearningRecord, now: string): Promise<void>;
-  /** Drops expired login tokens and sessions. Opportunistic housekeeping, run on login requests. */
+  /** The account's profile; null when the reader never gave one. */
+  profileForEmail(email: string): Promise<AccountProfile | null>;
+  /** Replaces the account's profile with the one the reader sent (already validated by the API). */
+  replaceProfile(email: string, profile: AccountProfile): Promise<void>;
+  /** Deletes the profile alone (withdrawing the profile-analytics consent, or clearing it). */
+  deleteProfile(email: string): Promise<void>;
+  /** The reader's purpose-separated consents; a purpose never answered has no row. */
+  consentsForEmail(email: string): Promise<AccountConsent[]>;
+  /** Records one consent choice under the wording version it was made with. */
+  replaceConsent(email: string, consent: AccountConsent): Promise<void>;
+  /** Adds one view to the day's count for a company and segment. No address, IP or session is kept. */
+  recordView(day: string, companyId: string, segment: ViewSegment): Promise<void>;
+  /**
+   * Housekeeping, run on login requests and on the schedule: drops expired login tokens and sessions,
+   * and account rows never verified within 30 days of their creation (with their tokens). A verified
+   * account is never pruned — only its owner deletes it. An unverified row with a live grant waits for
+   * that grant to expire, so a link mailed moments ago is not killed under the reader.
+   */
   prune(nowMs: number): Promise<void>;
 }
 
@@ -165,7 +228,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
       };
     },
     async deleteAccount(email) {
-      for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "accounts"]) {
+      for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "account_profiles", "account_consents", "accounts"]) {
         await db.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email).run();
       }
     },
@@ -186,7 +249,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
         .first<{ email: string }>();
       return row?.email ?? null;
     },
-    async takeLoginCode(email, codeHash, nowMs, now) {
+    async takeLoginCode(email, code, nowMs, now) {
       const grant = await db
         .prepare(
           "SELECT token_hash, code_hash, code_attempts FROM login_tokens WHERE email = ? AND used_at IS NULL AND expires_at > ? AND code_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1",
@@ -194,7 +257,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
         .bind(email, nowMs)
         .first<{ token_hash: string; code_hash: string; code_attempts: number }>();
       if (!grant) return null;
-      if (grant.code_hash === codeHash) {
+      if (grant.code_hash === (await loginCodeHash(grant.token_hash, email, code))) {
         const taken = await db
           .prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING email")
           .bind(now, grant.token_hash, nowMs)
@@ -286,9 +349,88 @@ export function d1AccountStore(db: D1Like): AccountStore {
         .bind(email, JSON.stringify(record), now)
         .run();
     },
+    async profileForEmail(email) {
+      const row = await db
+        .prepare(
+          "SELECT segment, university, faculty, grade, graduation_year, target_industries, industry, job_type, age_band, consent_at, updated_at FROM account_profiles WHERE email = ?",
+        )
+        .bind(email)
+        .first<{
+          segment: string | null; university: string | null; faculty: string | null; grade: string | null; graduation_year: number | null;
+          target_industries: string | null; industry: string | null; job_type: string | null; age_band: string | null; consent_at: string; updated_at: string;
+        }>();
+      if (!row) return null;
+      let targetIndustries: string[] = [];
+      try {
+        const parsed: unknown = JSON.parse(row.target_industries ?? "[]");
+        if (Array.isArray(parsed)) targetIndustries = parsed.filter((x): x is string => typeof x === "string");
+      } catch {
+        // a value this code did not write reads as no list
+      }
+      return {
+        segment: (PROFILE_SEGMENTS as readonly string[]).includes(row.segment ?? "") ? (row.segment as ProfileSegment) : null,
+        university: row.university,
+        faculty: row.faculty,
+        grade: row.grade,
+        graduationYear: row.graduation_year,
+        targetIndustries,
+        industry: row.industry,
+        jobType: row.job_type,
+        ageBand: row.age_band,
+        consentAt: row.consent_at,
+        updatedAt: row.updated_at,
+      };
+    },
+    async replaceProfile(email, p) {
+      await db
+        .prepare(
+          "INSERT INTO account_profiles (email, segment, university, faculty, grade, graduation_year, target_industries, industry, job_type, age_band, consent_at, updated_at) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET " +
+            "segment = excluded.segment, university = excluded.university, faculty = excluded.faculty, grade = excluded.grade, " +
+            "graduation_year = excluded.graduation_year, target_industries = excluded.target_industries, industry = excluded.industry, " +
+            "job_type = excluded.job_type, age_band = excluded.age_band, consent_at = excluded.consent_at, updated_at = excluded.updated_at",
+        )
+        .bind(email, p.segment, p.university, p.faculty, p.grade, p.graduationYear, JSON.stringify(p.targetIndustries), p.industry, p.jobType, p.ageBand, p.consentAt, p.updatedAt)
+        .run();
+    },
+    async deleteProfile(email) {
+      await db.prepare("DELETE FROM account_profiles WHERE email = ?").bind(email).run();
+    },
+    async consentsForEmail(email) {
+      const { results } = await db
+        .prepare("SELECT purpose, granted, version, updated_at FROM account_consents WHERE email = ?")
+        .bind(email)
+        .all<{ purpose: string; granted: number; version: string; updated_at: string }>();
+      return results
+        .filter((r): r is typeof r & { purpose: ConsentPurpose } => (CONSENT_PURPOSES as readonly string[]).includes(r.purpose))
+        .map((r) => ({ purpose: r.purpose, granted: r.granted !== 0, version: r.version, updatedAt: r.updated_at }));
+    },
+    async replaceConsent(email, c) {
+      await db
+        .prepare(
+          "INSERT INTO account_consents (email, purpose, granted, version, updated_at) VALUES (?, ?, ?, ?, ?) " +
+            "ON CONFLICT(email, purpose) DO UPDATE SET granted = excluded.granted, version = excluded.version, updated_at = excluded.updated_at",
+        )
+        .bind(email, c.purpose, c.granted ? 1 : 0, c.version, c.updatedAt)
+        .run();
+    },
+    async recordView(day, companyId, segment) {
+      await db
+        .prepare("INSERT INTO page_view_daily (day, company_id, segment, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, company_id, segment) DO UPDATE SET views = views + 1")
+        .bind(day, companyId, segment)
+        .run();
+    },
     async prune(nowMs) {
       await db.prepare("DELETE FROM login_tokens WHERE expires_at <= ?").bind(nowMs).run();
       await db.prepare("DELETE FROM account_sessions WHERE expires_at <= ?").bind(nowMs).run();
+      // created_at is an ISO-8601 UTC string, so the string comparison is the time comparison.
+      // Expired grants went just above; what remains for an unverified address is a live grant,
+      // which holds the row until it expires — so no token is left pointing at a deleted account.
+      const cutoff = new Date(nowMs - UNVERIFIED_ACCOUNT_TTL_MS).toISOString();
+      await db
+        .prepare("DELETE FROM accounts WHERE verified_at IS NULL AND created_at < ? AND email NOT IN (SELECT email FROM login_tokens)")
+        .bind(cutoff)
+        .run();
     },
   };
 }
@@ -302,7 +444,14 @@ export function memoryAccountStore() {
   const favorites = new Map<string, string[]>();
   const collections = new Map<string, CollectionRecord>();
   const learnings = new Map<string, LearningRecord>();
-  const store: AccountStore & { accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites; collections: typeof collections; learnings: typeof learnings } = {
+  const profiles = new Map<string, AccountProfile>();
+  const consents = new Map<string, AccountConsent>();
+  /** Keyed `day|companyId|segment`, as the table's primary key. */
+  const views = new Map<string, number>();
+  const store: AccountStore & {
+    accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites;
+    collections: typeof collections; learnings: typeof learnings; profiles: typeof profiles; consents: typeof consents; views: typeof views;
+  } = {
     accounts,
     tokens,
     sessions,
@@ -310,6 +459,9 @@ export function memoryAccountStore() {
     favorites,
     collections,
     learnings,
+    profiles,
+    consents,
+    views,
     async ensureAccount(email, now, intake) {
       const existing = accounts.get(email);
       if (!existing) {
@@ -346,6 +498,8 @@ export function memoryAccountStore() {
       favorites.delete(email);
       collections.delete(email);
       learnings.delete(email);
+      profiles.delete(email);
+      for (const key of [...consents.keys()]) if (key.startsWith(`${email}|`)) consents.delete(key);
     },
     async createLoginToken(r) {
       for (const [hash, t] of tokens) if (t.email === r.email && t.usedAt === null) tokens.delete(hash);
@@ -360,11 +514,12 @@ export function memoryAccountStore() {
       t.usedAt = now;
       return t.email;
     },
-    async takeLoginCode(email, codeHash, nowMs, now) {
+    async takeLoginCode(email, code, nowMs, now) {
       // One live grant per address (createLoginToken replaces the rest), so the first live one is it.
-      const t = [...tokens.values()].find((x) => x.email === email && x.usedAt === null && x.expiresAt > nowMs && x.codeHash !== null);
-      if (!t) return null;
-      if (t.codeHash === codeHash) {
+      const found = [...tokens.entries()].find(([, x]) => x.email === email && x.usedAt === null && x.expiresAt > nowMs && x.codeHash !== null);
+      if (!found) return null;
+      const [tokenHash, t] = found;
+      if (t.codeHash === (await loginCodeHash(tokenHash, email, code))) {
         t.usedAt = now;
         return t.email;
       }
@@ -410,9 +565,32 @@ export function memoryAccountStore() {
     async replaceLearning(email, record) {
       learnings.set(email, JSON.parse(JSON.stringify(record)) as LearningRecord);
     },
+    async profileForEmail(email) {
+      const p = profiles.get(email);
+      return p ? { ...p, targetIndustries: [...p.targetIndustries] } : null;
+    },
+    async replaceProfile(email, p) {
+      profiles.set(email, { ...p, targetIndustries: [...p.targetIndustries] });
+    },
+    async deleteProfile(email) {
+      profiles.delete(email);
+    },
+    async consentsForEmail(email) {
+      return [...consents.entries()].filter(([k]) => k.startsWith(`${email}|`)).map(([, v]) => ({ ...v }));
+    },
+    async replaceConsent(email, c) {
+      consents.set(`${email}|${c.purpose}`, { ...c });
+    },
+    async recordView(day, companyId, segment) {
+      const key = `${day}|${companyId}|${segment}`;
+      views.set(key, (views.get(key) ?? 0) + 1);
+    },
     async prune(nowMs) {
       for (const [hash, t] of tokens) if (t.expiresAt <= nowMs) tokens.delete(hash);
       for (const [hash, s] of sessions) if (s.expiresAt <= nowMs) sessions.delete(hash);
+      const cutoff = new Date(nowMs - UNVERIFIED_ACCOUNT_TTL_MS).toISOString();
+      const withGrant = new Set([...tokens.values()].map((t) => t.email));
+      for (const [email, a] of accounts) if (a.verifiedAt === null && a.createdAt < cutoff && !withGrant.has(email)) accounts.delete(email);
     },
   };
   return store;

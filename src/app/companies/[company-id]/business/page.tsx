@@ -10,6 +10,7 @@ import { businessDetailRepository, companyRepository } from "@/lib/repositories"
 import { SITE_NAME } from "@/lib/site";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
+import { RegistrationGate } from "@/components/company/registration-gate";
 
 /*
  * 事業の詳細（公式サイト）(JCE-274): the business pages of the company's own
@@ -97,6 +98,7 @@ export default async function CompanyBusinessPage({
         <BusinessDetailNotice companyName={company.name} />
       </div>
 
+      <RegistrationGate title={<T m={{ ja: "事業の詳細（公式サイト）", en: "Businesses in detail (official website)" }} />}>
       <h3 className="mt-7 border-b-2 border-navy pb-1.5 text-[0.9375rem] font-bold">
         <T m={{ ja: "事業の全体像", en: "The businesses at a glance" }} />
       </h3>
@@ -111,6 +113,8 @@ export default async function CompanyBusinessPage({
       <div className="mt-4">
         <BusinessDetailCards detail={detail} />
       </div>
+
+      </RegistrationGate>
 
       <p className="mt-6 text-sm">
         <Link
