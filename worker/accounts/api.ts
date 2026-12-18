@@ -3,7 +3,7 @@ import type { BillingStore } from "../billing/store";
 import { mailOn, sendMail, type MailEnv, type Mailer } from "../mail/api";
 import type { RateLimit } from "../push/api";
 import { randomKey, sha256 } from "../sync/api";
-import type { AccountStore, CollectionRecord, LearningRecord } from "./store";
+import { loginCodeHash, PROFILE_SEGMENTS, type AccountProfile, type AccountStore, type CollectionRecord, type LearningRecord, type ProfileSegment } from "./store";
 
 /**
  * Accounts (JCE-173): signing in by e-mail — a mailed one-time link, no password — so the entitlement
@@ -242,6 +242,65 @@ function settleLearning(value: unknown): LearningRecord | null {
   return { answers, lessons, review, concepts, tracks };
 }
 
+/** The profile's free-text bounds: a university or faculty name fits, an essay does not. */
+const PROFILE_TEXT_LIMIT = 100;
+const PROFILE_TARGET_INDUSTRIES_LIMIT = 20;
+const GRADUATION_YEAR_MIN = 1950;
+const GRADUATION_YEAR_MAX = 2100;
+const PROFILE_TEXT_FIELDS = ["university", "faculty", "grade", "industry", "jobType", "ageBand"] as const;
+const PROFILE_FIELDS = new Set<string>(["segment", "graduationYear", "targetIndustries", ...PROFILE_TEXT_FIELDS]);
+
+/** An optional text field: absent, null or blank is null; anything else must be a string within bounds. */
+function settleProfileText(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length > PROFILE_TEXT_LIMIT) return undefined;
+  return trimmed === "" ? null : trimmed;
+}
+
+/**
+ * A profile as it may be stored: every field optional, every field held to an allowlist — the
+ * segment to its three values, text to a length, the graduation year to a range, the target
+ * industries to a bounded list of short strings. An unknown field or a malformed value refuses the
+ * write whole, so nothing this code does not know of is ever kept about a reader.
+ */
+function settleProfile(value: unknown, now: string): AccountProfile | null {
+  if (!isRecordOf(value)) return null;
+  if (Object.keys(value).some((k) => !PROFILE_FIELDS.has(k))) return null;
+  const segment = value.segment ?? null;
+  if (segment !== null && !(PROFILE_SEGMENTS as readonly unknown[]).includes(segment)) return null;
+  const graduationYear = value.graduationYear ?? null;
+  if (graduationYear !== null && (typeof graduationYear !== "number" || !Number.isInteger(graduationYear) || graduationYear < GRADUATION_YEAR_MIN || graduationYear > GRADUATION_YEAR_MAX)) return null;
+  const rawTargets = value.targetIndustries ?? [];
+  if (!Array.isArray(rawTargets) || rawTargets.length > PROFILE_TARGET_INDUSTRIES_LIMIT) return null;
+  const targetIndustries: string[] = [];
+  for (const item of rawTargets) {
+    const text = settleProfileText(item);
+    if (typeof text !== "string") return null;
+    if (!targetIndustries.includes(text)) targetIndustries.push(text);
+  }
+  const text: Partial<Record<(typeof PROFILE_TEXT_FIELDS)[number], string | null>> = {};
+  for (const field of PROFILE_TEXT_FIELDS) {
+    const settled = settleProfileText(value[field]);
+    if (settled === undefined) return null;
+    text[field] = settled;
+  }
+  return {
+    segment: segment as ProfileSegment | null,
+    university: text.university ?? null,
+    faculty: text.faculty ?? null,
+    grade: text.grade ?? null,
+    graduationYear: graduationYear as number | null,
+    targetIndustries,
+    industry: text.industry ?? null,
+    jobType: text.jobType ?? null,
+    ageBand: text.ageBand ?? null,
+    consentAt: now,
+    updatedAt: now,
+  };
+}
+
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -375,7 +434,14 @@ export async function handleAccount(
     if (!plan.active) return json({ error: "plan" }, 403);
     return json({ learning: await accounts.learningForEmail(email) });
   }
-  if (request.method !== "POST" && !(request.method === "PUT" && (url.pathname === "/api/account/favorites" || url.pathname === "/api/account/collection" || url.pathname === "/api/account/learning"))) {
+  // The reader's own profile: signed in is enough — it is what they chose to say, not a paid layer.
+  if (request.method === "GET" && url.pathname === "/api/account/profile") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    return json({ profile: await accounts.profileForEmail(email) });
+  }
+  const putPaths = ["/api/account/favorites", "/api/account/collection", "/api/account/learning", "/api/account/profile"];
+  if (request.method !== "POST" && !(request.method === "PUT" && putPaths.includes(url.pathname))) {
     return json({ error: "method" }, 405);
   }
   if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
@@ -410,10 +476,10 @@ export async function handleAccount(
     await accounts.ensureAccount(email, iso, { source, consentVersion: CONSENT_VERSION });
     const token = randomKey();
     const tokenHash = await sha256(token);
-    // The code rides the same grant as the link (JCE-177) and is hashed with its address, so what is
-    // stored is never a bare six-digit dictionary entry shared across accounts.
+    // The code rides the same grant as the link (JCE-177) and is hashed with the grant's own token
+    // hash as salt (`loginCodeHash`), so a leaked table gives no shared dictionary to reverse it by.
     const code = loginCode();
-    const codeHash = await sha256(`${email}:${code}`);
+    const codeHash = await loginCodeHash(tokenHash, email, code);
     await accounts.createLoginToken({ tokenHash, codeHash, email, expiresAt: nowMs + LOGIN_TOKEN_TTL_MS, now: iso });
     const sent = await send(env, {
       to: email,
@@ -466,7 +532,7 @@ export async function handleAccount(
     const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
     const code = typeof body.code === "string" ? body.code.trim() : "";
     if (!EMAIL.test(email) || !LOGIN_CODE.test(code)) return json({ error: "input" }, 400);
-    const signedIn = await accounts.takeLoginCode(email, await sha256(`${email}:${code}`), nowMs, iso);
+    const signedIn = await accounts.takeLoginCode(email, code, nowMs, iso);
     if (!signedIn) return json({ error: "gone" }, 410);
     return openSession(signedIn);
   }
@@ -522,6 +588,19 @@ export async function handleAccount(
     return json({ learning });
   }
 
+  // Writing the profile needs the reader's consent each time (the stamp is the consent to this
+  // content), and replaces the whole profile: a field left out is a field the reader withdrew.
+  if (url.pathname === "/api/account/profile") {
+    if (request.method !== "PUT") return json({ error: "method" }, 405);
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    if (body.consent !== true) return json({ error: "consent" }, 400);
+    const profile = settleProfile(body.profile, iso);
+    if (!profile) return json({ error: "input" }, 400);
+    await accounts.replaceProfile(email, profile);
+    return json({ profile });
+  }
+
   if (url.pathname === "/api/account/bind") {
     const email = await signedInEmail(request, accounts, nowMs);
     if (!email) return json({ error: "session" }, 401);
@@ -532,4 +611,46 @@ export async function handleAccount(
   }
 
   return json({ error: "not-found" }, 404);
+}
+
+/** A view beacon carries one id; anything larger is not a view. */
+const VIEW_BODY_BYTES = 1024;
+/** The day a view counts on: Japan's calendar, the one the site's other days (DAY) are kept in. */
+const jstDay = (nowMs: number) => new Date(nowMs + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/**
+ * Company page views by day and reader segment (POST /api/views). Only the count is kept — day,
+ * company id, segment — never an address, an IP or a session: a signed-in reader with a profile
+ * counts under their profile's segment, everyone else under 'guest'. The IP is read only as the
+ * rate limiter's key and is not written anywhere.
+ *
+ * Design only for now: no page sends this beacon yet. Wiring it into the company page is a later,
+ * separate change. The id is checked for shape only (the Worker does not hold the company list),
+ * so the counts are a signal, not a ledger — the rate limit is what keeps them from being flooded.
+ */
+export async function handleViews(request: Request, env: AccountEnv, accounts: AccountStore | null, now = new Date()): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  if (!accounts) return json({ error: "not-configured" }, 503);
+  if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
+  if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "content-type" }, 415);
+  if (Number(request.headers.get("content-length") ?? "0") > VIEW_BODY_BYTES) return json({ error: "too-large" }, 413);
+  if (env.ACCOUNT_LIMIT) {
+    const { success } = await env.ACCOUNT_LIMIT.limit({ key: `views:${request.headers.get("cf-connecting-ip") ?? "unknown"}` });
+    if (!success) return json({ error: "rate" }, 429);
+  }
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = await request.json();
+    body = isRecordOf(parsed) ? parsed : {};
+  } catch {
+    return json({ error: "body" }, 400);
+  }
+  const companyId = body.companyId;
+  if (typeof companyId !== "string" || companyId.length > 80 || !COMPANY_ID.test(companyId)) return json({ error: "input" }, 400);
+  const nowMs = now.getTime();
+  const email = await signedInEmail(request, accounts, nowMs);
+  const segment = (email ? (await accounts.profileForEmail(email))?.segment : null) ?? "guest";
+  await accounts.recordView(jstDay(nowMs), companyId, segment);
+  return json({ ok: true });
 }

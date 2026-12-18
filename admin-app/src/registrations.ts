@@ -52,6 +52,17 @@ export async function loadRegistrations(db: RegistrationsDb | undefined): Promis
 
 const day = (iso: string | null) => (iso ? esc(iso.slice(0, 10)) : "—");
 
+/**
+ * An address as this screen shows it: the first character and the domain (a***@example.com).
+ * Enough to tell rows apart and see where readers come from; a screenshot or a shoulder never
+ * carries a full address. The row read from D1 is unchanged — only what is drawn is minimized.
+ */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at < 1) return "***";
+  return `${email.slice(0, 1)}***@${email.slice(at + 1)}`;
+}
+
 export function renderRegistrations(view: RegistrationsView | null): string {
   if (!view) {
     return `<h1>登録者</h1><div class="card bad">登録の保存先（D1）がまだ設定されていません。Cloudflare のダッシュボードで、Worker「kigyo-admin」に D1 バインディング「REGISTRATIONS_DB」（kigyo-push）を追加してください。</div>`;
@@ -59,7 +70,7 @@ export function renderRegistrations(view: RegistrationsView | null): string {
   const sources = view.bySource.map((r) => `<tr><td>${esc(r.source)}</td><td class="num">${r.count}</td></tr>`).join("");
   const rows = view.recent
     .map(
-      (r) => `<tr><td>${esc(r.email)}</td><td>${day(r.created_at)}</td><td>${r.verified_at ? `<span class="pill ok">登録完了 ${day(r.verified_at)}</span>` : `<span class="pill warn">未完了</span>`}</td><td>${esc(r.source ?? "—")}</td><td>${day(r.consent_at)}${r.consent_version ? `（${esc(r.consent_version)}）` : ""}</td><td>${day(r.last_login_at)}</td></tr>`,
+      (r) => `<tr><td>${esc(maskEmail(r.email))}</td><td>${day(r.created_at)}</td><td>${r.verified_at ? `<span class="pill ok">登録完了 ${day(r.verified_at)}</span>` : `<span class="pill warn">未完了</span>`}</td><td>${esc(r.source ?? "—")}</td><td>${day(r.consent_at)}${r.consent_version ? `（${esc(r.consent_version)}）` : ""}</td><td>${day(r.last_login_at)}</td></tr>`,
     )
     .join("");
   return `<h1>登録者</h1>

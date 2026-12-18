@@ -34,7 +34,7 @@ import { handleSync, type SyncEnv } from "./sync/api";
 import { d1SyncStore } from "./sync/store";
 import { handleBilling, type BillingEnv } from "./billing/api";
 import { d1BillingStore } from "./billing/store";
-import { handleAccount, type AccountEnv } from "./accounts/api";
+import { handleAccount, handleViews, type AccountEnv } from "./accounts/api";
 import { d1AccountStore } from "./accounts/store";
 
 type Env = PushEnv & MailEnv & SyncEnv & BillingEnv & AccountEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
@@ -196,11 +196,14 @@ const worker = {
     if (pathname.startsWith("/api/sync/")) return withSecurityHeaders(pathname, await handleSync(api, env, syncStore(env)));
     if (pathname === "/api/plan" || pathname.startsWith("/api/billing/")) return withSecurityHeaders(pathname, await handleBilling(api, env, billingStore(env)));
     if (pathname === "/api/account" || pathname.startsWith("/api/account/")) return withSecurityHeaders(pathname, await handleAccount(api, env, accountStore(env), billingStore(env)));
+    if (pathname === "/api/views") return withSecurityHeaders(pathname, await handleViews(api, env, accountStore(env)));
     return withSecurityHeaders(pathname, withShareImageType(pathname, await env.ASSETS.fetch(assetRequest(request))));
   },
   // Every 30 minutes (wrangler.jsonc › triggers): announce what /updates.json — the live site — newly lists, by push and by e-mail.
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     await syncStore(env)?.prune(Date.now());
+    // Login requests prune too, but a quiet week has none; the schedule keeps the 30-day retention honest.
+    await accountStore(env)?.prune(Date.now());
     // Read once for both channels, so push and e-mail announce the same list.
     let updates: Promise<Updates> | null = null;
     const load = () =>
