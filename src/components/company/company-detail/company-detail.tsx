@@ -74,6 +74,183 @@ const k = Math.round(value * 10).toLocaleString("ja-JP");
 return B(`${n}万円`, `¥${k}k`);
 }
 
+type JaEn = { ja: string; en: string };
+
+/** 億円 in Japanese, ¥bn to one decimal in English — the same 0.1bn precision. */
+function okuText(value: number): JaEn {
+const sign = value < 0? "▲": "";
+const bn = (Math.round(Math.abs(value) / 100_000_000) / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1});
+return { ja: `${oku(value)}億円`, en: `${sign}¥${bn}bn`};
+}
+
+/** A difference rounded to one decimal, + / ▲ by the sign of the rounded value. */
+function signedDiff(value: number): { text: string; sign: number } {
+const rounded = Math.round(value * 10) / 10;
+const body = Math.abs(rounded).toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1});
+return { text: rounded > 0? `+${body}`: rounded < 0? `▲${body}`: body, sign: Math.sign(rounded)};
+}
+
+const NETWORK_GROUPS = ["取引先", "関連企業", "同業他社", "その他のつながり"] as const;
+const NETWORK_GROUP_EN: Record<(typeof NETWORK_GROUPS)[number], string> = {
+取引先: "Trading partners",
+関連企業: "Related companies",
+同業他社: "Same industry",
+その他のつながり: "Other connections",
+};
+
+/*
+* JCE-309: company-specific observations, one per section, in the same form as
+* the segment observation (JCE-303). Each sentence is derived mechanically from
+* figures already printed on the page; a part whose figures are missing is left
+* out whole. Signs and counts only — no ranking among companies, no judgement.
+*/
+function humanObservation(hc: NonNullable<CompanyDetailData["humanCapital"]>): JaEn {
+const ja: string[] = [];
+const en: string[] = [];
+const salary = hc.salaryManYen!== null && hc.salaryMedianManYen!== null? signedDiff(hc.salaryManYen - hc.salaryMedianManYen): null;
+const tenure = hc.tenureYears!== null && hc.tenureMedianYears!== null? signedDiff(hc.tenureYears - hc.tenureMedianYears): null;
+// The same difference in ¥k (the manYen convention): 0.1万円 = ¥1k, so the precision matches.
+const salaryK = hc.salaryManYen!== null && hc.salaryMedianManYen!== null? Math.round((hc.salaryManYen - hc.salaryMedianManYen) * 10): 0;
+const salaryEn = `${salaryK > 0? "+": salaryK < 0? "▲": ""}¥${Math.abs(salaryK).toLocaleString("en-US")}k`;
+if (salary && tenure) {
+const both = salary.sign === tenure.sign
+? salary.sign > 0? ["どちらも中央値より大きい値です", "both above the median"]
+: salary.sign < 0? ["どちらも中央値より小さい値です", "both below the median"]
+: ["どちらも中央値と同じ値です", "both equal to the median"]
+: ["2項目で差の向きが異なります", "the two differ in direction"];
+ja.push(`業界中央値との差（計算値：当社 − 中央値）は、平均年間給与が${salary.text}万円、平均勤続年数が${tenure.text}年で、${both[0]}。`);
+en.push(`Difference from the industry median (computed: this company − median): average annual salary ${salaryEn}, average years of service ${tenure.text} yrs — ${both[1]}.`);
+} else if (salary) {
+ja.push(`平均年間給与の業界中央値との差は${salary.text}万円（計算値：当社 − 中央値）です。`);
+en.push(`Average annual salary differs from the industry median by ${salaryEn} (computed: this company − median).`);
+} else if (tenure) {
+ja.push(`平均勤続年数の業界中央値との差は${tenure.text}年（計算値：当社 − 中央値）です。`);
+en.push(`Average years of service differs from the industry median by ${tenure.text} yrs (computed: this company − median).`);
+}
+// Same period only: the consolidated count comes from the latest financial record, which can be another year.
+if (hc.employeesFilingCompany!== null && hc.employeesConsolidated!== null && hc.employeesConsolidated > 0 && hc.consolidatedFiscalYear === hc.fiscalYear) {
+const share = percent((hc.employeesFilingCompany / hc.employeesConsolidated) * 100);
+ja.push(`提出会社の従業員数は連結の${share}（計算値：提出会社 ÷ 連結）です。`);
+en.push(`Filing-company employees are ${share} of consolidated employees (computed: filing company ÷ consolidated).`);
+}
+const items = [
+[hc.ageLabel!== null, "平均年齢", "average age"],
+[hc.femaleManagerPercent!== null, "管理職に占める女性労働者の割合", "women in managerial positions"],
+[hc.maleChildcareLeavePercent!== null, "男性労働者の育児休業取得率", "male employees taking childcare leave"],
+[hc.genderWageGapPercent!== null, "労働者の男女の賃金の差異", "gender wage gap"],
+] as const;
+const printed = items.filter(([shown]) => shown);
+if (printed.length === items.length) {
+ja.push("人的資本の4項目（平均年齢・管理職に占める女性労働者の割合・男性労働者の育児休業取得率・労働者の男女の賃金の差異）はすべて印字されています。");
+en.push("All four human-capital items (average age, women in managerial positions, male employees taking childcare leave, gender wage gap) are printed.");
+} else if (printed.length > 0) {
+ja.push(`人的資本の4項目のうち印字されているのは${printed.length}項目（${printed.map(([, j]) => j).join("・")}）です。`);
+en.push(`${printed.length} of the four human-capital items are printed (${printed.map(([, , e]) => e).join(", ")}).`);
+} else {
+ja.push("人的資本の4項目（平均年齢・管理職に占める女性労働者の割合・男性労働者の育児休業取得率・労働者の男女の賃金の差異）はいずれも印字がありません。");
+en.push("None of the four human-capital items (average age, women in managerial positions, male employees taking childcare leave, gender wage gap) is printed.");
+}
+return { ja: ja.join(""), en: en.join(" ")};
+}
+
+function financialObservation(fin: NonNullable<CompanyDetailData["financials"]>): JaEn | null {
+const ja: string[] = [];
+const en: string[] = [];
+const latest = fin.rows[fin.rows.length - 1];
+if (!latest) return null;
+if (latest.revenueYoYPercent!== null || latest.netMarginPercent!== null) {
+const parts = [
+latest.revenueYoYPercent!== null && [`${fin.revenueLabel}は前期比${signedPercent(latest.revenueYoYPercent)}`, `${fin.revenueLabelEn} changed ${signedPercent(latest.revenueYoYPercent)} year on year`],
+latest.netMarginPercent!== null && [`純利益率は${percent(latest.netMarginPercent)}（計算値：${fin.netIncomeLabel} ÷ ${fin.revenueLabel}）`, `net margin was ${percent(latest.netMarginPercent)} (computed: ${fin.netIncomeLabelEn} ÷ ${fin.revenueLabelEn})`],
+].filter((p): p is string[] => Boolean(p));
+ja.push(`最新期（${latest.fiscalYear}）の${parts.map((p) => p[0]).join("、")}です。`);
+en.push(`In the latest period (${latest.fiscalYear}), ${parts.map((p) => p[1]).join(" and ")}.`);
+}
+const withRevenue = fin.rows.filter((r) => r.revenue!== null);
+if (withRevenue.length >= 2) {
+// >= so the later period wins a tie, keeping "the latest is the largest" exact.
+const top = withRevenue.reduce((a, b) => (b.revenue! >= a.revenue!? b: a));
+const topText = okuText(top.revenue!);
+if (top === latest) {
+ja.push(`表示している${withRevenue.length}期のうち${fin.revenueLabel}が最も大きいのは最新期（${topText.ja}）です。`);
+en.push(`Of the ${withRevenue.length} periods shown, ${fin.revenueLabelEn} is largest in the latest period (${topText.en}).`);
+} else if (latest.revenue!== null) {
+const gap = okuText(top.revenue! - latest.revenue);
+ja.push(`表示している${withRevenue.length}期のうち${fin.revenueLabel}が最も大きいのは${top.fiscalYear}（${topText.ja}）で、最新期（${okuText(latest.revenue).ja}）との差は${gap.ja}（計算値）です。`);
+en.push(`Of the ${withRevenue.length} periods shown, ${fin.revenueLabelEn} is largest in ${top.fiscalYear} (${topText.en}), ${gap.en} (computed) more than the latest period (${okuText(latest.revenue).en}).`);
+} else {
+ja.push(`表示している${withRevenue.length}期のうち${fin.revenueLabel}が最も大きいのは${top.fiscalYear}（${topText.ja}）です。`);
+en.push(`Of the ${withRevenue.length} periods shown, ${fin.revenueLabelEn} is largest in ${top.fiscalYear} (${topText.en}).`);
+}
+}
+const withNet = fin.rows.filter((r) => r.netIncome!== null);
+if (withNet.length > 0) {
+const negative = withNet.filter((r) => r.netIncome! < 0).length;
+if (negative === 0) {
+ja.push(`${withNet.length}期の${fin.netIncomeLabel}にマイナスの期はありません。`);
+en.push(`${fin.netIncomeLabelEn} is negative in none of the ${withNet.length} periods.`);
+} else if (negative === withNet.length) {
+ja.push(`${withNet.length}期すべてで${fin.netIncomeLabel}がマイナス（▲）です。`);
+en.push(`${fin.netIncomeLabelEn} is negative (▲) in all ${withNet.length} periods.`);
+} else {
+ja.push(`${withNet.length}期のうち${fin.netIncomeLabel}がマイナス（▲）の期は${negative}期です。`);
+en.push(`${fin.netIncomeLabelEn} is negative (▲) in ${negative} of the ${withNet.length} periods.`);
+}
+}
+return ja.length > 0? { ja: ja.join(""), en: en.join(" ")}: null;
+}
+
+function networkObservation(items: NonNullable<CompanyDetailData["network"]>["items"]): JaEn | null {
+const total = items.length;
+const groups = NETWORK_GROUPS.map((group) => ({ group, count: items.filter((i) => i.group === group).length})).filter((g) => g.count > 0);
+if (total === 0 || groups.length === 0) return null;
+const max = Math.max(...groups.map((g) => g.count));
+const tops = groups.filter((g) => g.count === max);
+let ja: string;
+let en: string;
+if (groups.length === 1) {
+ja = `関係${total}件はすべて「${groups[0].group}」です。`;
+en = `All ${total} relationships are "${NETWORK_GROUP_EN[groups[0].group]}".`;
+} else if (tops.length === 1) {
+ja = `関係${total}件のうち最も多い区分は「${tops[0].group}」の${max}件です。`;
+en = `Of ${total} relationships, the largest group is "${NETWORK_GROUP_EN[tops[0].group]}" with ${max}.`;
+} else {
+ja = `関係${total}件のうち最も多い区分は${tops.map((g) => `「${g.group}」`).join("")}（各${max}件）です。`;
+en = `Of ${total} relationships, the largest groups are ${tops.map((g) => `"${NETWORK_GROUP_EN[g.group]}"`).join(" and ")} (${max} each).`;
+}
+const inbound = items.filter((i) => i.inbound).length;
+if (inbound === 0) {
+ja += "ほかの会社の項目に記載された関係はありません。";
+en += " None is listed in another company's entry.";
+} else if (inbound === total) {
+ja += "すべてほかの会社の項目に記載された関係です。";
+en += " All are listed in another company's entry.";
+} else {
+ja += `うち${inbound}件はほかの会社の項目に記載された関係です。`;
+en += ` ${inbound} of them are listed in another company's entry.`;
+}
+return { ja, en};
+}
+
+function peersObservation(peers: NonNullable<CompanyDetailData["peers"]>): JaEn | null {
+const revenues = peers.rows.map((r) => r.revenue).filter((v): v is number => v!== null);
+if (revenues.length < 2) return null;
+const min = okuText(Math.min(...revenues));
+const max = okuText(Math.max(...revenues));
+const ja = [`並べた${peers.rows.length}社（当社を含む）の売上高は${min.ja}〜${max.ja}です。`];
+const en = [`Revenue of the ${peers.rows.length} companies listed (including this company) ranges from ${min.en} to ${max.en}.`];
+const self = peers.rows.find((r) => r.isSelf);
+const distribution = peers.marginPoints.length >= 10;
+if (self && self.netMarginPercent!== null) {
+ja.push(`当社の純利益率は${percent(self.netMarginPercent)}（計算値：純利益 ÷ 売上高）${distribution? `で、下の分布図は${peers.industryName}の${peers.marginPoints.length}社が対象です`: "です"}。`);
+en.push(`This company's net margin is ${percent(self.netMarginPercent)} (computed: net income ÷ revenue)${distribution? `; the distribution below covers ${peers.marginPoints.length} companies in ${peers.industryNameEn}`: ""}.`);
+} else if (distribution) {
+ja.push(`下の分布図は${peers.industryName}の${peers.marginPoints.length}社が対象です。`);
+en.push(`The distribution below covers ${peers.marginPoints.length} companies in ${peers.industryNameEn}.`);
+}
+return { ja: ja.join(""), en: en.join(" ")};
+}
+
 function CompareBars({
 companyLabel,
 companyValue,
@@ -235,14 +412,8 @@ items,
 name: string;
 items: NonNullable<CompanyDetailData["network"]>["items"];
 }) {
-const order = ["取引先", "関連企業", "同業他社", "その他のつながり"] as const;
-const GROUP_EN: Record<(typeof order)[number], string> = {
-取引先: "Trading partners",
-関連企業: "Related companies",
-同業他社: "Same industry",
-その他のつながり: "Other connections",
-};
-const groups = order
+const GROUP_EN = NETWORK_GROUP_EN;
+const groups = NETWORK_GROUPS
 .map((group) => ({ group, count: items.filter((i) => i.group === group).length}))
 .filter((g) => g.count > 0);
 if (groups.length === 0) return null;
@@ -375,6 +546,10 @@ const [mode, setMode] = useState<Mode>(data.humanCapital? "job": "investor");
 const hc = data.humanCapital;
 const fin = data.financials;
 const latestRow = fin?.rows[fin.rows.length - 1];
+const humanNote = hc? humanObservation(hc): null;
+const financialNote = fin? financialObservation(fin): null;
+const peersNote = data.peers? peersObservation(data.peers): null;
+const networkNote = data.network? networkObservation(data.network.items): null;
 
 // §2-2 + section jump nav, pinned under the site header (operator request
 // 2026-12-07: 選択肢は上の方で). Only sections that render get a chip.
@@ -889,6 +1064,7 @@ className={activeTab === section.id? `${styles.chip} ${styles.chipActive}`: styl
 <h2 className={styles.sectionTitle}>{B("給与・待遇・人的資本", "Pay, conditions and people")}</h2>
 <span className={styles.sectionPeriod}>{B(`対象期：${hc.fiscalYear}（提出会社）`, `Period: ${hc.fiscalYear} (filing company)`)}</span>
 </div>
+{humanNote && <p className="mb-3 text-sm text-muted-foreground">{B(humanNote.ja, humanNote.en)}</p>}
 <div className={styles.cardGrid}>
 <div className={styles.card}>
 <p className={styles.cardTitle}>{B("平均年間給与", "Average annual salary")}</p>
@@ -967,20 +1143,12 @@ medianText={B(`${hc.tenureMedianYears.toFixed(1)}年`, `${hc.tenureMedianYears.t
 </div>
 <DetailDisclosure id="detail-human-detail" label={B("給与・勤続の読み方を詳しく見る", "How to read pay and years of service")} labelText="給与・勤続の読み方を詳しく見る">
 <p>{B(
-`平均年間給与・平均勤続年数・従業員数（提出会社）は、${hc.fiscalYear}の有価証券報告書「従業員の状況」に印字された、提出会社単体の数値です。グループ全体（連結）の従業員数とは対象が異なるため、連結の数値がある会社では分けて表示しています。`,
-`Average annual salary, average years of service and employees (filing company) are the filing company's own figures printed in "Employees" in the ${hc.fiscalYear} annual securities report. They cover a different scope from consolidated employees, so the two are shown separately where both exist.`,
+`${hc.fiscalYear}の平均年間給与・平均勤続年数・従業員数は提出会社単体の値で、連結とは対象が異なります。平均年間給与は基準外賃金（残業代など）と賞与を含むため、初任給や月給とは直接比べられません。`,
+`The ${hc.fiscalYear} average annual salary, average years of service and employees are the filing company's own figures, a different scope from consolidated. Average annual salary includes non-scheduled wages (such as overtime) and bonuses, so it cannot be compared directly with a starting or monthly salary.`,
 )}</p>
 <p>{B(
-"平均年間給与は、報告書の記載方法として基準外賃金（残業代など）や賞与を含めた年間の平均です。基本給だけの金額ではないため、初任給や月給と直接比べることはできません。平均勤続年数は、提出会社の従業員がその会社に勤めている年数の平均です。",
-"Average annual salary, as the report defines it, includes non-scheduled wages (such as overtime) and bonuses. It is not base pay alone, so it cannot be compared directly with a starting or monthly salary. Average years of service is how long the filing company's employees have worked there on average.",
-)}</p>
-<p>{B(
-`業界中央値は、${hc.industryName}の掲載企業${hc.industryMembers}社のうち、同じ項目を印字する会社（給与${hc.salaryMedianMembers}社・勤続${hc.tenureMedianMembers}社）の中央値です。各社の最新期を使うため、会社によって対象期がずれる場合があります。バーは当社と中央値の大きさを並べたもので、順位や優劣の判定ではありません。`,
-`The industry median is taken over the companies among the ${hc.industryMembers} listed in ${hc.industryNameEn} that print the same item (salary ${hc.salaryMedianMembers}, years of service ${hc.tenureMedianMembers}). Each company's latest period is used, so periods may differ between companies. The bars place this company beside the median; they are not a ranking or a judgement.`,
-)}</p>
-<p>{B(
-"平均年齢と人的資本開示の各比率（管理職に占める女性労働者の割合・男性労働者の育児休業取得率・労働者の男女の賃金の差異）も、同じ「従業員の状況」に印字された提出会社の値です。男女の賃金の差異は、男性労働者の平均賃金を100とした女性労働者の平均賃金の割合（全労働者）です。男性育児休業取得率の算出方法は会社により異なります。有価証券報告書に印字されていない項目（残業時間、初任給、有給休暇取得率など）は、このページでは表示しません。数値がない会社・項目は、推測で補わずに表示しません。",
-"Average age and the human-capital ratios (women in managerial positions, male employees taking childcare leave, and the gender wage gap) are likewise the filing company's figures printed in the same \"Employees\" section. The gender wage gap is women's average wage as a percentage of men's (all employees). The basis for the male childcare-leave rate differs by company. Items not printed in the annual securities report (overtime hours, starting salary, paid-leave uptake and the like) are not shown on this page. Where a company or item has no figure, nothing is shown rather than estimated.",
+`業界中央値は各社の最新期を使うため、給与${hc.salaryMedianMembers}社・勤続${hc.tenureMedianMembers}社の間で対象期がずれる場合があります。`,
+`The industry median uses each company's latest period, so periods may differ among the ${hc.salaryMedianMembers} (salary) and ${hc.tenureMedianMembers} (years of service) companies.`,
 )}</p>
 </DetailDisclosure>
 </section>
@@ -1113,23 +1281,16 @@ data.segments.items.reduce(
 </div>
 <DetailDisclosure id="detail-segments-detail" label={B("セグメントの見方を詳しく見る", "How to read the segments")} labelText="セグメントの見方を詳しく見る">
 <p>{B(
-`セグメントは、会社が有価証券報告書のセグメント注記で報告する事業の区分です。区分の切り方は会社ごとに決められているため、他社のセグメントとそのまま比べることはできません。対象期は${data.segments.fiscalYear}で、金額は注記に印字された${data.segments.label}です。`,
-`Segments are the business divisions the company reports in the segment note of its annual securities report. Each company decides its own divisions, so they cannot be compared directly with another company's segments. The period is ${data.segments.fiscalYear} and the amounts are the ${data.segments.labelEn} printed in the note.`,
+`区分は会社ごとに決められるため、他社のセグメントとそのまま比べられません。${data.segments.label}には内部取引が含まれる場合があり、合計が連結売上高と一致しないことがあります。`,
+`Each company decides its own divisions, so they cannot be compared directly with another company's segments. ${data.segments.labelEn} may include intersegment transactions, so the total may not match consolidated revenue.`,
 )}</p>
+{(data.segments.profitLabel || data.segments.previousFiscalYear) && (
 <p>{B(
-"構成比は計算値で、各セグメントの金額を合計で割った割合です。バーはこの構成比の大きさを示しています。セグメントの金額には、同じグループ内の会社同士の取引（内部取引）が含まれる場合があり、合計が連結の売上高と一致しないことがあります。",
-"Share is a computed value: each segment's amount divided by the total. The bars show that share. Segment amounts may include transactions within the group (intersegment), so the total may not match consolidated revenue.",
-)}</p>
-{data.segments.profitLabel && (
-<p>{B(
-`${data.segments.profitLabel}は、セグメント注記が報告する利益です。全社共通の費用などの調整が入る前の区分ごとの利益のため、合計は連結の営業利益などと一致しない場合があります。利益率は${data.segments.profitLabel}をセグメントの売上高（内部取引含む）で割った計算値です。`,
-`${data.segments.profitLabelEn} is the profit reported in the segment note. It is profit by division before adjustments such as company-wide costs, so the total may not match consolidated operating income. Margin is ${data.segments.profitLabelEn} divided by segment revenue (including intersegment), computed.`,
-)}</p>
-)}
-{data.segments.previousFiscalYear && (
-<p>{B(
-`表の${data.segments.previousFiscalYear}の列は、同じ有価証券報告書のセグメント注記が前期分として併記する数値です。区分が変わった会社では、前期の数値も新しい区分に組み替えて併記されることがあります。`,
-`The ${data.segments.previousFiscalYear} column is the prior period presented alongside in the same segment note. Where divisions changed, prior figures may be restated into the new divisions.`,
+`${data.segments.profitLabel? `${data.segments.profitLabel}は全社費用などの調整前の利益で、合計は連結の利益と一致しない場合があります。`: ""}${data.segments.previousFiscalYear? `区分が変わった場合、${data.segments.previousFiscalYear}の数値も新しい区分に組み替えて併記されることがあります。`: ""}`,
+[
+data.segments.profitLabel && `${data.segments.profitLabelEn?? data.segments.profitLabel} is before adjustments such as company-wide costs, so the total may not match consolidated profit.`,
+data.segments.previousFiscalYear && `Where divisions changed, ${data.segments.previousFiscalYear} figures may be restated into the new divisions.`,
+].filter(Boolean).join(" "),
 )}</p>
 )}
 </DetailDisclosure>
@@ -1143,6 +1304,7 @@ data.segments.items.reduce(
 <h2 className={styles.sectionTitle}>{B("財務推移", "Financial trend")}</h2>
 <span className={styles.sectionPeriod}>{B(`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（連結）`, `Periods: ${fin.rows[0]?.fiscalYear}–${latestRow?.fiscalYear} (consolidated)`)}</span>
 </div>
+{financialNote && <p className="mb-3 text-sm text-muted-foreground">{B(financialNote.ja, financialNote.en)}</p>}
 <FinancialChart data={fin} />
 <StackedRows
 layout="periods"
@@ -1236,20 +1398,12 @@ strong: i === fin.rows.length - 1,
 </div>
 <DetailDisclosure id="detail-financials-detail" label={B("財務推移の読み方を詳しく見る", "How to read the financial trend")} labelText="財務推移の読み方を詳しく見る">
 <p>{B(
-`数値は有価証券報告書「主要な経営指標等の推移」に印字された連結の数値を、そのまま並べたものです。対象は${fin.rows[0]?.fiscalYear}から${latestRow?.fiscalYear}までの${fin.rows.length}期です。グラフの棒は${fin.revenueLabel}（左軸）、折れ線は${fin.profitLabel?? "利益"}（右軸）で、軸の目盛りが左右で異なるため、棒と線の高さ同士は比べられません。正確な金額は直下の表にあります。`,
-`The figures are the consolidated values printed in "Key financial indicators" in the annual securities report, shown as printed, for the ${fin.rows.length} periods from ${fin.rows[0]?.fiscalYear} to ${latestRow?.fiscalYear}. Bars are ${fin.revenueLabelEn} (left axis) and the line is ${fin.profitLabelEn?? "profit"} (right axis); the scales differ, so bar and line heights cannot be compared with each other. Exact amounts are in the table below.`,
+`${fin.revenueLabel}（左軸）と${fin.profitLabel?? "利益"}（右軸）は目盛りが異なるため、棒と線の高さ同士は比べられません。利益の名前は会計基準・業種により異なり、報告書の表示のままです。`,
+`${fin.revenueLabelEn} (left axis) and ${fin.profitLabelEn?? "profit"} (right axis) use different scales, so bar and line heights cannot be compared. Profit names differ by accounting standard and industry and are kept as printed.`,
 )}</p>
 <p>{B(
-`利益の行は、報告書が印字する${fin.profitLabel?? "利益"}の表示のままです。会計基準や業種によって印字される利益の名前が異なるため、会社ごとに表示が変わります。${fin.netIncomeLabel}も報告書の表示のままです。`,
-`The profit line keeps the name the report prints (${fin.profitLabelEn?? "profit"}). Accounting standards and industries print different profit names, so the label varies by company. ${fin.netIncomeLabelEn} is also as printed.`,
-)}</p>
-<p>{B(
-`前期比は当期の印字値を前期の印字値と比べた計算値、純利益率は${fin.netIncomeLabel}を${fin.revenueLabel}で割った計算値です。金額は億円単位に丸めて表示し、マイナスは日本の開示の慣行に合わせて▲で示しています。丸めのため、表の数値から計算し直すと前期比や利益率がわずかにずれる場合があります。`,
-`Year-on-year change compares this period's printed figure with the prior period's, computed; net margin is ${fin.netIncomeLabelEn} divided by ${fin.revenueLabelEn}, computed. Amounts are rounded to ¥100M and negatives use ▲, following Japanese disclosure convention. Because of rounding, recomputing from the table may differ slightly.`,
-)}</p>
-<p>{B(
-"過去の期の数値は、その期の報告書の印字値です。あとから修正報告書が出た場合の扱いは下の「有価証券報告書・一次資料」で原文を確認できます。",
-"Figures for past periods are as printed in that period's report. If a correction report was filed later, the original can be checked under \"Annual securities report and primary sources\" below.",
+"金額は億円に丸めているため、表から計算し直すと前期比や純利益率がわずかにずれる場合があります。過去の期はその期の報告書の印字値です。",
+"Amounts are rounded to ¥100M, so recomputing year-on-year change or net margin from the table may differ slightly. Past periods are as printed in that period's report.",
 )}</p>
 </DetailDisclosure>
 </section>
@@ -1262,6 +1416,7 @@ strong: i === fin.rows.length - 1,
 <h2 className={styles.sectionTitle}>{B("業界・競合比較", "Industry and peer comparison")}</h2>
 <span className={styles.sectionPeriod}>{B(`${data.peers.industryName}・掲載${data.peers.industryMembers}社`, `${data.peers.industryNameEn}, ${data.peers.industryMembers} listed companies`)}</span>
 </div>
+{peersNote && <p className="mb-3 text-sm text-muted-foreground">{B(peersNote.ja, peersNote.en)}</p>}
 <StackedRows
 className="mt-4"
 rows={data.peers.rows.map((row) => ({
@@ -1315,16 +1470,12 @@ row.name
 )}
 <DetailDisclosure id="detail-peers-detail" label={B("比較の前提を詳しく見る", "Basis of this comparison")} labelText="比較の前提を詳しく見る">
 <p>{B(
-`並べている会社は、${data.peers.industryName}の掲載企業${data.peers.industryMembers}社の中から、最新期の売上高が当社に近い会社を機械的に選んだものです。当社が競合として挙げた会社や、事業内容が似ている会社を選んだものではありません。`,
-`The companies listed are chosen mechanically from the ${data.peers.industryMembers} listed companies in ${data.peers.industryNameEn} by closeness of latest revenue to this company. They are not companies this company names as competitors, nor chosen for similar business.`,
+`並べた会社は${data.peers.industryName}${data.peers.industryMembers}社から売上高の近さだけで選んだもので、当社が挙げた競合や事業の似た会社ではありません。`,
+`The companies are chosen from the ${data.peers.industryMembers} in ${data.peers.industryNameEn} by closeness of revenue alone; they are not competitors this company names, nor chosen for similar business.`,
 )}</p>
 <p>{B(
-"売上高は各社の最新期の印字値で、会社によって対象期（決算の時期）が異なります。表の「対象期」の列で、各社の数値がどの期のものかを確認できます。純利益率は純利益÷売上高の計算値で、計算式は全社でそろえています。平均年間給与は各社の提出会社単体の印字値です。",
-"Revenue is each company's latest printed figure, and periods (fiscal year ends) differ between companies; the Period column shows which period each figure belongs to. Net margin is net income ÷ revenue, computed with the same formula for all. Average annual salary is each filing company's printed figure.",
-)}</p>
-<p>{B(
-"この表は、単位と計算式をそろえて数値を並べたもので、会社の優劣や将来の見通しを示すものではありません。事業の内訳が異なる会社同士では、同じ指標でも意味合いが変わる場合があります。各社の詳しい数値は、会社名からその会社のページで確認できます。",
-"This table aligns units and formulas and places figures side by side; it does not show superiority or future outlook. Between companies with different business mixes, the same indicator can mean different things. Each company's figures in detail are on its own page, via its name.",
+"対象期は会社ごとに異なります（「対象期」の列）。事業の内訳が異なる会社同士では、同じ指標でも意味合いが変わる場合があります。",
+"Periods differ between companies (see the Period column). Between companies with different business mixes, the same indicator can mean different things.",
 )}</p>
 </DetailDisclosure>
 </section>
@@ -1337,6 +1488,7 @@ row.name
 <h2 className={styles.sectionTitle}>{B("企業間ネットワーク", "Company network")}</h2>
 <span className={styles.sectionPeriod}>{B(`関係${data.network.items.length}件`, `${data.network.items.length} relationships`)}</span>
 </div>
+{networkNote && <p className="mb-3 text-sm text-muted-foreground">{B(networkNote.ja, networkNote.en)}</p>}
 <NetworkDiagram name={data.name} items={data.network.items} />
 <div className={styles.networkList}>
 {data.network.items.slice(0, 24).map((item, i) => (
@@ -1375,16 +1527,12 @@ className={styles.photoFill}
 )}
 <DetailDisclosure id="detail-network-detail" label={B("関係の説明を詳しく見る", "About these relationships")} labelText="関係の説明を詳しく見る">
 <p>{B(
-"ここに並ぶのは、有価証券報告書に書かれた関係だけです。取引の金額や割合は報告書に書かれていないため、関係の大きさや重要さは示していません。一覧の並び順も、関係の強さの順ではありません。",
-"Only relationships stated in annual securities reports are listed. Transaction amounts and shares are not in the reports, so the size or importance of a relationship is not shown. The order of the list is not an order of strength either.",
+"「取引先」は仕入先・顧客・取引関係、「関連企業」は親会社・子会社・関連会社・その他の関係会社・大株主、「同業他社」は同じ業界・競合、どれにも当たらない関係は「その他のつながり」です。一覧の順は関係の強さの順ではありません。",
+"\"Trading partners\" are suppliers, customers and business partners; \"Related companies\" are parents, subsidiaries, affiliates, other affiliated companies and major shareholders; \"Same industry\" are same-industry and competitor relationships; anything else is \"Other connections\". The list order is not an order of strength.",
 )}</p>
 <p>{B(
-"図の区分は、登録された関係の種類からの機械的な振り分けです。「取引先」は仕入先・顧客・取引関係、「関連企業」は親会社・子会社・関連会社・その他の関係会社・大株主、「同業他社」は同じ業界・競合に当たる関係です。技術のつながりや似たビジネスモデルのようにこの3区分に当てはまらない関係は、無理に振り分けず「その他のつながり」としています。",
-"Diagram groups are a mechanical mapping from the registered relationship kinds: \"Trading partners\" are suppliers, customers and business partners; \"Related companies\" are parents, subsidiaries, affiliates, other affiliated companies and major shareholders; \"Same industry\" are same-industry and competitor relationships. Kinds that fit none of the three, such as technology links or similar business models, stay \"Other connections\" rather than being forced in.",
-)}</p>
-<p>{B(
-"「ほかの会社の項目に記載」と付いた関係は、当社の報告書ではなく、相手の会社の有価証券報告書に書かれた関係です。各項目の説明文は、報告書の記載をもとにした概要です。サムネイル写真は相手の会社の業界のイメージで、その会社の施設・製品ではありません。",
-"Relationships marked \"Listed in another company's entry\" come from the other company's annual securities report, not this company's. Each description summarises what the report states. Thumbnail photographs are images of the other company's industry, not its facilities or products.",
+"「ほかの会社の項目に記載」は、当社ではなく相手の会社の有価証券報告書に書かれた関係です。",
+"\"Listed in another company's entry\" means the relationship is stated in the other company's annual securities report, not this company's.",
 )}</p>
 </DetailDisclosure>
 </section>
@@ -1416,23 +1564,15 @@ className={styles.photoFill}
 )}
 <DetailDisclosure id="detail-filings-detail" label={B("出典・対象期の詳細を見る", "Sources and periods in detail")} labelText="出典・対象期の詳細を見る">
 <p>{B(
-"このページの数値は、すべて有価証券報告書などの一次資料に印字された値か、印字値同士の計算値（構成比・前期比・利益率など、式を併記したもの）です。出典資料名はページ最下部の「注釈・出典」にまとめて、対象期は各セクション見出しの右に表示しています。",
-"Every figure on this page is either printed in a primary source such as the annual securities report, or computed from printed figures (share, year-on-year change, margins, with formulas stated). Source document names are collected in \"Notes and sources\" at the very bottom, and periods are shown at the right of each section heading.",
-)}</p>
-<p>{B(
-"「直近の開示」は、EDINET（金融庁の開示システム）に提出された書類を、提出日と書類名（提出時の表示のまま）で並べたものです。書類名を選ぶとEDINETの原文PDFが開きます。訂正報告書が出ている場合は、訂正の書類も同じ一覧に並びます。",
-"\"Recent filings\" lists documents filed on EDINET (the Financial Services Agency disclosure system) by filing date and title as filed. Selecting a title opens the original PDF on EDINET. Correction reports, where filed, appear in the same list.",
+"訂正報告書が出ている場合は、訂正の書類も同じ一覧に並びます。",
+"Correction reports, where filed, appear in the same list.",
 )}</p>
 {data.filings.sources.length > 0 && (
 <p>{B(
-"下に並ぶ資料の一覧は、このページの数値のもとになった出典資料です。数値の根拠を確かめる場合は、対象期の合う資料の原文で、該当する項目（「従業員の状況」「主要な経営指標等の推移」セグメント注記など）を確認できます。",
-"The documents listed below are the sources behind this page's figures. To check a figure, look at the relevant item (\"Employees\", \"Key financial indicators\", the segment note and so on) in the original document for the matching period.",
+`数値を確かめる場合は、上の${data.filings.sources.length}件の資料のうち対象期の合う原文で「従業員の状況」「主要な経営指標等の推移」セグメント注記などを確認できます。`,
+`To check a figure, see "Employees", "Key financial indicators", the segment note and so on in whichever of the ${data.filings.sources.length} documents above matches the period.`,
 )}</p>
 )}
-<p>{B(
-"資料に印字されていない数値は、推測や外部の推計で補わず、このページには表示しません。写真は業界のイメージ写真で、その旨はページ最下部の「注釈・出典」にまとめています。",
-"Figures not printed in the sources are not estimated or filled in from outside; they are not shown. Photographs are industry images, noted in \"Notes and sources\" at the very bottom.",
-)}</p>
 </DetailDisclosure>
 </section>
 )}
