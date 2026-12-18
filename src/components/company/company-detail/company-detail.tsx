@@ -101,7 +101,7 @@ const NETWORK_GROUP_EN: Record<(typeof NETWORK_GROUPS)[number], string> = {
 };
 
 /*
-* JCE-309 + next stage (decisions number assigned at merge): company-specific
+* JCE-309 + JCE-315: company-specific
 * observations, one per section, in the same form as the segment observation
 * (JCE-303). Each sentence is derived mechanically from figures already
 * printed on the page; a part whose figures are missing is left out whole.
