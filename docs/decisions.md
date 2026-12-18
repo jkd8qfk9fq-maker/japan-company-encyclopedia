@@ -4434,3 +4434,16 @@ JCE-267 で再開した robots.txt 修正後の公式サイト再巡回（公式
 2. **focus/hoverでも両バーが同時に出る**（`html:has(...)`）。
 
 **やらないこと**: 学習β計測条件・価格・無料／有料境界の変更。データの削除・上書き。
+## JCE-306 — 2026-12-17: 未反映のワークフロー差分の最終形（deploy-slices恒久形、JCE-106、JCE-121）
+
+**背景（実測）**: GitHubコネクタは `.github/workflows/` への書き込みを403で拒否するため、ワークフローの差分（deploy-slices.mjsへの置換＝JCE-287/301/302の恒久形、JCE-106の訂正自動適用と明細の追随、JCE-121の経済指標ジョブ）が未反映のまま溜まっていた。2026-12-17にはデプロイが60分上限でshardに到達せず、ルートが欠けた企業がNOT FOUNDになった（JCE-301/302）。
+
+**決めること**:
+1. **deploy-static.ymlのデプロイステップを `node scripts/deploy-slices.mjs` の1行にする**（CLOUDFLARE_API_TOKEN／CLOUDFLARE_ACCOUNT_IDは維持）。timeout-minutesは60→90とし、上限到達の余裕を取る。
+2. **deploy-slices.mjsはmain先行＋shard並行にする**。mainのルート解放→捕捉付きwrangler deploy（失敗時は伏せ字済みの出力末尾25行を注釈）→全shardのルート解放を先に済ませ→全shardを並行デプロイし、各失敗を注釈、1件でも失敗なら全体を失敗とする。JCE-302の並行デプロイをrelease-shard-routes内の暫定形から恒久形へ引き継ぐ（release-shard-routesはJCE_SKIP_RELEASE_DEPLOY=1で呼ぶ）。
+3. **refresh-financials.ymlにdocs/jce-106-workflow-addition.mdとdocs/jce-121-workflow-addition.mdのスニペットをそのまま適用する**。proposeジョブに明細の追随と訂正の自動適用（amendapply）、indicatorsジョブとrefresh_indicators入力。indicatorsはgithub.tokenのみを使い、自動マージの対象にしない。
+4. **tests/refresh-workflow.test.tsを実態に合わせる**。単体のapply-amendment.mjsは引き続き禁止し、自動適用（apply-amendments-auto.mjs）はproposeの検証前に限る。既存の安全装置の断言は弱めない。
+
+**やらないこと**: AUTO_MERGE_FINANCIALSの有効化（運営者判断のまま）。学習β計測条件・価格・無料有料境界の変更。データの削除・上書き。
+
+**反映方法**: ワークフローファイルは運営者がGitHub Web UIで貼る（このブランチの差分が最終形）。貼るまでは未反映であり、release-shard-routes内の暫定形が本番を守る。
