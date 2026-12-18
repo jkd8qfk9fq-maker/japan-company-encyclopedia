@@ -275,20 +275,27 @@ export function CompareTool() {
           </div>
           {/* Apple-style comparison (operator direction 2026-12-06): company columns stay pinned at the top,
               each figure is one centred section with the value large and a bar under it, so the eye compares
-              across a row instead of reading a table. */}
+              across a row instead of reading a table.
+              data-compare-header: its sticky offset follows the site header (globals.css, JCE-308) — under the
+              bar while it shows, at the very top while it is hidden — so no figure peeks above or is cut below.
+              -mx/px: the background, shadow and rule span the whole card so figures scrolling under it are hidden
+              edge to edge, while the matching padding keeps the columns over the figure columns below. */}
           <div
-            className="sticky top-16 z-10 grid gap-3 border-b border-border bg-card py-4"
+            data-compare-header
+            className="sticky z-10 -mx-4 grid gap-3 border-b border-border bg-card px-4 py-4 md:-mx-8 md:px-8"
             style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
           >
             {shown.map((r) => (
-              <div key={r.id} className="text-center">
+              <div key={r.id} className="min-w-0 text-center">
                 <Link href={`/companies/${r.id}`} className="text-base font-bold underline-offset-2 hover:underline md:text-lg">
                   {r.name}
                 </Link>
-                <span className="mt-0.5 block text-xs break-keep text-muted-foreground">
-                  <span className="block sm:inline">{r.industry ?? "—"}</span>
-                  <span className="hidden sm:inline">・</span>
-                  <span className="block sm:inline">{r.fiscalYear ?? "決算期なし"}</span>
+                {/* One line where it fits (JCE-308); a long industry wraps whole before the period rather than
+                    widening the page, and only an industry wider than the column is cut with an ellipsis. */}
+                <span className="mt-0.5 block text-[11px] leading-tight tracking-tight text-muted-foreground sm:text-xs sm:tracking-normal">
+                  <span className="inline-block max-w-full truncate align-bottom">{r.industry ?? "—"}</span>
+                  ・
+                  <span className="inline-block whitespace-nowrap">{r.fiscalYear ?? "決算期なし"}</span>
                 </span>
               </div>
             ))}
