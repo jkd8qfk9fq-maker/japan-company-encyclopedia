@@ -1,6 +1,7 @@
 import { RELATIONSHIP_LABEL } from "./related-companies";
 import { quarterlyTrend, type QuarterlyTrend } from "@/lib/quarterly";
 import { segmentShares } from "@/lib/strategy";
+import { basisChangeShortNotes } from "@/lib/financial-history";
 import { formatYenAxis } from "@/lib/utils/format";
 import type { Company, FinancialRecord, RelationshipKind } from "@/types/company";
 import { T } from "@/components/i18n/t";
@@ -8,7 +9,7 @@ import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 
 /**
- * The company's first-view dashboard (2026-11-23 redesign, after the operator's mockup): the five years as one small
+ * The company's first-view dashboard (2026-11-23 redesign, after the operator's mockup): the registered years as one small
  * chart, what the revenue is made of, and the first tie — the three things a reader asks after "how big".
  * Dense, not cluttered: each block is a summary that links to the section holding the detail and its sources.
  * Only printed figures and their direct arithmetic; a block with no data is not drawn (JCE-026).
@@ -19,11 +20,16 @@ const byPeriod = (records: FinancialRecord[]) => [...records].sort((a, b) => a.p
 /** Ties worth a first look, in this order: who owns it, who it sells to and buys from, then the rest. */
 const TIE_ORDER: RelationshipKind[] = ["parent", "major-shareholder", "customer", "supplier", "business-partner", "subsidiary", "affiliate", "other-affiliated-company", "technology", "competitor", "same-industry", "same-business-model"];
 
+/** 「2022年3月期」→「22/3」: up to ten bars share 320 units, so the label carries only what tells the years apart. */
+const shortYear = (fiscalYear: string) => fiscalYear.replace(/^\d{2}(\d{2})年(\d+)月期$/, "$1/$2");
+
 function TrendChart({ records }: { records: FinancialRecord[] }) {
-  const years = byPeriod(records)
-    .filter((r) => r.revenue !== null)
-    .slice(-5);
+  // Every registered year, not the latest five (JCE-316); the 5期 figures elsewhere still read `recentFinancials`.
+  const years = byPeriod(records).filter((r) => r.revenue !== null);
   if (years.length < 2) return null;
+  // Read on the years drawn, so a divider always falls between two bars; the full wording is in the long history.
+  const changeNotes = basisChangeShortNotes(years);
+  const changeAt = new Set(changeNotes.map((n) => n.periodEnd));
   const W = 320;
   const H = 128;
   const left = 4;
@@ -72,10 +78,15 @@ function TrendChart({ records }: { records: FinancialRecord[] }) {
           <g key={y.periodEnd}>
             <rect x={x(i) - barW / 2} y={yBar(y.revenue!)} width={barW} height={top + plotH - yBar(y.revenue!)} rx={2} fill="var(--chart-revenue)" />
             <text x={x(i)} y={H - 6} textAnchor="middle" className="figures fill-muted-foreground text-[9px]">
-              {y.fiscalYear.replace(/年(\d+)月期/, "/$1")}
+              {shortYear(y.fiscalYear)}
             </text>
           </g>
         ))}
+        {years.map((y, i) =>
+          changeAt.has(y.periodEnd) ? (
+            <line key={`basis-${y.periodEnd}`} x1={left + slot * i} x2={left + slot * i} y1={top - 6} y2={top + plotH} stroke="currentColor" strokeOpacity={0.5} strokeDasharray="3 3" />
+          ) : null,
+        )}
         {points.length > 1 && <polyline points={points.join(" ")} fill="none" stroke="var(--chart-net-income)" strokeWidth={2} />}
         {years.map((y, i) =>
           y.netIncome === null ? null : (
@@ -83,6 +94,17 @@ function TrendChart({ records }: { records: FinancialRecord[] }) {
           ),
         )}
       </svg>
+      {changeNotes.length > 0 && (
+        <p className="mt-0.5 text-[0.625rem] text-muted-foreground">
+          {changeNotes.map((n, i) => (
+            <span key={`${n.periodEnd}-${i}`} className="mr-2 inline-block">
+              <span aria-hidden>┊ </span>
+              <span data-l="ja">{n.ja}</span>
+              <span data-l="en">{n.en}</span>
+            </span>
+          ))}
+        </p>
+      )}
     </figure>
   );
 }
@@ -223,7 +245,7 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
         <a href="#financials" className="block rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40">
           <p className="seal-mark text-[0.8125rem] font-semibold"><T m={{ ja: "業績の推移（連結）", en: "Performance trends (consolidated)" }} /></p>
           <div className="mt-1.5">
-            {trend ? <QuarterlyTrendChart trend={trend} /> : <TrendChart records={[...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-5)} />}
+            {trend ? <QuarterlyTrendChart trend={trend} /> : <TrendChart records={company.financials} />}
           </div>
         </a>
       )}

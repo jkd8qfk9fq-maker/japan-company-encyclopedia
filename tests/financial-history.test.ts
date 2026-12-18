@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  basisChangeShortNotes,
   basisChanges,
   comparableYears,
   hasLongHistory,
@@ -91,6 +92,29 @@ describe("basis changes", () => {
     const b = rec(2025, { revenueBasis: "含まない" });
     expect(comparableYears(a, b, true)).toBe(false);
     expect(comparableYears(a, b, false)).toBe(true);
+  });
+});
+
+describe("short basis-change notes for the 業績の推移 chart (JCE-316)", () => {
+  it("gives one ja/en pair per kind of change, at the year it first shows", () => {
+    const notes = basisChangeShortNotes(tenYears);
+    expect(notes).toEqual([
+      { periodEnd: "2022-03-31", ja: "2022年3月期から国際会計基準（IFRS）", en: "IFRS from FY ended Mar 2022" },
+      { periodEnd: "2022-03-31", ja: "2022年3月期から連結", en: "Consolidated from FY ended Mar 2022" },
+    ]);
+  });
+
+  it("names a revenue-scope change and a move to 個別 on their own", () => {
+    expect(basisChangeShortNotes([rec(2024, { revenueBasis: "含む" }), rec(2025, { revenueBasis: "含まない" })])).toEqual([
+      { periodEnd: "2025-03-31", ja: "2025年3月期から売上の集計範囲が変更", en: "Revenue scope changed from FY ended Mar 2025" },
+    ]);
+    expect(basisChangeShortNotes([rec(2024), rec(2025, { consolidated: false })])).toEqual([
+      { periodEnd: "2025-03-31", ja: "2025年3月期から個別", en: "Non-consolidated from FY ended Mar 2025" },
+    ]);
+  });
+
+  it("is empty for one unbroken series", () => {
+    expect(basisChangeShortNotes([rec(2024), rec(2025), rec(2026)])).toEqual([]);
   });
 });
 
