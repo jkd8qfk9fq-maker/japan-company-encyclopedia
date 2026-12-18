@@ -12,7 +12,7 @@
  * Everything is cached under the scratchpad directory: re-runs cost no requests.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 /**
@@ -276,13 +276,21 @@ export async function ensureIndexCache(from, to, { waitForFinalMs = 0, pollMs = 
     }
   };
 
-  for (const date of todo) {
+  const take = async (/** @type {string} */ date) => {
     // A missing or refused key fails every day the same way: say so for the rest without asking again,
     // instead of sending EDINET a hundred more requests it will refuse.
     const keyProblem = [...reasons.values()].find((r) => r.kind === "key-missing" || r.kind === "key-rejected");
     if (keyProblem) reasons.set(date, { ...keyProblem, date });
     else await attempt(date);
-  }
+  };
+  // The first day alone, so a bad key is found with one request; then two at a time (never more — throttle
+  // still spaces every request, and a 429 is left to fetchWithRetry's backoff).
+  if (todo.length > 0) await take(todo[0]);
+  let next = 1;
+  const worker = async () => {
+    while (next < todo.length) await take(todo[next++]);
+  };
+  await Promise.all([worker(), worker()]);
 
   // Wait for what waiting can fix, and only that.
   const maxPolls = pollMs > 0 ? Math.floor(waitForFinalMs / pollMs) : 0;
@@ -340,29 +348,122 @@ function* eachDate(from, to) {
  */
 export async function findAnnualReports(code4, from, to) {
   const secCode = `${code4}0`;
+  const derived = loadAnnualIndex();
   const found = [];
+  const dir = indexDir();
+  let changed = false;
   for (const date of eachDate(from, to)) {
+    const file = join(dir, `${date}.json`);
+    const known = derived.manifest[date];
+    const stat = known ? statOrNull(file) : null;
+    if (known && stat && stat.size === known.size && stat.mtimeMs === known.mtimeMs) {
+      for (const row of derived.bySecCode[secCode]?.[date] ?? []) found.push(annualReportRow(row));
+      continue;
+    }
     const day = await documentsOn(date);
     for (const row of day.results ?? []) {
       if (row.secCode !== secCode) continue;
       if (row.docTypeCode !== "120" && row.docTypeCode !== "130") continue;
-      found.push({
-        docID: row.docID,
-        // The original a 訂正 amends. Present on every 130 row EDINET serves, and the
-        // only exact link between the two — the title names the period, not the filing.
-        parentDocID: row.parentDocID ?? null,
-        docTypeCode: row.docTypeCode,
-        filerName: row.filerName,
-        secCode: row.secCode,
-        edinetCode: row.edinetCode,
-        periodStart: row.periodStart,
-        periodEnd: row.periodEnd,
-        submitDateTime: row.submitDateTime,
-        docDescription: row.docDescription,
-      });
+      found.push(annualReportRow(row));
     }
+    // Only a day documentsOn would itself trust from the cache goes into the derived index: a future day (answered
+    // with an empty list) or a not-final one is read directly every time, so a half-filled answer is never fixed in place.
+    if (date > jstToday() || indexProblem(day, date)) {
+      if (known) changed = forgetAnnualDay(derived, date) || changed;
+      continue;
+    }
+    const after = statOrNull(file);
+    if (!after) continue;
+    forgetAnnualDay(derived, date);
+    derived.manifest[date] = { size: after.size, mtimeMs: after.mtimeMs };
+    for (const row of day.results ?? []) {
+      if (!row.secCode || (row.docTypeCode !== "120" && row.docTypeCode !== "130")) continue;
+      ((derived.bySecCode[row.secCode] ??= {})[date] ??= []).push(annualReportRow(row));
+    }
+    changed = true;
   }
+  if (changed) saveAnnualIndex(derived);
   return found.sort((a, b) => b.submitDateTime.localeCompare(a.submitDateTime));
+}
+
+/** The fields findAnnualReports returns for one 120/130 row — the one shape both the derived index and a direct read use. */
+function annualReportRow(row) {
+  return {
+    docID: row.docID,
+    // The original a 訂正 amends. Present on every 130 row EDINET serves, and the
+    // only exact link between the two — the title names the period, not the filing.
+    parentDocID: row.parentDocID ?? null,
+    docTypeCode: row.docTypeCode,
+    filerName: row.filerName,
+    secCode: row.secCode,
+    edinetCode: row.edinetCode,
+    periodStart: row.periodStart,
+    periodEnd: row.periodEnd,
+    submitDateTime: row.submitDateTime,
+    docDescription: row.docDescription,
+  };
+}
+
+/**
+ * The 120/130 rows of every final cached day, by secCode and day, with the size and mtime of the day file each
+ * was read from. Why: findAnnualReports used to read and parse every day file in its range (358MB over 2,299 days)
+ * for every company — 1.5s a year even fully cached. A day is re-read only when its file changes or is new. The
+ * name does not end in .json because other scripts read every *.json in this directory as a day index. (JCE-312)
+ */
+const ANNUAL_INDEX_VERSION = 1;
+const annualIndexFile = () => join(indexDir(), "annual-reports-by-sec-code.cache");
+/** @type {{ path: string, size: number, mtimeMs: number, data: any } | null} */
+let annualIndexMemo = null;
+
+function statOrNull(file) {
+  try {
+    return statSync(file);
+  } catch {
+    return null;
+  }
+}
+
+function emptyAnnualIndex() {
+  return { version: ANNUAL_INDEX_VERSION, manifest: {}, bySecCode: {} };
+}
+
+function loadAnnualIndex() {
+  const path = annualIndexFile();
+  const stat = statOrNull(path);
+  if (!stat) return emptyAnnualIndex();
+  if (annualIndexMemo && annualIndexMemo.path === path && annualIndexMemo.size === stat.size && annualIndexMemo.mtimeMs === stat.mtimeMs) return annualIndexMemo.data;
+  let data;
+  try {
+    data = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    data = null;
+  }
+  // Anything unexpected is thrown away rather than repaired: every day it held is simply read again from its file.
+  const valid =
+    data?.version === ANNUAL_INDEX_VERSION &&
+    data.manifest && typeof data.manifest === "object" && !Array.isArray(data.manifest) &&
+    data.bySecCode && typeof data.bySecCode === "object" && !Array.isArray(data.bySecCode) &&
+    Object.values(data.manifest).every((m) => Number.isFinite(m?.size) && Number.isFinite(m?.mtimeMs)) &&
+    Object.values(data.bySecCode).every((days) => days && typeof days === "object" && Object.values(days).every(Array.isArray));
+  if (!valid) return emptyAnnualIndex();
+  annualIndexMemo = { path, size: stat.size, mtimeMs: stat.mtimeMs, data };
+  return data;
+}
+
+function forgetAnnualDay(derived, date) {
+  if (!(date in derived.manifest)) return false;
+  delete derived.manifest[date];
+  for (const days of Object.values(derived.bySecCode)) delete days[date];
+  return true;
+}
+
+function saveAnnualIndex(derived) {
+  const path = annualIndexFile();
+  const temp = `${path}.tmp-${process.pid}`;
+  writeFileSync(temp, JSON.stringify(derived));
+  renameSync(temp, path);
+  const stat = statOrNull(path);
+  annualIndexMemo = stat ? { path, size: stat.size, mtimeMs: stat.mtimeMs, data: derived } : null;
 }
 
 /** Download one document. type 1 = XBRL zip, 2 = PDF, 5 = CSV (XBRL-to-CSV) zip. Cached. */

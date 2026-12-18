@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { auditIndexCache, classifyIndexFailure, documentsOn, ensureIndexCache, indexDir, indexProblem, scrubSecrets } from "../scripts/research/edinet.mjs";
+import { auditIndexCache, classifyIndexFailure, documentsOn, ensureIndexCache, findAnnualReports, indexDir, indexProblem, scrubSecrets } from "../scripts/research/edinet.mjs";
 import { checkConsistency } from "../scripts/pipeline/jobs.mjs";
 
 /**
@@ -308,6 +308,105 @@ describe("ensureIndexCache: waiting for a day that is not final yet, and saying 
     const text = JSON.stringify(result);
     expect(text).not.toContain(KEY);
     expect(result.reasons[0].detail).toContain("***");
+  });
+});
+
+describe("findAnnualReports: the per-secCode derived index", () => {
+  let cache: string;
+  const saved = { cache: process.env.RESEARCH_CACHE, key: process.env.EDINET_API_KEY, gap: process.env.EDINET_MIN_INTERVAL_MS };
+  const dir = () => join(cache, "index");
+  const file = (date: string) => join(dir(), `${date}.json`);
+  const derived = () => join(dir(), "annual-reports-by-sec-code.cache");
+  const report = (docID: string, secCode = "12340", docTypeCode = "120", submitDateTime = "2025-06-25 15:00") => ({
+    docID, secCode, docTypeCode, submitDateTime, filerName: "テスト株式会社", edinetCode: "E00001", periodStart: "2024-04-01", periodEnd: "2025-03-31", docDescription: "有価証券報告書",
+  });
+  const rows = [report("S100AAAA"), report("S100OTHR", "99990"), report("S100QQQQ", "12340", "140"), { ...report("S100CORR", "12340", "130", "2025-06-26 09:00"), parentDocID: "S100AAAA" }];
+  const noFetch = () => {
+    const mock = vi.fn(async () => {
+      throw new Error("must not fetch");
+    });
+    vi.stubGlobal("fetch", mock);
+    return mock;
+  };
+  beforeEach(async () => {
+    cache = await mkdtemp(join(tmpdir(), "edinet-annual-test-"));
+    await mkdir(dir(), { recursive: true });
+    process.env.RESEARCH_CACHE = cache;
+    process.env.EDINET_API_KEY = "test-key";
+    process.env.EDINET_MIN_INTERVAL_MS = "0";
+    await writeFile(file("2025-06-25"), JSON.stringify(day("2025-06-25", "2025-06-26 00:03", rows)));
+    await writeFile(file("2025-06-26"), JSON.stringify(day("2025-06-26", "2025-06-27 00:03", [])));
+  });
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    for (const [name, value] of [["RESEARCH_CACHE", saved.cache], ["EDINET_API_KEY", saved.key], ["EDINET_MIN_INTERVAL_MS", saved.gap]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(cache, { recursive: true, force: true });
+  });
+  // The expected answer, written out as the reader before the derived index produced it.
+  const expected = [
+    { docID: "S100CORR", parentDocID: "S100AAAA", docTypeCode: "130", filerName: "テスト株式会社", secCode: "12340", edinetCode: "E00001", periodStart: "2024-04-01", periodEnd: "2025-03-31", submitDateTime: "2025-06-26 09:00", docDescription: "有価証券報告書" },
+    { docID: "S100AAAA", parentDocID: null, docTypeCode: "120", filerName: "テスト株式会社", secCode: "12340", edinetCode: "E00001", periodStart: "2024-04-01", periodEnd: "2025-03-31", submitDateTime: "2025-06-25 15:00", docDescription: "有価証券報告書" },
+  ];
+
+  it("builds the derived index on the first call, answers exactly as before, and writes it atomically under a non-.json name", async () => {
+    noFetch();
+    expect(await findAnnualReports("1234", "2025-06-25", "2025-06-26")).toEqual(expected);
+    const stored = JSON.parse(readFileSync(derived(), "utf8"));
+    expect(Object.keys(stored.manifest).sort()).toEqual(["2025-06-25", "2025-06-26"]);
+    expect(Object.keys(stored.bySecCode).sort()).toEqual(["12340", "99990"]); // 120/130 rows only
+    expect((await readdir(dir())).filter((f) => f.includes(".tmp"))).toEqual([]);
+    expect((await readdir(dir())).filter((f) => f.endsWith(".json")).sort()).toEqual(["2025-06-25.json", "2025-06-26.json"]);
+    expect(await findAnnualReports("9999", "2025-06-25", "2025-06-26")).toEqual([expect.objectContaining({ docID: "S100OTHR" })]);
+  });
+
+  it("does not read a day file again while its size and mtime are unchanged", async () => {
+    noFetch();
+    // A whole-second mtime, so setting it again below restores it exactly (a Date carries no sub-millisecond part).
+    const pinned = new Date("2025-06-26T00:10:00Z");
+    await utimes(file("2025-06-25"), pinned, pinned);
+    await findAnnualReports("1234", "2025-06-25", "2025-06-26");
+    // Same length, same mtime, different content: only a re-read would see it.
+    const size = statSync(file("2025-06-25")).size;
+    await writeFile(file("2025-06-25"), readFileSync(file("2025-06-25"), "utf8").replace("S100AAAA", "S100ZZZZ"));
+    await utimes(file("2025-06-25"), pinned, pinned);
+    expect(statSync(file("2025-06-25")).size).toBe(size);
+    expect((await findAnnualReports("1234", "2025-06-25", "2025-06-26")).map((r) => r.docID)).toEqual(["S100CORR", "S100AAAA"]);
+  });
+
+  it("re-reads only a day whose file changed, and a day that is new", async () => {
+    noFetch();
+    await findAnnualReports("1234", "2025-06-25", "2025-06-26");
+    await writeFile(file("2025-06-25"), JSON.stringify(day("2025-06-25", "2025-06-26 00:03", [report("S100NEW1")])));
+    await utimes(file("2025-06-25"), new Date(), new Date(Date.now() + 5_000));
+    await writeFile(file("2025-06-27"), JSON.stringify(day("2025-06-27", "2025-06-28 00:03", [report("S100NEW2", "12340", "120", "2025-06-27 10:00")])));
+    expect((await findAnnualReports("1234", "2025-06-25", "2025-06-27")).map((r) => r.docID)).toEqual(["S100NEW2", "S100NEW1"]);
+    const stored = JSON.parse(readFileSync(derived(), "utf8"));
+    expect(Object.keys(stored.bySecCode["12340"]).sort()).toEqual(["2025-06-25", "2025-06-27"]);
+  });
+
+  it("never fixes a not-final day or a future day in place: they are read directly every time", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(day("2025-06-27", "2025-06-27 11:57", [report("S100EARL", "12340", "120", "2025-06-27 10:00")])), { status: 200 })));
+    expect((await findAnnualReports("1234", "2025-06-25", "2025-06-27")).map((r) => r.docID)).toEqual(["S100EARL", "S100CORR", "S100AAAA"]);
+    expect(existsSync(file("2025-06-27"))).toBe(false);
+    expect(await findAnnualReports("1234", "2099-01-01", "2099-01-02")).toEqual([]);
+    const stored = JSON.parse(readFileSync(derived(), "utf8"));
+    expect(stored.manifest).not.toHaveProperty("2025-06-27");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(day("2025-06-27", "2025-06-28 00:03", [report("S100EARL", "12340", "120", "2025-06-27 10:00"), report("S100LATE", "12340", "120", "2025-06-27 18:00")])), { status: 200 })));
+    expect((await findAnnualReports("1234", "2025-06-27", "2025-06-27")).map((r) => r.docID)).toEqual(["S100LATE", "S100EARL"]);
+    expect(JSON.parse(readFileSync(derived(), "utf8")).manifest).toHaveProperty("2025-06-27");
+  });
+
+  it("throws away a corrupt derived index and rebuilds it from the day files", async () => {
+    noFetch();
+    await findAnnualReports("1234", "2025-06-25", "2025-06-26");
+    await writeFile(derived(), "{ truncated");
+    expect(await findAnnualReports("1234", "2025-06-25", "2025-06-26")).toEqual(expected);
+    expect(JSON.parse(readFileSync(derived(), "utf8")).manifest).toHaveProperty("2025-06-25");
+    await writeFile(derived(), JSON.stringify({ version: 1, manifest: { "2025-06-25": { size: "x" } }, bySecCode: {} }));
+    expect(await findAnnualReports("1234", "2025-06-25", "2025-06-26")).toEqual(expected);
   });
 });
 
