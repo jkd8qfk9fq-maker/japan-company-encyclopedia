@@ -181,7 +181,7 @@ export function AccountPanel() {
           {deleteState === "confirm" || deleteState === "deleting" ? (
             <div>
               <p className="max-w-2xl text-sm leading-6">
-                <T m={{ ja: "登録を削除すると、アカウントと、フォローした企業・図鑑・学習の控え、登録した購入コードの結びつきが消えます。有料プランの申し込み記録は残ります。元に戻せません。", en: "Deleting the registration removes the account, its followed companies, collection and learning records, and the purchase-code binding. The paid-plan subscription record remains. This cannot be undone." }} />
+                <T m={{ ja: "登録を削除すると、アカウントと、プロフィール・同意の記録、フォローした企業・図鑑・学習の控え、登録した購入コードの結びつきが消えます。有料プランの申し込み記録は残ります。元に戻せません。", en: "Deleting the registration removes the account, its followed companies, collection and learning records, and the purchase-code binding. The paid-plan subscription record remains. This cannot be undone." }} />
               </p>
               <p className="mt-3 flex flex-wrap gap-2">
                 <button
@@ -298,6 +298,12 @@ export function AccountPanel() {
               <T m={{ ja: "に同意して、無料登録・ログインする", en: " — I agree and register / sign in for free" }} />
             </span>
           </label>
+          <p className="w-full text-xs leading-5 text-muted-foreground">
+            <T m={{ ja: "上の同意は①登録・ログインに必要な利用のみです（必須）。②プロフィールの保存と集計、③他企業への共有は任意で、初期状態は未同意です。同意しなくても登録・閲覧はでき、登録後にアカウント画面で選べます。メールアドレスと氏名を他企業に共有することはありません。", en: "The consent above is only 1. registration and sign-in (required). 2. profile storage and aggregation and 3. sharing with other companies are optional and start ungranted; you can register and read without them and choose later on this page. Your e-mail address and name are never shared with other companies." }} />{" "}
+            <Link href="/register/benefits" className="underline underline-offset-4">
+              <T m={{ ja: "登録すると何が見れるか・同意の詳細", en: "What registration opens, and consent details" }} />
+            </Link>
+          </p>
           <button
             type="submit"
             disabled={!EMAIL_PATTERN.test(email.trim()) || !consent || loginStatus === "sending"}

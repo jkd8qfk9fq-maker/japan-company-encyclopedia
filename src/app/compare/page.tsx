@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { preload } from "react-dom";
 import { CompareTool } from "@/components/compare/compare-tool";
 import { L } from "@/components/i18n/label";
+import { RegistrationGate } from "@/components/company/registration-gate";
 
 export const metadata: Metadata = {
   title: "企業を見比べる",
@@ -36,7 +37,9 @@ export default function ComparePage() {
         ))}
       </p>
       <div className="mt-8">
-        <CompareTool />
+        <RegistrationGate title="企業を見比べる">
+          <CompareTool />
+        </RegistrationGate>
       </div>
     </div>
   );

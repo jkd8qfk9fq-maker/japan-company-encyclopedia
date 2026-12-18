@@ -397,3 +397,25 @@ export function usePlan(): StoredPlan | null {
 
   return resolvePlan(stored, account);
 }
+
+/**
+ * Whether this account has completed the free registration (the 無料登録 gate): a signed-in address is the
+ * whole condition. Kept pure for tests, like `analysisEntitled`.
+ */
+export function registrationEntitled(account: AccountState | null): boolean {
+  return !!account?.email;
+}
+
+/** The registration gate's judge: false on the server and before the first account answer, so the static page is the gated one. */
+export function useRegistration(): boolean {
+  const account = useLocalStore(accountStore);
+
+  useEffect(() => {
+    const now = Date.now();
+    if (!account || now - account.checkedAt > ACCOUNT_REASK_MS || (account.plan && now >= account.plan.checkAfter)) {
+      void refreshAccount();
+    }
+  }, [account]);
+
+  return registrationEntitled(account);
+}

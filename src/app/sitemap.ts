@@ -58,6 +58,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/terms/") },
     { url: url("/about/") },
     { url: url("/premium/") },
+    { url: url("/register/benefits/") },
     { url: url("/privacy/") },
     // JCE-232: figures-only pages (JCE-211) carry no written sections, so they stay live and linked but
     // out of the sitemap and the search index, like the app shells above.

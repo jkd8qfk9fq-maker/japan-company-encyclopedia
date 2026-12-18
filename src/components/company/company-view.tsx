@@ -35,6 +35,7 @@ import { FinancialDeepDiveBlock, financialDeepDiveAnnotations } from "./financia
 import { IndustryComparisonBlock, industryComparisonAnnotations } from "./industry-comparison";
 import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-section";
 import { PremiumGate } from "./premium-gate";
+import { RegistrationGate } from "./registration-gate";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
@@ -394,10 +395,12 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           }
           tone="paper"
         >
+          <RegistrationGate title={<T m={{ ja: "事業の詳細", en: "Business in detail" }} />}>
           <BusinessStructure company={company} annotations="collected" businessDetail={businessDetail} />
           <div className="mt-14">
             <BusinessList businesses={company.businesses} sources={company.sources} annotations="collected" />
           </div>
+          </RegistrationGate>
         </CompanySection>
       )}
 
@@ -408,6 +411,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           title={<T m={{ ja: "モノとお金の流れ", en: "Flow of goods and money" }} />}
           lead={<T m={{ ja: "調達から事業、顧客までのモノの流れと、その逆に流れるお金を描いています。カードを選ぶと、つながりと詳しい説明が下に出ます。線の太さは取引の大きさを表しません（有価証券報告書に金額がないため）。", en: "Shows the flow of goods from procurement through the business to customers, and the money flowing in the opposite direction. Select a card to see its connections and a detailed explanation below. Line thickness does not indicate transaction size (the annual securities report gives no amounts)." }} />}
         >
+          <RegistrationGate title={<T m={{ ja: "モノとお金の流れ", en: "Flow of goods and money" }} />}>
           {/* JCE-094: the flow and the five steps to revenue were two sections saying the same thing twice
               (the third telling of the business, after the structure cards). One section now: the flow, then
               the steps under their own subhead, each keeping its own sources. */}
@@ -427,6 +431,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
               </div>
             </div>
           )}
+          </RegistrationGate>
         </CompanySection>
       )}
 
@@ -453,6 +458,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             trend; the yardsticks (比較の目安) fold into the industry comparison they belong with; the table
             and CSV were already folded inside FinancialSection (L3). The prediction panel moved out to its
             own 学ぶ section. */}
+          <RegistrationGate title={<T m={{ ja: "財務の詳細", en: "Financials in detail" }} />}>
         {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
         <FinancialSection company={company} annotations="collected" />
         {/* JCE-283: years older than the five-year table, as their own block.
@@ -489,6 +495,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         )}
         {/* JCE-126: the premium report's card that sat here (JCE-073) is removed — its entrance is now the
             band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
+
+          </RegistrationGate>
       </CompanySection>
 
       {company.history.length > 0 && (
@@ -567,6 +575,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                 )}
               </h2>
 
+              <RegistrationGate title={<T m={{ ja: "事業詳細（公式サイト）", en: "Business detail (official site)" }} />}>
               {businessDetail && (
                 <div id="business-detail-summary" className="mt-5">
                   <BusinessDetailBand
@@ -604,6 +613,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                   </div>
                 </div>
               )}
+              </RegistrationGate>
             </div>
           </div>
         </section>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AccountPanel } from "@/components/account/account-panel";
 import { LearningProgress } from "@/components/account/learning-progress";
 import { MyCollection } from "@/components/account/my-collection";
+import { ProfileConsents } from "@/components/account/profile-consents";
 
 export const metadata: Metadata = { title: "マイページ", robots: { index: false } };
 
@@ -24,6 +25,7 @@ export default function AccountPage() {
           <AccountPanel />
         </div>
       </section>
+      <ProfileConsents />
       <MyCollection />
       <LearningProgress />
     </div>
