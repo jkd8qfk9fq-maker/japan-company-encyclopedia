@@ -20,11 +20,14 @@
     // (client-navigation) request for the page URL with the full HTML, so tapping a company no longer
     // navigates. /companies/* therefore runs this Worker first again, as it did before JCE-169; the Worker
     // serves those paths through the ASSETS binding, which answers them without the redirect. Every other
-    // page stays on the assets layer. run_worker_first on "/*" billed every page view against the Free
+    // page stays on the assets layer. The company list itself (/companies/) is excluded again: it is a plain
+    // static page on the main Worker (about 6,900 requests in the week to 2026-12-18, the main Worker's
+    // largest single path), and the assets layer serves it directly like every other non-company page.
+    // run_worker_first on "/*" billed every page view against the Free
     // plan's 100,000 requests/day (about 68,000/day at rest, 117,526 on 2026-11-30); the /companies/* share
     // of that is the price of working navigation, recorded in JCE-170. The security headers reach
     // asset-served responses through the export's _headers file, which states the same values as the Worker.
-    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*"]
+    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*", "!/companies/"]
   },
   // Notifications for followed companies (JCE-059). The subscriptions (anonymous: push address, its keys, company ids)
   // live in D1; migrations/0001_push.sql. The VAPID key pair is set as Worker secrets (VAPID_PUBLIC_KEY,
