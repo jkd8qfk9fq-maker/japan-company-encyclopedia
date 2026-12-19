@@ -158,6 +158,11 @@ shards.forEach((shard, k) => {
   // not_found_handling: "404-page" needs a 404.html inside the slice itself.
   const notFound = join(root, "out-main", "404.html");
   if (existsSync(notFound)) cpSync(notFound, join(root, `out-shard-${k + 1}`, "404.html"));
+  // The security headers live in the export's _headers, which stays in out-main; a shard slice without
+  // its own copy would serve any asset-layer answer (the excluded /companies/ list never routes here,
+  // but 404s and future exclusions do) without them. Copy it beside the 404 page.
+  const headers = join(root, "out-main", "_headers");
+  if (existsSync(headers)) cpSync(headers, join(root, `out-shard-${k + 1}`, "_headers"));
 });
 
 // --- Generated wrangler configs: the main one is the real config with only the assets directory moved. ---
@@ -195,7 +200,7 @@ ${routes}
     // JCE-170 company pages run this Worker first again, because the assets layer's trailing-slash 307
     // and its full-HTML answer to RSC requests broke client navigation to company pages (JCE-169's
     // narrowing). The "$" payload paths and the share images match here as well.
-    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*"]
+    "run_worker_first": ["/api/*", "/sw.js", "/*$*", "/*opengraph-image", "/companies/*", "!/companies/"]
   }
 }
 `,
@@ -213,9 +218,9 @@ shards.forEach((shard, k) => {
 const mainFiles = countFiles(join(root, "out-main"));
 accounted += mainFiles;
 manifest.push({ name: "nihonkigyohyakka", config: "wrangler.generated.main.jsonc", files: mainFiles });
-const shardCopies = shardCount; // one extra 404.html copy per shard slice
+const shardCopies = shardCount * 2; // one extra 404.html and one _headers copy per shard slice
 if (accounted !== totalFiles + shardCopies) {
-  fail(`ファイル数の照合に失敗しました (slices ${accounted} != ./out ${totalFiles} + 404 copies ${shardCopies})。`);
+  fail(`ファイル数の照合に失敗しました (slices ${accounted} != ./out ${totalFiles} + shard copies ${shardCopies})。`);
 }
 for (const entry of manifest) {
   if (entry.files > HARD_LIMIT) {
