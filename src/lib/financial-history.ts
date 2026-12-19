@@ -1,3 +1,4 @@
+import { figureEn } from "@/lib/figure-en";
 import type { AccountingStandard, FinancialRecord } from "@/types/company";
 
 /**
@@ -76,6 +77,41 @@ export function basisChanges(records: FinancialRecord[]): BasisChange[] {
     if (notes.length > 0) changes.push({ fiscalYear: record.fiscalYear, periodEnd: record.periodEnd, notes });
   }
   return changes;
+}
+
+const STANDARD_NAME_EN: Record<AccountingStandard, string> = {
+  ifrs: "IFRS",
+  jgaap: "Japanese GAAP",
+  usgaap: "US GAAP",
+};
+
+export type BasisChangeShortNote = { periodEnd: string; ja: string; en: string };
+
+/**
+ * One short line per change for the 業績の推移 chart's divider (JCE-316), e.g. 「2021年12月期から国際会計基準（IFRS）」.
+ * Same three conditions as `basisChanges`; the full wording stays in the long history at the foot of the page.
+ */
+export function basisChangeShortNotes(records: FinancialRecord[]): BasisChangeShortNote[] {
+  const sorted = sortFinancials(records);
+  const out: BasisChangeShortNote[] = [];
+  for (let i = 1; i < sorted.length; i++) {
+    const before = sorted[i - 1]!;
+    const record = sorted[i]!;
+    const fy = record.fiscalYear;
+    const fyEn = figureEn(fy);
+    const push = (ja: string, en: string) => out.push({ periodEnd: record.periodEnd, ja, en });
+    if (before.accountingStandard !== record.accountingStandard) {
+      push(`${fy}から${STANDARD_NAME[record.accountingStandard]}`, `${STANDARD_NAME_EN[record.accountingStandard]} from ${fyEn}`);
+    }
+    if (consolidationLabel(before) !== consolidationLabel(record)) {
+      const consolidated = consolidationLabel(record) === "連結";
+      push(`${fy}から${consolidationLabel(record)}`, `${consolidated ? "Consolidated" : "Non-consolidated"} from ${fyEn}`);
+    }
+    if (before.revenueBasis !== record.revenueBasis) {
+      push(`${fy}から売上の集計範囲が変更`, `Revenue scope changed from ${fyEn}`);
+    }
+  }
+  return out;
 }
 
 /**
