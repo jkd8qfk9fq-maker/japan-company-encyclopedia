@@ -440,40 +440,30 @@ html:has(#discover-feed) {
 }
 
 /*
- * Top bars follow the scroll direction (operator instruction 2026-12-12):
- * scrolling down slides the site header and the page's sticky top bar
- * (section tabs, the company page's mode bar) out of the way so the reading
- * area grows; scrolling up brings them back, and the top of the page always
- * shows them. ScrollBars publishes the state as data-bars on <html>; without
- * JavaScript the attribute is absent and nothing is hidden. The bottom
- * navigation stays: it is the thumb-reachable way around on a phone.
- * Both bars move by the same distance (header height + top bar height, the
- * latter published by ScrollBars as --top-bar-height) over the same time, so
- * they stay joined and leave and return together.
+ * Top bars move 1:1 with the scroll (operator instruction 2026-12-19:
+ * 「バーが上に行くのが早すぎる。しっかりと連動して欲しい」): scrolling
+ * down hides exactly as many px of the site header and the page's sticky
+ * top bar (section tabs, the company page's mode bar) as the page moved,
+ * scrolling up brings the same amount back, and the top of the page always
+ * shows them. ScrollBars publishes the hidden amount as --bar-offset on
+ * <html>; without JavaScript the variable is absent and nothing is hidden.
+ * There is no transition while scrolling — the bars are glued to the
+ * scroll position. Both bars share the one offset, so they stay joined
+ * (JCE-305). The bottom navigation stays: it is the thumb-reachable way
+ * around on a phone.
  * Keyboard focus inside either bar reveals both, so a focused control is
- * never off-screen and the two never overlap; hovering the header on a
- * pointer device keeps both.
- * prefers-reduced-motion above collapses the slide to an instant switch.
+ * never off-screen; hovering the header on a pointer device keeps both.
  */
 [data-site-header],
 [data-top-bar] {
-  transition: transform 0.25s ease;
+  transform: translateY(calc(-1 * var(--bar-offset, 0px)));
 }
-html[data-bars="hidden"] [data-site-header],
-html[data-bars="hidden"] [data-top-bar] {
-  transform: translateY(
-    calc(-1 * (var(--header-height) + var(--top-bar-height, 0px)))
-  );
-}
-html[data-bars="hidden"]:has(
-    [data-site-header]:focus-within,
-    [data-top-bar]:focus-within
-  )
+html:has([data-site-header]:focus-within, [data-top-bar]:focus-within)
   :is([data-site-header], [data-top-bar]) {
   transform: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  html[data-bars="hidden"]:has([data-site-header]:hover)
+  html:has([data-site-header]:hover)
     :is([data-site-header], [data-top-bar]) {
     transform: none;
   }
@@ -486,30 +476,26 @@ html[data-bars="hidden"]:has(
 }
 
 /*
- * The compare page's pinned company names (JCE-308) ride with the site header:
- * right under it while it shows, at the very top while it is hidden, sliding
- * with the same 0.25s ease so no gap opens above the names and no figure is
- * half-cut below them. Whenever the header is back on screen while
- * data-bars="hidden" (focus or hover inside it), the names step back under it.
- * Added beside the bar rules rather than editing them; keyed to the header
- * itself, not to --top-bar-height (the compare page has no data-top-bar).
+ * The compare page's pinned company names (JCE-308) ride with the site
+ * header: their top is the header height minus however much of the header
+ * is currently hidden, so they follow the same 1:1 scroll offset and no
+ * gap opens above the names. Focus or hover revealing the header steps
+ * them back under it. Keyed to the header itself, not to --top-bar-height
+ * (the compare page has no data-top-bar, so --bar-offset tops out at the
+ * header height and the names reach the very top).
  */
 [data-compare-header] {
-  top: var(--header-height);
-  transition: top 0.25s ease;
+  top: calc(var(--header-height) - var(--bar-offset, 0px));
   box-shadow: 0 6px 12px -8px oklch(0.18 0.03 262 / 25%);
 }
 .dark [data-compare-header] {
   box-shadow: 0 6px 12px -8px oklch(0 0 0 / 60%);
 }
-html[data-bars="hidden"] [data-compare-header] {
-  top: 0;
-}
-html[data-bars="hidden"]:has([data-site-header]:focus-within) [data-compare-header] {
+html:has([data-site-header]:focus-within) [data-compare-header] {
   top: var(--header-height);
 }
 @media (hover: hover) and (pointer: fine) {
-  html[data-bars="hidden"]:has([data-site-header]:hover) [data-compare-header] {
+  html:has([data-site-header]:hover) [data-compare-header] {
     top: var(--header-height);
   }
 }

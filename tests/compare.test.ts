@@ -234,10 +234,17 @@ describe("the pinned company names (JCE-308)", () => {
     expect(header![1]).toContain("sticky");
     expect(header![1]).not.toMatch(/\btop-/);
   });
-  it("sit under the header while it shows and at the very top while it is hidden", () => {
+  it("ride with the header's 1:1 scroll offset (JCE-319)", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
-    expect(css).toMatch(/\[data-compare-header\]\s*\{[^}]*top:\s*var\(--header-height\)/);
-    expect(css).toMatch(/html\[data-bars="hidden"\] \[data-compare-header\]\s*\{\s*top:\s*0;/);
-    expect(css).toMatch(/html\[data-bars="hidden"\]:has\(\[data-site-header\]:focus-within\) \[data-compare-header\]\s*\{\s*top:\s*var\(--header-height\)/);
+    // Under the header while it shows, rising by exactly the hidden amount.
+    expect(css).toMatch(
+      /\[data-compare-header\]\s*\{[^}]*top:\s*calc\(var\(--header-height\) - var\(--bar-offset, 0px\)\)/,
+    );
+    // Focus revealing the header steps the names back under it.
+    expect(css).toMatch(
+      /html:has\(\[data-site-header\]:focus-within\) \[data-compare-header\]\s*\{\s*top:\s*var\(--header-height\)/,
+    );
+    // No timed slide: the bars are glued to the scroll position.
+    expect(css).not.toMatch(/data-bars/);
   });
 });
