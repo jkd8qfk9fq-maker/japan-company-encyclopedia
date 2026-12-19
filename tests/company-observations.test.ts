@@ -173,7 +173,7 @@ describe("company observations", () => {
 });
 
 describe("learn lesson bodies (next dedup stage)", () => {
-  it("carries four body paragraphs for the five JCE-299 lessons and the twelve expanded here", () => {
+  it("carries four body paragraphs for all 44 lessons (JCE-299, JCE-315, JCE-318)", () => {
     const expanded = [
       "pl-map", "consolidated-vs-parent", "flow-and-stock", "map-of-the-filing", "units-and-triangles",
       "what-they-sell", "how-big", "gross-vs-operating", "special-items-gap", "the-long-name",
@@ -184,8 +184,8 @@ describe("learn lesson bodies (next dedup stage)", () => {
     for (const id of expanded) {
       expect(byId.get(id)?.body.length, id).toBeGreaterThanOrEqual(4);
     }
-    // The remaining lessons keep their two-paragraph body until their turn.
+    // JCE-318 expanded the remaining 27, so no thin lessons remain.
     const thin = [...byId.values()].filter((l) => l.body.length < 4);
-    expect(thin).toHaveLength(44 - expanded.length);
+    expect(thin).toHaveLength(0);
   });
 });
