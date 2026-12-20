@@ -9,9 +9,9 @@
 # This workflow never touches EDINET (no key), writes nothing back to the repository, and has no schedule.
 name: pages
 
+# JCE-306 follow-up (2026-12-20): manual only. Rebuilding the same static export on every push
+# doubled runner time and queued behind the production deploy; production is deploy-static.yml.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
