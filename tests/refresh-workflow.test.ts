@@ -100,16 +100,42 @@ describe("refresh-financials workflow", () => {
     const audit = "node scripts/pipeline/amendment-audit.mjs --refresh --from-entries --report out/amendment-report.json --summary out/amendment-summary.md";
     expect(detect).toContain(audit);
     expect(propose).toContain(audit);
-    expect(body).not.toContain("apply-amendment"); // a correction is applied by a person, never by the workflow
+    // The single-company apply-amendment.mjs is run by a person, one company at a time — never by the workflow.
+    expect(body).not.toMatch(/apply-amendment\.mjs/);
     expect(detect).toContain("cat out/amendment-summary.md >> \"$GITHUB_STEP_SUMMARY\"");
     expect(propose.indexOf("cat out/amendment-summary.md; } >> out/summary.md")).toBeLessThan(propose.indexOf("gh pr create"));
     expect(propose).toContain('steps.audit.outputs.exit }}" != "0"');
   });
 
+  it("applies only the corrections the fixed rule decides (JCE-106), in propose, before the verification, and surfaces what it held", () => {
+    const auto = "node scripts/pipeline/apply-amendments-auto.mjs --apply --limit 20 --report out/amendment-auto-report.json --summary out/amendment-auto-summary.md";
+    expect(detect).not.toContain("apply-amendments-auto");
+    expect(propose).toMatch(/- name: Apply corrections the rule can decide \(JCE-106\)\n\s+id: amendapply\n/);
+    const step = propose.indexOf(auto);
+    expect(step).toBeGreaterThan(propose.indexOf("amendment-audit.mjs"));
+    expect(step).toBeLessThan(propose.indexOf("npx vitest run tests/data-integrity.test.ts"));
+    expect(propose.indexOf("cat out/amendment-auto-summary.md; } >> out/summary.md")).toBeLessThan(propose.indexOf("gh pr create"));
+    expect(propose).toContain('steps.amendapply.outputs.exit }}" != "0"');
+  });
+
+  it("refreshes the indicator snapshots weekly or by hand (JCE-121) — a pull request only, no merge, no secret", () => {
+    const indicators = body.slice(body.indexOf("\n  indicators:"));
+    expect(body.indexOf("\n  indicators:")).toBeGreaterThan(body.indexOf("\n  backfill:"));
+    expect(body).toMatch(/\n      refresh_indicators:\n[^\n]*\n\s+required: false\n\s+type: boolean\n\s+default: false\n/);
+    expect(indicators).toContain("if: github.event_name == 'schedule' || inputs.refresh_indicators");
+    const own = indicators.match(/\n    permissions:\n((?:[ ]{6}\S.*\n)+)/)?.[1].trim().split("\n").map((l) => l.trim());
+    expect(own).toEqual(["contents: write", "pull-requests: write"]);
+    expect(indicators).toContain("GH_TOKEN: ${{ github.token }}");
+    expect(indicators).not.toMatch(/secrets\./);
+    expect(indicators).not.toContain("gh pr merge");
+    expect(indicators).not.toContain("AUTO_MERGE_FINANCIALS");
+    expect(indicators).toContain("gh pr create --base main");
+  });
+
   it("records the run in the repository, with the pull request", () => {
     expect(propose).toContain('cp out/refresh-report.json "pipeline/runs/financials-');
     // ...and the reports the auto-merge gate reads, so its verdict can be re-checked from the repository (JCE-058).
-    expect(propose).toContain('for r in interim quarterly amendment; do');
+    expect(propose).toContain('for r in interim quarterly amendment amendment-auto; do');
     expect(propose).toContain("git add src/data pipeline/amendments-index.json pipeline/runs");
   });
 
