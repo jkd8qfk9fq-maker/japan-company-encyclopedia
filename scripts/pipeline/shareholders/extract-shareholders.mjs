@@ -35,7 +35,8 @@ export function readAsrCsv(zipPath) {
   const file = list.split("\n").find((l) => /XBRL_TO_CSV\/jpcrp030000-asr-\d+_.*\.csv$/.test(l));
   if (!file) return null;
   const text = execFileSync("unzip", ["-p", zipPath, file], { maxBuffer: 1 << 28 }).toString("utf16le");
-  return { file, periodEnd: file.match(/_(\d{4}-\d{2}-\d{2})_\d{2}_\d{4}-\d{2}-\d{2}\.csv$/)?.[1] ?? null, rows: parseCsv(text) };
+  const dates = file.match(/_(\d{4}-\d{2}-\d{2})_\d{2}_(\d{4}-\d{2}-\d{2})\.csv$/);
+  return { file, periodEnd: dates?.[1] ?? null, filedAt: dates?.[2] ?? null, rows: parseCsv(text) };
 }
 
 /** EDINET's XBRL→CSV: tab-separated, every cell quoted, first line a header. Pure. */
@@ -100,11 +101,17 @@ export function majorShareholdersOf(/** @type {Record<string, string>[]} */ rows
   }
   const out = [];
   let dropped = 0;
+  /** @type {Record<string, number>} */
+  const dropReasons = {};
+  const drop = (/** @type {string} */ why) => { dropped++; dropReasons[why] = (dropReasons[why] ?? 0) + 1; };
   for (const [rank, f] of [...byRank].sort((a, b) => a[0] - b[0])) {
     const name = (f.NameMajorShareholders ?? "").trim();
     const shares = filed(f.NumberOfSharesHeld);
     const r = filed(f.ShareholdingRatio);
-    if (!name || name.includes("\uFFFD") || shares === null || r === null) { dropped++; continue; }
+    if (!name) { drop("氏名・名称が空"); continue; }
+    if (name.includes("\uFFFD")) { drop("文字化け"); continue; }
+    if (shares === null) { drop("所有株式数が数値でない（「－」等）"); continue; }
+    if (r === null) { drop("所有割合が数値でない（「－」等）"); continue; }
     out.push({ rank, name, shares, ratio: /** @type {{ filed: string, percent: string }} */ (ratio(r)) });
   }
   const ts = filed(total.NumberOfSharesHeld), tr = filed(total.ShareholdingRatio);
@@ -112,6 +119,7 @@ export function majorShareholdersOf(/** @type {Record<string, string>[]} */ rows
     value: out.length ? { instant, rows: out, total: ts !== null && tr !== null ? { shares: ts, ratio: ratio(tr) } : null } : null,
     ranksSeen: byRank.size,
     dropped,
+    dropReasons,
   };
 }
 
@@ -397,9 +405,13 @@ export function extractShareholders({ companyId, docId, cache = DEFAULT_CACHE })
   const ownership = csv ? ownershipOf(csv.rows) : null;
   const affiliates = html !== null ? affiliatesOf(html) : null;
   const periodEnd = csv?.periodEnd ?? null;
+  const filedAt = csv?.filedAt;
+  const dei = (/** @type {string} */ id) => csv?.rows.find((r) => local(r["要素ID"] ?? "") === id)?.["値"]?.trim();
+  const target = dei("IdentificationOfDocumentSubjectToAmendmentDEI") ?? "";
+  const amendsDocId = dei("AmendmentFlagDEI") === "true" ? (/^S100[0-9A-Z]{4}$/.test(target) ? target : null) : undefined;
   const candidate = {
     companyId,
-    source: { docId, periodEnd, documentTypes: [...(csv ? ["csv"] : []), ...(html !== null ? ["ixbrl"] : [])] },
+    source: { docId, periodEnd, ...(filedAt && { filedAt }), ...(amendsDocId !== undefined && { amendsDocId }), documentTypes: [...(csv ? ["csv"] : []), ...(html !== null ? ["ixbrl"] : [])] },
     majorShareholders: major?.value ?? null,
     ownership,
     affiliates: affiliates?.value ?? null,
@@ -411,7 +423,7 @@ export function extractShareholders({ companyId, docId, cache = DEFAULT_CACHE })
     csvFound: csv !== null,
     htmlFound: html !== null,
     affiliatesBlockFound: csv ? csv.rows.some((r) => local(r["要素ID"] ?? "") === "OverviewOfAffiliatedEntitiesTextBlock") : null,
-    major: major && { ranksSeen: major.ranksSeen, dropped: major.dropped, printedCheck: majorRatiosPrinted(csv?.rows ?? [], major.value) },
+    major: major && { ranksSeen: major.ranksSeen, dropped: major.dropped, dropReasons: major.dropReasons, printedCheck: majorRatiosPrinted(csv?.rows ?? [], major.value) },
     affiliateStats: affiliates?.stats ?? null,
   };
 }

@@ -209,6 +209,13 @@ describe("shareholdersFileSchema", () => {
     expect(without((f) => ({ ...f, source: { ...f.source, docId: "ABC" } }))).toBe(false);
     expect(without((f) => ({ ...f, source: { ...f.source, periodEnd: null } }))).toBe(false);
   });
+  it("takes a 訂正 target only as a docId, or null when the filing tags something else", () => {
+    const source = (extra: object) => without((f) => ({ ...f, source: { ...f.source, filedAt: "2026-06-25", ...extra } }));
+    expect(source({ amendsDocId: "S100WXYZ" })).toBe(true);
+    expect(source({ amendsDocId: null })).toBe(true);
+    expect(source({ amendsDocId: "E36431" })).toBe(false);
+    expect(source({ filedAt: "2026/06/25" })).toBe(false);
+  });
   it("refuses an empty name, U+FFFD and an unknown key", () => {
     expect(without((f) => { f.majorShareholders.rows[0].name = "  "; return f; })).toBe(false);
     expect(without((f) => { f.majorShareholders.rows[0].name = "架空\uFFFD"; return f; })).toBe(false);

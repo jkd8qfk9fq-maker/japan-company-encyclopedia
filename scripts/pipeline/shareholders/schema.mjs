@@ -19,6 +19,16 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const shareholderSourceSchema = z.strictObject({
   docId,
   periodEnd: isoDate,
+  /**
+   * This document's 提出日, as the CSV's file name gives it. Not FilingDateCoverPage: a 訂正有価証券報告書 keeps the
+   * original's cover date there.
+   */
+  filedAt: isoDate.optional(),
+  /**
+   * Present only on a 訂正有価証券報告書: the document it corrects (IdentificationOfDocumentSubjectToAmendmentDEI), or
+   * null when the filing tags something else there (an EDINET code has been seen) — it is not looked up.
+   */
+  amendsDocId: docId.nullable().optional(),
   /** type=5 (XBRL→CSV) for the structured facts, type=1 (inline XBRL) for the 【関係会社の状況】 table. */
   documentTypes: z.array(z.enum(["csv", "ixbrl"])).min(1),
 });
