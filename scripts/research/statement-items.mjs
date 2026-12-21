@@ -1,8 +1,9 @@
 /**
  * Statement items (JCE-327・番号仮): the printed income-statement lines (売上原価 through
  * 法人税等, plus the 研究開発費 note), the printed components of interest-bearing debt, and the
- * printed working-capital components (receivables, inventories, payables), read mechanically
- * from cached EDINET type=5 XBRL CSVs.
+ * printed working-capital components (receivables, inventories, payables), and the printed
+ * balance-sheet totals (流動資産合計 … 純資産合計, BS 明細), read mechanically from cached EDINET
+ * type=5 XBRL CSVs.
  *
  * Why: the registered five-year summary carries revenue, the middle profit line
  * （経常利益 for most JGAAP filers), net income, total assets, net assets and employees —
@@ -63,6 +64,20 @@ import { pathToFileURL } from "node:url";
  * 研究開発費 is the note figure 一般管理費及び当期製造費用に含まれる研究開発費 (IFRS: 当期に費用認識した
  * 研究開発費) — a part of 販管費 and 製造原価, never to be added to or subtracted from the other roles.
  * The 販管費内訳 line and the 研究開発活動 total are other definitions and stay unmapped.
+ *
+ * Balance-sheet roles (BS 明細) take the printed 合計 row (or the single printed line) only; nothing is
+ * summed from a breakdown, and a total and its breakdown are never both taken. The CSV 項目名 is the
+ * taxonomy's standard label (流動資産, 純資産 …); the printed row text was confirmed in the cached
+ * inline XBRL (element table in the dataset's bs/README.md). 現金及び預金 is the printed BS line only —
+ * the cash-flow statement's 現金及び現金同等物 is never used for it. ValuationAndTranslationAdjustments
+ * prints その他の包括利益累計額合計 in consolidated columns and 評価・換算差額等合計 in 単体 ones, so only
+ * the consolidated column is mapped. Banks and insurers have no 流動/固定 split — those four roles are
+ * absent by format; their 現金預け金 / 現金及び預貯金 are other definitions and stay unmapped, while
+ * 資産の部合計・負債の部合計・純資産の部合計・株主資本合計 share the general elements. IFRS lines whose
+ * definition differs are their own roles: 現金及び現金同等物 (cashAndCashEquivalents), 親会社の所有者に
+ * 帰属する持分 (equityAttributableToOwnersOfParent), 資本合計 (totalEquity). IFRS 無形資産 (goodwill
+ * printed apart) and その他の資本の構成要素 are not the JGAAP 無形固定資産合計 / その他の包括利益累計額 and
+ * stay unmapped; IFRS prints no 投資その他の資産合計 or 株主資本合計 — absent by format.
  */
 export const ROLE_ELEMENTS = {
   costOfSales: ["CostOfSales", "CostOfSalesIFRS"],
@@ -131,6 +146,27 @@ export const ROLE_ELEMENTS = {
     "TradeAndOtherPayablesCLIFRS", "TradePayablesCLIFRS",
   ],
   contractLiabilities: ["ContractLiabilities", "ContractLiabilitiesCLIFRS"],
+  // Balance-sheet totals (BS 明細, track 23). Appended after every earlier role so the PL / debt /
+  // working-capital order — and register-statement-items.mjs's slice of it — stays as it was.
+  cashAndDeposits: ["CashAndDeposits"],
+  currentAssets: ["CurrentAssets", "CurrentAssetsIFRS"],
+  propertyPlantAndEquipment: ["PropertyPlantAndEquipment", "PropertyPlantAndEquipmentIFRS"],
+  intangibleAssets: ["IntangibleAssets"],
+  investmentsAndOtherAssets: ["InvestmentsAndOtherAssets"],
+  nonCurrentAssets: ["NoncurrentAssets", "NonCurrentAssetsIFRS"],
+  currentLiabilities: ["CurrentLiabilities", "TotalCurrentLiabilitiesIFRS"],
+  // "Labilities" is the taxonomy's own spelling of the IFRS element.
+  nonCurrentLiabilities: ["NoncurrentLiabilities", "NonCurrentLabilitiesIFRS"],
+  totalLiabilities: ["Liabilities", "LiabilitiesIFRS"],
+  shareholdersEquity: ["ShareholdersEquity"],
+  // Consolidated columns only (itemsFrom): the same element prints 評価・換算差額等合計 in 単体 statements.
+  accumulatedOtherComprehensiveIncome: ["ValuationAndTranslationAdjustments"],
+  nonControllingInterests: ["NonControllingInterests", "NonControllingInterestsIFRS"],
+  totalNetAssets: ["NetAssets"],
+  // IFRS lines whose definition differs from a JGAAP role: kept apart, never read as it.
+  cashAndCashEquivalents: ["CashAndCashEquivalentsIFRS"],
+  equityAttributableToOwnersOfParent: ["EquityAttributableToOwnersOfParentIFRS"],
+  totalEquity: ["EquityIFRS"],
 };
 
 /** The income-statement roles, in PL order (everything before the debt roles). */
@@ -141,9 +177,18 @@ export const PL_ROLES = [
   "researchAndDevelopmentExpenses",
 ];
 
+/** The balance-sheet total roles (BS 明細), in statement order — the last roles of ROLE_ELEMENTS. */
+export const BS_ROLES = [
+  "cashAndDeposits", "currentAssets", "propertyPlantAndEquipment", "intangibleAssets",
+  "investmentsAndOtherAssets", "nonCurrentAssets", "currentLiabilities", "nonCurrentLiabilities",
+  "totalLiabilities", "shareholdersEquity", "accumulatedOtherComprehensiveIncome", "nonControllingInterests",
+  "totalNetAssets", "cashAndCashEquivalents", "equityAttributableToOwnersOfParent", "totalEquity",
+];
+
 // Defined by exclusion, so every non-debt role must be listed here or it is counted as debt.
 export const DEBT_ROLES = Object.keys(ROLE_ELEMENTS).filter(
-  (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities"].includes(r),
+  (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities", ...BS_ROLES]
+    .includes(r),
 );
 
 /** 経常収益 of the bank (BNK) and insurance (INS) formats; OperatingIncomeINS is 経常収益, not 営業利益. */
@@ -302,14 +347,20 @@ export function evaluateOverlap(rec, dur, inst) {
   return { status: rounding ? "pass-rounding" : "pass", checked, mismatches };
 }
 
-/** The printed items of one column, role-ordered. Absence is absence — never a zero. */
-export function itemsFrom(dur, inst) {
+/**
+ * The printed items of one column, role-ordered. Absence is absence — never a zero.
+ * `consolidated` is the column's perimeter: ValuationAndTranslationAdjustments is the printed
+ * その他の包括利益累計額合計 only in a consolidated column (単体 prints 評価・換算差額等合計, another
+ * name), so without a stated consolidated perimeter it is not mapped.
+ */
+export function itemsFrom(dur, inst, { consolidated = false } = {}) {
   const items = [];
   const financialFormat = FINANCIAL_FORMAT_REVENUE.some((e) => dur[e]);
   for (const pool of [dur, inst]) {
     for (const [local, v] of Object.entries(pool)) {
       let role = ELEMENT_ROLE.get(local);
       if (role === "ordinaryIncome" && financialFormat) role = "ordinaryIncomeFinancial";
+      if (role === "accumulatedOtherComprehensiveIncome" && !consolidated) continue;
       if (role) items.push({ role, element: v.element, label: v.label, amount: v.amount });
     }
   }
@@ -429,7 +480,7 @@ export function extractCompany(company, candidates, parsed) {
         continue;
       }
       const { status, checked, mismatches } = evaluateOverlap(rec, dur, inst);
-      const items = itemsFrom(dur, inst);
+      const items = itemsFrom(dur, inst, { consolidated: basis === "consolidated" });
       if ((status === "pass" || status === "pass-rounding") && items.length) {
         passed.push({ meta, column, basis, status, checked, items, doc, sourceKind: "statement" });
       } else if (status === "pass" || status === "pass-rounding") {

@@ -7,7 +7,7 @@
  *
  * The input is the extraction output of statement-items.mjs (one `<company-id>.json` per company).
  * Nothing is recomputed or filled in: every amount is copied as extracted (printed values only,
- * components separate, no total), and each period keeps its provenance — docId, 提出日, column,
+ * components separate, no total built — a balance-sheet total is the printed 合計 row), and each period keeps its provenance — docId, 提出日, column,
  * 会計基準, 連結/単体, the overlap gate it passed — plus the source class `edinet-filing`, the
  * verified-filing class kept apart from 企業公表 / 公式サイト記載 layers. The dataset's identity
  * fields (code, name, industries) and its holds are not carried into the layer.
@@ -42,7 +42,7 @@ export const SOURCE_CLASS = "edinet-filing";
 export const SHARD_MAX_BYTES = 1_900_000;
 
 export const SOURCE_NOTE =
-  "有価証券報告書（EDINET）の財務諸表に印字された損益計算書の各行（売上原価・売上総利益・販売費及び一般管理費・営業利益・営業外収益・営業外費用・経常利益・特別利益・特別損失・税引前利益・法人税等）と研究開発費の注記、有利子負債の構成要素・運転資本の構成要素（売掛金・棚卸資産・買掛金・契約負債）。印字値のみで、合計・差引は作らない。営業外収益・特別損益・法人税等は印字された合計行のみ。印字されていない項目は行自体が無く、0ではない。銀行・保険の経常利益は別role（ordinaryIncomeFinancial）。IFRSには経常利益・営業外・特別損益が様式上無い。研究開発費は販管費・製造原価の内数で、他の項目と足し引きしない。IFRSの借入表示形式（借入金／社債及び借入金／有利子負債）はroleを分けて保持する。各期に読み取った書類（docId・提出日・列）・会計基準・連結/単体・照合ゲート結果を併記する（scripts/research/statement-items.mjs、JCE-327）。";
+  "有価証券報告書（EDINET）の財務諸表に印字された損益計算書の各行（売上原価・売上総利益・販売費及び一般管理費・営業利益・営業外収益・営業外費用・経常利益・特別利益・特別損失・税引前利益・法人税等）と研究開発費の注記、有利子負債の構成要素・運転資本の構成要素（売掛金・棚卸資産・買掛金・契約負債）、貸借対照表の合計行（現金及び預金・流動資産合計・有形固定資産合計・無形固定資産合計・投資その他の資産合計・固定資産合計・流動負債合計・固定負債合計・負債合計・株主資本合計・その他の包括利益累計額合計（連結のみ）・非支配株主持分・純資産合計）。印字値のみで、合計・差引は作らない。貸借対照表は印字された合計行のみで、内訳を足して合計を作らない。現金及び預金はキャッシュ・フロー計算書の現金及び現金同等物で代用しない。銀行・保険は流動/固定の区分が様式上無い。IFRSの現金及び現金同等物・親会社の所有者に帰属する持分・資本合計は別role（cashAndCashEquivalents・equityAttributableToOwnersOfParent・totalEquity）。営業外収益・特別損益・法人税等は印字された合計行のみ。印字されていない項目は行自体が無く、0ではない。銀行・保険の経常利益は別role（ordinaryIncomeFinancial）。IFRSには経常利益・営業外・特別損益が様式上無い。研究開発費は販管費・製造原価の内数で、他の項目と足し引きしない。IFRSの借入表示形式（借入金／社債及び借入金／有利子負債）はroleを分けて保持する。各期に読み取った書類（docId・提出日・列）・会計基準・連結/単体・照合ゲート結果を併記する（scripts/research/statement-items.mjs、JCE-327）。";
 
 /** The roles of src/types/statement-items.ts, restated so this script needs no TypeScript. Keep in step. */
 export const STATEMENT_ITEM_ROLES = [
@@ -80,15 +80,35 @@ export const STATEMENT_ITEM_ROLES = [
   "inventories",
   "accountsPayable",
   "contractLiabilities",
+  "cashAndDeposits",
+  "currentAssets",
+  "propertyPlantAndEquipment",
+  "intangibleAssets",
+  "investmentsAndOtherAssets",
+  "nonCurrentAssets",
+  "currentLiabilities",
+  "nonCurrentLiabilities",
+  "totalLiabilities",
+  "shareholdersEquity",
+  "accumulatedOtherComprehensiveIncome",
+  "nonControllingInterests",
+  "totalNetAssets",
+  "cashAndCashEquivalents",
+  "equityAttributableToOwnersOfParent",
+  "totalEquity",
 ];
 
 /** The income-statement roles (everything before the debt roles in STATEMENT_ITEM_ROLES). */
 export const PL_ROLES = STATEMENT_ITEM_ROLES.slice(0, STATEMENT_ITEM_ROLES.indexOf("shortTermBorrowings"));
 
+/** The balance-sheet total roles (BS 明細): everything from 現金及び預金 on, the last roles of the list. */
+export const BS_ROLES = STATEMENT_ITEM_ROLES.slice(STATEMENT_ITEM_ROLES.indexOf("cashAndDeposits"));
+
 // Defined by exclusion, so every non-debt role must be excluded here or it is counted as debt.
 export const DEBT_ROLES = new Set(
   STATEMENT_ITEM_ROLES.filter(
-    (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities"].includes(r),
+    (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities", ...BS_ROLES]
+      .includes(r),
   ),
 );
 
@@ -115,6 +135,21 @@ export const CROSSCHECK_ROLE_MAP = {
   currentPortionOfBonds: "current-portion-of-bonds",
   bonds: "bonds",
   longTermBorrowings: "long-term-borrowings",
+  // Balance-sheet totals with the same printed definition on both sides. nonControllingInterests is not
+  // mapped (the registered non-controlling-interests line is the income statement's), nor are the IFRS
+  // roles of another definition (cashAndCashEquivalents, equityAttributableToOwnersOfParent, totalEquity).
+  cashAndDeposits: "cash-and-deposits",
+  currentAssets: "total-current-assets",
+  propertyPlantAndEquipment: "total-property-plant-and-equipment",
+  intangibleAssets: "total-intangible-assets",
+  investmentsAndOtherAssets: "total-investments-and-other-assets",
+  nonCurrentAssets: "total-non-current-assets",
+  currentLiabilities: "total-current-liabilities",
+  nonCurrentLiabilities: "total-non-current-liabilities",
+  totalLiabilities: "total-liabilities",
+  shareholdersEquity: "total-shareholders-equity",
+  accumulatedOtherComprehensiveIncome: "accumulated-other-comprehensive-income",
+  totalNetAssets: "total-net-assets",
 };
 
 /**
@@ -344,6 +379,8 @@ if (isMain) {
     byStandard: {}, rolePeriods: {}, roleCompanies: {}, rolePeriodsByStandard: {}, rolePeriodsByBasis: {},
     // Periods with any income-statement role other than operating income (the PL 明細第2弾 roles).
     plLineAnyPeriods: 0,
+    // Periods with any balance-sheet total (BS 明細).
+    bsAnyPeriods: 0,
   };
   for (const file of files) {
     const id = file.replace(/\.json$/, "");
@@ -384,6 +421,7 @@ if (isMain) {
       if (period.overlap === "pass-rounding") coverage.passRoundingPeriods++;
       coverage.byStandard[period.accountingStandard] = (coverage.byStandard[period.accountingStandard] ?? 0) + 1;
       if ([...roles].some((r) => r !== "operatingIncome" && PL_ROLES.includes(r))) coverage.plLineAnyPeriods++;
+      if ([...roles].some((r) => BS_ROLES.includes(r))) coverage.bsAnyPeriods++;
       const basis = period.consolidated ? "consolidated" : "nonConsolidated";
       for (const role of roles) {
         coverage.rolePeriods[role] = (coverage.rolePeriods[role] ?? 0) + 1;

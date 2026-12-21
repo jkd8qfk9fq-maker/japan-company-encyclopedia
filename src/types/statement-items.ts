@@ -4,8 +4,8 @@ import type { AccountingStandard } from "@/types/company";
  * Statement items (JCE-327 仮, registration preparation): the printed income-statement lines (売上原価・
  * 売上総利益・販管費・営業利益・営業外収益/費用・経常利益・特別利益/損失・税引前利益・法人税等, and the
  * 研究開発費 note), the printed components of interest-bearing debt, and the printed working-capital
- * components (receivables, inventories, payables, contract liabilities), as the 有価証券報告書 prints
- * them, extracted by
+ * components (receivables, inventories, payables, contract liabilities), and the printed balance-sheet
+ * totals (現金及び預金・流動資産合計 … 純資産合計), as the 有価証券報告書 prints them, extracted by
  * scripts/research/statement-items.mjs and converted by scripts/research/register-statement-items.mjs.
  *
  * Every value is the printed one, in whole yen with the filed sign. A component the filing does not
@@ -24,6 +24,20 @@ import type { AccountingStandard } from "@/types/company";
  * (経常収益 − 経常費用) is `ordinaryIncomeFinancial`, never `ordinaryIncome`. 研究開発費 is the note figure
  * (一般管理費及び当期製造費用に含まれる研究開発費 / IFRS 当期に費用認識した研究開発費): it is contained in
  * 販管費 and 製造原価, so it is never added to or subtracted from another role.
+ *
+ * Balance-sheet roles are the printed 合計 row (or single printed line) only — never a sum of a printed
+ * breakdown, and never a total and its breakdown both. 総資産 is not a role (it is the registered
+ * `financials.totalAssets` the gate checks). `cashAndDeposits` is the printed BS line 現金及び預金, never the
+ * cash-flow statement's 現金及び現金同等物. `accumulatedOtherComprehensiveIncome` is the consolidated
+ * その他の包括利益累計額合計 only: the 単体 評価・換算差額等合計 is another printed name and is not read.
+ * Banks and insurers have no 流動/固定 split, so the four current / non-current roles are absent by format
+ * (not a gap); their 現金預け金 / 現金及び預貯金 are other definitions and are not read as 現金及び預金.
+ * IFRS lines of another definition are their own roles — `cashAndCashEquivalents` (現金及び現金同等物),
+ * `equityAttributableToOwnersOfParent` (親会社の所有者に帰属する持分), `totalEquity` (資本合計) — and are
+ * never read as 現金及び預金・株主資本合計・純資産合計. IFRS 無形資産 (goodwill printed apart) and その他の
+ * 資本の構成要素 are not read; IFRS prints no 投資その他の資産合計 or 株主資本合計. The IFRS 流動資産・非流動
+ * 資産・負債 totals and 有形固定資産 share the JGAAP roles, with `accountingStandard` saying which
+ * definition a value follows.
  *
  * A period enters this layer only through the extractor's gate: the filing column agrees with the
  * registered `financials` record on every overlapping figure that can be checked (at least two,
@@ -78,6 +92,25 @@ export const STATEMENT_ITEM_ROLES = [
   "inventories",
   "accountsPayable",
   "contractLiabilities",
+  // Balance-sheet totals (BS 明細), printed 合計 rows only. 総資産 is the registered financials figure.
+  "cashAndDeposits",
+  "currentAssets",
+  "propertyPlantAndEquipment",
+  "intangibleAssets",
+  "investmentsAndOtherAssets",
+  "nonCurrentAssets",
+  "currentLiabilities",
+  "nonCurrentLiabilities",
+  "totalLiabilities",
+  "shareholdersEquity",
+  // Consolidated その他の包括利益累計額合計 only (単体 評価・換算差額等合計 is not read).
+  "accumulatedOtherComprehensiveIncome",
+  "nonControllingInterests",
+  "totalNetAssets",
+  // IFRS lines of another definition, never read as 現金及び預金 / 株主資本合計 / 純資産合計.
+  "cashAndCashEquivalents",
+  "equityAttributableToOwnersOfParent",
+  "totalEquity",
 ] as const;
 
 export type StatementItemRole = (typeof STATEMENT_ITEM_ROLES)[number];

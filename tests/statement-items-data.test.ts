@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BS_ROLES,
+  CROSSCHECK_ROLE_MAP,
   DEBT_ROLES,
   PL_ROLES,
   STATEMENT_ITEM_ROLES as SCRIPT_ROLES,
@@ -10,7 +12,7 @@ import {
 } from "../scripts/research/register-statement-items.mjs";
 import { loadStatementItems, statementItemsOf } from "@/lib/statement-items-data";
 import { STATEMENT_ITEM_ROLES } from "@/types/statement-items";
-import { ROLE_ELEMENTS } from "../scripts/research/statement-items.mjs";
+import { BS_ROLES as EXTRACTOR_BS_ROLES, ROLE_ELEMENTS } from "../scripts/research/statement-items.mjs";
 
 /**
  * JCE-327 (仮): the statement-items registration layer. Printed components only — absence is not
@@ -189,6 +191,65 @@ describe("crossCheck of income-statement lines", () => {
     expect(records).toMatchObject({ compared: 2, matched: 1 });
     expect(records.held[0]).toMatchObject({ role: "incomeTaxes", amount: 2_000_000_000, registeredAmount: 2_500_000_000 });
     expect(checked!.periods[0].items.map((i: { role: string }) => i.role)).toEqual(["costOfSales", "ordinaryIncomeFinancial"]);
+  });
+});
+
+describe("balance-sheet totals (BS 明細)", () => {
+  it("restates the extractor's BS roles and counts none of them as debt or as a PL line", () => {
+    expect(BS_ROLES).toEqual(EXTRACTOR_BS_ROLES);
+    expect(BS_ROLES).toHaveLength(16);
+    for (const role of BS_ROLES) {
+      expect(DEBT_ROLES.has(role)).toBe(false);
+      expect(PL_ROLES).not.toContain(role);
+    }
+    // The IFRS roles of another definition are never cross-checked against a JGAAP registered line.
+    for (const role of ["cashAndCashEquivalents", "equityAttributableToOwnersOfParent", "totalEquity", "nonControllingInterests"]) {
+      expect(role in CROSSCHECK_ROLE_MAP).toBe(false);
+    }
+  });
+
+  it("copies the printed totals as they are: a missing total stays missing, nothing is summed", () => {
+    const company = datasetCompany();
+    company.periods[0].items = [
+      { role: "currentAssets", element: "jppfs_cor:CurrentAssets", label: "流動資産", amount: 80_000_000_000 },
+      { role: "propertyPlantAndEquipment", element: "jppfs_cor:PropertyPlantAndEquipment", label: "有形固定資産", amount: 70_000_000_000 },
+      { role: "investmentsAndOtherAssets", element: "jppfs_cor:InvestmentsAndOtherAssets", label: "投資その他の資産", amount: 40_000_000_000 },
+      { role: "totalNetAssets", element: "jppfs_cor:NetAssets", label: "純資産", amount: 90_000_000_000 },
+      { role: "totalEquity", element: "jpigp_cor:EquityIFRS", label: "資本（IFRS）", amount: 91_000_000_000 },
+    ];
+    const block = convertCompany(company, "acme")!;
+    const roles = block.periods[0].items.map((i: { role: string }) => i.role);
+    expect(roles).toEqual(["currentAssets", "propertyPlantAndEquipment", "investmentsAndOtherAssets", "totalNetAssets", "totalEquity"]);
+    // No 固定資産合計 / 無形固定資産合計 is made from the printed parts.
+    expect(roles).not.toContain("nonCurrentAssets");
+    expect(roles).not.toContain("intangibleAssets");
+    const data = loadStatementItems([{ source: "有価証券報告書の印字値", generatedAt: "2026-12-21", companies: { acme: block } }]);
+    expect(statementItemsOf(data, "acme")?.periods[0].items).toHaveLength(5);
+  });
+
+  it("holds out a BS total that disagrees with the registered balance sheet, keeps the rest", () => {
+    const company = datasetCompany();
+    company.periods[0].items = [
+      { role: "currentAssets", element: "jppfs_cor:CurrentAssets", label: "流動資産", amount: 80_000_000_000 },
+      { role: "totalNetAssets", element: "jppfs_cor:NetAssets", label: "純資産", amount: 90_000_000_000 },
+      { role: "nonControllingInterests", element: "jppfs_cor:NonControllingInterests", label: "非支配株主持分", amount: 4_000_000_000 },
+    ];
+    const block = convertCompany(company, "acme")!;
+    const entry = {
+      financialStatements: [{
+        periodEnd: "2026-03-31",
+        // The registered non-controlling-interests line is the income statement's: never compared.
+        incomeStatement: [{ role: "non-controlling-interests", label: "非支配株主に帰属する当期純利益", amount: 1 }],
+        balanceSheet: [
+          { role: "total-current-assets", label: "流動資産合計", amount: 80_000_000_000 },
+          { role: "total-net-assets", label: "純資産合計", amount: 91_000_000_000 },
+        ],
+      }],
+    };
+    const { block: checked, records } = crossCheck("acme", block, entry);
+    expect(records).toMatchObject({ compared: 2, matched: 1 });
+    expect(records.held[0]).toMatchObject({ role: "totalNetAssets", registeredAmount: 91_000_000_000 });
+    expect(checked!.periods[0].items.map((i: { role: string }) => i.role)).toEqual(["currentAssets", "nonControllingInterests"]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BS_ROLES,
   DEBT_ROLES,
   PL_ROLES,
   ROLE_ELEMENTS,
@@ -299,6 +300,120 @@ describe("statement-items extractor", () => {
       expect(DEBT_ROLES).not.toContain("accountsReceivable");
       // PL roles come first, in PL order, and the existing roles keep their relative order.
       expect(Object.keys(ROLE_ELEMENTS).slice(0, PL_ROLES.length)).toEqual(PL_ROLES);
+    });
+  });
+
+  describe("balance-sheet totals (BS 明細)", () => {
+    const roles = (items: { role: string }[]) => items.map((it) => it.role);
+    const bsRows = (ctx: string) => [
+      row("jppfs_cor:CashAndDeposits", ctx, "現金及び預金", "15000000000"),
+      row("jppfs_cor:CurrentAssets", ctx, "流動資産", "80000000000"),
+      row("jppfs_cor:PropertyPlantAndEquipment", ctx, "有形固定資産", "70000000000"),
+      row("jppfs_cor:IntangibleAssets", ctx, "無形固定資産", "10000000000"),
+      row("jppfs_cor:InvestmentsAndOtherAssets", ctx, "投資その他の資産", "40000000000"),
+      row("jppfs_cor:NoncurrentAssets", ctx, "固定資産", "120000000000"),
+      row("jppfs_cor:CurrentLiabilities", ctx, "流動負債", "50000000000"),
+      row("jppfs_cor:NoncurrentLiabilities", ctx, "固定負債", "60000000000"),
+      row("jppfs_cor:Liabilities", ctx, "負債", "110000000000"),
+      row("jppfs_cor:ShareholdersEquity", ctx, "株主資本", "80000000000"),
+      row("jppfs_cor:ValuationAndTranslationAdjustments", ctx, "評価・換算差額等", "6000000000"),
+      row("jppfs_cor:NonControllingInterests", ctx, "非支配株主持分", "4000000000"),
+      // Breakdown rows of the totals above: never taken alongside them, never summed.
+      row("jppfs_cor:BuildingsAndStructuresNet", ctx, "建物及び構築物（純額）", "30000000000"),
+      row("jppfs_cor:Goodwill", ctx, "のれん", "5000000000"),
+      row("jppfs_cor:CapitalStock", ctx, "資本金", "10000000000"),
+      // The cash-flow statement's ending balance: another definition, never read as 現金及び預金.
+      row("jppfs_cor:CashAndCashEquivalents", ctx, "現金及び現金同等物の残高", "14000000000"),
+    ];
+
+    it("reads the printed totals after every earlier role, and only the totals", () => {
+      const parsed = new Map([["S100AAAA", parseStatementRows([...statementRows("7000000000"), ...bsRows("CurrentYearInstant")])]]);
+      const out = extractCompany(company, [meta("S100AAAA", "2026-03-31", "2026-06-25 15:00")], parsed);
+      const items = out.periods[0].items;
+      const bs = items.filter((it: { role: string }) => BS_ROLES.includes(it.role));
+      expect(roles(bs)).toEqual([
+        "cashAndDeposits", "currentAssets", "propertyPlantAndEquipment", "intangibleAssets",
+        "investmentsAndOtherAssets", "nonCurrentAssets", "currentLiabilities", "nonCurrentLiabilities",
+        "totalLiabilities", "shareholdersEquity", "accumulatedOtherComprehensiveIncome", "nonControllingInterests",
+        "totalNetAssets",
+      ]);
+      // The BS roles come after every earlier role.
+      expect(roles(items).slice(-bs.length)).toEqual(roles(bs));
+      expect(bs.find((it: { role: string }) => it.role === "cashAndDeposits")?.amount).toBe(15_000_000_000);
+      expect(bs.find((it: { role: string }) => it.role === "totalNetAssets")).toEqual(
+        { role: "totalNetAssets", element: "jppfs_cor:NetAssets", label: "純資産", amount: 90_000_000_000 });
+      expect(items.some((it: { element: string }) => /Buildings|Goodwill|CapitalStock|:CashAndCashEquivalents$|:Assets$/.test(it.element)))
+        .toBe(false);
+      expect(roles(bs)).not.toContain("cashAndCashEquivalents");
+    });
+
+    it("leaves an unprinted total absent — never zero, never summed from the printed ones", () => {
+      // 固定資産合計 and 負債合計 not printed, although every part of them is.
+      const rows = bsRows("CurrentYearInstant").filter((r) => !/:(NoncurrentAssets|Liabilities)$/.test(r["要素ID"]));
+      const { contexts } = parseStatementRows(rows);
+      const items = itemsFrom({}, contexts.CurrentYearInstant, { consolidated: true });
+      expect(roles(items)).not.toContain("nonCurrentAssets");
+      expect(roles(items)).not.toContain("totalLiabilities");
+    });
+
+    it("maps 評価・換算差額等 only in a consolidated column, where it is the printed その他の包括利益累計額合計", () => {
+      const cons = parseStatementRows(bsRows("CurrentYearInstant")).contexts.CurrentYearInstant;
+      expect(roles(itemsFrom({}, cons, { consolidated: true }))).toContain("accumulatedOtherComprehensiveIncome");
+      const single = parseStatementRows(bsRows("CurrentYearInstant_NonConsolidatedMember"))
+        .contexts.CurrentYearInstant_NonConsolidatedMember;
+      const singleItems = itemsFrom({}, single, { consolidated: false });
+      expect(roles(singleItems)).not.toContain("accumulatedOtherComprehensiveIncome");
+      expect(roles(singleItems)).toContain("shareholdersEquity");
+      // Without a stated perimeter it is not mapped either.
+      expect(roles(itemsFrom({}, cons))).not.toContain("accumulatedOtherComprehensiveIncome");
+    });
+
+    it("keeps the IFRS lines of another definition in their own roles", () => {
+      const { contexts } = parseStatementRows([
+        row("jpigp_cor:CashAndCashEquivalentsIFRS", "CurrentYearInstant", "現金及び現金同等物（IFRS）", "9000000000"),
+        row("jpigp_cor:CurrentAssetsIFRS", "CurrentYearInstant", "流動資産（IFRS）", "50000000000"),
+        row("jpigp_cor:PropertyPlantAndEquipmentIFRS", "CurrentYearInstant", "有形固定資産（IFRS）", "30000000000"),
+        row("jpigp_cor:IntangibleAssetsIFRS", "CurrentYearInstant", "無形資産（IFRS）", "8000000000"),
+        row("jpigp_cor:NonCurrentAssetsIFRS", "CurrentYearInstant", "非流動資産（IFRS）", "70000000000"),
+        row("jpigp_cor:TotalCurrentLiabilitiesIFRS", "CurrentYearInstant", "流動負債（IFRS）", "40000000000"),
+        row("jpigp_cor:NonCurrentLabilitiesIFRS", "CurrentYearInstant", "非流動負債（IFRS）", "20000000000"),
+        row("jpigp_cor:LiabilitiesIFRS", "CurrentYearInstant", "負債（IFRS）", "60000000000"),
+        row("jpigp_cor:OtherComponentsOfEquityIFRS", "CurrentYearInstant", "その他の資本の構成要素（IFRS）", "3000000000"),
+        row("jpigp_cor:EquityAttributableToOwnersOfParentIFRS", "CurrentYearInstant", "親会社の所有者に帰属する持分（IFRS）", "57000000000"),
+        row("jpigp_cor:NonControllingInterestsIFRS", "CurrentYearInstant", "非支配持分（IFRS）", "3000000000"),
+        row("jpigp_cor:EquityIFRS", "CurrentYearInstant", "資本（IFRS）", "60000000000"),
+      ]);
+      const items = itemsFrom({}, contexts.CurrentYearInstant, { consolidated: true });
+      expect(roles(items)).toEqual([
+        "currentAssets", "propertyPlantAndEquipment", "nonCurrentAssets", "currentLiabilities",
+        "nonCurrentLiabilities", "totalLiabilities", "nonControllingInterests",
+        "cashAndCashEquivalents", "equityAttributableToOwnersOfParent", "totalEquity",
+      ]);
+      // 現金及び現金同等物 is not 現金及び預金, 親会社所有者帰属持分 is not 株主資本合計, 資本合計 is not 純資産合計,
+      // and IFRS 無形資産 / その他の資本の構成要素 are not mapped onto the JGAAP totals.
+      for (const r of ["cashAndDeposits", "shareholdersEquity", "totalNetAssets", "intangibleAssets", "accumulatedOtherComprehensiveIncome"]) {
+        expect(roles(items)).not.toContain(r);
+      }
+    });
+
+    it("maps no bank-format 流動/固定 totals and keeps 現金預け金 out of 現金及び預金", () => {
+      const { contexts } = parseStatementRows([
+        row("jppfs_cor:CashAndDueFromBanksAssetsBNK", "CurrentYearInstant", "現金預け金、資産の部、銀行業", "500000000000"),
+        row("jppfs_cor:Assets", "CurrentYearInstant", "資産", "3000000000000"),
+        row("jppfs_cor:Liabilities", "CurrentYearInstant", "負債", "2850000000000"),
+        row("jppfs_cor:ShareholdersEquity", "CurrentYearInstant", "株主資本", "140000000000"),
+        row("jppfs_cor:NetAssets", "CurrentYearInstant", "純資産", "150000000000"),
+      ]);
+      const items = itemsFrom({}, contexts.CurrentYearInstant, { consolidated: true });
+      expect(roles(items)).toEqual(["totalLiabilities", "shareholdersEquity", "totalNetAssets"]);
+    });
+
+    it("never counts a balance-sheet total as debt or as an income-statement line", () => {
+      expect(BS_ROLES.every((r: string) => r in ROLE_ELEMENTS)).toBe(true);
+      expect(DEBT_ROLES.filter((r: string) => BS_ROLES.includes(r))).toEqual([]);
+      expect(PL_ROLES.filter((r: string) => BS_ROLES.includes(r))).toEqual([]);
+      // Appended last: the earlier roles keep their order.
+      expect(Object.keys(ROLE_ELEMENTS).slice(-BS_ROLES.length)).toEqual(BS_ROLES);
     });
   });
 });
