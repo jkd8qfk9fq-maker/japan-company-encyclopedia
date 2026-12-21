@@ -1,0 +1,124 @@
+import type { AccountingStandard } from "@/types/company";
+
+/**
+ * Statement items (JCE-327 仮, registration preparation): operating income, the printed components of
+ * interest-bearing debt, and the printed working-capital components (receivables, inventories,
+ * payables, contract liabilities), as the 有価証券報告書 prints them, extracted by
+ * scripts/research/statement-items.mjs and converted by scripts/research/register-statement-items.mjs.
+ *
+ * Every value is the printed one, in whole yen with the filed sign. A component the filing does not
+ * print is absent from `items` — absence is not zero, and no total is stored: 有利子負債合計・
+ * 運転資本回転日数・CCC, if ever shown, are labelled 計算値 in the analysis layer, under a definition
+ * decided there (whether lease obligations count, how the IFRS combined forms and the wider IFRS
+ * receivables/payables scope are treated). The IFRS borrowing forms differ by filer (借入金 /
+ * 社債及び借入金 / 有利子負債), so each printed form is its own role and a combined figure is never
+ * read as loans alone. Banks and insurers print no operating income and no working-capital rows
+ * (経常収益・借用金 format); that absence is the filing's own, not a gap to fill.
+ *
+ * A period enters this layer only through the extractor's gate: the filing column agrees with the
+ * registered `financials` record on every overlapping figure that can be checked (at least two,
+ * including revenue or total assets; 百万円 rounding differences pass and are flagged), and two
+ * passing columns that disagree hold the period out. Consolidated and non-consolidated are never
+ * mixed; `consolidated` says which perimeter the column is.
+ *
+ * Not yet registered into src/data and no display reads this layer: the conversion output is written
+ * outside src/data until the serial queue reaches this track and the extractor is re-run against the
+ * then-current registered data (the gate's answer can change when the registered values change).
+ * Connecting it to a page is a separate, previewed decision.
+ */
+
+/** The printed-component roles, in statement order. One role may hold several items (the components). */
+export const STATEMENT_ITEM_ROLES = [
+  "operatingIncome",
+  // Interest-bearing debt, printed components only. The IFRS combined forms are separate roles.
+  "shortTermBorrowings",
+  "currentPortionOfLongTermBorrowings",
+  "currentPortionOfBonds",
+  "shortTermBonds",
+  "commercialPaper",
+  "bonds",
+  "longTermBorrowings",
+  "leaseObligationsCurrent",
+  "leaseObligationsNoncurrent",
+  "leaseObligationsTotal",
+  "ifrsBorrowingsCurrent",
+  "ifrsBorrowingsNoncurrent",
+  "ifrsBondsAndBorrowingsCurrent",
+  "ifrsBondsAndBorrowingsNoncurrent",
+  "ifrsInterestBearingLiabilitiesCurrent",
+  "ifrsInterestBearingLiabilitiesNoncurrent",
+  "bankBorrowedMoney",
+  // Working capital, printed components only (a total row and its breakdown can both be printed).
+  "accountsReceivable",
+  "inventories",
+  "accountsPayable",
+  "contractLiabilities",
+] as const;
+
+export type StatementItemRole = (typeof STATEMENT_ITEM_ROLES)[number];
+
+/** One printed row: its role, the filer's own label, the XBRL element it was read from, whole yen. */
+export interface StatementItem {
+  role: StatementItemRole;
+  /**
+   * The 項目名 as printed, e.g. 営業利益又は営業損失（△）, 受取手形及び売掛金. Null where the
+   * filer's own extension element carries no 項目名 in the XBRL CSV — never invented; the element
+   * id beside it is what identifies the row.
+   */
+  label: string | null;
+  /** XBRL element id with its namespace prefix, e.g. jppfs_cor:OperatingIncome. */
+  element: string;
+  /** Whole yen, signed as filed. */
+  amount: number;
+}
+
+/** The overlapping `financials` figures the extractor's gate checked this column against. */
+export type StatementItemsOverlapField = "revenue" | "profit" | "netIncome" | "totalAssets" | "netAssets";
+
+/** One accepted fiscal year of statement items, with where it was read. */
+export interface StatementItemsPeriod {
+  /** Display label as the filing uses it, e.g. "2026年3月期" — the matching `financials` record's label. */
+  fiscalYear: string;
+  /** YYYY-MM-DD, the last day of the fiscal year. */
+  periodEnd: string;
+  accountingStandard: AccountingStandard;
+  /** 連結 (true) or 提出会社/単体 (false). Never mixed within a period. */
+  consolidated: boolean;
+  /**
+   * How the 連結/単体 perimeter was established: the registered record does not state it, so it is
+   * the perimeter whose column passed the overlap gate.
+   */
+  basisSource: "overlap-identity";
+  /** The EDINET document the items were read from (the year's own filing or a later one's prior column). */
+  docId: string;
+  /** EDINET 書類種別コード: 120 有価証券報告書 / 130 訂正有価証券報告書. Absent when the dataset has none. */
+  docTypeCode?: "120" | "130";
+  /** YYYY-MM-DD, that document's 提出日. */
+  submittedAt: string;
+  /** Which column of that document: its own year, or a prior-year column (経営指標表 columns reach Prior4). */
+  column: "Current" | "Prior1" | "Prior2" | "Prior3" | "Prior4";
+  /**
+   * "statement" for the financial-statement rows; "summary" where only the 経営指標等 table prints
+   * the figure (operating income for filers whose statements are untagged or summary-only).
+   */
+  sourceKind: "statement" | "summary";
+  /** The verified-filing source class, kept apart from 企業公表 / 公式サイト記載 layers. */
+  sourceClass: "edinet-filing";
+  /** Gate result: exact agreement, or agreement within 百万円 rounding (flagged, never hidden). */
+  overlap: "pass" | "pass-rounding";
+  /** The overlapping figures actually checked (at least two, including revenue or total assets). */
+  overlapFields: StatementItemsOverlapField[];
+  /** The printed components only. A missing component has no row; it is not zero. */
+  items: StatementItem[];
+}
+
+export interface CompanyStatementItems {
+  periods: StatementItemsPeriod[];
+}
+
+export interface StatementItemsData {
+  source: string;
+  /** YYYY-MM-DD the layer was converted from the extraction dataset. */
+  generatedAt: string;
+  companies: Record<string, CompanyStatementItems>;
+}

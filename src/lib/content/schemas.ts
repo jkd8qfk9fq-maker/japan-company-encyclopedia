@@ -14,6 +14,7 @@ import type { AnnouncementData } from "@/types/announcement";
 import type { BusinessDetailData } from "@/types/business-detail";
 import type { ShareholdersData } from "@/types/shareholders";
 import type { Indicator, IndustryIndicators } from "@/types/indicator";
+import { STATEMENT_ITEM_ROLES, type StatementItemsData } from "@/types/statement-items";
 
 /**
  * Runtime schemas for repository content.
@@ -660,6 +661,70 @@ export const shareholdersSchema = z.strictObject({
   ),
 });
 
+/**
+ * JCE-327 (仮): statement items — operating income and the printed debt / working-capital components,
+ * converted from the extraction dataset by scripts/research/register-statement-items.mjs (released
+ * companies only). Printed values only: a component the filing does not print has no row (absence is
+ * not zero), no total is stored, and each period carries the document it was read from, its 連結/単体
+ * perimeter, and the overlap gate it passed. Not yet in src/data; no display reads this layer.
+ */
+export const statementItemsSchema = z.strictObject({
+  source: text,
+  generatedAt: isoDate,
+  companies: z.record(
+    kebab,
+    z.strictObject({
+      periods: z
+        .array(
+          z.strictObject({
+            fiscalYear: text,
+            periodEnd: isoDate,
+            accountingStandard: z.enum(["ifrs", "jgaap", "usgaap"]),
+            consolidated: z.boolean(),
+            basisSource: z.literal("overlap-identity"),
+            docId: z.string().regex(/^S[0-9A-Z]{7}$/, "EDINET の書類 ID（S100XXXX）である必要があります"),
+            docTypeCode: z.enum(["120", "130"]).optional(),
+            submittedAt: isoDate,
+            column: z.enum(["Current", "Prior1", "Prior2", "Prior3", "Prior4"]),
+            sourceKind: z.enum(["statement", "summary"]),
+            sourceClass: z.literal("edinet-filing"),
+            overlap: z.enum(["pass", "pass-rounding"]),
+            overlapFields: z
+              .array(z.enum(["revenue", "profit", "netIncome", "totalAssets", "netAssets"]))
+              .min(2)
+              .refine(
+                (fields) => fields.includes("revenue") || fields.includes("totalAssets"),
+                "照合項目に売上か総資産を含む必要があります",
+              ),
+            items: z
+              .array(
+                z.strictObject({
+                  role: z.enum(STATEMENT_ITEM_ROLES),
+                  // Null only for a filer-extension element with no 項目名 in the CSV; never invented.
+                  label: text.nullable(),
+                  element: z
+                    .string()
+                    .regex(/^[A-Za-z0-9_-]+:[A-Za-z0-9]+$/, "XBRL要素ID（接頭辞:要素名）である必要があります"),
+                  amount: z.number().int(),
+                }),
+              )
+              .min(1)
+              .refine(
+                (items) => new Set(items.map((i) => `${i.role}|${i.element}`)).size === items.length,
+                "同一role・同一要素の項目が重複しています",
+              ),
+          }),
+        )
+        .min(1)
+        .refine(
+          (periods) =>
+            periods.every((p, i) => i === 0 || periods[i - 1].periodEnd < p.periodEnd),
+          "期は periodEnd の昇順で重複なく並ぶ必要があります",
+        ),
+    }),
+  ),
+});
+
 /** JCE-057: the needs-attention entries released with their notes shown — an explicit, reviewed list. */
 export const releasedWithNotesSchema = z.strictObject({
   decision: text,
@@ -732,6 +797,7 @@ export type SchemaAgreement = [
   Assert<Equals<z.infer<typeof announcementsSchema>, AnnouncementData>>,
   Assert<Equals<z.infer<typeof businessDetailSchema>, BusinessDetailData>>,
   Assert<Equals<z.infer<typeof shareholdersSchema>, ShareholdersData>>,
+  Assert<Equals<z.infer<typeof statementItemsSchema>, StatementItemsData>>,
   Assert<Equals<z.infer<typeof industrySchema>, Industry>>,
   Assert<Equals<z.infer<typeof termSchema>, Term>>,
   Assert<Equals<z.infer<typeof featureSchema>, Feature>>,

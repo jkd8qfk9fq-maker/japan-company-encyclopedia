@@ -7,7 +7,7 @@ import {
 } from "../scripts/research/statement-items.mjs";
 
 /**
- * JCE-320（番号仮）: operating income, interest-bearing-debt components and
+ * JCE-327（番号仮）: operating income, interest-bearing-debt components and
  * working-capital components are read from the statements only where the filing
  * column agrees with the registered record on the overlapping figures. Absence
  * is absence (never zero), components stay separate, and a disagreement between

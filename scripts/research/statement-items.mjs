@@ -1,5 +1,5 @@
 /**
- * Statement items (JCE-320・番号仮): operating income, the printed components of
+ * Statement items (JCE-327・番号仮): operating income, the printed components of
  * interest-bearing debt, and the printed working-capital components (receivables,
  * inventories, payables), read mechanically from cached EDINET type=5 XBRL CSVs.
  *
