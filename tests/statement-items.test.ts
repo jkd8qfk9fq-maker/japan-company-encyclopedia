@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEBT_ROLES,
+  PL_ROLES,
+  ROLE_ELEMENTS,
   evaluateOverlap,
   extractCompany,
   itemsFrom,
@@ -153,7 +156,7 @@ describe("statement-items extractor", () => {
     const parsed = new Map([["S100AAAA", parseStatementRows(rows)]]);
     const out = extractCompany(company, [meta("S100AAAA", "2026-03-31", "2026-06-25 15:00")], parsed);
     const items = out.periods[0].items;
-    expect(items.find((it: { role: string }) => it.role === "operatingIncome").amount).toBe(7_000_000_000);
+    expect(items.find((it: { role: string }) => it.role === "operatingIncome")?.amount).toBe(7_000_000_000);
     expect(items.some((it: { element: string }) => it.element.includes("SubsidiariesAndAffiliates"))).toBe(false);
   });
 
@@ -168,7 +171,134 @@ describe("statement-items extractor", () => {
     const { contexts } = parseStatementRows(statementRows("-7000000000"));
     const items = itemsFrom(contexts.CurrentYearDuration, contexts.CurrentYearInstant);
     const op = items.find((it: { role: string }) => it.role === "operatingIncome");
-    expect(op.amount).toBe(-7_000_000_000);
-    expect(op.element).toBe("jppfs_cor:OperatingIncome");
+    expect(op?.amount).toBe(-7_000_000_000);
+    expect(op?.element).toBe("jppfs_cor:OperatingIncome");
+  });
+
+  describe("income-statement lines (PL 明細第2弾)", () => {
+    const plRows = [
+      row("jppfs_cor:CostOfSales", "CurrentYearDuration", "売上原価", "60000000000"),
+      row("jppfs_cor:GrossProfit", "CurrentYearDuration", "売上総利益又は売上総損失（△）", "40000000000"),
+      row("jppfs_cor:SellingGeneralAndAdministrativeExpenses", "CurrentYearDuration", "販売費及び一般管理費", "33000000000"),
+      row("jppfs_cor:NonOperatingIncome", "CurrentYearDuration", "営業外収益", "1500000000"),
+      row("jppfs_cor:NonOperatingExpenses", "CurrentYearDuration", "営業外費用", "500000000"),
+      row("jppfs_cor:ExtraordinaryLoss", "CurrentYearDuration", "特別損失", "1000000000"),
+      row("jppfs_cor:IncomeBeforeIncomeTaxes", "CurrentYearDuration", "税金等調整前当期純利益又は税金等調整前当期純損失（△）", "7000000000"),
+      row("jppfs_cor:IncomeTaxesCurrent", "CurrentYearDuration", "法人税、住民税及び事業税", "2500000000"),
+      row("jppfs_cor:IncomeTaxes", "CurrentYearDuration", "法人税等", "2000000000"),
+      row("jpcrp_cor:ResearchAndDevelopmentExpensesIncludedInGeneralAndAdministrativeExpensesAndManufacturingCostForCurrentPeriod",
+        "CurrentYearDuration", "一般管理費及び当期製造費用に含まれる研究開発費", "3000000000"),
+      // Another definition of 研究開発費 (the 販管費内訳 line): not mapped.
+      row("jppfs_cor:ResearchAndDevelopmentExpensesSGA", "CurrentYearDuration", "研究開発費、販売費及び一般管理費", "2000000000"),
+    ];
+    const roles = (items: { role: string }[]) => items.map((it) => it.role);
+
+    it("reads the printed lines in PL order, with their labels, before the balance-sheet roles", () => {
+      const parsed = new Map([["S100AAAA", parseStatementRows([...statementRows("7000000000"), ...plRows])]]);
+      const out = extractCompany(company, [meta("S100AAAA", "2026-03-31", "2026-06-25 15:00")], parsed);
+      expect(out.periods).toHaveLength(1);
+      const items = out.periods[0].items;
+      expect(roles(items).slice(0, 10)).toEqual([
+        "costOfSales", "grossProfit", "sellingGeneralAndAdministrativeExpenses", "operatingIncome",
+        "nonOperatingIncome", "nonOperatingExpenses", "ordinaryIncome", "extraordinaryLosses",
+        "incomeBeforeIncomeTaxes", "incomeTaxes",
+      ]);
+      expect(roles(items)[10]).toBe("researchAndDevelopmentExpenses");
+      expect(roles(items)[11]).toBe("shortTermBorrowings");
+      const tax = items.filter((it: { role: string }) => it.role === "incomeTaxes");
+      // The 法人税等 total row only — never 法人税、住民税及び事業税 alongside it.
+      expect(tax).toEqual([{ role: "incomeTaxes", element: "jppfs_cor:IncomeTaxes", label: "法人税等", amount: 2_000_000_000 }]);
+      const rd = items.filter((it: { role: string }) => it.role === "researchAndDevelopmentExpenses");
+      expect(rd).toHaveLength(1);
+      expect(rd[0].amount).toBe(3_000_000_000);
+    });
+
+    it("leaves an unprinted line absent — never zero, never derived from the printed ones", () => {
+      // 特別利益 not printed; 売上総利益 not printed although 売上高 and 売上原価 are.
+      const rows = [...statementRows("7000000000"), ...plRows.filter((r) => r["要素ID"] !== "jppfs_cor:GrossProfit")];
+      const parsed = new Map([["S100AAAA", parseStatementRows(rows)]]);
+      const items = extractCompany(company, [meta("S100AAAA", "2026-03-31", "2026-06-25 15:00")], parsed).periods[0].items;
+      expect(roles(items)).not.toContain("extraordinaryIncome");
+      expect(roles(items)).not.toContain("grossProfit");
+    });
+
+    it("takes no total from a breakdown printed without its 合計 row", () => {
+      const rows = [
+        ...statementRows("7000000000"),
+        row("jppfs_cor:InterestIncomeNOI", "CurrentYearDuration", "受取利息、営業外収益", "100000000"),
+        row("jppfs_cor:GainOnSalesOfNoncurrentAssetsEI", "CurrentYearDuration", "固定資産売却益、特別利益", "200000000"),
+      ];
+      const { contexts } = parseStatementRows(rows);
+      const items = itemsFrom(contexts.CurrentYearDuration, contexts.CurrentYearInstant);
+      expect(roles(items)).not.toContain("nonOperatingIncome");
+      expect(roles(items)).not.toContain("extraordinaryIncome");
+    });
+
+    it("maps the IFRS lines it has and does not force 金融収益・その他の収益 onto 営業外", () => {
+      const ifrs = [
+        row("jpigp_cor:CostOfSalesIFRS", "CurrentYearDuration", "売上原価（IFRS）", "60000000000"),
+        row("jpigp_cor:GrossProfitIFRS", "CurrentYearDuration", "売上総利益（IFRS）", "40000000000"),
+        row("jpigp_cor:SellingGeneralAndAdministrativeExpensesIFRS", "CurrentYearDuration", "販売費及び一般管理費（IFRS）", "32000000000"),
+        row("jpigp_cor:OtherIncomeIFRS", "CurrentYearDuration", "その他の収益（IFRS）", "500000000"),
+        row("jpigp_cor:FinanceIncomeIFRS", "CurrentYearDuration", "金融収益（IFRS）", "300000000"),
+        row("jpigp_cor:FinanceCostsIFRS", "CurrentYearDuration", "金融費用（IFRS）", "200000000"),
+        row("jpigp_cor:ProfitLossBeforeTaxIFRS", "CurrentYearDuration", "税引前利益（IFRS）", "8000000000"),
+        row("jpigp_cor:IncomeTaxExpenseIFRS", "CurrentYearDuration", "法人所得税費用（IFRS）", "2400000000"),
+        row("jpigp_cor:ResearchAndDevelopmentExpenditureRecognizedAsExpenseDuringPeriodIFRS", "CurrentYearDuration",
+          "当期に費用認識した研究開発費（IFRS）", "1000000000"),
+      ];
+      const { contexts } = parseStatementRows(ifrs);
+      const items = itemsFrom(contexts.CurrentYearDuration, {});
+      expect(roles(items)).toEqual([
+        "costOfSales", "grossProfit", "sellingGeneralAndAdministrativeExpenses",
+        "incomeBeforeIncomeTaxes", "incomeTaxes", "researchAndDevelopmentExpenses",
+      ]);
+      expect(items.some((it: { element: string }) => /FinanceIncome|FinanceCosts|OtherIncome/.test(it.element))).toBe(false);
+    });
+
+    it("keeps a bank's or insurer's 経常利益 apart, and never reads 経常収益 as operating income", () => {
+      const bank = parseStatementRows([
+        row("jppfs_cor:OrdinaryIncomeBNK", "CurrentYearDuration", "経常収益、銀行業", "50000000000"),
+        row("jppfs_cor:OrdinaryIncome", "CurrentYearDuration", "経常利益又は経常損失（△）", "9000000000"),
+        row("jppfs_cor:ExtraordinaryLoss", "CurrentYearDuration", "特別損失", "100000000"),
+      ]);
+      const bankItems = itemsFrom(bank.contexts.CurrentYearDuration, {});
+      expect(roles(bankItems)).toEqual(["ordinaryIncomeFinancial", "extraordinaryLosses"]);
+      const insurer = parseStatementRows([
+        row("jppfs_cor:OperatingIncomeINS", "CurrentYearDuration", "経常収益、保険業", "80000000000"),
+        row("jppfs_cor:OrdinaryIncome", "CurrentYearDuration", "経常利益又は経常損失（△）", "6000000000"),
+      ]);
+      expect(roles(itemsFrom(insurer.contexts.CurrentYearDuration, {}))).toEqual(["ordinaryIncomeFinancial"]);
+      // A general-format column keeps ordinaryIncome.
+      const general = parseStatementRows(statementRows("7000000000"));
+      expect(roles(itemsFrom(general.contexts.CurrentYearDuration, {}))).toContain("ordinaryIncome");
+    });
+
+    it("holds a period whose restated PL line disagrees between two passing columns （鎖状照合）", () => {
+      const sga = (v: string) => row("jppfs_cor:SellingGeneralAndAdministrativeExpenses", "CurrentYearDuration", "販売費及び一般管理費", v);
+      const priorRows = [...statementRows("7000000000"), sga("33500000000")].map((r) => ({
+        ...r, "コンテキストID": r["コンテキストID"].replace("CurrentYear", "Prior1Year"),
+      }));
+      const parsed = new Map([
+        ["S100AAAA", parseStatementRows([...statementRows("7000000000"), sga("33000000000")])],
+        ["S100BBBB", parseStatementRows(priorRows)],
+      ]);
+      const out = extractCompany(company, [
+        meta("S100AAAA", "2026-03-31", "2026-06-25 15:00"),
+        meta("S100BBBB", "2027-03-31", "2027-06-25 15:00"),
+      ], parsed);
+      expect(out.periods).toEqual([]);
+      expect(out.holds[0].reason).toBe("chain-mismatch");
+      expect(out.holds[0].chain?.[0].role).toBe("sellingGeneralAndAdministrativeExpenses");
+    });
+
+    it("never counts an income-statement role as debt", () => {
+      expect(PL_ROLES.every((r: string) => r in ROLE_ELEMENTS)).toBe(true);
+      expect(DEBT_ROLES.filter((r: string) => PL_ROLES.includes(r))).toEqual([]);
+      expect(DEBT_ROLES).toContain("shortTermBorrowings");
+      expect(DEBT_ROLES).not.toContain("accountsReceivable");
+      // PL roles come first, in PL order, and the existing roles keep their relative order.
+      expect(Object.keys(ROLE_ELEMENTS).slice(0, PL_ROLES.length)).toEqual(PL_ROLES);
+    });
   });
 });

@@ -1,7 +1,8 @@
 /**
- * Statement items (JCE-327・番号仮): operating income, the printed components of
- * interest-bearing debt, and the printed working-capital components (receivables,
- * inventories, payables), read mechanically from cached EDINET type=5 XBRL CSVs.
+ * Statement items (JCE-327・番号仮): the printed income-statement lines (売上原価 through
+ * 法人税等, plus the 研究開発費 note), the printed components of interest-bearing debt, and the
+ * printed working-capital components (receivables, inventories, payables), read mechanically
+ * from cached EDINET type=5 XBRL CSVs.
  *
  * Why: the registered five-year summary carries revenue, the middle profit line
  * （経常利益 for most JGAAP filers), net income, total assets, net assets and employees —
@@ -45,9 +46,46 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** role -> element local names. Printed components stay separate items of one role. */
+/**
+ * role -> element local names. Printed components stay separate items of one role.
+ *
+ * Income-statement roles (PL 明細第2弾) take the printed line or total row only, each element's
+ * 項目名 confirmed in the cache (element table in the dataset's pl2/README.md, JCE-327):
+ * 営業外収益・営業外費用・特別利益・特別損失・法人税等 are the printed 合計 rows (the heading and its
+ * total share one element); a period that prints only the breakdown has no row here — nothing is
+ * summed. 法人税等 is the 法人税等合計 line, never 法人税、住民税及び事業税 alone. The industry-format
+ * components (建設業の完成工事原価・完成工事総利益, 鉄道業の営業費 …) are not mapped: where the total
+ * 売上原価 is printed they are its breakdown, and their 項目名 differs from the role's.
+ * IFRS prints no 経常利益, 営業外損益 or 特別損益 — an absence of the format, not a gap; 金融収益・費用
+ * and その他の収益・費用 are not 営業外 and are not mapped. The IFRS pre-tax line is 継続事業からの
+ * 税引前利益; `accountingStandard` on the period says which definition a value follows, as for
+ * operating income.
+ * 研究開発費 is the note figure 一般管理費及び当期製造費用に含まれる研究開発費 (IFRS: 当期に費用認識した
+ * 研究開発費) — a part of 販管費 and 製造原価, never to be added to or subtracted from the other roles.
+ * The 販管費内訳 line and the 研究開発活動 total are other definitions and stay unmapped.
+ */
 export const ROLE_ELEMENTS = {
+  costOfSales: ["CostOfSales", "CostOfSalesIFRS"],
+  grossProfit: ["GrossProfit", "GrossProfitIFRS"],
+  sellingGeneralAndAdministrativeExpenses: [
+    "SellingGeneralAndAdministrativeExpenses", "SellingGeneralAndAdministrativeExpensesIFRS",
+  ],
   operatingIncome: ["OperatingIncome", "OperatingProfitLossIFRS"],
+  nonOperatingIncome: ["NonOperatingIncome"],
+  nonOperatingExpenses: ["NonOperatingExpenses"],
+  ordinaryIncome: ["OrdinaryIncome"],
+  // Banks and insurers print 経常利益 with the same element, but as 経常収益 − 経常費用 with no
+  // 営業利益・営業外 above it: a different definition, kept apart. itemsFrom moves OrdinaryIncome
+  // here when the column prints the financial format's 経常収益 (FINANCIAL_FORMAT_REVENUE).
+  ordinaryIncomeFinancial: [],
+  extraordinaryIncome: ["ExtraordinaryIncome"],
+  extraordinaryLosses: ["ExtraordinaryLoss"],
+  incomeBeforeIncomeTaxes: ["IncomeBeforeIncomeTaxes", "ProfitLossBeforeTaxIFRS"],
+  incomeTaxes: ["IncomeTaxes", "IncomeTaxExpenseIFRS"],
+  researchAndDevelopmentExpenses: [
+    "ResearchAndDevelopmentExpensesIncludedInGeneralAndAdministrativeExpensesAndManufacturingCostForCurrentPeriod",
+    "ResearchAndDevelopmentExpenditureRecognizedAsExpenseDuringPeriodIFRS",
+  ],
   shortTermBorrowings: ["ShortTermLoansPayable", "ShortTermLoansPayableToSubsidiariesAndAffiliates"],
   currentPortionOfLongTermBorrowings: ["CurrentPortionOfLongTermLoansPayable", "CurrentPortionOfLongTermLoansPayableToSubsidiariesAndAffiliates", "CurrentPortionOfLongTermBorrowingsCLIFRS"],
   currentPortionOfBonds: ["CurrentPortionOfBonds"],
@@ -95,9 +133,21 @@ export const ROLE_ELEMENTS = {
   contractLiabilities: ["ContractLiabilities", "ContractLiabilitiesCLIFRS"],
 };
 
+/** The income-statement roles, in PL order (everything before the debt roles). */
+export const PL_ROLES = [
+  "costOfSales", "grossProfit", "sellingGeneralAndAdministrativeExpenses", "operatingIncome",
+  "nonOperatingIncome", "nonOperatingExpenses", "ordinaryIncome", "ordinaryIncomeFinancial",
+  "extraordinaryIncome", "extraordinaryLosses", "incomeBeforeIncomeTaxes", "incomeTaxes",
+  "researchAndDevelopmentExpenses",
+];
+
+// Defined by exclusion, so every non-debt role must be listed here or it is counted as debt.
 export const DEBT_ROLES = Object.keys(ROLE_ELEMENTS).filter(
-  (r) => !["operatingIncome", "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities"].includes(r),
+  (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities"].includes(r),
 );
+
+/** 経常収益 of the bank (BNK) and insurance (INS) formats; OperatingIncomeINS is 経常収益, not 営業利益. */
+const FINANCIAL_FORMAT_REVENUE = ["OrdinaryIncomeBNK", "OperatingIncomeINS"];
 
 const ELEMENT_ROLE = new Map();
 for (const [role, elements] of Object.entries(ROLE_ELEMENTS)) {
@@ -141,7 +191,7 @@ const OVERLAP_ELEMENTS = [
 ];
 
 const WANTED = new Set([
-  ...ELEMENT_ROLE.keys(), ...OVERLAP_ELEMENTS, ...SUMMARY_OPERATING,
+  ...ELEMENT_ROLE.keys(), ...OVERLAP_ELEMENTS, ...SUMMARY_OPERATING, ...FINANCIAL_FORMAT_REVENUE,
   ...Object.values(SUMMARY_OVERLAP).flat(),
 ]);
 
@@ -167,6 +217,7 @@ export const monthsBetween = (a, b) =>
  * the first value kept only so the caller can hold the period — never silently chosen.
  */
 export function parseStatementRows(rows) {
+  /** @type {Record<string, Record<string, { element: string, label: string, amount: number }>>} */
   const contexts = {};
   const dei = {};
   const conflicts = [];
@@ -254,9 +305,11 @@ export function evaluateOverlap(rec, dur, inst) {
 /** The printed items of one column, role-ordered. Absence is absence — never a zero. */
 export function itemsFrom(dur, inst) {
   const items = [];
+  const financialFormat = FINANCIAL_FORMAT_REVENUE.some((e) => dur[e]);
   for (const pool of [dur, inst]) {
     for (const [local, v] of Object.entries(pool)) {
-      const role = ELEMENT_ROLE.get(local);
+      let role = ELEMENT_ROLE.get(local);
+      if (role === "ordinaryIncome" && financialFormat) role = "ordinaryIncomeFinancial";
       if (role) items.push({ role, element: v.element, label: v.label, amount: v.amount });
     }
   }
@@ -545,7 +598,9 @@ function main(argv) {
   console.log(`companies=${companies.length} docs-to-parse=${needed.size}`);
   const parsed = new Map();
   for (const docId of [...needed].sort()) {
-    parsed.set(docId, readZipRows(join(cacheDir, `${docId}-5.zip`)));
+    // Re-serialized so the kept labels no longer reference the whole CSV text they were sliced
+    // from (V8 sliced strings); without this a full run does not fit in memory.
+    parsed.set(docId, JSON.parse(JSON.stringify(readZipRows(join(cacheDir, `${docId}-5.zip`)))));
   }
   const results = jobs.map(({ company, relevant }) => extractCompany(company, relevant, parsed));
 

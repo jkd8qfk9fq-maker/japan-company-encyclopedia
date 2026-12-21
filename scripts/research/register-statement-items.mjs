@@ -42,11 +42,23 @@ export const SOURCE_CLASS = "edinet-filing";
 export const SHARD_MAX_BYTES = 1_900_000;
 
 export const SOURCE_NOTE =
-  "有価証券報告書（EDINET）の財務諸表に印字された営業利益・有利子負債の構成要素・運転資本の構成要素（売掛金・棚卸資産・買掛金・契約負債）。印字値のみで、合計は作らない。印字されていない構成要素は行自体が無く、0ではない。IFRSの借入表示形式（借入金／社債及び借入金／有利子負債）はroleを分けて保持する。各期に読み取った書類（docId・提出日・列）・会計基準・連結/単体・照合ゲート結果を併記する（scripts/research/statement-items.mjs、JCE-327）。";
+  "有価証券報告書（EDINET）の財務諸表に印字された損益計算書の各行（売上原価・売上総利益・販売費及び一般管理費・営業利益・営業外収益・営業外費用・経常利益・特別利益・特別損失・税引前利益・法人税等）と研究開発費の注記、有利子負債の構成要素・運転資本の構成要素（売掛金・棚卸資産・買掛金・契約負債）。印字値のみで、合計・差引は作らない。営業外収益・特別損益・法人税等は印字された合計行のみ。印字されていない項目は行自体が無く、0ではない。銀行・保険の経常利益は別role（ordinaryIncomeFinancial）。IFRSには経常利益・営業外・特別損益が様式上無い。研究開発費は販管費・製造原価の内数で、他の項目と足し引きしない。IFRSの借入表示形式（借入金／社債及び借入金／有利子負債）はroleを分けて保持する。各期に読み取った書類（docId・提出日・列）・会計基準・連結/単体・照合ゲート結果を併記する（scripts/research/statement-items.mjs、JCE-327）。";
 
 /** The roles of src/types/statement-items.ts, restated so this script needs no TypeScript. Keep in step. */
 export const STATEMENT_ITEM_ROLES = [
+  "costOfSales",
+  "grossProfit",
+  "sellingGeneralAndAdministrativeExpenses",
   "operatingIncome",
+  "nonOperatingIncome",
+  "nonOperatingExpenses",
+  "ordinaryIncome",
+  "ordinaryIncomeFinancial",
+  "extraordinaryIncome",
+  "extraordinaryLosses",
+  "incomeBeforeIncomeTaxes",
+  "incomeTaxes",
+  "researchAndDevelopmentExpenses",
   "shortTermBorrowings",
   "currentPortionOfLongTermBorrowings",
   "currentPortionOfBonds",
@@ -70,14 +82,30 @@ export const STATEMENT_ITEM_ROLES = [
   "contractLiabilities",
 ];
 
-const DEBT_ROLES = new Set(
+/** The income-statement roles (everything before the debt roles in STATEMENT_ITEM_ROLES). */
+export const PL_ROLES = STATEMENT_ITEM_ROLES.slice(0, STATEMENT_ITEM_ROLES.indexOf("shortTermBorrowings"));
+
+// Defined by exclusion, so every non-debt role must be excluded here or it is counted as debt.
+export const DEBT_ROLES = new Set(
   STATEMENT_ITEM_ROLES.filter(
-    (r) => !["operatingIncome", "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities"].includes(r),
+    (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities"].includes(r),
   ),
 );
 
 /** This layer's role -> the registered financialStatements role (JCE-092) it can be cross-checked against. */
 export const CROSSCHECK_ROLE_MAP = {
+  // Income-statement lines with the same definition on both sides. ordinaryIncomeFinancial (bank /
+  // insurer format) and the 研究開発費 note have no same-definition registered line and are not mapped.
+  costOfSales: "cost-of-sales",
+  grossProfit: "gross-profit",
+  sellingGeneralAndAdministrativeExpenses: "selling-general-and-administrative-expenses",
+  nonOperatingIncome: "non-operating-income",
+  nonOperatingExpenses: "non-operating-expense",
+  ordinaryIncome: "ordinary-income",
+  extraordinaryIncome: "extraordinary-income",
+  extraordinaryLosses: "extraordinary-loss",
+  incomeBeforeIncomeTaxes: "income-before-income-taxes",
+  incomeTaxes: "income-taxes",
   operatingIncome: "operating-income",
   accountsReceivable: "accounts-receivable",
   inventories: "inventories",
@@ -313,7 +341,9 @@ if (isMain) {
   const coverage = {
     periods: 0, items: 0, nullLabelItems: 0, operatingIncomePeriods: 0, debtAnyPeriods: 0, workingCapitalAll3Periods: 0,
     consolidatedPeriods: 0, summaryPeriods: 0, passRoundingPeriods: 0,
-    byStandard: {}, rolePeriods: {},
+    byStandard: {}, rolePeriods: {}, roleCompanies: {}, rolePeriodsByStandard: {}, rolePeriodsByBasis: {},
+    // Periods with any income-statement role other than operating income (the PL 明細第2弾 roles).
+    plLineAnyPeriods: 0,
   };
   for (const file of files) {
     const id = file.replace(/\.json$/, "");
@@ -353,7 +383,18 @@ if (isMain) {
       if (period.sourceKind === "summary") coverage.summaryPeriods++;
       if (period.overlap === "pass-rounding") coverage.passRoundingPeriods++;
       coverage.byStandard[period.accountingStandard] = (coverage.byStandard[period.accountingStandard] ?? 0) + 1;
-      for (const role of roles) coverage.rolePeriods[role] = (coverage.rolePeriods[role] ?? 0) + 1;
+      if ([...roles].some((r) => r !== "operatingIncome" && PL_ROLES.includes(r))) coverage.plLineAnyPeriods++;
+      const basis = period.consolidated ? "consolidated" : "nonConsolidated";
+      for (const role of roles) {
+        coverage.rolePeriods[role] = (coverage.rolePeriods[role] ?? 0) + 1;
+        const byStd = (coverage.rolePeriodsByStandard[role] ??= {});
+        byStd[period.accountingStandard] = (byStd[period.accountingStandard] ?? 0) + 1;
+        const byBasis = (coverage.rolePeriodsByBasis[role] ??= {});
+        byBasis[basis] = (byBasis[basis] ?? 0) + 1;
+      }
+    }
+    for (const role of new Set(checked.periods.flatMap((/** @type {any} */ p) => p.items.map((/** @type {any} */ i) => i.role)))) {
+      coverage.roleCompanies[role] = (coverage.roleCompanies[role] ?? 0) + 1;
     }
   }
   entries.sort((a, b) => a[0].localeCompare(b[0]));

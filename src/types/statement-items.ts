@@ -1,9 +1,11 @@
 import type { AccountingStandard } from "@/types/company";
 
 /**
- * Statement items (JCE-327 仮, registration preparation): operating income, the printed components of
- * interest-bearing debt, and the printed working-capital components (receivables, inventories,
- * payables, contract liabilities), as the 有価証券報告書 prints them, extracted by
+ * Statement items (JCE-327 仮, registration preparation): the printed income-statement lines (売上原価・
+ * 売上総利益・販管費・営業利益・営業外収益/費用・経常利益・特別利益/損失・税引前利益・法人税等, and the
+ * 研究開発費 note), the printed components of interest-bearing debt, and the printed working-capital
+ * components (receivables, inventories, payables, contract liabilities), as the 有価証券報告書 prints
+ * them, extracted by
  * scripts/research/statement-items.mjs and converted by scripts/research/register-statement-items.mjs.
  *
  * Every value is the printed one, in whole yen with the filed sign. A component the filing does not
@@ -14,6 +16,14 @@ import type { AccountingStandard } from "@/types/company";
  * 社債及び借入金 / 有利子負債), so each printed form is its own role and a combined figure is never
  * read as loans alone. Banks and insurers print no operating income and no working-capital rows
  * (経常収益・借用金 format); that absence is the filing's own, not a gap to fill.
+ *
+ * Income-statement lines are the printed line or 合計 row only: 営業外収益・営業外費用・特別利益・特別損失・
+ * 法人税等 appear only where the total row is printed (a breakdown is never summed into one), and no
+ * 差引 (売上総利益 − 販管費 …) is ever derived. IFRS has no 経常利益, 営業外 or 特別損益 — absent by format;
+ * its 金融収益・費用 and その他の収益・費用 are not mapped onto 営業外. A bank's or insurer's 経常利益
+ * (経常収益 − 経常費用) is `ordinaryIncomeFinancial`, never `ordinaryIncome`. 研究開発費 is the note figure
+ * (一般管理費及び当期製造費用に含まれる研究開発費 / IFRS 当期に費用認識した研究開発費): it is contained in
+ * 販管費 and 製造原価, so it is never added to or subtracted from another role.
  *
  * A period enters this layer only through the extractor's gate: the filing column agrees with the
  * registered `financials` record on every overlapping figure that can be checked (at least two,
@@ -29,7 +39,22 @@ import type { AccountingStandard } from "@/types/company";
 
 /** The printed-component roles, in statement order. One role may hold several items (the components). */
 export const STATEMENT_ITEM_ROLES = [
+  // Income statement, PL order. Each is the printed line itself; nothing here is a difference or a sum.
+  "costOfSales",
+  "grossProfit",
+  "sellingGeneralAndAdministrativeExpenses",
   "operatingIncome",
+  "nonOperatingIncome",
+  "nonOperatingExpenses",
+  "ordinaryIncome",
+  // Bank / insurance format 経常利益 (経常収益 − 経常費用): a different definition from ordinaryIncome.
+  "ordinaryIncomeFinancial",
+  "extraordinaryIncome",
+  "extraordinaryLosses",
+  "incomeBeforeIncomeTaxes",
+  "incomeTaxes",
+  // A note figure contained in 販管費 and 製造原価 — never combined with the lines above.
+  "researchAndDevelopmentExpenses",
   // Interest-bearing debt, printed components only. The IFRS combined forms are separate roles.
   "shortTermBorrowings",
   "currentPortionOfLongTermBorrowings",

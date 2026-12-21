@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEBT_ROLES,
+  PL_ROLES,
+  STATEMENT_ITEM_ROLES as SCRIPT_ROLES,
   convertCompany,
   crossCheck,
   isReleasedId,
@@ -7,6 +10,7 @@ import {
 } from "../scripts/research/register-statement-items.mjs";
 import { loadStatementItems, statementItemsOf } from "@/lib/statement-items-data";
 import { STATEMENT_ITEM_ROLES } from "@/types/statement-items";
+import { ROLE_ELEMENTS } from "../scripts/research/statement-items.mjs";
 
 /**
  * JCE-327 (仮): the statement-items registration layer. Printed components only — absence is not
@@ -85,6 +89,41 @@ describe("convertCompany", () => {
     expect(() => convertCompany(badGate, "acme")).toThrow(/ゲート条件/);
   });
 
+  it("restates exactly the type layer's roles, in the extractor's order", () => {
+    expect(SCRIPT_ROLES).toEqual([...STATEMENT_ITEM_ROLES]);
+    expect(Object.keys(ROLE_ELEMENTS)).toEqual([...STATEMENT_ITEM_ROLES]);
+  });
+
+  it("never counts an income-statement role as debt", () => {
+    expect(PL_ROLES).toEqual([
+      "costOfSales", "grossProfit", "sellingGeneralAndAdministrativeExpenses", "operatingIncome",
+      "nonOperatingIncome", "nonOperatingExpenses", "ordinaryIncome", "ordinaryIncomeFinancial",
+      "extraordinaryIncome", "extraordinaryLosses", "incomeBeforeIncomeTaxes", "incomeTaxes",
+      "researchAndDevelopmentExpenses",
+    ]);
+    for (const role of PL_ROLES) expect(DEBT_ROLES.has(role)).toBe(false);
+    expect(DEBT_ROLES.has("bankBorrowedMoney")).toBe(true);
+    expect(DEBT_ROLES.has("inventories")).toBe(false);
+  });
+
+  it("copies PL lines as printed: a missing line stays missing, nothing is derived", () => {
+    const company = datasetCompany();
+    company.periods[0].items = [
+      { role: "costOfSales", element: "jppfs_cor:CostOfSales", label: "売上原価", amount: 60_000_000_000 },
+      { role: "ordinaryIncomeFinancial", element: "jppfs_cor:OrdinaryIncome", label: "経常利益", amount: 9_000_000_000 },
+      { role: "researchAndDevelopmentExpenses",
+        element: "jpcrp_cor:ResearchAndDevelopmentExpensesIncludedInGeneralAndAdministrativeExpensesAndManufacturingCostForCurrentPeriod",
+        label: "一般管理費及び当期製造費用に含まれる研究開発費", amount: 3_000_000_000 },
+    ];
+    const block = convertCompany(company, "acme")!;
+    expect(block.periods[0].items.map((i: { role: string }) => i.role)).toEqual([
+      "costOfSales", "ordinaryIncomeFinancial", "researchAndDevelopmentExpenses",
+    ]);
+    // The layer validates the new roles through the schema as well.
+    const data = loadStatementItems([{ source: "有価証券報告書の印字値", generatedAt: "2026-12-21", companies: { acme: block } }]);
+    expect(statementItemsOf(data, "acme")?.periods[0].items).toHaveLength(3);
+  });
+
   it("keeps the role list in step with the type layer", () => {
     const company = datasetCompany();
     for (const role of STATEMENT_ITEM_ROLES) {
@@ -122,6 +161,34 @@ describe("crossCheck", () => {
     expect(held.records.held).toHaveLength(1);
     expect(held.records.held[0]).toMatchObject({ role: "operatingIncome", registeredAmount: 7_400_000_000 });
     expect(held.block!.periods[0].items.map((i: { role: string }) => i.role)).not.toContain("operatingIncome");
+  });
+});
+
+describe("crossCheck of income-statement lines", () => {
+  it("holds out a PL line that disagrees with the registered statement, keeps the rest", () => {
+    const company = datasetCompany();
+    company.periods[0].items = [
+      { role: "costOfSales", element: "jppfs_cor:CostOfSales", label: "売上原価", amount: 60_000_000_000 },
+      { role: "incomeTaxes", element: "jppfs_cor:IncomeTaxes", label: "法人税等", amount: 2_000_000_000 },
+      { role: "ordinaryIncomeFinancial", element: "jppfs_cor:OrdinaryIncome", label: "経常利益", amount: 9_000_000_000 },
+    ];
+    const block = convertCompany(company, "acme")!;
+    const entry = {
+      financialStatements: [{
+        periodEnd: "2026-03-31",
+        incomeStatement: [
+          { role: "cost-of-sales", label: "売上原価", amount: 60_000_000_000 },
+          { role: "income-taxes", label: "法人税等合計", amount: 2_500_000_000 },
+          // A bank's 経常利益 has no same-definition registered line: never compared.
+          { role: "ordinary-income", label: "経常利益", amount: 1 },
+        ],
+        balanceSheet: [],
+      }],
+    };
+    const { block: checked, records } = crossCheck("acme", block, entry);
+    expect(records).toMatchObject({ compared: 2, matched: 1 });
+    expect(records.held[0]).toMatchObject({ role: "incomeTaxes", amount: 2_000_000_000, registeredAmount: 2_500_000_000 });
+    expect(checked!.periods[0].items.map((i: { role: string }) => i.role)).toEqual(["costOfSales", "ordinaryIncomeFinancial"]);
   });
 });
 

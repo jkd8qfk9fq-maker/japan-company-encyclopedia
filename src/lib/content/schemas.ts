@@ -662,10 +662,11 @@ export const shareholdersSchema = z.strictObject({
 });
 
 /**
- * JCE-327 (仮): statement items — operating income and the printed debt / working-capital components,
- * converted from the extraction dataset by scripts/research/register-statement-items.mjs (released
- * companies only). Printed values only: a component the filing does not print has no row (absence is
- * not zero), no total is stored, and each period carries the document it was read from, its 連結/単体
+ * JCE-327 (仮): statement items — the printed income-statement lines (with the 研究開発費 note) and the
+ * printed debt / working-capital components, converted from the extraction dataset by
+ * scripts/research/register-statement-items.mjs (released companies only). The role enum is the type
+ * layer's STATEMENT_ITEM_ROLES itself. Printed values only: a line the filing does not print has no row
+ * (absence is not zero), no total or difference is stored, and each period carries the document it was read from, its 連結/単体
  * perimeter, and the overlap gate it passed. Not yet in src/data; no display reads this layer.
  */
 export const statementItemsSchema = z.strictObject({
