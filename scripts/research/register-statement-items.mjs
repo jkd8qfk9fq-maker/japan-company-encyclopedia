@@ -18,7 +18,8 @@
  * layer. Excluded companies are named in the report with their reason, not silently dropped.
  *
  * Cross-check: where the registered entry's `financialStatements` (JCE-092) carries the same
- * period and the same role as a single line, and this layer has a single item of that role, the
+ * period and the same role as a single line (for a cash-flow role, a line of the same printed name too —
+ * CROSSCHECK_CF_ROLE_MAP), and this layer has a single item of that role, the
  * two printed values must agree. A 百万円-rounding difference is recorded and the item kept (both
  * sides are printed; the registered side is the rounded one). Any other disagreement holds the
  * item out of the converted layer and records it in `crosscheck-holds.json` — the registered value
@@ -42,7 +43,7 @@ export const SOURCE_CLASS = "edinet-filing";
 export const SHARD_MAX_BYTES = 1_900_000;
 
 export const SOURCE_NOTE =
-  "有価証券報告書（EDINET）の財務諸表に印字された損益計算書の各行（売上原価・売上総利益・販売費及び一般管理費・営業利益・営業外収益・営業外費用・経常利益・特別利益・特別損失・税引前利益・法人税等）と研究開発費の注記、有利子負債の構成要素・運転資本の構成要素（売掛金・棚卸資産・買掛金・契約負債）、貸借対照表の合計行（現金及び預金・流動資産合計・有形固定資産合計・無形固定資産合計・投資その他の資産合計・固定資産合計・流動負債合計・固定負債合計・負債合計・株主資本合計・その他の包括利益累計額合計（連結のみ）・非支配株主持分・純資産合計）。印字値のみで、合計・差引は作らない。貸借対照表は印字された合計行のみで、内訳を足して合計を作らない。現金及び預金はキャッシュ・フロー計算書の現金及び現金同等物で代用しない。銀行・保険は流動/固定の区分が様式上無い。IFRSの現金及び現金同等物・親会社の所有者に帰属する持分・資本合計は別role（cashAndCashEquivalents・equityAttributableToOwnersOfParent・totalEquity）。営業外収益・特別損益・法人税等は印字された合計行のみ。印字されていない項目は行自体が無く、0ではない。銀行・保険の経常利益は別role（ordinaryIncomeFinancial）。IFRSには経常利益・営業外・特別損益が様式上無い。研究開発費は販管費・製造原価の内数で、他の項目と足し引きしない。IFRSの借入表示形式（借入金／社債及び借入金／有利子負債）はroleを分けて保持する。各期に読み取った書類（docId・提出日・列）・会計基準・連結/単体・照合ゲート結果を併記する（scripts/research/statement-items.mjs、JCE-327）。";
+  "有価証券報告書（EDINET）の財務諸表に印字された損益計算書の各行（売上原価・売上総利益・販売費及び一般管理費・営業利益・営業外収益・営業外費用・経常利益・特別利益・特別損失・税引前利益・法人税等）と研究開発費の注記、有利子負債の構成要素・運転資本の構成要素（売掛金・棚卸資産・買掛金・契約負債）、貸借対照表の合計行（現金及び預金・流動資産合計・有形固定資産合計・無形固定資産合計・投資その他の資産合計・固定資産合計・流動負債合計・固定負債合計・負債合計・株主資本合計・その他の包括利益累計額合計（連結のみ）・非支配株主持分・純資産合計）。印字値のみで、合計・差引は作らない。貸借対照表は印字された合計行のみで、内訳を足して合計を作らない。現金及び預金はキャッシュ・フロー計算書の現金及び現金同等物で代用しない。銀行・保険は流動/固定の区分が様式上無い。IFRSの現金及び現金同等物・親会社の所有者に帰属する持分・資本合計は別role（cashAndCashEquivalents・equityAttributableToOwnersOfParent・totalEquity）。営業外収益・特別損益・法人税等は印字された合計行のみ。印字されていない項目は行自体が無く、0ではない。銀行・保険の経常利益は別role（ordinaryIncomeFinancial）。IFRSには経常利益・営業外・特別損益が様式上無い。研究開発費は販管費・製造原価の内数で、他の項目と足し引きしない。IFRSの借入表示形式（借入金／社債及び借入金／有利子負債）はroleを分けて保持する。キャッシュ・フロー計算書の印字行（減価償却費・有形固定資産の取得による支出・無形固定資産の取得による支出・長期借入れによる収入・長期借入金の返済による支出・社債の発行による収入・社債の償還による支出・自己株式の取得による支出・配当金の支払額）は印字どおりの符号（支出は△のまま）で、合計行は取らず、内訳の加算・差引もしない。減価償却費は営業活動の調整行のみで注記・セグメント・製造原価明細の値で代用しない。IFRSの減価償却費及び償却費・無形資産の取得による支出は別role（ifrsDepreciationAndAmortization・ifrsPurchasesOfIntangibleAssets）。固定資産／有形及び無形固定資産の取得、非支配株主への配当、新株予約権付社債、自己株式の処分は読まない。IFRSの配当・利息の区分は会社の選択で、財務活動に印字された行のみ読む。各期に読み取った書類（docId・提出日・列）・会計基準・連結/単体・照合ゲート結果を併記する（scripts/research/statement-items.mjs、JCE-327）。";
 
 /** The roles of src/types/statement-items.ts, restated so this script needs no TypeScript. Keep in step. */
 export const STATEMENT_ITEM_ROLES = [
@@ -96,19 +97,35 @@ export const STATEMENT_ITEM_ROLES = [
   "cashAndCashEquivalents",
   "equityAttributableToOwnersOfParent",
   "totalEquity",
+  "depreciationAndAmortization",
+  "ifrsDepreciationAndAmortization",
+  "purchasesOfPropertyPlantAndEquipment",
+  "purchasesOfIntangibleAssets",
+  "ifrsPurchasesOfIntangibleAssets",
+  "proceedsFromLongTermBorrowings",
+  "repaymentsOfLongTermBorrowings",
+  "proceedsFromIssuanceOfBonds",
+  "redemptionsOfBonds",
+  "purchasesOfTreasuryStock",
+  "dividendsPaid",
 ];
 
 /** The income-statement roles (everything before the debt roles in STATEMENT_ITEM_ROLES). */
 export const PL_ROLES = STATEMENT_ITEM_ROLES.slice(0, STATEMENT_ITEM_ROLES.indexOf("shortTermBorrowings"));
 
-/** The balance-sheet total roles (BS 明細): everything from 現金及び預金 on, the last roles of the list. */
-export const BS_ROLES = STATEMENT_ITEM_ROLES.slice(STATEMENT_ITEM_ROLES.indexOf("cashAndDeposits"));
+/** The balance-sheet total roles (BS 明細): from 現金及び預金 up to the cash-flow roles. */
+export const BS_ROLES = STATEMENT_ITEM_ROLES.slice(
+  STATEMENT_ITEM_ROLES.indexOf("cashAndDeposits"), STATEMENT_ITEM_ROLES.indexOf("depreciationAndAmortization"),
+);
+
+/** The cash-flow line roles (CF 明細): from 減価償却費 on, the last roles of the list. */
+export const CF_ROLES = STATEMENT_ITEM_ROLES.slice(STATEMENT_ITEM_ROLES.indexOf("depreciationAndAmortization"));
 
 // Defined by exclusion, so every non-debt role must be excluded here or it is counted as debt.
 export const DEBT_ROLES = new Set(
   STATEMENT_ITEM_ROLES.filter(
-    (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities", ...BS_ROLES]
-      .includes(r),
+    (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities", ...BS_ROLES,
+      ...CF_ROLES].includes(r),
   ),
 );
 
@@ -150,6 +167,18 @@ export const CROSSCHECK_ROLE_MAP = {
   shareholdersEquity: "total-shareholders-equity",
   accumulatedOtherComprehensiveIncome: "accumulated-other-comprehensive-income",
   totalNetAssets: "total-net-assets",
+};
+
+/**
+ * Cash-flow roles cross-checked against the registered cashFlowStatement (JCE-102/110) — only where the
+ * registered line carries the same printed name, since its `capital-expenditure` / `depreciation` rows
+ * hold whichever acquisition or depreciation line the filer prints (固定資産の取得による支出,
+ * 減価償却費及び償却費 …), and a line of another name is another definition.
+ */
+export const CROSSCHECK_CF_ROLE_MAP = {
+  depreciationAndAmortization: ["depreciation", "減価償却費"],
+  ifrsDepreciationAndAmortization: ["depreciation", "減価償却費及び償却費"],
+  purchasesOfPropertyPlantAndEquipment: ["capital-expenditure", "有形固定資産の取得による支出"],
 };
 
 /**
@@ -302,10 +331,16 @@ export function crossCheck(id, block, entry) {
       continue;
     }
     const lines = [...(stmt.incomeStatement ?? []), ...(stmt.balanceSheet ?? [])];
+    const cfLines = stmt.cashFlowStatement ?? [];
+    const pairs = [
+      ...Object.entries(CROSSCHECK_ROLE_MAP).map(([role, statementRole]) =>
+        [role, lines.filter((/** @type {any} */ l) => l.role === statementRole)]),
+      ...Object.entries(CROSSCHECK_CF_ROLE_MAP).map(([role, [statementRole, label]]) =>
+        [role, cfLines.filter((/** @type {any} */ l) => l.role === statementRole && l.label === label)]),
+    ];
     const heldKeys = new Set();
-    for (const [role, statementRole] of Object.entries(CROSSCHECK_ROLE_MAP)) {
+    for (const [role, registered] of pairs) {
       const items = period.items.filter((/** @type {any} */ i) => i.role === role);
-      const registered = lines.filter((/** @type {any} */ l) => l.role === statementRole);
       if (items.length !== 1 || registered.length !== 1) continue;
       records.compared++;
       const item = items[0];
@@ -381,6 +416,8 @@ if (isMain) {
     plLineAnyPeriods: 0,
     // Periods with any balance-sheet total (BS 明細).
     bsAnyPeriods: 0,
+    // Periods with any cash-flow line (CF 明細).
+    cfAnyPeriods: 0,
   };
   for (const file of files) {
     const id = file.replace(/\.json$/, "");
@@ -422,6 +459,7 @@ if (isMain) {
       coverage.byStandard[period.accountingStandard] = (coverage.byStandard[period.accountingStandard] ?? 0) + 1;
       if ([...roles].some((r) => r !== "operatingIncome" && PL_ROLES.includes(r))) coverage.plLineAnyPeriods++;
       if ([...roles].some((r) => BS_ROLES.includes(r))) coverage.bsAnyPeriods++;
+      if ([...roles].some((r) => CF_ROLES.includes(r))) coverage.cfAnyPeriods++;
       const basis = period.consolidated ? "consolidated" : "nonConsolidated";
       for (const role of roles) {
         coverage.rolePeriods[role] = (coverage.rolePeriods[role] ?? 0) + 1;

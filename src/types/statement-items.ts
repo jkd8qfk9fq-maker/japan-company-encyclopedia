@@ -5,7 +5,8 @@ import type { AccountingStandard } from "@/types/company";
  * 売上総利益・販管費・営業利益・営業外収益/費用・経常利益・特別利益/損失・税引前利益・法人税等, and the
  * 研究開発費 note), the printed components of interest-bearing debt, and the printed working-capital
  * components (receivables, inventories, payables, contract liabilities), and the printed balance-sheet
- * totals (現金及び預金・流動資産合計 … 純資産合計), as the 有価証券報告書 prints them, extracted by
+ * totals (現金及び預金・流動資産合計 … 純資産合計), and the printed cash-flow statement lines (減価償却費・有形/無形
+ * 固定資産の取得・長期借入/返済・社債発行/償還・自己株式の取得・配当金の支払額), as the 有価証券報告書 prints them, extracted by
  * scripts/research/statement-items.mjs and converted by scripts/research/register-statement-items.mjs.
  *
  * Every value is the printed one, in whole yen with the filed sign. A component the filing does not
@@ -38,6 +39,22 @@ import type { AccountingStandard } from "@/types/company";
  * 資本の構成要素 are not read; IFRS prints no 投資その他の資産合計 or 株主資本合計. The IFRS 流動資産・非流動
  * 資産・負債 totals and 有形固定資産 share the JGAAP roles, with `accountingStandard` saying which
  * definition a value follows.
+ *
+ * Cash-flow roles (CF 明細) are printed cash-flow statement lines, signed as filed: an outflow (取得・返済・
+ * 償還・支払) stays negative as printed (△), never made absolute or flipped, and a sign that runs against the
+ * line's direction is kept as the filing's own. No CF total (営業/投資/財務CF) is a role here and the lines
+ * are not exhaustive, so they are never summed, netted (借入 − 返済, 発行 − 償還) or reconciled into a total
+ * or a balance movement. `depreciationAndAmortization` is the operating section's printed 減価償却費 line only —
+ * never the depreciation note, a segment note or the 製造原価明細 — and のれん償却額 / ソフトウエア償却費 printed
+ * apart are not in it. `purchasesOfPropertyPlantAndEquipment` is 有形固定資産の取得による支出 only: the
+ * combined 固定資産の取得 / 有形及び無形固定資産の取得 lines are not read. `dividendsPaid` is the printed
+ * 配当金の支払額 (非支配株主への配当 is another line and is not read; it is never a per-share or 株主資本等変動
+ * 計算書 figure). `purchasesOfTreasuryStock` is the 取得 outflow only (処分・売却 are not read). The IFRS lines
+ * of another printed name are their own roles — `ifrsDepreciationAndAmortization` (減価償却費及び償却費) and
+ * `ifrsPurchasesOfIntangibleAssets` (無形資産の取得による支出). IFRS lets a filer show dividends and interest
+ * paid in any section; only the printed financing line is read, so an IFRS period without it is the filer's
+ * presentation, not a gap. Banks print these lines with the general elements (same definition); their
+ * 劣後特約付借入・社債 and 借用金 movements are other definitions and are not read.
  *
  * A period enters this layer only through the extractor's gate: the filing column agrees with the
  * registered `financials` record on every overlapping figure that can be checked (at least two,
@@ -111,6 +128,21 @@ export const STATEMENT_ITEM_ROLES = [
   "cashAndCashEquivalents",
   "equityAttributableToOwnersOfParent",
   "totalEquity",
+  // Cash-flow statement lines (CF 明細), signed as filed (outflows negative). No CF total; never summed or netted.
+  // Operating section adjustment line only (not the note / segment / 製造原価明細 figure).
+  "depreciationAndAmortization",
+  // IFRS 減価償却費及び償却費: another printed name, kept apart.
+  "ifrsDepreciationAndAmortization",
+  "purchasesOfPropertyPlantAndEquipment",
+  "purchasesOfIntangibleAssets",
+  // IFRS 無形資産の取得による支出: another printed name, kept apart.
+  "ifrsPurchasesOfIntangibleAssets",
+  "proceedsFromLongTermBorrowings",
+  "repaymentsOfLongTermBorrowings",
+  "proceedsFromIssuanceOfBonds",
+  "redemptionsOfBonds",
+  "purchasesOfTreasuryStock",
+  "dividendsPaid",
 ] as const;
 
 export type StatementItemRole = (typeof STATEMENT_ITEM_ROLES)[number];

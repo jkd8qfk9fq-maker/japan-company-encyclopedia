@@ -2,8 +2,9 @@
  * Statement items (JCE-327・番号仮): the printed income-statement lines (売上原価 through
  * 法人税等, plus the 研究開発費 note), the printed components of interest-bearing debt, and the
  * printed working-capital components (receivables, inventories, payables), and the printed
- * balance-sheet totals (流動資産合計 … 純資産合計, BS 明細), read mechanically from cached EDINET
- * type=5 XBRL CSVs.
+ * balance-sheet totals (流動資産合計 … 純資産合計, BS 明細), and the printed cash-flow statement lines
+ * (減価償却費・有形/無形固定資産の取得・長期借入/返済・社債発行/償還・自己株式の取得・配当金の支払額, CF 明細),
+ * read mechanically from cached EDINET type=5 XBRL CSVs.
  *
  * Why: the registered five-year summary carries revenue, the middle profit line
  * （経常利益 for most JGAAP filers), net income, total assets, net assets and employees —
@@ -78,6 +79,20 @@ import { pathToFileURL } from "node:url";
  * 帰属する持分 (equityAttributableToOwnersOfParent), 資本合計 (totalEquity). IFRS 無形資産 (goodwill
  * printed apart) and その他の資本の構成要素 are not the JGAAP 無形固定資産合計 / その他の包括利益累計額 and
  * stay unmapped; IFRS prints no 投資その他の資産合計 or 株主資本合計 — absent by format.
+ *
+ * Cash-flow roles (CF 明細, track 24) take the printed CF statement line itself, signed as filed (an
+ * outflow stays negative; a sign that runs against the line's direction is the filing's, not fixed here).
+ * No CF total is read and nothing is summed or netted from the lines. Each element's printed row text was
+ * confirmed in the cached inline XBRL (element table in the dataset's cf/README.md). 減価償却費 is the
+ * operating section's adjustment line only — never the depreciation note, the segment note or the
+ * 製造原価明細; のれん償却額・ソフトウエア償却費・減価償却費及びその他の償却費 are other lines and stay
+ * unmapped. IFRS prints 減価償却費及び償却費 and 無形資産の取得による支出 — other names, so their own roles
+ * (ifrsDepreciationAndAmortization, ifrsPurchasesOfIntangibleAssets). The combined 固定資産の取得 / 有形及び
+ * 無形固定資産の取得 outflows are not 有形固定資産の取得 and stay unmapped, as do 非支配株主への配当金の支払額,
+ * 新株予約権付社債, 短期借入金の純増減 and 自己株式の処分・売却. IFRS dividends and interest may sit in any section
+ * by the filer's choice: only the printed financing line is read, and its absence is the filer's
+ * presentation, not a gap. Banks print the general elements for these lines (same definition); their
+ * 劣後特約付借入・社債 and 借用金 lines are other definitions and stay unmapped.
  */
 export const ROLE_ELEMENTS = {
   costOfSales: ["CostOfSales", "CostOfSalesIFRS"],
@@ -167,6 +182,20 @@ export const ROLE_ELEMENTS = {
   cashAndCashEquivalents: ["CashAndCashEquivalentsIFRS"],
   equityAttributableToOwnersOfParent: ["EquityAttributableToOwnersOfParentIFRS"],
   totalEquity: ["EquityIFRS"],
+  // Cash-flow lines (CF 明細, track 24). Appended after the BS roles so every earlier role keeps its order.
+  depreciationAndAmortization: ["DepreciationAndAmortizationOpeCF"],
+  ifrsDepreciationAndAmortization: ["DepreciationAndAmortizationOpeCFIFRS"],
+  purchasesOfPropertyPlantAndEquipment: [
+    "PurchaseOfPropertyPlantAndEquipmentInvCF", "PurchaseOfPropertyPlantAndEquipmentInvCFIFRS",
+  ],
+  purchasesOfIntangibleAssets: ["PurchaseOfIntangibleAssetsInvCF"],
+  ifrsPurchasesOfIntangibleAssets: ["PurchaseOfIntangibleAssetsInvCFIFRS"],
+  proceedsFromLongTermBorrowings: ["ProceedsFromLongTermLoansPayableFinCF", "ProceedsFromLongTermBorrowingsFinCFIFRS"],
+  repaymentsOfLongTermBorrowings: ["RepaymentOfLongTermLoansPayableFinCF", "RepaymentsOfLongTermBorrowingsFinCFIFRS"],
+  proceedsFromIssuanceOfBonds: ["ProceedsFromIssuanceOfBondsFinCF", "ProceedsFromIssuanceOfBondsFinCFIFRS"],
+  redemptionsOfBonds: ["RedemptionOfBondsFinCF", "RedemptionOfBondsFinCFIFRS"],
+  purchasesOfTreasuryStock: ["PurchaseOfTreasuryStockFinCF", "PaymentsForPurchaseOfTreasurySharesFinCFIFRS"],
+  dividendsPaid: ["CashDividendsPaidFinCF", "DividendsPaidFinCFIFRS"],
 };
 
 /** The income-statement roles, in PL order (everything before the debt roles). */
@@ -177,7 +206,7 @@ export const PL_ROLES = [
   "researchAndDevelopmentExpenses",
 ];
 
-/** The balance-sheet total roles (BS 明細), in statement order — the last roles of ROLE_ELEMENTS. */
+/** The balance-sheet total roles (BS 明細), in statement order. */
 export const BS_ROLES = [
   "cashAndDeposits", "currentAssets", "propertyPlantAndEquipment", "intangibleAssets",
   "investmentsAndOtherAssets", "nonCurrentAssets", "currentLiabilities", "nonCurrentLiabilities",
@@ -185,10 +214,18 @@ export const BS_ROLES = [
   "totalNetAssets", "cashAndCashEquivalents", "equityAttributableToOwnersOfParent", "totalEquity",
 ];
 
+/** The cash-flow line roles (CF 明細), in statement order — the last roles of ROLE_ELEMENTS. */
+export const CF_ROLES = [
+  "depreciationAndAmortization", "ifrsDepreciationAndAmortization", "purchasesOfPropertyPlantAndEquipment",
+  "purchasesOfIntangibleAssets", "ifrsPurchasesOfIntangibleAssets", "proceedsFromLongTermBorrowings",
+  "repaymentsOfLongTermBorrowings", "proceedsFromIssuanceOfBonds", "redemptionsOfBonds",
+  "purchasesOfTreasuryStock", "dividendsPaid",
+];
+
 // Defined by exclusion, so every non-debt role must be listed here or it is counted as debt.
 export const DEBT_ROLES = Object.keys(ROLE_ELEMENTS).filter(
-  (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities", ...BS_ROLES]
-    .includes(r),
+  (r) => ![...PL_ROLES, "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities", ...BS_ROLES,
+    ...CF_ROLES].includes(r),
 );
 
 /** 経常収益 of the bank (BNK) and insurance (INS) formats; OperatingIncomeINS is 経常収益, not 営業利益. */

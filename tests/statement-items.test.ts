@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BS_ROLES,
+  CF_ROLES,
   DEBT_ROLES,
   PL_ROLES,
   ROLE_ELEMENTS,
@@ -412,8 +413,143 @@ describe("statement-items extractor", () => {
       expect(BS_ROLES.every((r: string) => r in ROLE_ELEMENTS)).toBe(true);
       expect(DEBT_ROLES.filter((r: string) => BS_ROLES.includes(r))).toEqual([]);
       expect(PL_ROLES.filter((r: string) => BS_ROLES.includes(r))).toEqual([]);
+      // Appended after every earlier role, and before the cash-flow roles: the earlier roles keep their order.
+      const keys = Object.keys(ROLE_ELEMENTS);
+      expect(keys.slice(keys.indexOf("cashAndDeposits"), keys.indexOf("cashAndDeposits") + BS_ROLES.length)).toEqual(BS_ROLES);
+    });
+  });
+
+  describe("cash-flow lines (CF 明細)", () => {
+    const roles = (items: { role: string }[]) => items.map((it) => it.role);
+    const cfRows = (ctx: string) => [
+      row("jppfs_cor:DepreciationAndAmortizationOpeCF", ctx, "減価償却費、営業活動によるキャッシュ・フロー", "4000000000"),
+      row("jppfs_cor:AmortizationOfGoodwillOpeCF", ctx, "のれん償却額、営業活動によるキャッシュ・フロー", "500000000"),
+      row("jppfs_cor:DepreciationOfSoftwareOpeCF", ctx, "ソフトウエア償却費、営業活動によるキャッシュ・フロー", "300000000"),
+      row("jppfs_cor:PurchaseOfPropertyPlantAndEquipmentInvCF", ctx, "有形固定資産の取得による支出、投資活動によるキャッシュ・フロー", "-6000000000"),
+      row("jppfs_cor:PurchaseOfIntangibleAssetsInvCF", ctx, "無形固定資産の取得による支出、投資活動によるキャッシュ・フロー", "-800000000"),
+      row("jppfs_cor:ProceedsFromLongTermLoansPayableFinCF", ctx, "長期借入れによる収入、財務活動によるキャッシュ・フロー", "5000000000"),
+      row("jppfs_cor:RepaymentOfLongTermLoansPayableFinCF", ctx, "長期借入金の返済による支出、財務活動によるキャッシュ・フロー", "-3000000000"),
+      row("jppfs_cor:ProceedsFromIssuanceOfBondsFinCF", ctx, "社債の発行による収入、財務活動によるキャッシュ・フロー", "10000000000"),
+      row("jppfs_cor:RedemptionOfBondsFinCF", ctx, "社債の償還による支出、財務活動によるキャッシュ・フロー", "-2000000000"),
+      row("jppfs_cor:PurchaseOfTreasuryStockFinCF", ctx, "自己株式の取得による支出、財務活動によるキャッシュ・フロー", "-1000000000"),
+      row("jppfs_cor:CashDividendsPaidFinCF", ctx, "配当金の支払額、財務活動によるキャッシュ・フロー", "-1500000000"),
+      // Other lines: never mixed into a role, never summed into one.
+      row("jppfs_cor:DividendsPaidToNonControllingInterestsFinCF", ctx, "非支配株主への配当金の支払額、財務活動によるキャッシュ・フロー", "-200000000"),
+      row("jppfs_cor:NetIncreaseDecreaseInShortTermLoansPayableFinCF", ctx, "短期借入金の純増減額（△は減少）、財務活動によるキャッシュ・フロー", "700000000"),
+      row("jppfs_cor:ProceedsFromIssuanceOfBondsWithSubscriptionRightsToSharesFinCF", ctx, "新株予約権付社債の発行による収入、財務活動によるキャッシュ・フロー", "3000000000"),
+      row("jppfs_cor:ProceedsFromDisposalOfTreasuryStockFinCF", ctx, "自己株式の処分による収入、財務活動によるキャッシュ・フロー", "100000000"),
+      row("jppfs_cor:PurchaseOfNoncurrentAssetsInvCF", ctx, "固定資産の取得による支出、投資活動によるキャッシュ・フロー", "-9000000000"),
+      row("jppfs_cor:NetCashProvidedByUsedInFinancingActivities", ctx, "財務活動によるキャッシュ・フロー", "7000000000"),
+      row("jppfs_cor:NetCashProvidedByUsedInInvestmentActivities", ctx, "投資活動によるキャッシュ・フロー", "-6800000000"),
+    ];
+
+    it("reads the printed lines after every earlier role, in statement order, signed as printed", () => {
+      const parsed = new Map([["S100AAAA", parseStatementRows([...statementRows("7000000000"), ...cfRows("CurrentYearDuration")])]]);
+      const out = extractCompany(company, [meta("S100AAAA", "2026-03-31", "2026-06-25 15:00")], parsed);
+      const items = out.periods[0].items;
+      const cf = items.filter((it: { role: string }) => CF_ROLES.includes(it.role));
+      expect(roles(cf)).toEqual([
+        "depreciationAndAmortization", "purchasesOfPropertyPlantAndEquipment", "purchasesOfIntangibleAssets",
+        "proceedsFromLongTermBorrowings", "repaymentsOfLongTermBorrowings", "proceedsFromIssuanceOfBonds",
+        "redemptionsOfBonds", "purchasesOfTreasuryStock", "dividendsPaid",
+      ]);
+      expect(roles(items).slice(-cf.length)).toEqual(roles(cf));
+      const amount = (r: string) => cf.find((it: { role: string }) => it.role === r)?.amount;
+      // Outflows stay negative; never made absolute.
+      expect(amount("purchasesOfPropertyPlantAndEquipment")).toBe(-6_000_000_000);
+      expect(amount("repaymentsOfLongTermBorrowings")).toBe(-3_000_000_000);
+      expect(amount("dividendsPaid")).toBe(-1_500_000_000);
+      expect(amount("purchasesOfTreasuryStock")).toBe(-1_000_000_000);
+      expect(amount("proceedsFromLongTermBorrowings")).toBe(5_000_000_000);
+      // 減価償却費 alone: のれん償却額 and ソフトウエア償却費 are not added to it.
+      expect(amount("depreciationAndAmortization")).toBe(4_000_000_000);
+      expect(cf.find((it: { role: string }) => it.role === "dividendsPaid")).toEqual({
+        role: "dividendsPaid", element: "jppfs_cor:CashDividendsPaidFinCF",
+        label: "配当金の支払額、財務活動によるキャッシュ・フロー", amount: -1_500_000_000,
+      });
+      // One item per role: 非支配株主への配当・新株予約権付社債・自己株式の処分・固定資産の取得・CF totals are not read.
+      expect(new Set(roles(cf)).size).toBe(cf.length);
+      expect(items.some((it: { element: string }) =>
+        /NonControlling|SubscriptionRights|Disposal|PurchaseOfNoncurrent|NetCashProvided|Goodwill|Software|ShortTermLoansPayableFinCF/.test(it.element)))
+        .toBe(false);
+    });
+
+    it("keeps a sign printed against the line's direction as filed", () => {
+      const { contexts } = parseStatementRows([
+        row("jppfs_cor:PurchaseOfTreasuryStockFinCF", "CurrentYearDuration", "自己株式の取得による支出、財務活動によるキャッシュ・フロー", "1000000"),
+        row("jppfs_cor:ProceedsFromLongTermLoansPayableFinCF", "CurrentYearDuration", "長期借入れによる収入、財務活動によるキャッシュ・フロー", "-2000000"),
+        row("jppfs_cor:CashDividendsPaidFinCF", "CurrentYearDuration", "配当金の支払額、財務活動によるキャッシュ・フロー", "0"),
+      ]);
+      const items = itemsFrom(contexts.CurrentYearDuration, {}, { consolidated: true });
+      expect(items.map((it: { amount: number }) => it.amount)).toEqual([-2_000_000, 1_000_000, 0]);
+    });
+
+    it("leaves an unprinted line absent — never zero, never netted from the printed ones", () => {
+      const rows = cfRows("CurrentYearDuration").filter((r) => !/:(RedemptionOfBondsFinCF|PurchaseOfIntangibleAssetsInvCF)$/.test(r["要素ID"]));
+      const items = itemsFrom(parseStatementRows(rows).contexts.CurrentYearDuration, {}, { consolidated: true });
+      expect(roles(items)).not.toContain("redemptionsOfBonds");
+      expect(roles(items)).not.toContain("purchasesOfIntangibleAssets");
+      // A combined 固定資産の取得 line is never read as 有形固定資産の取得.
+      const combined = itemsFrom(parseStatementRows([
+        row("jppfs_cor:PurchaseOfNoncurrentAssetsInvCF", "CurrentYearDuration", "固定資産の取得による支出、投資活動によるキャッシュ・フロー", "-9000000000"),
+        row("jppfs_cor:PurchaseOfPropertyPlantAndEquipmentAndIntangibleAssetsInvCF", "CurrentYearDuration", "有形及び無形固定資産の取得による支出、投資活動によるキャッシュ・フロー", "-9000000000"),
+      ]).contexts.CurrentYearDuration ?? {}, {}, { consolidated: true });
+      expect(combined).toEqual([]);
+    });
+
+    it("keeps the IFRS lines of another printed name in their own roles", () => {
+      const { contexts } = parseStatementRows([
+        row("jpigp_cor:DepreciationAndAmortizationOpeCFIFRS", "CurrentYearDuration", "減価償却費及び償却費、営業活動によるキャッシュ・フロー（IFRS）", "9000000000"),
+        row("jpigp_cor:PurchaseOfPropertyPlantAndEquipmentInvCFIFRS", "CurrentYearDuration", "有形固定資産の取得による支出、投資活動によるキャッシュ・フロー（IFRS）", "-7000000000"),
+        row("jpigp_cor:PurchaseOfIntangibleAssetsInvCFIFRS", "CurrentYearDuration", "無形資産の取得による支出、投資活動によるキャッシュ・フロー（IFRS）", "-1000000000"),
+        row("jpigp_cor:RepaymentsOfLongTermBorrowingsFinCFIFRS", "CurrentYearDuration", "長期借入金の返済による支出、財務活動によるキャッシュ・フロー（IFRS）", "-4000000000"),
+        row("jpigp_cor:PaymentsForPurchaseOfTreasurySharesFinCFIFRS", "CurrentYearDuration", "自己株式の取得による支出、財務活動によるキャッシュ・フロー（IFRS）", "-500000000"),
+        row("jpigp_cor:DividendsPaidFinCFIFRS", "CurrentYearDuration", "配当金の支払額、財務活動によるキャッシュ・フロー（IFRS）", "-2000000000"),
+        row("jpigp_cor:DividendsPaidToNonControllingInterestsFinCFIFRS", "CurrentYearDuration", "非支配持分への配当金の支払額、財務活動によるキャッシュ・フロー（IFRS）", "-100000000"),
+        row("jpigp_cor:PurchaseOfPropertyPlantAndEquipmentAndIntangibleAssetsInvCFIFRS", "CurrentYearDuration", "有形固定資産及び無形資産の取得による支出、投資活動によるキャッシュ・フロー（IFRS）", "-8000000000"),
+      ]);
+      const items = itemsFrom(contexts.CurrentYearDuration, {}, { consolidated: true });
+      expect(roles(items)).toEqual([
+        "ifrsDepreciationAndAmortization", "purchasesOfPropertyPlantAndEquipment", "ifrsPurchasesOfIntangibleAssets",
+        "repaymentsOfLongTermBorrowings", "purchasesOfTreasuryStock", "dividendsPaid",
+      ]);
+      // 減価償却費及び償却費 is not 減価償却費, 無形資産 is not 無形固定資産.
+      expect(roles(items)).not.toContain("depreciationAndAmortization");
+      expect(roles(items)).not.toContain("purchasesOfIntangibleAssets");
+    });
+
+    it("maps no bank-specific 劣後特約付 or 借用金 movement", () => {
+      const { contexts } = parseStatementRows([
+        row("jppfs_cor:IncreaseInSubordinatedBorrowingsFinCFBNK", "CurrentYearDuration", "劣後特約付借入れによる収入、財務活動によるキャッシュ・フロー、銀行業", "10000000000"),
+        row("jppfs_cor:RedemptionOfSubordinatedBondsFinCFBNK", "CurrentYearDuration", "劣後特約付社債の償還による支出、財務活動によるキャッシュ・フロー、銀行業", "-10000000000"),
+        row("jppfs_cor:NetIncreaseDecreaseInBorrowedMoneyExcludingSubordinatedBorrowingsOpeCFBNK", "CurrentYearDuration", "借用金（劣後特約付借入金を除く）の純増減（△）、営業活動によるキャッシュ・フロー、銀行業", "5000000000"),
+        row("jppfs_cor:CashDividendsPaidFinCF", "CurrentYearDuration", "配当金の支払額、財務活動によるキャッシュ・フロー", "-3000000000"),
+      ]);
+      expect(roles(itemsFrom(contexts.CurrentYearDuration, {}, { consolidated: true }))).toEqual(["dividendsPaid"]);
+    });
+
+    it("holds a period whose restated CF line disagrees between two passing columns （鎖状照合）", () => {
+      const own = parseStatementRows([...statementRows("7000000000"), ...cfRows("CurrentYearDuration")]);
+      const next = parseStatementRows([
+        ...statementRows("7000000000").map((r) => ({ ...r, "コンテキストID": r["コンテキストID"].replace("Current", "Prior1") })),
+        ...cfRows("Prior1YearDuration").map((r) =>
+          r["要素ID"].endsWith(":DepreciationAndAmortizationOpeCF") ? { ...r, "値": "4200000000" } : r),
+      ]);
+      const out = extractCompany(company, [
+        meta("S100AAAA", "2026-03-31", "2026-06-25 15:00"), meta("S100BBBB", "2027-03-31", "2027-06-25 15:00"),
+      ], new Map([["S100AAAA", own], ["S100BBBB", next]]));
+      expect(out.periods).toEqual([]);
+      expect(out.holds[0]?.reason).toBe("chain-mismatch");
+      expect(out.holds[0]?.chain?.[0]?.role).toBe("depreciationAndAmortization");
+    });
+
+    it("never counts a cash-flow line as debt, an income-statement line or a balance-sheet total", () => {
+      expect(CF_ROLES.every((r: string) => r in ROLE_ELEMENTS)).toBe(true);
+      expect(DEBT_ROLES.filter((r: string) => CF_ROLES.includes(r))).toEqual([]);
+      expect(PL_ROLES.filter((r: string) => CF_ROLES.includes(r))).toEqual([]);
+      expect(BS_ROLES.filter((r: string) => CF_ROLES.includes(r))).toEqual([]);
       // Appended last: the earlier roles keep their order.
-      expect(Object.keys(ROLE_ELEMENTS).slice(-BS_ROLES.length)).toEqual(BS_ROLES);
+      expect(Object.keys(ROLE_ELEMENTS).slice(-CF_ROLES.length)).toEqual(CF_ROLES);
     });
   });
 });

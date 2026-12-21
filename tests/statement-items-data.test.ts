@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   BS_ROLES,
+  CF_ROLES,
+  CROSSCHECK_CF_ROLE_MAP,
   CROSSCHECK_ROLE_MAP,
   DEBT_ROLES,
   PL_ROLES,
@@ -12,7 +14,11 @@ import {
 } from "../scripts/research/register-statement-items.mjs";
 import { loadStatementItems, statementItemsOf } from "@/lib/statement-items-data";
 import { STATEMENT_ITEM_ROLES } from "@/types/statement-items";
-import { BS_ROLES as EXTRACTOR_BS_ROLES, ROLE_ELEMENTS } from "../scripts/research/statement-items.mjs";
+import {
+  BS_ROLES as EXTRACTOR_BS_ROLES,
+  CF_ROLES as EXTRACTOR_CF_ROLES,
+  ROLE_ELEMENTS,
+} from "../scripts/research/statement-items.mjs";
 
 /**
  * JCE-327 (仮): the statement-items registration layer. Printed components only — absence is not
@@ -250,6 +256,79 @@ describe("balance-sheet totals (BS 明細)", () => {
     expect(records).toMatchObject({ compared: 2, matched: 1 });
     expect(records.held[0]).toMatchObject({ role: "totalNetAssets", registeredAmount: 91_000_000_000 });
     expect(checked!.periods[0].items.map((i: { role: string }) => i.role)).toEqual(["currentAssets", "nonControllingInterests"]);
+  });
+});
+
+describe("cash-flow lines (CF 明細)", () => {
+  it("restates the extractor's CF roles and counts none of them as debt, a PL line or a BS total", () => {
+    expect(CF_ROLES).toEqual(EXTRACTOR_CF_ROLES);
+    expect(CF_ROLES).toHaveLength(11);
+    for (const role of CF_ROLES) {
+      expect(DEBT_ROLES.has(role)).toBe(false);
+      expect(PL_ROLES).not.toContain(role);
+      expect(BS_ROLES).not.toContain(role);
+    }
+    // The BS slice stops where the CF roles begin.
+    expect(BS_ROLES.at(-1)).toBe("totalEquity");
+    expect(STATEMENT_ITEM_ROLES.slice(-CF_ROLES.length)).toEqual(CF_ROLES);
+    for (const role of CF_ROLES) expect(role in CROSSCHECK_ROLE_MAP).toBe(false);
+  });
+
+  it("copies the printed lines with their filed sign: no absolute value, no netting, no total", () => {
+    const company = datasetCompany();
+    company.periods[0].items = [
+      { role: "depreciationAndAmortization", element: "jppfs_cor:DepreciationAndAmortizationOpeCF", label: "減価償却費、営業活動によるキャッシュ・フロー", amount: 4_000_000_000 },
+      { role: "purchasesOfPropertyPlantAndEquipment", element: "jppfs_cor:PurchaseOfPropertyPlantAndEquipmentInvCF", label: "有形固定資産の取得による支出、投資活動によるキャッシュ・フロー", amount: -6_000_000_000 },
+      { role: "proceedsFromLongTermBorrowings", element: "jppfs_cor:ProceedsFromLongTermLoansPayableFinCF", label: "長期借入れによる収入、財務活動によるキャッシュ・フロー", amount: 5_000_000_000 },
+      { role: "repaymentsOfLongTermBorrowings", element: "jppfs_cor:RepaymentOfLongTermLoansPayableFinCF", label: "長期借入金の返済による支出、財務活動によるキャッシュ・フロー", amount: -3_000_000_000 },
+      // A sign printed against the line's direction stays as filed.
+      { role: "purchasesOfTreasuryStock", element: "jppfs_cor:PurchaseOfTreasuryStockFinCF", label: "自己株式の取得による支出、財務活動によるキャッシュ・フロー", amount: 1_000_000 },
+      { role: "dividendsPaid", element: "jppfs_cor:CashDividendsPaidFinCF", label: "配当金の支払額、財務活動によるキャッシュ・フロー", amount: 0 },
+    ];
+    const block = convertCompany(company, "acme")!;
+    const items = block.periods[0].items;
+    expect(items.map((i: { amount: number }) => i.amount)).toEqual([4_000_000_000, -6_000_000_000, 5_000_000_000, -3_000_000_000, 1_000_000, 0]);
+    // 社債の発行・償還 were not printed: absent, not zero, and no net borrowing figure appears.
+    const roles = items.map((i: { role: string }) => i.role);
+    expect(roles).not.toContain("proceedsFromIssuanceOfBonds");
+    expect(roles).not.toContain("redemptionsOfBonds");
+    expect(items).toHaveLength(6);
+    const data = loadStatementItems([{ source: "有価証券報告書の印字値", generatedAt: "2026-12-21", companies: { acme: block } }]);
+    expect(statementItemsOf(data, "acme")?.periods[0].items[1].amount).toBe(-6_000_000_000);
+  });
+
+  it("cross-checks a CF line only against a registered line of the same printed name", () => {
+    expect(CROSSCHECK_CF_ROLE_MAP).toEqual({
+      depreciationAndAmortization: ["depreciation", "減価償却費"],
+      ifrsDepreciationAndAmortization: ["depreciation", "減価償却費及び償却費"],
+      purchasesOfPropertyPlantAndEquipment: ["capital-expenditure", "有形固定資産の取得による支出"],
+    });
+    const company = datasetCompany();
+    company.periods[0].items = [
+      { role: "depreciationAndAmortization", element: "jppfs_cor:DepreciationAndAmortizationOpeCF", label: "減価償却費、営業活動によるキャッシュ・フロー", amount: 4_000_000_000 },
+      { role: "purchasesOfPropertyPlantAndEquipment", element: "jppfs_cor:PurchaseOfPropertyPlantAndEquipmentInvCF", label: "有形固定資産の取得による支出、投資活動によるキャッシュ・フロー", amount: -6_000_000_000 },
+    ];
+    const block = convertCompany(company, "acme")!;
+    const statements = (capexLabel: string, capex: number) => ({
+      financialStatements: [{
+        periodEnd: "2026-03-31", incomeStatement: [], balanceSheet: [],
+        cashFlowStatement: [
+          { role: "depreciation", label: "減価償却費", amount: 4_000_000_000 },
+          { role: "capital-expenditure", label: capexLabel, amount: capex },
+        ],
+      }],
+    });
+    // A registered 固定資産の取得による支出 is another line: not compared, the item stays.
+    const other = crossCheck("acme", block, statements("固定資産の取得による支出", -9_000_000_000));
+    expect(other.records).toMatchObject({ compared: 1, matched: 1, held: [] });
+    expect(other.block!.periods[0].items).toHaveLength(2);
+    // The same printed line disagreeing beyond rounding is held out; the registered value is not touched.
+    const entry = statements("有形固定資産の取得による支出", -6_500_000_000);
+    const same = crossCheck("acme", block, entry);
+    expect(same.records).toMatchObject({ compared: 2, matched: 1 });
+    expect(same.records.held[0]).toMatchObject({ role: "purchasesOfPropertyPlantAndEquipment", amount: -6_000_000_000, registeredAmount: -6_500_000_000 });
+    expect(same.block!.periods[0].items.map((i: { role: string }) => i.role)).toEqual(["depreciationAndAmortization"]);
+    expect(entry.financialStatements[0].cashFlowStatement[1].amount).toBe(-6_500_000_000);
   });
 });
 

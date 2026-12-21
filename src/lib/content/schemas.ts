@@ -663,7 +663,8 @@ export const shareholdersSchema = z.strictObject({
 
 /**
  * JCE-327 (仮): statement items — the printed income-statement lines (with the 研究開発費 note), the
- * printed debt / working-capital components and the printed balance-sheet totals, converted from the extraction dataset by
+ * printed debt / working-capital components, the printed balance-sheet totals and the printed cash-flow lines
+ * (signed as filed), converted from the extraction dataset by
  * scripts/research/register-statement-items.mjs (released companies only). The role enum is the type
  * layer's STATEMENT_ITEM_ROLES itself. Printed values only: a line the filing does not print has no row
  * (absence is not zero), no total or difference is stored, and each period carries the document it was read from, its 連結/単体
