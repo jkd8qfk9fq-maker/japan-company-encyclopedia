@@ -1,0 +1,45 @@
+import shard0Json from "@/data/shareholders-0.json";
+import shard1Json from "@/data/shareholders-1.json";
+import shard2Json from "@/data/shareholders-2.json";
+import shard3Json from "@/data/shareholders-3.json";
+import shard4Json from "@/data/shareholders-4.json";
+import shard5Json from "@/data/shareholders-5.json";
+import { parseContent, shareholdersSchema } from "@/lib/content/schemas";
+import type { CompanyShareholders, ShareholdersData } from "@/types/shareholders";
+
+/**
+ * 株主・グループ会社データ（JCE-326 仮）は6ファイルに分割して保存する。1ファイルでは2,358社分で
+ * 約10.4MBになり、GitHubコネクタのpush上限（413）を超えるため、business-detail（JCE-304）と同じく
+ * 約1.9MB以下のシャードに分け、読み込み時に統合する。会社IDの重複はエラー。登録は公開済み会社のみ
+ * （scripts/pipeline/shareholders/register-shareholders.mjs が src/lib/release.ts の公開判定で絞る）。
+ * 表示はまだ接続していない — 接続はプレビュー承認後の別判断。
+ */
+const shards = [shard0Json, shard1Json, shard2Json, shard3Json, shard4Json, shard5Json] as unknown as ShareholdersData[];
+
+/** シャード数。src/data/shareholders-<n>.json の実ファイル数と一致することをテストが確認する。 */
+export const shareholdersShardCount = shards.length;
+
+const merged: ShareholdersData = {
+  source: shards[0].source,
+  generatedAt: shards[0].generatedAt,
+  companies: Object.assign({}, ...shards.map((shard) => shard.companies)),
+};
+
+if (
+  Object.keys(merged.companies).length !==
+  shards.reduce((sum, shard) => sum + Object.keys(shard.companies).length, 0)
+) {
+  throw new Error("shareholders shards contain duplicate company ids");
+}
+
+/** 全件スキーマ検証済みの株主・グループ会社データ。形が崩れていれば読み込み時に落ちる。 */
+export const shareholdersData: ShareholdersData = parseContent(
+  shareholdersSchema,
+  merged,
+  "src/data/shareholders-<n>.json",
+);
+
+/** One company's shareholder block, or undefined when the layer has none for it (never a fabricated empty). */
+export function shareholdersOf(companyId: string): CompanyShareholders | undefined {
+  return shareholdersData.companies[companyId];
+}

@@ -1,0 +1,156 @@
+/**
+ * Register the extracted shareholder / group-company dataset into src/data (JCE-326 仮, registration preparation).
+ *
+ *   node scripts/pipeline/shareholders/register-shareholders.mjs --input <dataset companies dir> [--generated-at YYYY-MM-DD] [--force]
+ *
+ * The input is the full-pool extraction output (one `<company-id>.json` per company in the shape of
+ * `shareholdersFileSchema`, ./schema.mjs). Nothing is recomputed or filled in: every value is copied as extracted,
+ * and each company keeps its source (docId, period end, filed date, amendments) plus the source class
+ * `edinet-filing` — the verified-filing class, kept apart from 企業公表 / 公式サイト記載 layers. Major
+ * shareholders' addresses stay unkept (the extractor never reads them; this script refuses a file that has one).
+ *
+ * Only released companies are registered. "Released" mirrors `isReleased` in src/lib/release.ts exactly —
+ * `published`, or `needs-attention` on the JCE-057/JCE-212 lists, or `figures-only` on the JCE-211 list —
+ * read from the committed lists, so an unreleased or unknown company cannot slip into the layer. Excluded
+ * companies are named in the report, not silently dropped.
+ *
+ * Output is sharded like business-detail (JCE-304): `src/data/shareholders-<n>.json`, each shard packed to
+ * stay under the GitHub connector's push limit (413) at roughly 2MB. Companies are sorted by id and packed
+ * in that order, so a re-run over the same input produces the same shards. If the shard count changes, the
+ * imports in src/lib/shareholders-data.ts must be updated to match (tests/shareholders-data.test.ts checks).
+ * Existing shards are not overwritten without --force; no other data file is touched. No network.
+ */
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { shareholdersFileSchema } from "./schema.mjs";
+
+/** The source class every registered block carries: read from the 有価証券報告書 itself (EDINET), not company-published. */
+export const SOURCE_CLASS = "edinet-filing";
+
+/** Shard byte budget: under the ~2MB push-files ceiling with margin for the shard wrapper. */
+export const SHARD_MAX_BYTES = 1_900_000;
+
+export const SOURCE_NOTE =
+  "有価証券報告書（EDINET）の【大株主の状況】【所有者別状況】【関係会社の状況】の印字値。割合はXBRLの値の小数点を2桁動かした表記と元の値を併記し、計算はしない。印字が「－」の項目はnull。大株主の住所は保持しない。関係会社は同じ有報のインラインXBRL（type=1）が取得できた会社のみ（scripts/pipeline/shareholders/、JCE-326）。";
+
+/**
+ * The release line of src/lib/release.ts (`isReleased`), restated over the committed lists so this script
+ * can apply it without importing TypeScript. Keep the two in step: published, or needs-attention on the
+ * JCE-057/JCE-212 lists, or figures-only on the JCE-211 list.
+ * @param {string} id
+ * @param {string} state the entry's status.state
+ * @param {{ withNotes: Set<string>, withPrintedBlanks: Set<string>, figuresOnly: Set<string> }} lists
+ */
+export function isReleasedId(id, state, lists) {
+  return (
+    state === "published" ||
+    (state === "needs-attention" && (lists.withNotes.has(id) || lists.withPrintedBlanks.has(id))) ||
+    (state === "figures-only" && lists.figuresOnly.has(id))
+  );
+}
+
+/**
+ * Pack sorted [id, block] entries into shards whose serialized form stays within the byte budget.
+ * A single block larger than the budget still gets its own shard (it cannot be split); the caller reports it.
+ * Pure.
+ * @param {[string, unknown][]} entries
+ * @param {(companies: Record<string, unknown>) => string} serialize
+ * @param {number} maxBytes
+ * @returns {Record<string, unknown>[]}
+ */
+export function packShards(entries, serialize, maxBytes = SHARD_MAX_BYTES) {
+  /** @type {Record<string, unknown>[]} */
+  const shards = [];
+  /** @type {Record<string, unknown>} */
+  let current = {};
+  for (const [id, block] of entries) {
+    const candidate = { ...current, [id]: block };
+    if (Object.keys(current).length > 0 && Buffer.byteLength(serialize(candidate), "utf8") > maxBytes) {
+      shards.push(current);
+      current = { [id]: block };
+    } else {
+      current = candidate;
+    }
+  }
+  if (Object.keys(current).length > 0) shards.push(current);
+  return shards;
+}
+
+const isMain = process.argv[1]?.endsWith("register-shareholders.mjs");
+if (isMain) {
+  const args = process.argv.slice(2);
+  const opt = (/** @type {string} */ n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+  const inputDir = opt("--input");
+  const generatedAt = opt("--generated-at") ?? new Date().toISOString().slice(0, 10);
+  const force = args.includes("--force");
+  if (!inputDir || !/^\d{4}-\d{2}-\d{2}$/.test(generatedAt)) {
+    console.error("usage: register-shareholders.mjs --input <dataset companies dir> [--generated-at YYYY-MM-DD] [--force]");
+    process.exit(2);
+  }
+
+  const dataDir = join(process.cwd(), "src/data");
+  const existing = readdirSync(dataDir).filter((f) => /^shareholders-\d+\.json$/.test(f));
+  if (existing.length > 0 && !force) {
+    console.error(`src/data に既存の株主シャードがあります（${existing.join(", ")}）。上書きする場合は --force を付けてください。`);
+    process.exit(1);
+  }
+
+  const readJson = (/** @type {string} */ p) => JSON.parse(readFileSync(p, "utf8"));
+  const lists = {
+    withNotes: new Set(readJson(join(dataDir, "released-with-notes.json")).companies),
+    withPrintedBlanks: new Set(readJson(join(dataDir, "released-with-printed-blanks.json")).companies),
+    figuresOnly: new Set(readJson(join(dataDir, "released-figures-only.json")).companies.map((/** @type {{ id: string }} */ c) => c.id)),
+  };
+
+  const files = readdirSync(inputDir).filter((f) => f.endsWith(".json")).sort();
+  /** @type {[string, unknown][]} */
+  const entries = [];
+  /** @type {string[]} */
+  const excludedUnreleased = [];
+  const coverage = { majorShareholders: 0, majorTotal: 0, ownership: 0, affiliates: 0, filedAt: 0, amendments: 0 };
+  for (const file of files) {
+    const id = file.replace(/\.json$/, "");
+    const parsed = shareholdersFileSchema.parse(readJson(join(inputDir, file)));
+    if (parsed.companyId !== id) throw new Error(`${file}: companyId ${parsed.companyId} がファイル名と一致しない`);
+    for (const row of parsed.majorShareholders?.rows ?? []) {
+      if ("address" in row) throw new Error(`${file}: 大株主の住所が含まれている（保持しない判断に反する）`);
+    }
+    const entryPath = join(dataDir, "companies", `${id}.json`);
+    if (!existsSync(entryPath)) throw new Error(`${file}: 会社エントリ src/data/companies/${id}.json が無い（対象外社）`);
+    const state = readJson(entryPath).status.state;
+    if (!isReleasedId(id, state, lists)) { excludedUnreleased.push(`${id} (${state})`); continue; }
+    const { source, ...parts } = parsed;
+    delete parts.companyId;
+    entries.push([id, { source: { ...source, sourceClass: SOURCE_CLASS }, ...parts }]);
+    if (parsed.majorShareholders) coverage.majorShareholders++;
+    if (parsed.majorShareholders?.total) coverage.majorTotal++;
+    if (parsed.ownership) coverage.ownership++;
+    if (parsed.affiliates) coverage.affiliates++;
+    if (source.filedAt) coverage.filedAt++;
+    if (source.amendsDocId !== undefined) coverage.amendments++;
+  }
+  entries.sort((a, b) => a[0].localeCompare(b[0]));
+
+  const serialize = (/** @type {Record<string, unknown>} */ companies) =>
+    JSON.stringify({ source: SOURCE_NOTE, generatedAt, companies }, null, 1) + "\n";
+  const shards = packShards(entries, serialize);
+  const shardReport = shards.map((companies, i) => {
+    const text = serialize(companies);
+    writeFileSync(join(dataDir, `shareholders-${i}.json`), text);
+    return { file: `src/data/shareholders-${i}.json`, companies: Object.keys(companies).length, bytes: Buffer.byteLength(text, "utf8") };
+  });
+  // A re-run that shrinks the shard count must not leave a stale shard behind to be read as current data.
+  for (const f of existing) {
+    if (Number(f.match(/\d+/)[0]) >= shards.length) rmSync(join(dataDir, f));
+  }
+
+  console.log(JSON.stringify({
+    input: files.length,
+    registered: entries.length,
+    excludedUnreleased: excludedUnreleased.length,
+    excludedUnreleasedIds: excludedUnreleased,
+    coverage,
+    shards: shardReport,
+    totalBytes: shardReport.reduce((sum, s) => sum + s.bytes, 0),
+  }, null, 1));
+}
