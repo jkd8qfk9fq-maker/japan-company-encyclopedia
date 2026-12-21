@@ -1,0 +1,581 @@
+/**
+ * Statement items (JCE-320・番号仮): operating income, the printed components of
+ * interest-bearing debt, and the printed working-capital components (receivables,
+ * inventories, payables), read mechanically from cached EDINET type=5 XBRL CSVs.
+ *
+ * Why: the registered five-year summary carries revenue, the middle profit line
+ * （経常利益 for most JGAAP filers), net income, total assets, net assets and employees —
+ * no operating income and no balance-sheet detail, so operating margin, leverage and
+ * the cash-conversion cycle cannot be computed for every company over time. The
+ * statements themselves print all of it; this reads exactly those printed rows.
+ *
+ * Discipline (the same gates as statement-details.mjs, never loosened):
+ * - Printed values only. A component the filing does not print is absent, never zero,
+ *   never estimated. Debt components stay separate printed items; nothing is summed
+ *   here (a total, if ever shown, is a labelled 計算値 in the analysis layer).
+ * - A period is accepted only when the filing column agrees with the registered
+ *   `financials` record on every overlapping figure that can be checked (revenue,
+ *   the profit line, net income, total assets, net assets), at least two of them,
+ *   including revenue or total assets. 百万円 rounding differences (< ¥1,000,000 with
+ *   one side in whole millions) pass and are flagged; anything else is a hold.
+ * - Consolidated and non-consolidated columns are never mixed. Where the registered
+ *   record does not state the basis, the basis is the one whose column passes the
+ *   overlap gate, and that provenance is recorded.
+ * - If two passing columns (the year's own filing and the next filing's prior-year
+ *   column) disagree on a shared item, the period is held, not averaged or picked.
+ * - US-GAAP consolidated statements are a text block in the XBRL (untagged), so no
+ *   statement items exist there; operating income alone may come from the 経営指標等
+ *   summary element where the filer prints it, under the same overlap gate, and is
+ *   flagged `sourceKind: "summary"`. Banks print no operating income and no
+ *   working-capital rows (経常収益・借用金 format); that absence is the filing's own.
+ *
+ * Cache-only: this never fetches. A filing that is not in the local type=5 cache is
+ * a `filing-not-cached` hold, which is a cache gap, not an extraction failure.
+ *
+ * Usage:
+ *   node scripts/research/statement-items.mjs --out <dir> [--sample 100]
+ *     [--cache <documents-dir>] [--index <index-dir>] [--companies <companies-dir>]
+ * Defaults: cache/index under ~/workspace/jce-test/.cache, companies under src/data/companies.
+ * Writes <out>/companies/<id>.json, <out>/summary.json and <out>/holds.json.
+ * It never writes src/data — registration is a separate, later step.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+/** role -> element local names. Printed components stay separate items of one role. */
+export const ROLE_ELEMENTS = {
+  operatingIncome: ["OperatingIncome", "OperatingProfitLossIFRS"],
+  shortTermBorrowings: ["ShortTermLoansPayable", "ShortTermLoansPayableToSubsidiariesAndAffiliates"],
+  currentPortionOfLongTermBorrowings: ["CurrentPortionOfLongTermLoansPayable", "CurrentPortionOfLongTermLoansPayableToSubsidiariesAndAffiliates", "CurrentPortionOfLongTermBorrowingsCLIFRS"],
+  currentPortionOfBonds: ["CurrentPortionOfBonds"],
+  shortTermBonds: ["ShortTermBondsPayable"],
+  commercialPaper: ["CommercialPapersLiabilities"],
+  bonds: ["BondsPayable"],
+  longTermBorrowings: ["LongTermLoansPayable", "LongTermLoansPayableToSubsidiariesAndAffiliates"],
+  leaseObligationsCurrent: ["LeaseObligationsCL", "LeaseLiabilitiesCLIFRS"],
+  leaseObligationsNoncurrent: ["LeaseObligationsNCL", "LeaseLiabilitiesNCLIFRS"],
+  leaseObligationsTotal: ["LeaseObligationsLiabilities"],
+  // IFRS filers present borrowings in combined forms that differ by filer; each printed
+  // form is its own role so a combined figure is never read as loans alone (JCE-102).
+  ifrsBorrowingsCurrent: ["BorrowingsCLIFRS"],
+  ifrsBorrowingsNoncurrent: ["BorrowingsNCLIFRS"],
+  ifrsBondsAndBorrowingsCurrent: ["BondsAndBorrowingsCLIFRS"],
+  ifrsBondsAndBorrowingsNoncurrent: ["BondsAndBorrowingsNCLIFRS"],
+  ifrsInterestBearingLiabilitiesCurrent: ["InterestBearingLiabilitiesCLIFRS"],
+  ifrsInterestBearingLiabilitiesNoncurrent: ["InterestBearingLiabilitiesNCLIFRS"],
+  bankBorrowedMoney: ["BorrowedMoneyLiabilitiesBNK"],
+  accountsReceivable: [
+    "NotesAndAccountsReceivableTradeAndContractAssets", "NotesAndAccountsReceivableTrade",
+    "AccountsReceivableTradeAndContractAssets", "AccountsReceivableTrade", "AccountsReceivableTradeNet",
+    "NotesReceivableTrade", "NotesReceivableTradeNet", "ElectronicallyRecordedMonetaryClaimsOperatingCA",
+    "ContractAssets", "ContractAssetsNet",
+    "AccountsReceivableFromCompletedConstructionContractsCNS",
+    "NotesReceivableAccountsReceivableFromCompletedConstructionContractsAndOtherCNS",
+    "NotesReceivableAccountsReceivableFromCompletedConstructionContractsCNS",
+    "TradeAndOtherReceivablesCAIFRS", "TradeReceivablesCAIFRS",
+  ],
+  inventories: [
+    "MerchandiseAndFinishedGoods", "Merchandise", "FinishedGoods", "WorkInProcess",
+    "RawMaterialsAndSupplies", "RawMaterials", "Supplies", "OtherInventories", "Inventories",
+    "CostsOnUncompletedConstructionContractsCNS", "RawMaterialsAndSuppliesCNS",
+    "InventoriesCAIFRS", "OtherInventoriesCAIFRS", "MerchandiseAndFinishedGoodsCAIFRS", "MerchandiseCAIFRS",
+    "WorkInProcessCAIFRS", "RawMaterialsAndSuppliesCAIFRS", "RawMaterialsCAIFRS", "SuppliesCAIFRS",
+  ],
+  accountsPayable: [
+    "NotesAndAccountsPayableTradeAndContractLiabilities", "NotesAndAccountsPayableTrade",
+    "NotesPayableTrade", "AccountsPayableTrade", "ElectronicallyRecordedObligationsOperatingCL",
+    "OperatingAccountsPayable", "NotesAndOperatingAccountsPayableTrade", "AccountsPayableForConstructionContractsCNS",
+    "NotesPayableAccountsPayableForConstructionContractsAndOtherCNS",
+    "NotesPayableAccountsPayableForConstructionContractsCNS",
+    "TradeAndOtherPayablesCLIFRS", "TradePayablesCLIFRS",
+  ],
+  contractLiabilities: ["ContractLiabilities", "ContractLiabilitiesCLIFRS"],
+};
+
+export const DEBT_ROLES = Object.keys(ROLE_ELEMENTS).filter(
+  (r) => !["operatingIncome", "accountsReceivable", "inventories", "accountsPayable", "contractLiabilities"].includes(r),
+);
+
+const ELEMENT_ROLE = new Map();
+for (const [role, elements] of Object.entries(ROLE_ELEMENTS)) {
+  for (const el of elements) ELEMENT_ROLE.set(el, role);
+}
+
+const SUMMARY_OPERATING = [
+  "OperatingIncomeLossUSGAAPSummaryOfBusinessResults",
+  "OperatingIncomeLossSummaryOfBusinessResults",
+  "OperatingIncomeSummaryOfBusinessResults",
+  "OperatingProfitLossIFRSSummaryOfBusinessResults",
+  "OperatingIncomeIFRSSummaryOfBusinessResults",
+];
+
+const SUMMARY_OVERLAP = {
+  revenue: ["NetSalesSummaryOfBusinessResults", "OperatingRevenue1SummaryOfBusinessResults",
+    "RevenueIFRSSummaryOfBusinessResults", "RevenuesUSGAAPSummaryOfBusinessResults",
+    "OrdinaryIncomeSummaryOfBusinessResults"],
+  profit: ["OrdinaryIncomeLossSummaryOfBusinessResults", "ProfitLossBeforeTaxIFRSSummaryOfBusinessResults",
+    "ProfitLossBeforeTaxUSGAAPSummaryOfBusinessResults"],
+  netIncome: ["ProfitLossAttributableToOwnersOfParentSummaryOfBusinessResults",
+    "ProfitLossAttributableToOwnersOfParentIFRSSummaryOfBusinessResults",
+    "NetIncomeLossAttributableToOwnersOfParentUSGAAPSummaryOfBusinessResults"],
+  totalAssets: ["TotalAssetsSummaryOfBusinessResults", "TotalAssetsIFRSSummaryOfBusinessResults",
+    "TotalAssetsUSGAAPSummaryOfBusinessResults"],
+  netAssets: ["NetAssetsSummaryOfBusinessResults", "EquityAttributableToOwnersOfParentIFRSSummaryOfBusinessResults",
+    "EquityIncludingPortionAttributableToNonControllingInterestUSGAAPSummaryOfBusinessResults",
+    "EquityAttributableToOwnersOfParentUSGAAPSummaryOfBusinessResults"],
+};
+
+const OVERLAP_ELEMENTS = [
+  "OperatingRevenue1", "NetSales", "RevenueIFRS", "NetSalesIFRS", "OrdinaryIncomeBNK", "OperatingRevenueSEC",
+  "OrdinaryIncomeINS", "NetSalesOfCompletedConstructionContractsCNS", "RevenuesUSGAAPSummaryOfBusinessResults",
+  "OrdinaryIncome", "OrdinaryIncomeLossBNK", "IncomeBeforeIncomeTaxes", "ProfitLossBeforeTaxIFRS",
+  "ProfitLossBeforeTaxUSGAAPSummaryOfBusinessResults",
+  "ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToOwnersOfParentIFRS",
+  "NetIncomeLossAttributableToOwnersOfParentUSGAAPSummaryOfBusinessResults", "ProfitLoss", "ProfitLossIFRS",
+  "Assets", "AssetsIFRS", "NetAssets", "EquityAttributableToOwnersOfParentIFRS",
+  "EquityIncludingPortionAttributableToNonControllingInterestUSGAAPSummaryOfBusinessResults",
+  "EquityAttributableToOwnersOfParentUSGAAPSummaryOfBusinessResults",
+];
+
+const WANTED = new Set([
+  ...ELEMENT_ROLE.keys(), ...OVERLAP_ELEMENTS, ...SUMMARY_OPERATING,
+  ...Object.values(SUMMARY_OVERLAP).flat(),
+]);
+
+const CONTEXTS = new Set();
+for (const p of ["Current", "Prior1", "Prior2", "Prior3", "Prior4"]) {
+  for (const s of ["Duration", "Instant"]) {
+    CONTEXTS.add(`${p}Year${s}`);
+    CONTEXTS.add(`${p}Year${s}_NonConsolidatedMember`);
+  }
+}
+
+/** 百万円丸め差: differ by < ¥1,000,000 and one side is printed in whole millions. */
+export const isRounding = (a, b) =>
+  a !== b && Math.abs(a - b) < 1_000_000 && (a % 1_000_000 === 0 || b % 1_000_000 === 0);
+
+export const monthsBetween = (a, b) =>
+  (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+
+/**
+ * Rows of one type=5 CSV (already split into header-keyed objects) -> the contexts this
+ * extractor reads: context id -> element local name -> { element, label, amount }, plus DEI.
+ * A local name carrying two different values in one context is a conflict, recorded, and
+ * the first value kept only so the caller can hold the period — never silently chosen.
+ */
+export function parseStatementRows(rows) {
+  const contexts = {};
+  const dei = {};
+  const conflicts = [];
+  for (const r of rows) {
+    const elFull = r["要素ID"] ?? "";
+    const local = elFull.split(":").pop();
+    if (local.endsWith("DEI")) {
+      dei[local] = r["値"] ?? "";
+      continue;
+    }
+    const ctx = r["コンテキストID"] ?? "";
+    if (!CONTEXTS.has(ctx) || r["単位"] !== "円" || !WANTED.has(local)) continue;
+    const raw = (r["値"] ?? "").trim();
+    if (raw === "" || raw === "－" || raw === "-") continue;
+    const amount = Number(raw);
+    if (!Number.isFinite(amount)) continue;
+    const slot = (contexts[ctx] ??= {});
+    const prev = slot[local];
+    if (prev && prev.amount !== amount) conflicts.push(`${ctx}:${local}:${prev.amount}!=${amount}`);
+    else if (!prev) slot[local] = { element: elFull, label: r["項目名"] ?? "", amount };
+  }
+  return { contexts, dei, conflicts };
+}
+
+/** field -> [registered value, candidate elements in priority order], by the printed labels. */
+export function overlapSpec(rec) {
+  const spec = {};
+  const rl = rec.revenueLabel ?? "";
+  spec.revenue = [rec.revenue,
+    rl.includes("経常収益") ? ["OrdinaryIncomeBNK", "OrdinaryIncomeINS"]
+    : rl.includes("営業収益") ? ["OperatingRevenue1", "OperatingRevenueSEC"]
+    : rl.includes("売上収益") ? ["RevenueIFRS"]
+    : rl.includes("完成工事高") ? ["NetSalesOfCompletedConstructionContractsCNS", "NetSales"]
+    : ["OperatingRevenue1", "NetSales", "RevenueIFRS", "NetSalesIFRS",
+       "RevenuesUSGAAPSummaryOfBusinessResults", "OrdinaryIncomeBNK", "OperatingRevenueSEC"]];
+  const pl = rec.profitLabel ?? "";
+  if (pl.includes("経常利益") || pl.includes("経常損失")) {
+    spec.profit = [rec.profit, ["OrdinaryIncome", "OrdinaryIncomeLossBNK"]];
+  } else if (pl.includes("税引前")) {
+    spec.profit = [rec.profit, ["ProfitLossBeforeTaxIFRS", "IncomeBeforeIncomeTaxes",
+      "ProfitLossBeforeTaxUSGAAPSummaryOfBusinessResults"]];
+  } else if (pl.includes("営業利益") || pl.includes("営業損失")) {
+    spec.profit = [rec.profit, ["OperatingIncome", "OperatingProfitLossIFRS"]];
+  }
+  const nl = rec.netIncomeLabel ?? "";
+  spec.netIncome = [rec.netIncome,
+    ["親会社", "当社株主", "親会社の所有者"].some((s) => nl.includes(s))
+      ? ["ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToOwnersOfParentIFRS",
+         "NetIncomeLossAttributableToOwnersOfParentUSGAAPSummaryOfBusinessResults"]
+      : ["ProfitLoss", "ProfitLossIFRS"]];
+  spec.totalAssets = [rec.totalAssets, ["Assets", "AssetsIFRS"]];
+  spec.netAssets = [rec.netAssets, (rec.netAssetsLabel ?? "").includes("株主資本")
+    ? ["EquityAttributableToOwnersOfParentUSGAAPSummaryOfBusinessResults",
+       "EquityAttributableToOwnersOfParentIFRS", "NetAssets"]
+    : ["NetAssets", "EquityAttributableToOwnersOfParentIFRS",
+       "EquityIncludingPortionAttributableToNonControllingInterestUSGAAPSummaryOfBusinessResults"]];
+  return spec;
+}
+
+/**
+ * The overlap gate: every checkable figure must agree exactly (or by 百万円 rounding),
+ * at least two figures must be checkable, including revenue or total assets.
+ */
+export function evaluateOverlap(rec, dur, inst) {
+  const checked = [];
+  const mismatches = [];
+  let rounding = false;
+  for (const [field, [registered, elements]] of Object.entries(overlapSpec(rec))) {
+    if (registered === null || registered === undefined) continue;
+    const pool = field === "totalAssets" || field === "netAssets" ? inst : dur;
+    const found = elements.map((e) => pool[e]).find(Boolean);
+    if (!found) continue;
+    checked.push(field);
+    if (found.amount === registered) continue;
+    if (isRounding(found.amount, registered)) { rounding = true; continue; }
+    mismatches.push(`${field}:${found.amount}!=${registered}`);
+  }
+  if (mismatches.length) return { status: "fail", checked, mismatches };
+  if (checked.length < 2 || !(checked.includes("revenue") || checked.includes("totalAssets"))) {
+    return { status: "insufficient", checked, mismatches };
+  }
+  return { status: rounding ? "pass-rounding" : "pass", checked, mismatches };
+}
+
+/** The printed items of one column, role-ordered. Absence is absence — never a zero. */
+export function itemsFrom(dur, inst) {
+  const items = [];
+  for (const pool of [dur, inst]) {
+    for (const [local, v] of Object.entries(pool)) {
+      const role = ELEMENT_ROLE.get(local);
+      if (role) items.push({ role, element: v.element, label: v.label, amount: v.amount });
+    }
+  }
+  const order = new Map(Object.keys(ROLE_ELEMENTS).map((r, i) => [r, i]));
+  return items.sort((a, b) => order.get(a.role) - order.get(b.role) || a.element.localeCompare(b.element));
+}
+
+function summaryFallback(rec, candidates, parsed, recordDoc) {
+  const attempts = [];
+  for (const meta of candidates) {
+    if (!meta.periodEnd) continue;
+    const months = monthsBetween(rec.periodEnd, meta.periodEnd);
+    const k = Math.round(months / 12);
+    if (k < 0 || k > 4 || Math.abs(months - 12 * k) > 3) continue;
+    const column = k === 0 ? "Current" : `Prior${k}`;
+    for (const [basis, suffix] of [["consolidated", ""], ["nonConsolidated", "_NonConsolidatedMember"]]) {
+      if (rec.consolidated === true && basis !== "consolidated") continue;
+      if (rec.consolidated === false && basis !== "nonConsolidated") continue;
+      attempts.push({ meta, column, basis, suffix });
+    }
+  }
+  attempts.sort((a, b) => (b.meta.submitDateTime ?? "").localeCompare(a.meta.submitDateTime ?? ""));
+  attempts.sort((a, b) =>
+    (recordDoc.has(a.meta.docID) ? 0 : 1) - (recordDoc.has(b.meta.docID) ? 0 : 1) ||
+    (a.basis === "consolidated" ? 0 : 1) - (b.basis === "consolidated" ? 0 : 1));
+  for (const { meta, column, basis, suffix } of attempts) {
+    const doc = parsed.get(meta.docID);
+    if (!doc || doc.error) continue;
+    const pool = doc.contexts[`${column}YearDuration${suffix}`] ?? {};
+    const op = SUMMARY_OPERATING.map((e) => pool[e]).find(Boolean);
+    if (!op) continue;
+    const checked = [];
+    let bad = false;
+    let rounding = false;
+    for (const [field, elements] of Object.entries(SUMMARY_OVERLAP)) {
+      const registered = rec[field];
+      if (registered === null || registered === undefined) continue;
+      const found = elements.map((e) => pool[e]).find(Boolean);
+      if (!found) continue;
+      checked.push(field);
+      if (found.amount === registered) continue;
+      if (isRounding(found.amount, registered)) { rounding = true; continue; }
+      bad = true;
+    }
+    if (bad || checked.length < 2 || !(checked.includes("revenue") || checked.includes("totalAssets"))) continue;
+    return {
+      meta, column, basis, status: rounding ? "pass-rounding" : "pass", checked,
+      items: [{ role: "operatingIncome", element: op.element, label: op.label, amount: op.amount }],
+      doc, sourceKind: "summary",
+    };
+  }
+  return null;
+}
+
+/**
+ * One company: every registered period either yields its printed items with provenance
+ * (docId, submission date, column, basis, overlap fields) or a hold with a reason.
+ * `candidates` are the filer's 120/130 index rows (cached or not); `parsed` maps docId
+ * to parseStatementRows output (or { error }) for the cached ones.
+ */
+export function extractCompany(company, candidates, parsed) {
+  const records = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+  const cand = new Map(candidates.map((m) => [m.docID, m]));
+  for (const s of company.sources ?? []) {
+    if (s.docId && parsed.has(s.docId) && !cand.has(s.docId)) {
+      cand.set(s.docId, {
+        docID: s.docId, parentDocID: null, docTypeCode: null,
+        periodEnd: s.asOf ?? null, submitDateTime: s.publishedAt ?? null,
+      });
+    }
+  }
+  // The document of record per original filing: its latest correction, else itself.
+  const groups = new Map();
+  for (const meta of cand.values()) {
+    const key = meta.parentDocID ?? meta.docID;
+    groups.set(key, [...(groups.get(key) ?? []), meta]);
+  }
+  const recordDoc = new Set(
+    [...groups.values()].map((metas) =>
+      metas.reduce((a, b) => ((a.submitDateTime ?? "") >= (b.submitDateTime ?? "") ? a : b)).docID),
+  );
+
+  const periods = [];
+  const holds = [];
+  for (const rec of records) {
+    const attempts = [];
+    for (const meta of cand.values()) {
+      if (!meta.periodEnd) continue;
+      const column = meta.periodEnd === rec.periodEnd ? "Current"
+        : monthsBetween(rec.periodEnd, meta.periodEnd) >= 9 &&
+            monthsBetween(rec.periodEnd, meta.periodEnd) <= 15 ? "Prior1" : null;
+      if (!column) continue;
+      for (const [basis, suffix] of [["consolidated", ""], ["nonConsolidated", "_NonConsolidatedMember"]]) {
+        if (rec.consolidated === true && basis !== "consolidated") continue;
+        if (rec.consolidated === false && basis !== "nonConsolidated") continue;
+        attempts.push({ meta, column, basis, suffix });
+      }
+    }
+    attempts.sort((a, b) => (b.meta.submitDateTime ?? "").localeCompare(a.meta.submitDateTime ?? ""));
+    attempts.sort((a, b) =>
+      (a.column === "Current" ? 0 : 1) - (b.column === "Current" ? 0 : 1) ||
+      (recordDoc.has(a.meta.docID) ? 0 : 1) - (recordDoc.has(b.meta.docID) ? 0 : 1) ||
+      (a.basis === "consolidated" ? 0 : 1) - (b.basis === "consolidated" ? 0 : 1));
+
+    const passed = [];
+    const failures = [];
+    for (const { meta, column, basis, suffix } of attempts) {
+      const doc = parsed.get(meta.docID);
+      if (!doc || doc.error) {
+        failures.push({ docId: meta.docID, reason: doc?.error ?? "not-parsed" });
+        continue;
+      }
+      const dur = doc.contexts[`${column}YearDuration${suffix}`] ?? {};
+      const inst = doc.contexts[`${column}YearInstant${suffix}`] ?? {};
+      if (!Object.keys(dur).length && !Object.keys(inst).length) {
+        failures.push({ docId: meta.docID, reason: `no-${basis}-contexts` });
+        continue;
+      }
+      const { status, checked, mismatches } = evaluateOverlap(rec, dur, inst);
+      const items = itemsFrom(dur, inst);
+      if ((status === "pass" || status === "pass-rounding") && items.length) {
+        passed.push({ meta, column, basis, status, checked, items, doc, sourceKind: "statement" });
+      } else if (status === "pass" || status === "pass-rounding") {
+        // US-GAAP consolidated statements are untagged: the summary elements in the same
+        // context pass the overlap gate but no statement item exists. Not an acceptance.
+        failures.push({ docId: meta.docID, column, basis, reason: "no-statement-items", checked });
+      } else {
+        failures.push({ docId: meta.docID, column, basis, reason: status, mismatches, checked });
+      }
+    }
+    if (!passed.length) {
+      const fb = summaryFallback(rec, [...cand.values()], parsed, recordDoc);
+      if (fb) passed.push(fb);
+    }
+    if (!passed.length) {
+      const reason = !attempts.length ? "no-candidate-filing"
+        : failures.length && failures.every((f) => f.reason === "zip-missing" || f.reason === "not-parsed")
+          ? "filing-not-cached"
+        : failures.some((f) => f.reason === "no-statement-items") ? "no-statement-items"
+        : failures.some((f) => f.reason === "fail") ? "overlap-mismatch"
+        : failures.some((f) => f.reason === "insufficient") ? "insufficient-overlap"
+        : failures[0]?.reason ?? "unknown";
+      holds.push({
+        periodEnd: rec.periodEnd, fiscalYear: rec.fiscalYear,
+        accountingStandard: rec.accountingStandard, reason, failures: failures.slice(0, 6),
+      });
+      continue;
+    }
+    const chosen = passed[0];
+    // 鎖状照合: another passing column disagreeing on a shared item holds the period.
+    const chosenMap = new Map(chosen.items.map((it) => [`${it.role}|${it.element}`, it.amount]));
+    const chain = [];
+    for (const other of passed.slice(1)) {
+      if (other.basis !== chosen.basis) continue;
+      for (const it of other.items) {
+        const key = `${it.role}|${it.element}`;
+        if (chosenMap.has(key) && chosenMap.get(key) !== it.amount &&
+            !isRounding(chosenMap.get(key), it.amount)) {
+          chain.push({ docId: other.meta.docID, role: it.role, element: it.element,
+            chosen: chosenMap.get(key), other: it.amount });
+        }
+      }
+    }
+    if (chain.length) {
+      holds.push({
+        periodEnd: rec.periodEnd, fiscalYear: rec.fiscalYear,
+        accountingStandard: rec.accountingStandard, reason: "chain-mismatch",
+        chain: chain.slice(0, 6), chosenDocId: chosen.meta.docID,
+      });
+      continue;
+    }
+    periods.push({
+      fiscalYear: rec.fiscalYear, periodEnd: rec.periodEnd,
+      accountingStandard: rec.accountingStandard,
+      consolidated: chosen.basis === "consolidated",
+      basisSource: rec.consolidated === undefined ? "overlap-identity" : "registered",
+      docId: chosen.meta.docID, docTypeCode: chosen.meta.docTypeCode ?? null,
+      submittedAt: (chosen.meta.submitDateTime ?? "").slice(0, 10) || null,
+      column: chosen.column, sourceKind: chosen.sourceKind,
+      overlap: chosen.status, overlapFields: chosen.checked,
+      industryCodeDEI: chosen.doc.dei
+        .IndustryCodeWhenConsolidatedFinancialStatementsArePreparedInAccordanceWithIndustrySpecificRegulationsDEI ?? null,
+      items: chosen.items,
+    });
+  }
+  return {
+    id: company.id, code: company.code, edinetCode: company.edinetCode ?? null,
+    name: company.name, industries: (company.industries ?? []).map((i) => i.industryId),
+    registeredPeriods: records.length, periods, holds,
+  };
+}
+
+/* ---------- cache reading (CLI only; the functions above are pure) ---------- */
+
+function readZipRows(zipPath) {
+  if (!existsSync(zipPath)) return { error: "zip-missing" };
+  if (readFileSync(zipPath).subarray(0, 2).toString("latin1") !== "PK") return { error: "not-zip" };
+  let listing;
+  try {
+    listing = execFileSync("unzip", ["-Z1", zipPath], { encoding: "utf8" }).split("\n").filter(Boolean);
+  } catch {
+    return { error: "bad-zip" };
+  }
+  const files = listing.filter((f) => /XBRL_TO_CSV\/jpcrp\d+-asr-\d+_[^/]*\.csv$/.test(f));
+  if (!files.length) return { error: "no-csv" };
+  const rows = [];
+  for (const file of files) {
+    const text = execFileSync("unzip", ["-p", zipPath, file], { maxBuffer: 512 * 1024 * 1024 })
+      .toString("utf16le").replace(/^﻿/, "");
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    if (!lines.length) continue;
+    const header = lines[0].split("\t").map((h) => h.trim().replace(/^"|"$/g, ""));
+    for (const line of lines.slice(1)) {
+      const cells = line.split("\t").map((c) => c.replace(/^"|"$/g, ""));
+      const row = {};
+      header.forEach((h, i) => { row[h] = cells[i] ?? ""; });
+      rows.push(row);
+    }
+  }
+  return parseStatementRows(rows);
+}
+
+function main(argv) {
+  const arg = (name, fallback) => {
+    const i = argv.indexOf(name);
+    return i >= 0 ? argv[i + 1] : fallback;
+  };
+  const out = arg("--out", null);
+  if (!out) throw new Error("--out <dir> is required (this extractor never writes src/data)");
+  const cacheDir = arg("--cache", join(homedir(), "workspace/jce-test/.cache/documents"));
+  const indexDir = arg("--index", join(homedir(), "workspace/jce-test/.cache/index"));
+  const companiesDir = arg("--companies", "src/data/companies");
+  const sample = Number(arg("--sample", "0"));
+
+  let companies = readdirSync(companiesDir).filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(join(companiesDir, f), "utf8")))
+    .filter((c) => c.code && c.financials?.length);
+  if (sample > 0) {
+    const sorted = [...companies].sort((a, b) => String(a.code).localeCompare(String(b.code)));
+    companies = Array.from({ length: Math.min(sample, sorted.length) },
+      (_, i) => sorted[Math.floor((i * sorted.length) / sample)]);
+  }
+
+  const index = new Map();
+  for (const f of readdirSync(indexDir).filter((x) => /^\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort()) {
+    let day;
+    try { day = JSON.parse(readFileSync(join(indexDir, f), "utf8")); } catch { continue; }
+    for (const r of day.results ?? []) {
+      if (r.docTypeCode !== "120" && r.docTypeCode !== "130") continue;
+      if (r.withdrawalStatus && r.withdrawalStatus !== "0") continue;
+      index.set(r.docID, {
+        docID: r.docID, parentDocID: r.parentDocID ?? null, docTypeCode: r.docTypeCode,
+        secCode: r.secCode ?? null, edinetCode: r.edinetCode ?? null,
+        periodEnd: r.periodEnd ?? null, submitDateTime: r.submitDateTime ?? null,
+      });
+    }
+  }
+  for (const meta of index.values()) {
+    // 訂正有報 rows often carry no periodEnd; inherit the parent filing's.
+    if (!meta.periodEnd && meta.parentDocID && index.has(meta.parentDocID)) {
+      meta.periodEnd = index.get(meta.parentDocID).periodEnd;
+    }
+  }
+  const byEdinet = new Map();
+  const bySec = new Map();
+  for (const meta of index.values()) {
+    if (meta.edinetCode) byEdinet.set(meta.edinetCode, [...(byEdinet.get(meta.edinetCode) ?? []), meta]);
+    if (meta.secCode) bySec.set(meta.secCode, [...(bySec.get(meta.secCode) ?? []), meta]);
+  }
+
+  const jobs = [];
+  const needed = new Set();
+  for (const company of companies) {
+    const metas = byEdinet.get(company.edinetCode) ?? bySec.get(`${company.code}0`) ?? [];
+    const ends = company.financials.map((r) => r.periodEnd);
+    const relevant = metas.filter((m) => m.periodEnd &&
+      ends.some((e) => monthsBetween(e, m.periodEnd) >= -3 && monthsBetween(e, m.periodEnd) <= 51));
+    for (const m of relevant) {
+      if (existsSync(join(cacheDir, `${m.docID}-5.zip`))) needed.add(m.docID);
+    }
+    for (const s of company.sources ?? []) {
+      if (s.docId && existsSync(join(cacheDir, `${s.docId}-5.zip`))) needed.add(s.docId);
+    }
+    jobs.push({ company, relevant });
+  }
+  console.log(`companies=${companies.length} docs-to-parse=${needed.size}`);
+  const parsed = new Map();
+  for (const docId of [...needed].sort()) {
+    parsed.set(docId, readZipRows(join(cacheDir, `${docId}-5.zip`)));
+  }
+  const results = jobs.map(({ company, relevant }) => extractCompany(company, relevant, parsed));
+
+  mkdirSync(join(out, "companies"), { recursive: true });
+  for (const r of results) {
+    writeFileSync(join(out, "companies", `${r.id}.json`), `${JSON.stringify(r, null, 1)}\n`);
+  }
+  const holdReasons = {};
+  for (const r of results) for (const h of r.holds) holdReasons[h.reason] = (holdReasons[h.reason] ?? 0) + 1;
+  const coverage = {};
+  for (const role of Object.keys(ROLE_ELEMENTS)) {
+    coverage[role] = {
+      companies: results.filter((r) => r.periods.some((p) => p.items.some((it) => it.role === role))).length,
+      periods: results.reduce((n, r) => n + r.periods.filter((p) => p.items.some((it) => it.role === role)).length, 0),
+    };
+  }
+  const summary = {
+    generatedAt: new Date().toISOString().slice(0, 10),
+    companies: results.length,
+    registeredPeriods: results.reduce((n, r) => n + r.registeredPeriods, 0),
+    acceptedPeriods: results.reduce((n, r) => n + r.periods.length, 0),
+    holdPeriods: results.reduce((n, r) => n + r.holds.length, 0),
+    holdReasons, coverage,
+  };
+  writeFileSync(join(out, "summary.json"), `${JSON.stringify(summary, null, 1)}\n`);
+  writeFileSync(join(out, "holds.json"), `${JSON.stringify(
+    results.flatMap((r) => r.holds.map((h) => ({ id: r.id, code: r.code, ...h }))), null, 1)}\n`);
+  console.log(JSON.stringify(summary, null, 1));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2));
+}
