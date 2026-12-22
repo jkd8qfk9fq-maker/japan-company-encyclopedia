@@ -3,9 +3,13 @@
 @import "shadcn/tailwind.css";
 
 /*
- * Theme is chosen by a class on <html>, set before first paint by the inline
- * script in layout.tsx from the reader's `user-settings`. "system" resolves to
- * the OS preference in that same script, so CSS only ever sees .dark or not.
+ * Theme is chosen on <html>, set before first paint by the inline script in
+ * layout.tsx from the reader's `user-settings`: the .dark class for light/dark
+ * ("system" resolves to the OS preference in that same script, so CSS only
+ * ever sees .dark or not) and data-palette for the colour scheme (JCE-338仮).
+ * Palette A 生成りの書架 ("kinari", the default) is what :root and .dark define;
+ * palette B 紺と朱の進化 ("konshu") overrides the colour tokens only, in both
+ * variants, further down. Layout tokens (radius, spacing, targets) are shared.
  */
 @custom-variant dark (&:is(.dark *));
 
@@ -89,28 +93,34 @@
 }
 
 /*
- * The palette is white, off-white, black and gray, with ONE accent: 藍 (indigo
- * ink). It is used for links, focus and the net-income line — never for
- * decoration, and never as a red/green gain/loss signal. Nothing here should
- * make a page read like a trading screen.
+ * Palette A 生成りの書架 (JCE-338仮, operator 2026-12-22): the warm ivory and
+ * brown of the YUGENQ home page and the diagnosis site, so moving between the
+ * three never breaks the world. The ground is 生成り #FBF6EC and the text
+ * brown #311F05 (13.5:1 — readable for a long sitting, without white's glare
+ * across dense tables). Orange #E37D25 is a surface/line/bar colour only
+ * (2.5:1 on ivory — never text); links and focus take the deep green the
+ * preview measured, and the fluorescent yellow/mint of the home page are
+ * reserved for registration badges and the gate surface, so they never compete
+ * with state colours. Nothing here should make a page read like a trading
+ * screen: no red/green gain/loss signal anywhere.
  */
 :root {
-  --background: oklch(0.995 0 0);
-  --foreground: oklch(0.18 0 0);
-  --paper: oklch(0.972 0.004 85);
-  --ink: oklch(0.43 0.09 258);
-  --rule: oklch(0.18 0 0);
+  --background: #fbf6ec;
+  --foreground: #311f05;
+  --paper: #f7ebdc;
+  --ink: #0b6b57;
+  --rule: #311f05;
   /*
    * 朱: a small vermilion rule beside the wordmark and section titles (the front-page design reference).
    * A marker only — never a state, never a gain/loss signal, never text or a fill behind text.
    */
-  --seal: oklch(0.55 0.19 27);
+  --seal: #e37d25;
   /*
    * 戦略と強み (JCE-055): navy, white and gray carry the section; the growth colour marks only what the company says
    * it will grow (its target figures and the businesses its strategy names for growth) — nowhere else.
    */
-  --navy: oklch(0.29 0.07 258);
-  --growth: oklch(0.6 0.13 165);
+  --navy: #4a3418;
+  --growth: #0b6b57;
   /*
    * The home illustration surface (JCE-224): the Gemini banner and parent tiles are light art in both
    * themes, so text and chips sitting on them use these fixed tokens instead of theme colours, which
@@ -123,29 +133,29 @@
    * Components use bg-brand / text-brand; the illustration accent derives from it so the banner
    * artwork and the brand can never drift apart. Fixed in both themes, like the illustration surface.
    */
-  --brand: #0056a3;
+  --brand: #9a4e0f;
   --brand-foreground: #ffffff;
   --illustration-accent: var(--brand);
 
-  --card: oklch(1 0 0);
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: #fffdf6;
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.18 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.955 0 0);
-  --secondary-foreground: oklch(0.18 0 0);
-  --muted: oklch(0.955 0 0);
-  /* 0.47 keeps small gray labels above 4.5:1 on both white and paper. */
-  --muted-foreground: oklch(0.47 0 0);
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: oklch(0.18 0 0);
-  --destructive: oklch(0.52 0.19 27);
-  --border: oklch(0.89 0 0);
-  /* 0.62 keeps an input's border above 3:1 on white and paper (JCE-243, DADS non-text contrast). */
-  --input: oklch(0.62 0 0);
+  --primary: #311f05;
+  --primary-foreground: #fbf6ec;
+  --secondary: #f1e5cf;
+  --secondary-foreground: #311f05;
+  --muted: #f1e5cf;
+  /* Small warm-gray labels stay above 4.5:1 on both the ground and paper. */
+  --muted-foreground: #6e5b40;
+  --accent: #f1e5cf;
+  --accent-foreground: #311f05;
+  --destructive: #b03a2e;
+  --border: #e8dcc8;
+  /* An input's border stays above 3:1 on the ground and paper (JCE-243, DADS non-text contrast). */
+  --input: #8a7554;
   --ring: var(--ink);
-  --chart-1: oklch(0.8 0 0);
+  --chart-1: #e8dcc8;
   --chart-2: var(--ink);
   /*
    * Financial chart series. Validated with the dataviz palette checker
@@ -154,27 +164,27 @@
    * behind the darker net-income column — so the chart always carries a
    * legend, a direct label and a table view as relief.
    */
-  --chart-revenue: #58a7dc;
-  --chart-net-income: #2e5297;
+  --chart-revenue: #e8a15c;
+  --chart-net-income: #7a3e0e;
   /*
    * Business markers: one per top-level business, the same mark in the structure diagram and in the list below it,
    * so the two read as one object. Always shown with the business's number, never colour alone, and spaced in
    * lightness so neighbours stay apart without hue. Six at most; a seventh business gets the number alone.
    */
-  --segment-1: #2e4a86;
-  --segment-2: #58a7dc;
-  --segment-3: #8a6d3b;
+  --segment-1: #7a3e0e;
+  --segment-2: #e8a15c;
+  --segment-3: #0b6b57;
   --segment-4: #c9b48a;
-  --segment-5: #4f7a6a;
-  --segment-6: #9aa0a6;
+  --segment-5: #8a6d3b;
+  --segment-6: #9a8a72;
   --radius: 0.5rem;
 
   /* Shadow values (see the scale in @theme): Tailwind geometry, navy-black colour. */
-  --shadow-sm-value: 0 1px 3px 0 oklch(0.18 0.03 262 / 10%), 0 1px 2px -1px oklch(0.18 0.03 262 / 10%);
-  --shadow-md-value: 0 4px 6px -1px oklch(0.18 0.03 262 / 10%), 0 2px 4px -2px oklch(0.18 0.03 262 / 10%);
-  --shadow-lg-value: 0 10px 15px -3px oklch(0.18 0.03 262 / 10%), 0 4px 6px -4px oklch(0.18 0.03 262 / 10%);
-  --shadow-xl-value: 0 20px 25px -5px oklch(0.18 0.03 262 / 10%), 0 8px 10px -6px oklch(0.18 0.03 262 / 10%);
-  --shadow-2xl-value: 0 25px 50px -12px oklch(0.18 0.03 262 / 25%);
+  --shadow-sm-value: 0 1px 3px 0 oklch(0.24 0.05 60 / 10%), 0 1px 2px -1px oklch(0.24 0.05 60 / 10%);
+  --shadow-md-value: 0 4px 6px -1px oklch(0.24 0.05 60 / 10%), 0 2px 4px -2px oklch(0.24 0.05 60 / 10%);
+  --shadow-lg-value: 0 10px 15px -3px oklch(0.24 0.05 60 / 10%), 0 4px 6px -4px oklch(0.24 0.05 60 / 10%);
+  --shadow-xl-value: 0 20px 25px -5px oklch(0.24 0.05 60 / 10%), 0 8px 10px -6px oklch(0.24 0.05 60 / 10%);
+  --shadow-2xl-value: 0 25px 50px -12px oklch(0.24 0.05 60 / 25%);
 
   /* Page shell gutter: px-4 on a phone, px-8 from md up (the pair px-gutter replaces). */
   --page-gutter: 1rem;
@@ -193,6 +203,46 @@
   --header-height: 4.25rem;
 }
 
+/*
+ * Palette B 紺と朱の進化 (JCE-338仮): the encyclopedia's original white, indigo
+ * 藍 and vermilion 朱, with only the paper warmed so it sits beside A without
+ * looking unfinished. Readers who prefer the old face choose it in settings;
+ * it is stored on the device like every other setting.
+ */
+:root[data-palette="konshu"] {
+  --background: oklch(0.995 0 0);
+  --foreground: oklch(0.18 0 0);
+  --paper: #f6f1e7;
+  --ink: oklch(0.43 0.09 258);
+  --rule: oklch(0.18 0 0);
+  --seal: oklch(0.55 0.19 27);
+  --navy: oklch(0.29 0.07 258);
+  --growth: oklch(0.6 0.13 165);
+  --brand: #0056a3;
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --primary: oklch(0.18 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0.18 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.47 0 0);
+  --accent: oklch(0.955 0 0);
+  --accent-foreground: oklch(0.18 0 0);
+  --destructive: oklch(0.52 0.19 27);
+  --border: oklch(0.89 0 0);
+  --input: oklch(0.62 0 0);
+  --chart-1: oklch(0.8 0 0);
+  --chart-revenue: #58a7dc;
+  --chart-net-income: #2e5297;
+  --segment-1: #2e4a86;
+  --segment-2: #58a7dc;
+  --segment-3: #8a6d3b;
+  --segment-4: #c9b48a;
+  --segment-5: #4f7a6a;
+  --segment-6: #9aa0a6;
+}
+
 @media (min-width: 48rem) {
   :root {
     --page-gutter: 2rem;
@@ -201,9 +251,64 @@
 
 .dark {
   /*
-   * The house theme since 2026-11-23 (operator design): a deep navy night, not a neutral black — the colour of the
-   * front-page photograph — with cards one step lighter so dense blocks separate without heavy borders. Blue
-   * carries data (revenue, links), the 朱 seal marks section titles, and nothing signals gain or loss.
+   * Palette A at night: a brown study, not a neutral black — the 生成り ground
+   * deepened to #241A08 with cards one step lighter, ivory text, and the home
+   * page's mint lightened just enough to carry links. Orange stays a marker
+   * and bar colour; nothing signals gain or loss.
+   */
+  --background: #241a08;
+  --foreground: #f7ebdc;
+  --paper: #2e2110;
+  --ink: #7fd8be;
+  --rule: #f7ebdc;
+  --seal: #f09a4b;
+  --navy: #3a2a12;
+  --growth: #7fd8be;
+
+  --card: #332612;
+  --card-foreground: var(--foreground);
+  --popover: #3a2c15;
+  --popover-foreground: var(--foreground);
+  --primary: #f7ebdc;
+  --primary-foreground: #241a08;
+  --secondary: #45351c;
+  --secondary-foreground: #f7ebdc;
+  --muted: #45351c;
+  /* Small labels stay above 4.5:1 on the card colour. */
+  --muted-foreground: #cdbb96;
+  --accent: #45351c;
+  --accent-foreground: #f7ebdc;
+  --destructive: #f08a7a;
+  --border: oklch(0.9 0.04 80 / 14%);
+  /* Solid, not alpha: an input border stays above 3:1 on the brown night (JCE-243). */
+  --input: #a68d5f;
+  --ring: var(--ink);
+  --chart-1: #55432a;
+  --chart-2: var(--ink);
+  /* Revenue in warm orange, net income in mint: separated by hue and lightness (CVD-safe), both >= 3:1. */
+  --chart-revenue: #e8a15c;
+  --chart-net-income: #01c9a3;
+  --segment-1: #f0a04b;
+  --segment-2: #7fd8be;
+  --segment-3: #e0c25b;
+  --segment-4: #c9a86a;
+  --segment-5: #b58df0;
+  --segment-6: #b3a284;
+
+  /* Same shadow geometry, deeper: at the light theme's 10% a shadow disappears into the brown night. */
+  --shadow-sm-value: 0 1px 3px 0 oklch(0 0 0 / 35%), 0 1px 2px -1px oklch(0 0 0 / 35%);
+  --shadow-md-value: 0 4px 6px -1px oklch(0 0 0 / 35%), 0 2px 4px -2px oklch(0 0 0 / 35%);
+  --shadow-lg-value: 0 10px 15px -3px oklch(0 0 0 / 40%), 0 4px 6px -4px oklch(0 0 0 / 40%);
+  --shadow-xl-value: 0 20px 25px -5px oklch(0 0 0 / 45%), 0 8px 10px -6px oklch(0 0 0 / 45%);
+  --shadow-2xl-value: 0 25px 50px -12px oklch(0 0 0 / 55%);
+}
+
+.dark[data-palette="konshu"] {
+  /*
+   * Palette B at night: the deep navy night that was the house theme from
+   * 2026-11-23, kept whole for readers who choose B. Blue carries data
+   * (revenue, links), the 朱 seal marks section titles, and nothing signals
+   * gain or loss.
    */
   --background: oklch(0.17 0.028 262);
   --foreground: oklch(0.96 0.005 262);
@@ -486,7 +591,7 @@ html:has([data-site-header]:focus-within, [data-top-bar]:focus-within)
  */
 [data-compare-header] {
   top: calc(var(--header-height) - var(--bar-offset, 0px));
-  box-shadow: 0 6px 12px -8px oklch(0.18 0.03 262 / 25%);
+  box-shadow: 0 6px 12px -8px oklch(0.24 0.05 60 / 25%);
 }
 .dark [data-compare-header] {
   box-shadow: 0 6px 12px -8px oklch(0 0 0 / 60%);
