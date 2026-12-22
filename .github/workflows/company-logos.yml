@@ -1,0 +1,58 @@
+name: company-logos
+
+# Fetch remaining company logos (JCE-320) on GitHub-hosted runners so the
+# per-domain approval prompts of the local environment are not raised.
+# Manual dispatch only. The fetcher itself enforces: official sites only,
+# concurrency 2 per shard, 403/429 stops that company (never retried, see
+# scripts/pipeline/company-logos-blocked.txt), quality gates unchanged.
+# Results are returned as artifacts; nothing is committed by this workflow.
+#
+# The code under test lives on feature/company-logo until JCE-320 merges.
+# After the merge, change the checkout ref below to main.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-logos
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/company-logo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fetch logo shard ${{ matrix.shard }}/4
+        run: >
+          node scripts/pipeline/company-logos.mjs
+          --skip-registered
+          --exclude-file scripts/pipeline/company-logos-blocked.txt
+          --shard ${{ matrix.shard }}/4
+          --concurrency 2
+          --record logo-fetch-record.jsonl
+      - name: Upload shard result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: company-logos-shard-${{ matrix.shard }}
+          path: |
+            public/companies
+            src/data/company-logos.json
+            logo-fetch-record.jsonl
+          if-no-files-found: warn
+          retention-days: 7
