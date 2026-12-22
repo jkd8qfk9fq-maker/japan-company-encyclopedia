@@ -94,10 +94,10 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
   const topFiscalYear = figures?.fiscalYears[0] ?? null;
 
   return (
-    <article>
+    <article data-industry={listing.id}>
       {/* 2026-11-23 (JCE-099): the industry's photograph is the header's ground — one image, not a band in the
           first tab — so the tabs and the explanation start within a phone's first screen. */}
-      <header className="relative overflow-hidden border-b border-border">
+      <header className="industry-hero relative overflow-hidden border-b border-border">
         <Image src={INDUSTRY_IMAGES[listing.id]} alt="" fill priority placeholder="blur" sizes="100vw" className="object-cover opacity-40" />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/70 to-background" />
         <div className="relative mx-auto max-w-6xl px-5 pt-2 pb-2 md:px-8 md:pt-10 md:pb-8">

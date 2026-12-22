@@ -625,8 +625,11 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     </div>
   );
 
+  // F 産業色 (JCE-339仮): the primary industry colours the accent and hero tint
+  // on palette A; screens mixing industries carry no data-industry.
+  const primaryIndustryId = (company.industries.find((ref) => ref.primary) ?? company.industries[0])?.industryId;
   return (
-    <>
+    <div data-industry={primaryIndustryId}>
       {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
           on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
       <FirstCourseBand companyId={company.id} />
@@ -683,6 +686,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           </p>
         </div>
       </footer>
-    </>
+    </div>
   );
 }

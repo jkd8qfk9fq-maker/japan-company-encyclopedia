@@ -940,7 +940,7 @@ return (
 <div className={styles.page} ref={pageRef}>
 
 {/* §2-1 企業基本情報 */}
-<header id="detail-top" className={styles.header}>
+<header id="detail-top" className={`${styles.header} industry-hero`}>
 <nav className={styles.breadcrumb} aria-label="パンくずリスト">
 <Link href="/">{B("ホーム", "Home")}</Link>
 <span aria-hidden>›</span>

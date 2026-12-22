@@ -357,6 +357,66 @@
   --shadow-2xl-value: 0 25px 50px -12px oklch(0 0 0 / 55%);
 }
 
+/*
+ * F 産業色 (JCE-339仮, operator 2026-12-22「F産業色も重ねて」): on palette A
+ * only, the accent (--seal: section rules, small markers) and the hero tint
+ * take the colour of the company's primary industry, so the industry is
+ * legible the moment a page opens — 「産業で見る」 made visible. Ground, text,
+ * tables and charts never move, so readability is unchanged; every accent
+ * holds 4.5:1 or better on the 生成り ground and on the brown night (checked
+ * in tests/industry-colors.test.ts), because text-seal carries small figures.
+ * Palette B keeps its 朱 untouched. Screens that mix industries — compare,
+ * lists, search — carry no data-industry, so colours never compete there;
+ * the industry name is always printed beside the colour, never colour alone.
+ * Nothing here signals gain or loss, quality or rank.
+ */
+:root:not([data-palette="konshu"]) [data-industry] {
+  --seal: var(--industry-accent);
+}
+:root:not([data-palette="konshu"]) .industry-hero {
+  background-color: color-mix(in srgb, var(--industry-accent) 10%, transparent);
+}
+:root:not([data-palette="konshu"]) [data-industry="automotive"] { --industry-accent: #2e5a7b; } /* 鋼青 */
+:root:not([data-palette="konshu"]) [data-industry="semiconductors"] { --industry-accent: #653fa6; } /* 紫 */
+:root:not([data-palette="konshu"]) [data-industry="electronics"] { --industry-accent: #345ab2; } /* 群青 */
+:root:not([data-palette="konshu"]) [data-industry="it"] { --industry-accent: #1c7682; } /* 浅葱 */
+:root:not([data-palette="konshu"]) [data-industry="finance"] { --industry-accent: #5643a3; } /* 紫紺 */
+:root:not([data-palette="konshu"]) [data-industry="trading"] { --industry-accent: #a55927; } /* 茶 */
+:root:not([data-palette="konshu"]) [data-industry="food"] { --industry-accent: #b44a1d; } /* 柿 */
+:root:not([data-palette="konshu"]) [data-industry="retail"] { --industry-accent: #b2344d; } /* 臙脂 */
+:root:not([data-palette="konshu"]) [data-industry="real-estate"] { --industry-accent: #8a6328; } /* 金茶 */
+:root:not([data-palette="konshu"]) [data-industry="construction"] { --industry-accent: #8f6432; } /* 土色 */
+:root:not([data-palette="konshu"]) [data-industry="chemicals"] { --industry-accent: #247b52; } /* 緑 */
+:root:not([data-palette="konshu"]) [data-industry="pharmaceuticals"] { --industry-accent: #14684c; } /* 深緑 */
+:root:not([data-palette="konshu"]) [data-industry="transportation"] { --industry-accent: #27749b; } /* 空色 */
+:root:not([data-palette="konshu"]) [data-industry="energy"] { --industry-accent: #886411; } /* 山吹茶 */
+:root:not([data-palette="konshu"]) [data-industry="telecommunications"] { --industry-accent: #3747ae; } /* 紺碧 */
+:root:not([data-palette="konshu"]) [data-industry="media"] { --industry-accent: #8643a3; } /* 菖蒲 */
+:root:not([data-palette="konshu"]) [data-industry="entertainment"] { --industry-accent: #b23484; } /* 牡丹 */
+:root:not([data-palette="konshu"]) [data-industry="machinery"] { --industry-accent: #4d6e8f; } /* 鉄色 */
+:root:not([data-palette="konshu"]) [data-industry="human-resources"] { --industry-accent: #4a762d; } /* 若竹 */
+:root:not([data-palette="konshu"]) [data-industry="funeral-memorial"] { --industry-accent: #715393; } /* 藤 */
+.dark:not([data-palette="konshu"]) [data-industry="automotive"] { --industry-accent: #6fa8cf; }
+.dark:not([data-palette="konshu"]) [data-industry="semiconductors"] { --industry-accent: #987acd; }
+.dark:not([data-palette="konshu"]) [data-industry="electronics"] { --industry-accent: #6586d2; }
+.dark:not([data-palette="konshu"]) [data-industry="it"] { --industry-accent: #42c5d7; }
+.dark:not([data-palette="konshu"]) [data-industry="finance"] { --industry-accent: #8c7dca; }
+.dark:not([data-palette="konshu"]) [data-industry="trading"] { --industry-accent: #d37e45; }
+.dark:not([data-palette="konshu"]) [data-industry="food"] { --industry-accent: #d76e42; }
+.dark:not([data-palette="konshu"]) [data-industry="retail"] { --industry-accent: #d2657b; }
+.dark:not([data-palette="konshu"]) [data-industry="real-estate"] { --industry-accent: #cb994d; }
+.dark:not([data-palette="konshu"]) [data-industry="construction"] { --industry-accent: #c39055; }
+.dark:not([data-palette="konshu"]) [data-industry="chemicals"] { --industry-accent: #4dcb90; }
+.dark:not([data-palette="konshu"]) [data-industry="pharmaceuticals"] { --industry-accent: #45d39f; }
+.dark:not([data-palette="konshu"]) [data-industry="transportation"] { --industry-accent: #47a3d1; }
+.dark:not([data-palette="konshu"]) [data-industry="energy"] { --industry-accent: #d7aa42; }
+.dark:not([data-palette="konshu"]) [data-industry="telecommunications"] { --industry-accent: #7784d4; }
+.dark:not([data-palette="konshu"]) [data-industry="media"] { --industry-accent: #ac72c5; }
+.dark:not([data-palette="konshu"]) [data-industry="entertainment"] { --industry-accent: #d161a8; }
+.dark:not([data-palette="konshu"]) [data-industry="machinery"] { --industry-accent: #6a8caf; }
+.dark:not([data-palette="konshu"]) [data-industry="human-resources"] { --industry-accent: #82c059; }
+.dark:not([data-palette="konshu"]) [data-industry="funeral-memorial"] { --industry-accent: #9a80b7; }
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
