@@ -440,17 +440,16 @@ html:has(#discover-feed) {
 }
 
 /*
- * Top bars move 1:1 with the scroll (operator instruction 2026-12-19:
- * 「バーが上に行くのが早すぎる。しっかりと連動して欲しい」): scrolling
- * down hides exactly as many px of the site header and the page's sticky
- * top bar (section tabs, the company page's mode bar) as the page moved,
- * scrolling up brings the same amount back, and the top of the page always
- * shows them. ScrollBars publishes the hidden amount as --bar-offset on
- * <html>; without JavaScript the variable is absent and nothing is hidden.
- * There is no transition while scrolling — the bars are glued to the
- * scroll position. Both bars share the one offset, so they stay joined
- * (JCE-305). The bottom navigation stays: it is the thumb-reachable way
- * around on a phone.
+ * Top bars hide as one piece once the page scrolls past their bottom
+ * edge (operator instruction 2026-12-22: 「バーの動きが連動してしまって
+ * いるのでバーの下までスクロールしたら上に移動する方式に変えて
+ * ください」, replacing the JCE-319 1:1 proportional following): within
+ * the bars' own height they stay fully shown, past it they slide up and
+ * hide, and scrolling back up brings them back. ScrollBars publishes the
+ * hidden amount as --bar-offset on <html> and animates it; without
+ * JavaScript the variable is absent and nothing is hidden. Both bars
+ * share the one offset, so they stay joined (JCE-305). The bottom
+ * navigation stays: it is the thumb-reachable way around on a phone.
  * Keyboard focus inside either bar reveals both, so a focused control is
  * never off-screen; hovering the header on a pointer device keeps both.
  */
@@ -478,7 +477,7 @@ html:has([data-site-header]:focus-within, [data-top-bar]:focus-within)
 /*
  * The compare page's pinned company names (JCE-308) ride with the site
  * header: their top is the header height minus however much of the header
- * is currently hidden, so they follow the same 1:1 scroll offset and no
+ * is currently hidden, so they follow the same hide offset and no
  * gap opens above the names. Focus or hover revealing the header steps
  * them back under it. Keyed to the header itself, not to --top-bar-height
  * (the compare page has no data-top-bar, so --bar-offset tops out at the
