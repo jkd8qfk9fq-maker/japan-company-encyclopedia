@@ -39,7 +39,7 @@ import { RegistrationGate } from "./registration-gate";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
-import { BusinessDetailBand, businessDetailAnnotations } from "./business-detail";
+import { BusinessDetailCards, BusinessDetailNotice, businessDetailAnnotations } from "./business-detail";
 import { PerspectivesSection, perspectivesAnnotations } from "./perspectives-section";
 import { RelatedCompanies, relatedCompaniesAnnotations, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
 import type { AnnotationGroup } from "@/components/annotations/page-annotations";
@@ -120,7 +120,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const announcementsGeneratedAt = announcements ? await announcementRepository.generatedAt() : "";
   // 事業の詳細 (JCE-274): business pages quoted from the company's own site; null when none qualify.
   const businessDetail = await businessDetailRepository.get(company.id);
-  const hasOfficialSite = businessDetail !== null || brandCatalog.length > 0 || announcements !== null;
+  const hasOfficialSite = brandCatalog.length > 0 || announcements !== null;
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
   const tieKindCounts = new Map<RelationshipKind, number>();
@@ -131,7 +131,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const extraSectionDefs: DetailSectionDef[] = [
     ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながりの詳細", en: "Connections in detail" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
-    ...(company.businesses.length > 0 ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
+    ...(company.businesses.length > 0 || businessDetail ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
     ...(company.perspectives ? [{ id: "perspectives", label: <T m={{ ja: "戦略と強み", en: "Strategy and strengths" }} /> }] : []),
     { id: "financials", label: <T m={{ ja: "財務の詳細", en: "Financials in detail" }} /> },
@@ -381,7 +381,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         </CompanySection>
       )}
 
-      {company.businesses.length > 0 && (
+      {(company.businesses.length > 0 || businessDetail) && (
         <CompanySection
           id="business"
           eyebrow="Business Structure"
@@ -396,10 +396,30 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           tone="paper"
         >
           <RegistrationGate title={<T m={{ ja: "事業の詳細", en: "Business in detail" }} />}>
-          <BusinessStructure company={company} annotations="collected" businessDetail={businessDetail} />
-          <div className="mt-14">
-            <BusinessList businesses={company.businesses} sources={company.sources} annotations="collected" />
-          </div>
+          {company.businesses.length > 0 && (
+            <>
+              <BusinessStructure company={company} annotations="collected" businessDetail={businessDetail} />
+              <div className="mt-14">
+                <BusinessList businesses={company.businesses} sources={company.sources} annotations="collected" />
+              </div>
+            </>
+          )}
+          {businessDetail && (
+            <div id="business-detail-official" data-nosnippet className="mt-14">
+              <h3 className="font-serif text-lg font-semibold">
+                <T m={{ ja: "公式サイトが語る事業", en: "The businesses as the official site tells them" }} />
+              </h3>
+              <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
+                <T m={{ ja: "上の区分は開示に基づく事業の分け方です。以下は公式サイトの事業ページの引用で、セグメントの区分とは一致しない場合があります。", en: "The divisions above follow the company's disclosures. Below is quoted from the business pages of its official website, and may not line up with the segment divisions." }} />
+              </p>
+              <div className="mt-4">
+                <BusinessDetailNotice companyName={company.name} />
+              </div>
+              <div className="mt-5">
+                <BusinessDetailCards detail={businessDetail} />
+              </div>
+            </div>
+          )}
           </RegistrationGate>
         </CompanySection>
       )}
@@ -565,27 +585,10 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                 id="official-site-heading"
                 className="mt-1.5 font-serif text-[1.25rem] font-semibold leading-snug md:text-[1.625rem]"
               >
-                {businessDetail ? (
-                  <>
-                    <span data-l="ja">{company.name}の事業</span>
-                    <span data-l="en">{company.name}&apos;s businesses</span>
-                  </>
-                ) : (
-                  <T m={{ ja: "事業・ブランドと企業の発表", en: "Businesses, brands and announcements" }} />
-                )}
+<T m={{ ja: "事業・ブランドと企業の発表", en: "Businesses, brands and announcements" }} />
               </h2>
 
               <RegistrationGate title={<T m={{ ja: "事業詳細（公式サイト）", en: "Business detail (official site)" }} />}>
-              {businessDetail && (
-                <div id="business-detail-summary" className="mt-5">
-                  <BusinessDetailBand
-                    companyId={company.id}
-                    companyName={company.name}
-                    detail={businessDetail}
-                  />
-                </div>
-              )}
-
               {brandCatalog.length > 0 && (
                 <div id="brand-catalog" className="mt-10">
                   <h3 className="font-serif text-lg font-semibold">
