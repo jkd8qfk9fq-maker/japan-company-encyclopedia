@@ -4,17 +4,27 @@ import shard2Json from "@/data/shareholders-2.json";
 import shard3Json from "@/data/shareholders-3.json";
 import shard4Json from "@/data/shareholders-4.json";
 import shard5Json from "@/data/shareholders-5.json";
+import shard6Json from "@/data/shareholders-6.json";
+import shard7Json from "@/data/shareholders-7.json";
+import shard8Json from "@/data/shareholders-8.json";
+import shard9Json from "@/data/shareholders-9.json";
+import shard10Json from "@/data/shareholders-10.json";
+import shard11Json from "@/data/shareholders-11.json";
+import shard12Json from "@/data/shareholders-12.json";
 import { parseContent, shareholdersSchema } from "@/lib/content/schemas";
 import type { CompanyShareholders, ShareholdersData } from "@/types/shareholders";
 
 /**
- * 株主・グループ会社データ（JCE-326 仮）は6ファイルに分割して保存する。1ファイルでは2,358社分で
- * 約10.4MBになり、GitHubコネクタのpush上限（413）を超えるため、business-detail（JCE-304）と同じく
+ * 株主・グループ会社データ（JCE-326 仮）は13ファイルに分割して保存する。1ファイルでは2,358社分で
+ * 約22.8MBになり、GitHubコネクタのpush上限（413）を超えるため、business-detail（JCE-304）と同じく
  * 約1.9MB以下のシャードに分け、読み込み時に統合する。会社IDの重複はエラー。登録は公開済み会社のみ
  * （scripts/pipeline/shareholders/register-shareholders.mjs が src/lib/release.ts の公開判定で絞る）。
  * 表示はまだ接続していない — 接続はプレビュー承認後の別判断。
  */
-const shards = [shard0Json, shard1Json, shard2Json, shard3Json, shard4Json, shard5Json] as unknown as ShareholdersData[];
+const shards = [
+  shard0Json, shard1Json, shard2Json, shard3Json, shard4Json, shard5Json, shard6Json,
+  shard7Json, shard8Json, shard9Json, shard10Json, shard11Json, shard12Json,
+] as unknown as ShareholdersData[];
 
 /** シャード数。src/data/shareholders-<n>.json の実ファイル数と一致することをテストが確認する。 */
 export const shareholdersShardCount = shards.length;

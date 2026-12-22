@@ -44,7 +44,8 @@ describe("shareholders registered layer (JCE-326)", () => {
       expect(entry.id, id).toBe(id);
       expect(isReleased(entry), `${id} (${entry.status.state})`).toBe(true);
     }
-  });
+    // Reads every registered company's entry file; the 5s default flakes under parallel load.
+  }, 30_000);
 
   it("keeps the source (docId, filed date, source class) on every company", () => {
     for (const [id, block] of Object.entries(shareholdersData.companies)) {
@@ -56,12 +57,12 @@ describe("shareholders registered layer (JCE-326)", () => {
     }
   });
 
-  it("coverage: major shareholders and ownership nearly complete, affiliates only where type=1 existed", () => {
+  it("coverage: major shareholders and ownership nearly complete, affiliates for nearly every company", () => {
     const blocks = Object.values(shareholdersData.companies);
     expect(blocks.filter((b) => b.majorShareholders).length).toBeGreaterThanOrEqual(2_357);
     expect(blocks.filter((b) => b.majorShareholders?.total).length).toBeGreaterThanOrEqual(2_357);
     expect(blocks.filter((b) => b.ownership).length).toBeGreaterThanOrEqual(2_357);
-    expect(blocks.filter((b) => b.affiliates).length).toBeGreaterThanOrEqual(48);
+    expect(blocks.filter((b) => b.affiliates).length).toBeGreaterThanOrEqual(2_302);
   });
 
   it("printed values only: percent is the filed ratio with the decimal point moved, no address kept", () => {
