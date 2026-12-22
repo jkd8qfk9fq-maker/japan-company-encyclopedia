@@ -16,9 +16,9 @@ describe("company section tabs", () => {
   );
 
   it("leads with 概要 and selects one panel at a time", () => {
-    expect(source).toContain('{ id: "overview", label: B("概要", "Overview")}');
+    expect(source).toContain('overview: B("概要", "Overview")');
     expect(source).toContain('useState<string>("overview")');
-    expect(source).toContain("panel.hidden = panel.dataset.tabPanel !== activeTab");
+    expect(source).toContain("panel.hidden = tabForPanel(panel.dataset.tabPanel ?? \"\") !== activeTab");
     expect(source).toContain('role="tab" aria-selected={activeTab === section.id}');
     expect(source).not.toContain("currentSectionIndex");
   });
@@ -35,6 +35,7 @@ describe("company section tabs", () => {
     expect(source).toContain('closest<HTMLElement>("[data-tab-panel]")');
     expect(source).toContain('activeTab === "sources"');
     expect(source).toContain('"annotations-human": "detail-human"');
+    expect(source).not.toContain("bottomTabs");
   });
 
   it("carries no tab-usage explanation text", () => {

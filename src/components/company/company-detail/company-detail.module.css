@@ -854,56 +854,9 @@
   fill: var(--muted-foreground);
 }
 
-/* --- Bottom tab bar (mock elements, operator approval 2026-12-07) ---
-   Phone only: coarse division jump （概要／事業／業績／ネットワーク）. The top
-   sticky bar keeps mode + fine section choice. Height is capped and the page
-   gains matching bottom padding so nothing hides behind it. */
-.bottomTabs {
-  display: none;
-}
-
 @media (max-width: 767px) {
   .page {
     padding-bottom: calc(4rem + env(safe-area-inset-bottom));
-  }
-
-  .bottomTabs {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    border-top: 1px solid var(--border);
-    background: var(--card);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .bottomTab {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 3.25rem;
-    padding: 0.5rem 0.25rem;
-    border-top: 2px solid transparent;
-    border-left: 1px solid var(--border);
-    color: var(--muted-foreground);
-    font-size: 0.8125rem;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-
-  .bottomTab:first-child {
-    border-left: 0;
-  }
-
-  .bottomTabActive {
-    border-top-color: var(--ink);
-    color: var(--foreground);
-    font-weight: 600;
-    background: var(--muted);
   }
 }
 
@@ -1226,25 +1179,6 @@
     padding-bottom: calc(5.75rem + env(safe-area-inset-bottom));
   }
 
-  .bottomTabs {
-    z-index: 50;
-    background: color-mix(in oklab, var(--background) 97%, transparent);
-  }
-
-  .bottomTab {
-    min-height: 4rem;
-    border-top-width: 3px;
-    font-family: var(--font-serif);
-    font-size: 1rem;
-    letter-spacing: 0.05em;
-  }
-
-  .bottomTabActive {
-    border-top-color: var(--chart-revenue);
-    background: color-mix(in oklab, var(--card) 82%, transparent);
-    font-weight: 600;
-  }
-
   .networkCenterText { font-size: 25px; }
   .networkGroupText { font-size: 22px; }
 }
@@ -1302,7 +1236,6 @@
 @media (max-width: 767px) {
   .networkCenterText { font-size: 44px; }
   .networkGroupText { font-size: 33px; }
-  .bottomTab { min-height: 3rem; font-size: 1.0625rem; }
   .page { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 767px) {
@@ -1597,18 +1530,6 @@
   .header {
     scroll-margin-top: calc(var(--header-height) + 8.5rem);
   }
-
-  .bottomTabs {
-    bottom: calc(3.5rem + env(safe-area-inset-bottom));
-    z-index: 40;
-    background: var(--card);
-    padding-bottom: 0;
-  }
-  .bottomTab {
-    min-height: 2.5rem;
-    padding: 0.375rem 0.25rem;
-    font-size: 0.8125rem;
-  }
   .page {
     padding-bottom: calc(3.5rem + 2.5rem + 1.5rem + env(safe-area-inset-bottom));
   }
@@ -1781,8 +1702,9 @@
   margin-left: auto;
 }
 
-.bottomTab {
-  font: inherit;
-  background: none;
-  cursor: pointer;
-}
+/* Seven-tab integration (2026-12-22): bars are the site header and this tab
+   bar only. The mode switch sits small at the tab bar's right end instead
+   of its own row; the bottom tab bar is gone. */
+.stickyBar { flex-wrap: nowrap; }
+.stickyBar .modeTabs { margin-left: auto; flex: none; }
+.stickyBar .modeTab { min-height: 2rem; padding: 0.25rem 0.625rem; font-size: 0.75rem; white-space: nowrap; }
