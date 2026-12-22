@@ -182,9 +182,12 @@
 .sections[data-mode="investor"] .orderFinancials { order: 1; }
 .sections[data-mode="investor"] .orderSegments { order: 2; }
 .sections[data-mode="investor"] .orderHuman { order: 3; }
-.orderPeers { order: 4; }
-.orderNetwork { order: 5; }
-.orderFilings { order: 6; }
+/* 財務の詳細 (the caller's slot) follows 財務推移 and precedes 競合比較,
+   the 業績 tab's panel order (JCE-337仮). */
+.orderFinancialsDetail { order: 4; }
+.orderPeers { order: 5; }
+.orderNetwork { order: 6; }
+.orderFilings { order: 7; }
 
 .section {
   margin-top: 2.25rem;
@@ -1702,9 +1705,34 @@
   margin-left: auto;
 }
 
-/* Seven-tab integration (2026-12-22): bars are the site header and this tab
-   bar only. The mode switch sits small at the tab bar's right end instead
-   of its own row; the bottom tab bar is gone. */
+/* Seven-tab integration (JCE-337仮, 2026-12-22): bars are the site header
+   and this tab bar only. The mode switch sits small at the tab bar's right
+   end instead of its own row; the bottom tab bar is gone, so the page no
+   longer pads for it. On a phone the JCE-235 two-row shape (mode tabs at
+   width: 100%) must not survive into this one-row bar: with nowrap it
+   crushed the chip scroller to nothing at 390px. The mode tabs keep their
+   natural width (flex: none, nowrap labels) and the chips scroll in the
+   space left, which is what stops the investor tab shrinking to the 32px
+   sliver JCE-235 reported; the 44px tap height stays. */
 .stickyBar { flex-wrap: nowrap; }
 .stickyBar .modeTabs { margin-left: auto; flex: none; }
 .stickyBar .modeTab { min-height: 2rem; padding: 0.25rem 0.625rem; font-size: 0.75rem; white-space: nowrap; }
+@media (max-width: 767px) {
+  .stickyBar { gap: 0.5rem; }
+  .chipNav { flex: 1 1 auto; }
+  .stickyBar .modeTabs { width: auto; }
+  .stickyBar .modeTab {
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+  }
+  /* One-row bar now: anchor landings clear the header plus this bar only. */
+  .section,
+  .header {
+    scroll-margin-top: calc(var(--header-height) + 4.25rem);
+  }
+  .page {
+    padding-bottom: calc(3.5rem + 1.5rem + env(safe-area-inset-bottom));
+  }
+}

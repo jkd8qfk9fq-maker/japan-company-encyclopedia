@@ -272,6 +272,64 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       : []),
   ];
 
+  // 財務の詳細 sits inside the 業績 tab between 財務推移 and 競合比較
+  // (JCE-337仮 panel order), so it is handed to CompanyDetail as its own
+  // slot instead of travelling with extraSections after 競合比較.
+  const financialsSection = (
+    <CompanySection
+      id="financials"
+      eyebrow="Financials"
+      title={<T m={{ ja: "売上と利益の推移", en: "Revenue and profit trends" }} />}
+      lead={<T m={{ ja: "最新期の数字と前期比、5期のグラフ（数字を選んで切り替え）、売上の内訳の順に並べています。四半期の動きと比較は、開いて見る形に畳んでいます。規模の違う数字は同じ目盛りに載せず、別々のグラフにしています。", en: "Arranged in this order: latest fiscal year figures with year on year change, a 5-year chart (select a figure to switch), and the revenue breakdown. Quarterly movements and comparisons are collapsed so you can open them. Figures of different scales are not placed on the same axis but shown in separate charts." }} />}
+    >
+      {/* JCE-094: the old fifth section held everything at once — the latest figures, the quarters, the
+          yardsticks, the industry comparison, the deep dive, the table and the CSV. It is taken apart into
+          the layers: the latest year and the five-year charts stay open (L2); the quarters fold into the
+          trend; the yardsticks (比較の目安) fold into the industry comparison they belong with; the table
+          and CSV were already folded inside FinancialSection (L3). The prediction panel moved out to its
+          own 学ぶ section. */}
+        <RegistrationGate title={<T m={{ ja: "財務の詳細", en: "Financials in detail" }} />}>
+      {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
+      <FinancialSection company={company} annotations="collected" />
+      {/* JCE-283: years older than the five-year table, as their own block.
+          Renders nothing until older years are registered for the company. */}
+      <LongHistorySection company={company} />
+      {quarterly && (
+        <details className="group mb-14">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span data-l="ja"><span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
+            四半期の動きを見る
+          </span><span data-l="en">View <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span> quarters of movement</span></summary>
+          <div className="mt-4">
+            <QuarterlySection view={quarterly} sources={company.sources} annotations="collected" />
+          </div>
+        </details>
+      )}
+      {comparison ? (
+        <div className="mb-14">
+          <PremiumGate
+            title={<T m={{ ja: "業界比較", en: "Industry comparison" }} />}
+            teaser={`${comparison.industryName}業界の掲載企業${comparison.members}社の中での位置（売上高・純利益率・5期の伸び・海外売上高比率・平均年間給与の順位と中央値との差）に加え、5期の利益率・自己資本比率・従業員1人あたりの売上と利益・資産と人員の推移を、業界の中央値と重ねて読めます。`}
+          >
+            <IndustryComparisonBlock comparison={comparison} annotations="collected" />
+            {deepDive && <FinancialDeepDiveBlock deepDive={deepDive} annotations="collected" />}
+            {metrics && (
+              <div className="mt-14">
+                <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
+              </div>
+            )}
+          </PremiumGate>
+        </div>
+      ) : (
+        metrics && <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
+      )}
+      {/* JCE-126: the premium report's card that sat here (JCE-073) is removed — its entrance is now the
+          band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
+
+        </RegistrationGate>
+    </CompanySection>
+  );
+
   const extraSections = (
     <div id="company-sections">
 
@@ -466,59 +524,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         </CompanySection>
       )}
 
-      <CompanySection
-        id="financials"
-        eyebrow="Financials"
-        title={<T m={{ ja: "売上と利益の推移", en: "Revenue and profit trends" }} />}
-        lead={<T m={{ ja: "最新期の数字と前期比、5期のグラフ（数字を選んで切り替え）、売上の内訳の順に並べています。四半期の動きと比較は、開いて見る形に畳んでいます。規模の違う数字は同じ目盛りに載せず、別々のグラフにしています。", en: "Arranged in this order: latest fiscal year figures with year on year change, a 5-year chart (select a figure to switch), and the revenue breakdown. Quarterly movements and comparisons are collapsed so you can open them. Figures of different scales are not placed on the same axis but shown in separate charts." }} />}
-      >
-        {/* JCE-094: the old fifth section held everything at once — the latest figures, the quarters, the
-            yardsticks, the industry comparison, the deep dive, the table and the CSV. It is taken apart into
-            the layers: the latest year and the five-year charts stay open (L2); the quarters fold into the
-            trend; the yardsticks (比較の目安) fold into the industry comparison they belong with; the table
-            and CSV were already folded inside FinancialSection (L3). The prediction panel moved out to its
-            own 学ぶ section. */}
-          <RegistrationGate title={<T m={{ ja: "財務の詳細", en: "Financials in detail" }} />}>
-        {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
-        <FinancialSection company={company} annotations="collected" />
-        {/* JCE-283: years older than the five-year table, as their own block.
-            Renders nothing until older years are registered for the company. */}
-        <LongHistorySection company={company} />
-        {quarterly && (
-          <details className="group mb-14">
-            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
-              <span data-l="ja"><span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
-              四半期の動きを見る
-            </span><span data-l="en">View <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span> quarters of movement</span></summary>
-            <div className="mt-4">
-              <QuarterlySection view={quarterly} sources={company.sources} annotations="collected" />
-            </div>
-          </details>
-        )}
-        {comparison ? (
-          <div className="mb-14">
-            <PremiumGate
-              title={<T m={{ ja: "業界比較", en: "Industry comparison" }} />}
-              teaser={`${comparison.industryName}業界の掲載企業${comparison.members}社の中での位置（売上高・純利益率・5期の伸び・海外売上高比率・平均年間給与の順位と中央値との差）に加え、5期の利益率・自己資本比率・従業員1人あたりの売上と利益・資産と人員の推移を、業界の中央値と重ねて読めます。`}
-            >
-              <IndustryComparisonBlock comparison={comparison} annotations="collected" />
-              {deepDive && <FinancialDeepDiveBlock deepDive={deepDive} annotations="collected" />}
-              {metrics && (
-                <div className="mt-14">
-                  <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
-                </div>
-              )}
-            </PremiumGate>
-          </div>
-        ) : (
-          metrics && <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
-        )}
-        {/* JCE-126: the premium report's card that sat here (JCE-073) is removed — its entrance is now the
-            band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
-
-          </RegistrationGate>
-      </CompanySection>
-
       {company.history.length > 0 && (
         <CompanySection
           id="history"
@@ -667,6 +672,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           </div>
         }
         extraSections={extraSections}
+        financialsSection={financialsSection}
         extraSectionDefs={extraSectionDefs}
         extraAnnotations={extraAnnotations}
       />

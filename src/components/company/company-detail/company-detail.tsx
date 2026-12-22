@@ -635,6 +635,7 @@ actions,
 reportCta,
 snapshot,
 extraSections,
+financialsSection,
 extraSectionDefs = [],
 extraAnnotations = [],
 }: {
@@ -647,6 +648,9 @@ reportCta?: ReactNode;
 snapshot?: ReactNode;
 /** Existing production sections integrated below the redesigned core (JCE-231), in reading order. */
 extraSections?: ReactNode;
+/** 財務の詳細 (panel "financials"): rendered between 財務推移 and 競合比較 so the
+    業績 tab reads in the JCE-337仮 panel order instead of after 競合比較. */
+financialsSection?: ReactNode;
 extraSectionDefs?: DetailSectionDef[];
 extraAnnotations?: AnnotationGroup[];
 }) {
@@ -1518,6 +1522,8 @@ strong: i === fin.rows.length - 1,
 </RegistrationGate>
 </section>
 )}
+
+{financialsSection && <div className={styles.orderFinancialsDetail}>{financialsSection}</div>}
 
 {/* §2-6 業界・競合比較 */}
 {data.peers && (

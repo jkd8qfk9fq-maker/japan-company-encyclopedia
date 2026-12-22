@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMPANY_TABS, tabForPanel, visibleCompanyTabs } from "@/lib/company-tabs";
 
@@ -47,5 +49,32 @@ describe("company seven-tab integration", () => {
     expect(visibleCompanyTabs(new Set(["overview", "report"]), "job")).toEqual([
       "overview", "report",
     ]);
+  });
+
+  // The panel map alone does not order the page: 財務の詳細 travels in its
+  // own slot between 財務推移 and 競合比較, not with extraSections after
+  // 競合比較, so the 業績 tab reads 財務推移 → 財務の詳細 → 競合比較 → 業界.
+  it("renders 財務の詳細 between 財務推移 and 競合比較 in the 業績 tab", () => {
+    const root = join(__dirname, "..");
+    const detail = readFileSync(
+      join(root, "src/components/company/company-detail/company-detail.tsx"),
+      "utf8",
+    );
+    const view = readFileSync(join(root, "src/components/company/company-view.tsx"), "utf8");
+    const css = readFileSync(
+      join(root, "src/components/company/company-detail/company-detail.module.css"),
+      "utf8",
+    );
+    expect(detail.indexOf('data-tab-panel="detail-financials"')).toBeLessThan(
+      detail.indexOf("styles.orderFinancialsDetail"),
+    );
+    expect(detail.indexOf("styles.orderFinancialsDetail")).toBeLessThan(
+      detail.indexOf('data-tab-panel="detail-peers"'),
+    );
+    expect(view).toContain("financialsSection={financialsSection}");
+    // The flex order inside .sections agrees with the DOM order.
+    const orderOf = (name: string) =>
+      Number(css.match(new RegExp(`\\.${name} \\{ order: (\\d+); \\}`))?.[1]);
+    expect(orderOf("orderFinancialsDetail")).toBeLessThan(orderOf("orderPeers"));
   });
 });

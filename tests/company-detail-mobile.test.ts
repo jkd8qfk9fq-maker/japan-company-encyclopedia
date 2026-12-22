@@ -16,9 +16,12 @@ const companyView = read("src/components/company/company-view.tsx");
 const companyDetail = read("src/components/company/company-detail/company-detail.tsx");
 const reportCta = read("src/components/company/report-cta.tsx");
 
-// The JCE-235 override block is appended last; assertions read only it, so
-// earlier rules it overrides do not confuse the checks.
-const fixBlock = detailCss.slice(detailCss.lastIndexOf("JCE-235"));
+// Assertions read only the override block they pin, so earlier rules it
+// overrides do not confuse the checks.
+const fixBlock = detailCss.slice(detailCss.indexOf("Phone fixes from the operator"));
+// The seven-tab bar (JCE-337仮) is appended after the JCE-235 block and
+// overrides its phone shape; its assertions read from there.
+const sevenTabBlock = detailCss.slice(detailCss.indexOf("Seven-tab integration"));
 
 describe("JCE-235 phone fixes", () => {
   it("clips horizontal overflow site-wide without breaking sticky", () => {
@@ -32,22 +35,32 @@ describe("JCE-235 phone fixes", () => {
     }
   });
 
-  it("gives both mode tabs an equal, 44px tap target on a phone", () => {
-    expect(fixBlock).toMatch(/\.stickyBar \.modeTabs\s*\{[^}]*width:\s*100%;/);
-    expect(fixBlock).toMatch(/\.stickyBar \.modeTab\s*\{[^}]*flex:\s*1 1 0;[^}]*min-height:\s*2\.75rem;/);
-    expect(fixBlock).toMatch(/\.chipNav\s*\{[^}]*flex:\s*1 1 100%;/);
+  // JCE-337仮 supersedes the JCE-235 two-row phone bar: the mode switch sits
+  // small at the tab bar's right end in the same row. It must keep its
+  // natural width there — the JCE-235 width: 100% surviving into the nowrap
+  // bar crushed the chip scroller to nothing at 390px — and the 44px tap
+  // height JCE-235 won stays.
+  it("keeps the mode switch at the tab bar's right end on a phone, 44px tall", () => {
+    expect(sevenTabBlock).toMatch(/\.stickyBar\s*\{[^}]*flex-wrap:\s*nowrap;/);
+    expect(sevenTabBlock).toMatch(
+      /@media \(max-width: 767px\) \{[\s\S]*\.stickyBar \.modeTabs\s*\{[^}]*width:\s*auto;/,
+    );
+    expect(sevenTabBlock).toMatch(
+      /@media \(max-width: 767px\) \{[\s\S]*\.stickyBar \.modeTab\s*\{[^}]*flex:\s*none;[^}]*min-height:\s*2\.75rem;/,
+    );
+    expect(sevenTabBlock).toMatch(
+      /@media \(max-width: 767px\) \{[\s\S]*\.chipNav\s*\{[^}]*flex:\s*1 1 auto;/,
+    );
   });
 
-  it("stacks the company bottom tabs above the site bottom navigation", () => {
-    // Site navigation is 3.5rem tall (min-h-14) plus the safe-area inset.
-    expect(fixBlock).toMatch(
-      /\.bottomTabs\s*\{[^}]*bottom:\s*calc\(3\.5rem \+ env\(safe-area-inset-bottom\)\);/,
-    );
-    expect(fixBlock).toMatch(/\.bottomTab\s*\{[^}]*min-height:\s*2\.5rem;/);
-    // Solid background: the two tiers must not show through each other.
-    expect(fixBlock).toMatch(/\.bottomTabs\s*\{[^}]*background:\s*var\(--card\);/);
-    expect(fixBlock).toMatch(
-      /\.page\s*\{[^}]*padding-bottom:\s*calc\(3\.5rem \+ 2\.5rem \+ 1\.5rem \+ env\(safe-area-inset-bottom\)\);/,
+  // JCE-337仮 abolished the company bottom tab bar (it duplicated the top
+  // tab bar), so nothing stacks above the site bottom navigation any more
+  // and the page pads only for that navigation (3.5rem, min-h-14).
+  it("has no company bottom tabs and pads only for the site navigation", () => {
+    expect(detailCss).not.toMatch(/\.bottomTabs?\s*\{/);
+    expect(companyDetail).not.toContain("bottomTabs");
+    expect(sevenTabBlock).toMatch(
+      /\.page\s*\{[^}]*padding-bottom:\s*calc\(3\.5rem \+ 1\.5rem \+ env\(safe-area-inset-bottom\)\);/,
     );
   });
 
