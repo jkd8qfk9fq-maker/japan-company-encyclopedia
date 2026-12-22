@@ -8,7 +8,9 @@ import {
   isBusinessDetailUrl,
   normalizeBusinessDetail,
   planOfficialSiteUpdate,
+  selectMissingBusinessDetailEntries,
   shouldPreserveCache,
+  usableDescriptionParagraph,
 } from "../scripts/pipeline/official-site.mjs";
 import { selectWeeklyIds } from "../scripts/pipeline/official-site-weekly.mjs";
 import { businessDetailJson } from "@/lib/business-detail-data";
@@ -285,5 +287,43 @@ describe("business detail rendering", () => {
     );
     expect(notice).toContain("公式サイトに記載された内容の引用です");
     expect(notice).toContain("有価証券報告書の数値とは分けて読んでください");
+  });
+});
+
+describe("missing-business-detail acquisition selection (Actions)", () => {
+  it("selects only released companies without an entry, minus blocked, sharded", () => {
+    const websites = {
+      a: { url: "https://a.example/" },
+      b: { url: "https://b.example/" },
+      c: { url: "https://c.example/" },
+      d: { url: "https://d.example/" },
+    };
+    const entries = selectMissingBusinessDetailEntries(
+      websites,
+      { a: { pages: [] } },
+      {
+        extraCompanies: { e: { url: "https://e.example/" } },
+        excludeIds: new Set(["c"]),
+        releasedIds: new Set(["a", "b", "c", "e"]),
+      },
+    );
+    expect(entries.map((e) => e.id)).toEqual(["b", "e"]);
+    const shard = selectMissingBusinessDetailEntries(websites, {}, {
+      shard: { i: 1, n: 2 },
+    });
+    expect(shard.map((e) => e.id)).toEqual(["b", "d"]);
+  });
+
+  it("accepts a Japanese og:description as fallback paragraph, rejects boilerplate", () => {
+    const good = "当社は物流事業と倉庫事業を中心に、全国の拠点で保管・配送・流通加工を一体で提供しています。" .repeat(2);
+    expect(usableDescriptionParagraph(good)).toContain("物流事業");
+    expect(usableDescriptionParagraph("Cookieの利用について同意する場合はこちらをご覧ください。詳しくはプライバシーポリシーを確認してください。".repeat(2))).toBeNull();
+    expect(usableDescriptionParagraph("短い説明です。")).toBeNull();
+  });
+
+  it("recognises solution/jigyo path segments as business pages", () => {
+    expect(isBusinessDetailUrl("https://example.co.jp/solutions/logistics/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/jigyo/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/ir/solutions/")).toBe(false);
   });
 });
