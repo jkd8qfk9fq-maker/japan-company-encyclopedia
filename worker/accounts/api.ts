@@ -4,6 +4,7 @@ import { mailOn, sendMail, type MailEnv, type Mailer } from "../mail/api";
 import type { RateLimit } from "../push/api";
 import { randomKey, sha256 } from "../sync/api";
 import { CONSENT_PURPOSES, loginCodeHash, PROFILE_SEGMENTS, type AccountProfile, type AccountStore, type CollectionRecord, type ConsentPurpose, type LearningRecord, type ProfileSegment } from "./store";
+import { b64urlDecode, b64urlEncode, PASSKEY_CHALLENGE_TTL_MS, PASSKEY_LIMIT, randomChallenge, relyingParty, verifyAssertion, verifyRegistration } from "./webauthn";
 
 /**
  * Accounts (JCE-173): signing in by e-mail — a mailed one-time link, no password — so the entitlement
@@ -446,6 +447,12 @@ export async function handleAccount(
     if (!email) return json({ error: "session" }, 401);
     return json({ consents: await accounts.consentsForEmail(email), version: CONSENT_VERSION });
   }
+  if (request.method === "GET" && url.pathname === "/api/account/passkeys") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401);
+    const passkeys = await accounts.passkeysForEmail(email);
+    return json({ passkeys: passkeys.map((r) => ({ id: r.credentialId, label: r.label, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt })) });
+  }
   const putPaths = ["/api/account/favorites", "/api/account/collection", "/api/account/learning", "/api/account/profile", "/api/account/consents"];
   if (request.method !== "POST" && !(request.method === "PUT" && putPaths.includes(url.pathname))) {
     return json({ error: "method" }, 405);
@@ -627,6 +634,75 @@ export async function handleAccount(
     await accounts.replaceConsent(email, { purpose: purpose as ConsentPurpose, granted: body.granted, version: CONSENT_VERSION, updatedAt: iso });
     if (purpose === "profile-analytics" && !body.granted) await accounts.deleteProfile(email);
     return json({ consents: await accounts.consentsForEmail(email), version: CONSENT_VERSION });
+  }
+
+  // Passkeys: Face ID / fingerprint sign-in for a device the signed-in reader registered.
+  // The mailed link/code above stay the fallback and the recovery path.
+  if (url.pathname.startsWith("/api/account/passkeys/")) {
+    const rp = relyingParty(url.origin);
+    if (!rp) return json({ error: "origin" }, 403);
+    const issueChallenge = async (purpose: "register" | "auth", email: string | null) => {
+      const challenge = randomChallenge();
+      await accounts.createPasskeyChallenge({ challengeHash: await sha256(challenge), purpose, email, expiresAt: nowMs + PASSKEY_CHALLENGE_TTL_MS, now: iso });
+      return challenge;
+    };
+    if (url.pathname === "/api/account/passkeys/register/options") {
+      const email = await signedInEmail(request, accounts, nowMs);
+      if (!email) return json({ error: "session" }, 401);
+      const existing = await accounts.passkeysForEmail(email);
+      if (existing.length >= PASSKEY_LIMIT) return json({ error: "limit" }, 400);
+      return json({
+        challenge: await issueChallenge("register", email),
+        rp: { id: rp.rpId, name: "日本企業百科事典" },
+        user: { id: b64urlEncode(new TextEncoder().encode(await sha256(email))).slice(0, 43), name: email, displayName: email },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+        attestation: "none",
+        excludeCredentials: existing.map((r) => ({ type: "public-key", id: r.credentialId })),
+        timeout: PASSKEY_CHALLENGE_TTL_MS,
+      });
+    }
+    if (url.pathname === "/api/account/passkeys/register/verify") {
+      const email = await signedInEmail(request, accounts, nowMs);
+      if (!email) return json({ error: "session" }, 401);
+      const attestationObject = b64urlDecode(body.attestationObject, 16384);
+      const clientDataJSON = b64urlDecode(body.clientDataJSON, 4096);
+      const challenge = typeof body.challenge === "string" ? body.challenge : "";
+      if (!attestationObject || !clientDataJSON || !challenge) return json({ error: "input" }, 400);
+      if (!(await accounts.takePasskeyChallenge(await sha256(challenge), "register", email, nowMs))) return json({ error: "gone" }, 410);
+      const result = await verifyRegistration({ attestationObject, clientDataJSON, challenge, rpId: rp.rpId, origin: rp.origin });
+      if (!result) return json({ error: "verify" }, 400);
+      if (await accounts.passkeyById(result.credentialId)) return json({ error: "exists" }, 409);
+      const label = typeof body.label === "string" && body.label.trim() ? body.label.trim().slice(0, 60) : "この端末";
+      const transports = Array.isArray(body.transports) ? body.transports.filter((t): t is string => typeof t === "string").slice(0, 5).join(",") : null;
+      await accounts.addPasskey({ ...result, email, transports: transports || null, label, createdAt: iso, lastUsedAt: null });
+      return json({ ok: true, id: result.credentialId, label });
+    }
+    if (url.pathname === "/api/account/passkeys/delete") {
+      const email = await signedInEmail(request, accounts, nowMs);
+      if (!email) return json({ error: "session" }, 401);
+      if (typeof body.id !== "string" || !body.id) return json({ error: "input" }, 400);
+      await accounts.deletePasskey(email, body.id);
+      return json({ ok: true });
+    }
+    if (url.pathname === "/api/account/passkeys/auth/options") {
+      return json({ challenge: await issueChallenge("auth", null), rpId: rp.rpId, userVerification: "required", timeout: PASSKEY_CHALLENGE_TTL_MS });
+    }
+    if (url.pathname === "/api/account/passkeys/auth/verify") {
+      const credentialId = typeof body.id === "string" ? body.id : "";
+      const record = credentialId ? await accounts.passkeyById(credentialId) : null;
+      const authenticatorData = b64urlDecode(body.authenticatorData, 4096);
+      const clientDataJSON = b64urlDecode(body.clientDataJSON, 4096);
+      const signature = b64urlDecode(body.signature, 4096);
+      const challenge = typeof body.challenge === "string" ? body.challenge : "";
+      if (!record || !authenticatorData || !clientDataJSON || !signature || !challenge) return json({ error: "gone" }, 410);
+      if (!(await accounts.takePasskeyChallenge(await sha256(challenge), "auth", null, nowMs))) return json({ error: "gone" }, 410);
+      const result = await verifyAssertion({ authenticatorData, clientDataJSON, signature, challenge, rpId: rp.rpId, origin: rp.origin, record });
+      if (!result) return json({ error: "gone" }, 410);
+      await accounts.touchPasskey(record.credentialId, result.signCount, iso);
+      return openSession(record.email);
+    }
+    return json({ error: "not-found" }, 404);
   }
 
   if (url.pathname === "/api/account/bind") {
