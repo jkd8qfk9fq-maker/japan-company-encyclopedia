@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleAccount, SESSION_COOKIE } from "../worker/accounts/api";
-import { memoryAccountStore } from "../worker/accounts/store";
+import { d1AccountStore, memoryAccountStore } from "../worker/accounts/store";
 import { memoryBillingStore } from "../worker/billing/store";
 import { b64urlDecode, b64urlEncode, relyingParty } from "../worker/accounts/webauthn";
 
@@ -170,5 +170,29 @@ describe("passkey sign-in", () => {
     expect(relyingParty("https://www.kigyo-hyakka.com")?.rpId).toBe("kigyo-hyakka.com");
     expect(relyingParty("https://kigyo-hyakka.com.evil.example.com")).toBeNull();
     expect(relyingParty("http://kigyo-hyakka.com")).toBeNull();
+  });
+
+  it("housekeeping survives a Worker shipped before migration 0014", async () => {
+    // prune runs on every mail sign-in: a missing passkey table there must not break the mail
+    // door, and account deletion must not stop half-way. Other errors still surface.
+    const deleted: string[] = [];
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind: () => ({
+            run: async () => {
+              if (/passkey/.test(sql)) throw new Error("D1_ERROR: no such table: passkey_challenges");
+              deleted.push(sql);
+            },
+            first: async () => null,
+            all: async () => ({ results: [] }),
+          }),
+        };
+      },
+    };
+    const store = d1AccountStore(db);
+    await expect(store.prune(NOW.getTime())).resolves.toBeUndefined();
+    await expect(store.deleteAccount("reader@example.com")).resolves.toBeUndefined();
+    expect(deleted.some((sql) => sql.includes("DELETE FROM accounts"))).toBe(true);
   });
 });

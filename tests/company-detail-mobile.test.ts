@@ -38,14 +38,12 @@ describe("JCE-235 phone fixes", () => {
     expect(fixBlock).toMatch(/\.chipNav\s*\{[^}]*flex:\s*1 1 100%;/);
   });
 
-  it("stacks the company bottom tabs above the site bottom navigation", () => {
+  it("has no company bottom tab bar; the page still clears the site bottom navigation", () => {
+    // JCE-337仮 (seven-tab integration) abolished the bottom tab bar, which duplicated the
+    // top tab bar; the JCE-235 stacking guard it replaces no longer applies.
+    expect(detailCss).not.toContain(".bottomTabs");
+    expect(companyDetail).not.toContain("bottomTabs");
     // Site navigation is 3.5rem tall (min-h-14) plus the safe-area inset.
-    expect(fixBlock).toMatch(
-      /\.bottomTabs\s*\{[^}]*bottom:\s*calc\(3\.5rem \+ env\(safe-area-inset-bottom\)\);/,
-    );
-    expect(fixBlock).toMatch(/\.bottomTab\s*\{[^}]*min-height:\s*2\.5rem;/);
-    // Solid background: the two tiers must not show through each other.
-    expect(fixBlock).toMatch(/\.bottomTabs\s*\{[^}]*background:\s*var\(--card\);/);
     expect(fixBlock).toMatch(
       /\.page\s*\{[^}]*padding-bottom:\s*calc\(3\.5rem \+ 2\.5rem \+ 1\.5rem \+ env\(safe-area-inset-bottom\)\);/,
     );

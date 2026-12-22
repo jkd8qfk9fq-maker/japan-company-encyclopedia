@@ -4644,4 +4644,4 @@ JCE-315（AdSense構築継続）の続き。残り27レッスンのbodyに読み
 
 **セキュリティ**: ライブラリなしでWorkerが検証（attestation "none"のみ、ES256/RS256、チャレンジ単回・5分・ハッシュ保存、origin/RP ID固定＝kigyo-hyakka.com配下のみ、user verification必須、署名カウンタ逆行拒否）。保存は公開鍵のみで、生体情報は端末外に出ない。同意設計は不変（①必須の範囲内）。プライバシーポリシーに保存内容を明記。
 
-**本番反映時の手順**: migration 0014_passkeys.sql をD1へ適用してからWorkerを出す（適用前はパスキーAPIが500になるため順序厳守）。実機確認: iPhone Safari/ホーム画面アプリ、Android Chrome、Mac Safariでの登録→ログアウト→顔認証ログイン。
+**本番反映時の手順**: ①番号確定（本決定の338仮は配色338仮・産業色339仮と衝突するため、マージ前にmain最大を再測し、現時点の候補はJCE-340仮）。②migration 0014_passkeys.sql をD1（kigyo-push）へ適用（`wrangler d1 migrations apply kigyo-push --remote`。IF NOT EXISTSのため再実行可）。③Workerとサイトをデプロイ。順序はmigration→Workerを厳守するが、逆転してもメールログインと登録削除は壊れない（prune・deleteAccountはpasskeyテーブル不在を許容。パスキーAPIのみ500になる）。④実機確認: iPhone Safari／ホーム画面アプリ、Android Chrome、Mac Safariで登録→ログアウト→顔認証・指紋認証ログイン、パスキー削除後にメールリンク／6桁コードで入れること、未登録端末でパスキーボタンを押したときの案内文。⑤ロールバック時はWorkerのみ戻す（テーブルは残してよい。公開鍵のみで害がなく、再デプロイでそのまま使える）。

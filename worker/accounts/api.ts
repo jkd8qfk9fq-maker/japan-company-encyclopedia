@@ -673,6 +673,8 @@ export async function handleAccount(
       const result = await verifyRegistration({ attestationObject, clientDataJSON, challenge, rpId: rp.rpId, origin: rp.origin });
       if (!result) return json({ error: "verify" }, 400);
       if (await accounts.passkeyById(result.credentialId)) return json({ error: "exists" }, 409);
+      // The limit is checked again here: options alone would let parallel ceremonies overshoot it.
+      if ((await accounts.passkeysForEmail(email)).length >= PASSKEY_LIMIT) return json({ error: "limit" }, 400);
       const label = typeof body.label === "string" && body.label.trim() ? body.label.trim().slice(0, 60) : "この端末";
       const transports = Array.isArray(body.transports) ? body.transports.filter((t): t is string => typeof t === "string").slice(0, 5).join(",") : null;
       await accounts.addPasskey({ ...result, email, transports: transports || null, label, createdAt: iso, lastUsedAt: null });

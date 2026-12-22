@@ -206,6 +206,20 @@ type D1Like = {
 type PasskeyRow = { credential_id: string; email: string; public_key_jwk: string; alg: number; sign_count: number; transports: string | null; label: string; created_at: string; last_used_at: string | null };
 const rowToPasskey = (r: PasskeyRow): PasskeyRecord => ({ credentialId: r.credential_id, email: r.email, publicKeyJwk: r.public_key_jwk, alg: r.alg, signCount: r.sign_count, transports: r.transports, label: r.label, createdAt: r.created_at, lastUsedAt: r.last_used_at });
 
+/**
+ * Housekeeping must survive a Worker that ships before migration 0014 (or a rollback after it):
+ * prune runs on every mail sign-in and on the schedule, so a missing passkey table there would
+ * break the mail door itself, not just passkeys. Only "no such table" is forgiven; the passkey
+ * endpoints proper still fail loudly until the migration lands.
+ */
+const ignoreMissingTable = async (run: () => Promise<unknown>): Promise<void> => {
+  try {
+    await run();
+  } catch (error) {
+    if (!/no such table/i.test(String(error))) throw error;
+  }
+};
+
 export function d1AccountStore(db: D1Like): AccountStore {
   return {
     async ensureAccount(email, now, intake) {
@@ -243,9 +257,12 @@ export function d1AccountStore(db: D1Like): AccountStore {
       };
     },
     async deleteAccount(email) {
-      for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "account_profiles", "account_consents", "account_passkeys", "accounts"]) {
+      for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "account_profiles", "account_consents", "accounts"]) {
         await db.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email).run();
       }
+      // Last and forgiving: pre-0014 there is no passkey table, and its absence must not leave
+      // a half-deleted account behind.
+      await ignoreMissingTable(() => db.prepare("DELETE FROM account_passkeys WHERE email = ?").bind(email).run());
     },
     async createLoginToken(r) {
       await db.prepare("DELETE FROM login_tokens WHERE email = ? AND used_at IS NULL").bind(r.email).run();
@@ -460,7 +477,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
       return !!row;
     },
     async prune(nowMs) {
-      await db.prepare("DELETE FROM passkey_challenges WHERE expires_at <= ?").bind(nowMs).run();
+      await ignoreMissingTable(() => db.prepare("DELETE FROM passkey_challenges WHERE expires_at <= ?").bind(nowMs).run());
       await db.prepare("DELETE FROM login_tokens WHERE expires_at <= ?").bind(nowMs).run();
       await db.prepare("DELETE FROM account_sessions WHERE expires_at <= ?").bind(nowMs).run();
       // created_at is an ISO-8601 UTC string, so the string comparison is the time comparison.
