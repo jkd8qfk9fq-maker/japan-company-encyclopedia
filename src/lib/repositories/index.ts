@@ -13,6 +13,7 @@ export {
   headquartersRepository,
   industryRepository,
   revisionRepository,
+  shareholderRepository,
   termRepository,
   translationRepository,
   websiteRepository,

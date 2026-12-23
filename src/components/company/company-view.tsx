@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, websiteRepository } from "@/lib/repositories";
+import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, shareholderRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -36,6 +36,7 @@ import { IndustryComparisonBlock, industryComparisonAnnotations } from "./indust
 import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-section";
 import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
+import { ShareholdersSection } from "./shareholders-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
@@ -121,6 +122,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const announcementsGeneratedAt = announcements ? await announcementRepository.generatedAt() : "";
   // 事業の詳細 (JCE-274): business pages quoted from the company's own site; null when none qualify.
   const businessDetail = await businessDetailRepository.get(company.id);
+  // 株主とグループ会社 (JCE-326): the filing's printed tables; null when the layer has none for the company.
+  const shareholders = await shareholderRepository.get(company.id);
   const hasOfficialSite = businessDetail !== null || brandCatalog.length > 0 || announcements !== null;
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
@@ -131,6 +134,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
 
   const extraSectionDefs: DetailSectionDef[] = [
     ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながりの詳細", en: "Connections in detail" }} /> }] : []),
+    ...(shareholders ? [{ id: "shareholders", label: <T m={{ ja: "株主・グループ会社", en: "Shareholders" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
     ...(company.businesses.length > 0 ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
@@ -367,6 +371,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           </div>
         </CompanySection>
       )}
+
+      {shareholders && <ShareholdersSection data={shareholders} />}
 
       {prediction.records.length > 0 && (
         <CompanySection

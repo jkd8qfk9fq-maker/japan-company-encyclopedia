@@ -28,6 +28,7 @@ import type {
   AnnouncementRepository,
   BrandCatalogRepository,
   BusinessDetailRepository,
+  ShareholderRepository,
   DisclosureRepository,
   FeatureRepository,
   HeadquartersRepository,
@@ -244,6 +245,15 @@ export const businessDetailRepository: BusinessDetailRepository = {
   },
   async generatedAt() {
     return businessDetail.generatedAt;
+  },
+};
+
+// Loaded on first use, not with this module: the 13 shards are 22.8MB and only company pages read them, so every
+// other page, script and test that imports the repositories does not parse and validate them (JCE-326).
+export const shareholderRepository: ShareholderRepository = {
+  async get(companyId) {
+    const { shareholdersOf } = await import("@/lib/shareholders-data");
+    return shareholdersOf(companyId) ?? null;
   },
 };
 

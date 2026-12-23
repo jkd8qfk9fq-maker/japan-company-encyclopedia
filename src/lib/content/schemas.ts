@@ -12,6 +12,7 @@ import type { DisclosureData } from "@/types/disclosure";
 import type { BrandCatalogData } from "@/types/brand-catalog";
 import type { AnnouncementData } from "@/types/announcement";
 import type { BusinessDetailData } from "@/types/business-detail";
+import type { ShareholdersData } from "@/types/shareholders";
 import type { Indicator, IndustryIndicators } from "@/types/indicator";
 
 /**
@@ -561,6 +562,104 @@ export const businessDetailSchema = z.strictObject({
   ),
 });
 
+/**
+ * JCE-326: shareholder and group-company data as the 有価証券報告書 prints it, registered into
+ * src/data/shareholders-<n>.json shards (released companies only, scripts/pipeline/shareholders/).
+ * Mirrors scripts/pipeline/shareholders/schema.mjs — the extractor's shape — plus the per-company
+ * source class. Printed values only: a filed number is the XBRL text, a ratio keeps the tagged value
+ * beside its percent form, 「－」 is null, and major shareholders carry no address key (strict objects
+ * refuse one). Read at build time by the company page (shareholders-section.tsx), inside the registration gate.
+ */
+const printedText = text.refine((s) => !s.includes("\uFFFD"), "U+FFFD（文字化け）を含む");
+const filedNumber = z.string().regex(/^\d+(\.\d+)?$/, "XBRLの数値表記ではない");
+const printedRatio = z.strictObject({
+  filed: filedNumber,
+  percent: z.string().regex(/^\d+(\.\d+)?$/),
+});
+const shareholderInstant = z.enum(["CurrentYearInstant", "RecordDateInstant"]);
+
+export const shareholdersSchema = z.strictObject({
+  source: text,
+  generatedAt: isoDate,
+  companies: z.record(
+    kebab,
+    z
+      .strictObject({
+        source: z.strictObject({
+          docId: z.string().regex(/^S100[0-9A-Z]{4}$/, "EDINET書類管理番号ではない"),
+          periodEnd: isoDate,
+          filedAt: isoDate.optional(),
+          amendsDocId: z
+            .string()
+            .regex(/^S100[0-9A-Z]{4}$/, "EDINET書類管理番号ではない")
+            .nullable()
+            .optional(),
+          documentTypes: z.array(z.enum(["csv", "ixbrl"])).min(1),
+          sourceClass: z.literal("edinet-filing"),
+        }),
+        majorShareholders: z
+          .strictObject({
+            instant: shareholderInstant,
+            rows: z
+              .array(
+                z.strictObject({
+                  rank: z.number().int().min(1),
+                  name: printedText,
+                  shares: filedNumber,
+                  ratio: printedRatio,
+                }),
+              )
+              .min(1),
+            total: z.strictObject({ shares: filedNumber, ratio: printedRatio }).nullable(),
+          })
+          .nullable(),
+        ownership: z
+          .array(
+            z.strictObject({
+              instant: shareholderInstant,
+              shareClass: printedText,
+              rows: z
+                .array(
+                  z.strictObject({
+                    category: z.enum([
+                      "government",
+                      "financial-institutions",
+                      "securities-firms",
+                      "other-corporations",
+                      "foreign-corporations",
+                      "foreign-individuals",
+                      "individuals",
+                      "total",
+                    ]),
+                    label: printedText,
+                    shareholders: filedNumber.nullable(),
+                    units: filedNumber.nullable(),
+                    ratio: printedRatio.nullable(),
+                  }),
+                )
+                .min(1),
+            }),
+          )
+          .nullable(),
+        affiliates: z
+          .array(
+            z.strictObject({
+              name: printedText,
+              address: printedText.nullable(),
+              capital: printedText.nullable(),
+              capitalHeader: printedText,
+              business: printedText.nullable(),
+              voting: z.array(z.strictObject({ header: printedText, printed: printedText })).min(1),
+              relation: z.enum(["parent", "subsidiary", "associate", "other-affiliate"]).nullable(),
+              relationLabel: printedText.nullable(),
+            }),
+          )
+          .nullable(),
+      })
+      .refine((f) => f.majorShareholders || f.ownership || f.affiliates, "何も抽出していない会社は登録しない"),
+  ),
+});
+
 /** JCE-057: the needs-attention entries released with their notes shown — an explicit, reviewed list. */
 export const releasedWithNotesSchema = z.strictObject({
   decision: text,
@@ -632,6 +731,7 @@ export type SchemaAgreement = [
   Assert<Equals<z.infer<typeof brandCatalogSchema>, BrandCatalogData>>,
   Assert<Equals<z.infer<typeof announcementsSchema>, AnnouncementData>>,
   Assert<Equals<z.infer<typeof businessDetailSchema>, BusinessDetailData>>,
+  Assert<Equals<z.infer<typeof shareholdersSchema>, ShareholdersData>>,
   Assert<Equals<z.infer<typeof industrySchema>, Industry>>,
   Assert<Equals<z.infer<typeof termSchema>, Term>>,
   Assert<Equals<z.infer<typeof featureSchema>, Feature>>,
