@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { CompanySummary } from "@/lib/company-summary";
 import { CompanyMark } from "./company-mark";
 import { T } from "@/components/i18n/t";
-import { L } from "@/components/i18n/label";
+import { CompanyName } from "@/components/i18n/label";
 
 /**
  * A company in a list: mark, name, code and industry, what it does, what it is made of. No figures — a list of
@@ -21,7 +21,7 @@ export function CompanyCard({ company }: { company: CompanySummary }) {
       <CompanyMark name={company.name} companyId={company.id} hasLogo={company.hasLogo} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-semibold group-hover:underline group-hover:underline-offset-4"><L s={company.name} /></span>
+          <span className="font-semibold group-hover:underline group-hover:underline-offset-4"><CompanyName name={company.name} /></span>
           <span className="figures text-[0.6875rem] text-muted-foreground">
             {company.code}
             {primary ? `・${primary.name}` : ""}

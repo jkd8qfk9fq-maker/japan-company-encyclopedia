@@ -1,6 +1,7 @@
 import { T } from "@/components/i18n/t";
 import { figureEn } from "@/lib/figure-en";
 import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
+import { displayCompanyName } from "@/lib/company-name";
 
 /**
  * A label that reaches the page as a plain string — a metric's name, a filing's line label, a heading defined in
@@ -17,4 +18,14 @@ export function L({ s }: { s: string }) {
   const clean = s.includes("[object Object]") ? s.replaceAll("[object Object]", "") : s;
   const en = UI_DICTIONARY_EN[clean] ?? (figureEn(clean) !== clean ? figureEn(clean) : undefined);
   return en ? <T m={{ ja: clean, en }} /> : <>{clean}</>;
+}
+
+/**
+ * A company name: `L` for the Japanese reader with full-width Latin folded (displayCompanyName, JCE-321). The
+ * dictionary is still looked up by the name as filed, and the English side keeps it as filed when no English exists.
+ */
+export function CompanyName({ name }: { name: string }) {
+  const ja = displayCompanyName(name);
+  if (ja === name) return <L s={name} />;
+  return <T m={{ ja, en: UI_DICTIONARY_EN[name] ?? name }} />;
 }

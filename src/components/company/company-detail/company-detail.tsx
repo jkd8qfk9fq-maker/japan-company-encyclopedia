@@ -14,6 +14,7 @@ import { useRegistration} from "@/lib/plan";
 import { MarginDistribution, SegmentTreemap} from "@/components/charts/chart-types";
 import { formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
+import { displayCompanyName } from "@/lib/company-name";
 import type { CompanyDetailData} from "./detail-data";
 import styles from "./company-detail.module.css";
 
@@ -971,7 +972,7 @@ className={styles.heroPhoto}
 <FavoriteButton companyId={data.id} companyName={data.name} appearance="editorial" />
 </div>
 </div>
-<h1 id="company-name" className={styles.companyName}>{data.nameEn? B(data.officialName, data.nameEn): data.officialName}</h1>
+<h1 id="company-name" className={styles.companyName}>{B(displayCompanyName(data.officialName), data.nameEn ?? data.officialName)}</h1>
 {data.shortNameEn && <p className={styles.shortNameEn} aria-hidden>{data.shortNameEn}</p>}
 <p className={styles.metaLine}>
 <span className={styles.code}>{data.code}</span>

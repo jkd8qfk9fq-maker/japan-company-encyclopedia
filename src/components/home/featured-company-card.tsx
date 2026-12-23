@@ -6,7 +6,7 @@ import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { formatYen, formatYenAxis } from "@/lib/utils/format";
 import type { Company } from "@/types/company";
 import { F } from "@/components/i18n/figure";
-import { L } from "@/components/i18n/label";
+import { CompanyName } from "@/components/i18n/label";
 
 const WIDTH = 440;
 const HEIGHT = 200;
@@ -36,7 +36,7 @@ export function FeaturedCompanyCard({ company }: { company: Company }) {
             href={`/companies/${company.id}`}
             className="outline-offset-4 after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4"
           >
-            <L s={company.name} />
+            <CompanyName name={company.name} />
           </Link>
         </h3>
         <p className="figures mt-1 text-sm text-muted-foreground">

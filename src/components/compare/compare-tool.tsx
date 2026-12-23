@@ -23,6 +23,7 @@ import {
 } from "@/lib/compare";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { formatYen } from "@/lib/utils/format";
+import { displayCompanyName } from "@/lib/company-name";
 
 type Metric = {
   label: string;
@@ -197,8 +198,8 @@ export function CompareTool() {
         <ul className="flex flex-wrap gap-2">
           {picks.map((r) => (
             <li key={r.id} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border pl-4 pr-1 text-sm">
-              {r.name}
-              <button type="button" onClick={() => update(picks.filter((c) => c.id !== r.id).map((c) => c.id))} className="inline-flex size-9 items-center justify-center rounded-full hover:bg-muted" aria-label={`${r.name}を外す`}>
+              {displayCompanyName(r.name)}
+              <button type="button" onClick={() => update(picks.filter((c) => c.id !== r.id).map((c) => c.id))} className="inline-flex size-9 items-center justify-center rounded-full hover:bg-muted" aria-label={`${displayCompanyName(r.name)}を外す`}>
                 <X className="size-4" aria-hidden />
               </button>
             </li>
@@ -220,7 +221,7 @@ export function CompareTool() {
                 {matches.map((r) => (
                   <li key={r.id}>
                     <button type="button" onClick={() => update([...picks.map((c) => c.id), r.id])} className="flex min-h-11 w-full items-center justify-between px-3 text-left text-sm hover:bg-muted">
-                      {r.name}
+                      {displayCompanyName(r.name)}
                       <span className="text-xs text-muted-foreground">{r.industry ?? ""}</span>
                     </button>
                   </li>
@@ -232,7 +233,7 @@ export function CompareTool() {
                 <span className="text-xs text-muted-foreground">同じ業界（{chosen[0]!.industry}）から：</span>
                 {peers.map((r) => (
                   <button key={r.id} type="button" onClick={() => update([...picks.map((c) => c.id), r.id])} className="min-h-9 rounded-full border border-border px-3 text-xs hover:border-foreground">
-                    ＋ {r.name}
+                    ＋ {displayCompanyName(r.name)}
                   </button>
                 ))}
               </p>
@@ -288,7 +289,7 @@ export function CompareTool() {
             {shown.map((r) => (
               <div key={r.id} className="min-w-0 text-center">
                 <Link href={`/companies/${r.id}`} className="text-base font-bold underline-offset-2 hover:underline md:text-lg">
-                  {r.name}
+                  {displayCompanyName(r.name)}
                 </Link>
                 {/* One line where it fits (JCE-308); a long industry wraps whole before the period rather than
                     widening the page, and only an industry wider than the column is cut with an ellipsis. */}
@@ -339,7 +340,7 @@ export function CompareTool() {
       {held > 0 && (
         <PremiumGate
           title={`${COMPARE_LIMITS.premium}社目の見比べ`}
-          teaser={`無料では${COMPARE_LIMITS.free}社まで並べられます。プレミアムプランでは${COMPARE_LIMITS.premium}社を一度に並べられます（いま選んでいる${chosen.length}社目：${chosen.slice(limit).map((r) => r.name).join("・")}）。`}
+          teaser={`無料では${COMPARE_LIMITS.free}社まで並べられます。プレミアムプランでは${COMPARE_LIMITS.premium}社を一度に並べられます（いま選んでいる${chosen.length}社目：${chosen.slice(limit).map((r) => displayCompanyName(r.name)).join("・")}）。`}
           returnAnchor="compare"
         >
           {null}
@@ -352,7 +353,7 @@ export function CompareTool() {
           <ul className="mt-1">
             {shown.map((r) => (
               <li key={r.id}>
-                {r.name}：
+                {displayCompanyName(r.name)}：
                 {r.source ? (
                   <a href={r.source.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
                     {r.source.title}

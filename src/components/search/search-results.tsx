@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { searchEntries, type SearchEntry, type SearchKind } from "@/lib/search/search";
 import { cn } from "@/lib/utils";
+import { displayCompanyName } from "@/lib/company-name";
 import { SearchInput } from "./search-input";
 
 const KIND_LABEL: Record<SearchKind, string> = {
@@ -111,7 +112,7 @@ export function SearchResults({ entries }: { entries: SearchEntry[] }) {
                         <li key={`${entry.kind}-${entry.id}`}>
                           <Link href={entry.href} className="group block rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:border-foreground/40">
                             <p className="flex flex-wrap items-baseline gap-x-2">
-                              <span className="font-semibold group-hover:underline group-hover:underline-offset-4">{entry.title}</span>
+                              <span className="font-semibold group-hover:underline group-hover:underline-offset-4">{entry.kind === "company" ? displayCompanyName(entry.title) : entry.title}</span>
                               {entry.meta && <span className="figures text-[0.6875rem] text-muted-foreground">{entry.meta}</span>}
                             </p>
                             {entry.subtitle && <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground">{entry.subtitle}</p>}
