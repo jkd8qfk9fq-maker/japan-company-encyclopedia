@@ -32,6 +32,10 @@
 | `scripts/pipeline/external/estat-client.mjs` | e-Stat API v3.0 URL 構築とクレジット文のみ |
 | `scripts/pipeline/external/nta-corporate-number.mjs` | 国税庁「基本3情報」CSV パーサ雛形 |
 | `scripts/pipeline/external/corporate-number-coverage.mjs` | 法人番号カバレッジ実測 → `pipeline/corporate-number-coverage.json` |
+| `scripts/pipeline/external/gbizinfo-download.mjs` | gBizINFO データダウンロード経路（情報種別対応表・フォーム送信・ストリーミング CSV・法人番号フィルタ・レコード変換・CLI、JCE-324） |
+| `scripts/pipeline/external/gbizinfo-download-bench.mjs` | 上記の合成 CSV オフライン実測（実在企業の値・法人番号は使わない） |
+| `scripts/pipeline/external/estat-industry.mjs` | e-Stat 業界→統計表候補の対応表と getStatsData→業界統計レコード変換（JCE-324） |
+| `tests/external-bulk.test.ts` | ダウンロード経路と e-Stat 変換の単体テスト（合成データのみ） |
 | `scripts/pipeline/external/sample-fetch.py` | サンプル実取得（Muse 環境の接続経由。逐次・0.6秒間隔・403/429で即停止） |
 | `pipeline/external-sample-report.json` | サンプル取得の件数・所要・照合結果・e-Stat サンプル |
 | `tests/external-data.test.ts` | 上記の単体テスト（合成データのみ、実 API は呼ばない。保存済みデータファイルのスキーマ検証を含む） |
@@ -86,6 +90,43 @@ gBizINFO の 403 / 429 は `GbizinfoStopError` で即停止し、再試行も次
 1. **全社照合の実行。** 未保有266社の本店所在地を補い、国税庁 CSV（列定義の確認後）または gBizINFO 検索と
    `matchCorporateNumber` で照合し、`matched` だけを人の確認を経て反映する。
 2. **全社取得の経路決定。** ダウンロード経路と API 逐次の比較（所要・鮮度・申告目的との整合）を決めてから全社取得する。
+
+   **ダウンロード経路の実装とオフライン実測（JCE-324、2026-12-19）。** 実ダウンロードは未実施（トークンは監視役側にあり、
+   接続拡張後に行う）。
+   - 経路: `node scripts/pipeline/external/gbizinfo-download.mjs --kind <種別> --input <csv> --retrieved-at <取得日> --out <json> [--dry-run]`。
+     `--download` のときだけ環境変数 `GBIZINFO_API_TOKEN` を読み、`https://info.gbiz.go.jp/hojin/Download` へフォーム送信
+     （`downfile`・`downenc=UTF-8`・`downtype=zip`・`apiToken`）して ZIP を保存・展開する。トークンは送信本文にだけ入り、URL・ログ・出力に出ない。
+     403/429 は `GbizinfoStopError` で即停止、HTML が返ったら保存せずエラー。
+   - **フォームの項目名は公開ページ（DownloadTop）の HTML から読んだもので、応答は未観測**（`GBIZINFO_DOWNLOAD_FORM.responseVerifiedAt: null`）。
+     セッション Cookie が要るかも未確認。
+   - **CSV の列名は未確認（想定）**。変換は想定した列が無いファイルを拒否し、実際の列名を表示して止まる（列を推測しない）。
+     実ファイル受領後に `GBIZINFO_DOWNLOAD_KINDS[*].columns` を確認し `verifiedAt` を入れる。
+   - 合成 CSV 実測（補助金情報の想定列、引用符・改行・空欄入り、ダミー法人番号、対象集合は同数3,704件の合成、25行に1行が一致、Node 24）:
+
+     | 行数 | ファイル | CSV 処理 | 速度 | 最大 RSS | 一致行→レコード |
+     |---|---|---|---|---|---|
+     | 10万 | 12.7 MB | 1.1〜1.2 秒 | 約11〜12 MB/秒・約8.4〜9.4万行/秒 | 157〜164 MB | 4,000行→7,636件（空欄364件は作らず） |
+     | 100万 | 131.3 MB | 11.7 秒 | 約11 MB/秒 | 210 MB | 40,000行→76,363件 |
+
+     別に、対象集合の読み込み（`src/data/companies/*.json` 3,970ファイル・約220 MB から法人番号3,704件）が1回5〜15秒（キャッシュ状態による）。
+     メモリは一致行のレコード分だけ増え、ファイル規模には比例しない。
+   - **全社所要の見積もり（推定）**: 公開ページの `fileSizes`（2026-12-19 閲覧、UTF-8・メタデータなし）は
+     基本 1,668.2 MB（ZIP 286.6 MB）・届出認定 25.9 MB（3.7 MB）・表彰 3.6 MB（0.6 MB）・補助金 110.2 MB（12.0 MB）・
+     調達 70.7 MB（9.5 MB）・職場 24.1 MB（5.0 MB）、6種別計 CSV 約1,903 MB・ZIP 約317 MB。
+     実測速度 約11 MB/秒を当てると CSV 処理は約3分（基本情報が約2.5分）。ダウンロードは未実測のため回線速度次第
+     （仮に10 MB/秒なら約30秒、1 MB/秒なら約5分）、展開時間も未実測。API 逐次の約23時間に対し、全体で数分〜十数分程度と推定する。
+     実ファイルの列構成・引用符の頻度で速度は変わるため、初回ダウンロード時に実測で置き換える。
 3. **e-Stat 統計表の選定。** 業界ページの文脈に使う統計表（賃金構造等）を選び、クレジット表示付きで取り込む。
+
+   **土台（JCE-324）**: `scripts/pipeline/external/estat-industry.mjs` に業界→統計表候補の対応表と、getStatsData 応答を
+   値・単位・対象期間・分類・出典 URL・取得日・クレジット付きのレコードに変える純関数 `convertStatsData` を置いた（取得・表示はしない）。
+   秘匿・該当なし等の記号は数値でないためレコードを作らない。クレジットが規定文言でなければ変換を拒否する。
+
+   | 候補 | statsDataId | 業界 | 状態 |
+   |---|---|---|---|
+   | 商業動態統計調査 確報 業種別商業販売額及び前年比増減率（月次） | 0003395211 | 小売・商社 | 監視役実測で表を確認。卸売・小売の分類コードは未確認 |
+   | 賃金構造基本統計調査 臨時労働者の年齢階級別１時間当たりきまって支給する現金給与額 | 0003030997 | （業界未割当） | Phase1 疎通済み。産業別の表ではない |
+   | 賃金構造基本統計調査（産業別の表） | null（要確認） | 人材サービス | 統計名のみ |
+   | 工業統計調査 | null（要確認） | 自動車・半導体・電機・化学・医薬品・機械・食品 | 661表あることのみ確認、使う表は未選定 |
 4. **企業ページへの節の追加。** 既存の節（人的資本・本社所在地等）と重複する項目は削り、ページ内の順序を調整したうえで
    `ExternalDataAttribution` を付けて表示する。AdSense 審査中の重複削減と順序を調整する。
