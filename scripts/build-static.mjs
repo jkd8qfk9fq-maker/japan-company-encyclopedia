@@ -67,10 +67,14 @@ try {
       NODE_ENV: "production",
       // The data outgrew Node's default heap (about 2 GB) on 2026-11-18, when shareFacts and the segment tables reached
       // every entry: the Cloudflare build died with "JavaScript heap out of memory" and nothing deployed for hours.
-      // Workers Builds give the build 8 GB; 6 GB leaves room for the rest. A heap size set by the caller wins.
+      // The 6 GB sized for Workers Builds (8 GB) ran out in turn on 2026-12-23 in the deploy workflow. The build now runs
+      // only on the deploy workflow's ubuntu-latest runner (16 GB, JCE-079). Next strips this flag from its two
+      // static-generation workers (isolatedMemory, cpus: 2 in next.config.ts), which keep Node's default heap of up
+      // to 4 GB each — so 10 GB for the main process still leaves the OS its share of 16 GB rather than inviting the
+      // kernel's OOM killer. A heap size set by the caller wins.
       NODE_OPTIONS: /max-old-space-size/.test(process.env.NODE_OPTIONS ?? "")
         ? process.env.NODE_OPTIONS
-        : `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=6144`.trim(),
+        : `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=10240`.trim(),
       // The Google Fonts in src/assets/fonts/google instead of a download during the build (JCE-040): Google's answer
       // sometimes broke next/font on Cloudflare. next/font reads local files only from a path starting with "/", so
       // a Windows build keeps downloading.

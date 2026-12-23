@@ -73,6 +73,12 @@ describe("npm run build:static", () => {
     for (const left of ["src/app/admin", "src/app/report"]) expect(script).toContain(left);
   });
 
+  it("gives next build a 10 GB heap unless the caller set one, sized for the 16 GB deploy runner", () => {
+    expect(script).toContain("--max-old-space-size=10240");
+    expect(script).not.toContain("--max-old-space-size=6144");
+    expect(script).toMatch(/\/max-old-space-size\/\.test\(process\.env\.NODE_OPTIONS/);
+  });
+
   it("unlinks the shared node_modules before removing the copy, and never recurses into it", () => {
     expect(script.indexOf("unlinkSync(link)")).toBeGreaterThan(-1);
     expect(script.indexOf("unlinkSync(link)")).toBeLessThan(script.indexOf("rmSync(work"));
