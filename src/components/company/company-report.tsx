@@ -27,7 +27,7 @@ import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-chart
 import styles from "./company-report.module.css";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
-import { L } from "@/components/i18n/label";
+import { CompanyName, L } from "@/components/i18n/label";
 
 /**
  * The premium company report (JCE-073): one printable summary of a company, modelled on the first page of a
@@ -289,7 +289,7 @@ export function CompanyReport({
             </div>
           )}
           <p className={`mt-6 text-xs font-semibold tracking-[0.25em] ${printView ? "text-muted-foreground" : "text-[oklch(0.82_0.08_80)] print:text-muted-foreground"}`}><T m={{ ja: "PREMIUM ANALYSIS ／ 企業レポート", en: "PREMIUM ANALYSIS / Company report" }} /></p>
-          <h1 className="mt-2 font-serif text-[2rem] leading-tight font-semibold md:text-[3rem]"><L s={company.name} /></h1>
+          <h1 className="mt-2 font-serif text-[2rem] leading-tight font-semibold md:text-[3rem]"><CompanyName name={company.name} /></h1>
           <p className={`figures mt-2 text-sm ${printView ? "text-muted-foreground" : "text-white/75 print:text-muted-foreground"}`}>
             <span data-l="ja">{company.officialName} ・ 証券コード {company.code}
             {industryName && <> <span data-l="ja">・ {industryName}</span><span data-l="en">· {industryName}</span></>}</span><span data-l="en">{company.officialName} · Securities code {company.code}{industryName && <> <span data-l="ja">・ {industryName}</span><span data-l="en">· {industryName}</span></>}</span>

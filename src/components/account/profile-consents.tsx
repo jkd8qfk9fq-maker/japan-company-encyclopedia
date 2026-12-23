@@ -213,7 +213,7 @@ export function ProfileConsents() {
             {profile.segment === "student" && (
               <>
                 <div><label htmlFor="profile-university" className={labelClass}>大学</label>
-                  <input id="profile-university" value={profile.university} onChange={(e) => set({ university: e.target.value })} placeholder="例：東洋大学" className={inputClass} /></div>
+                  <input id="profile-university" value={profile.university} onChange={(e) => set({ university: e.target.value })} placeholder="例：○○大学" className={inputClass} /></div>
                 <div><label htmlFor="profile-faculty" className={labelClass}>学部</label>
                   <input id="profile-faculty" value={profile.faculty} onChange={(e) => set({ faculty: e.target.value })} placeholder="例：経済学部" className={inputClass} /></div>
                 <div><label htmlFor="profile-grade" className={labelClass}>学年</label>

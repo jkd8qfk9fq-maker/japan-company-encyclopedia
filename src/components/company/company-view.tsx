@@ -55,6 +55,7 @@ import { publicNotes } from "@/lib/release";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
+import { displayCompanyName } from "@/lib/company-name";
 
 /**
  * The body of a company page — hero to footer — and nothing around it. One component, two callers: the public page
@@ -567,7 +568,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
               >
                 {businessDetail ? (
                   <>
-                    <span data-l="ja">{company.name}の事業</span>
+                    <span data-l="ja">{displayCompanyName(company.name)}の事業</span>
                     <span data-l="en">{company.name}&apos;s businesses</span>
                   </>
                 ) : (
