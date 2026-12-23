@@ -5,6 +5,8 @@ import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { companyRepository } from "@/lib/repositories";
 import { INDUSTRY_IDS } from "@/types/company";
 import { T } from "@/components/i18n/t";
+import { CompanyLogoNote } from "@/components/company/company-logo-note";
+import { PageAnnotations } from "@/components/annotations/page-annotations";
 
 export const metadata: Metadata = {
   title: "企業一覧",
@@ -44,6 +46,17 @@ export default async function CompaniesPage() {
       <div className="mt-4">
         <CompanyDirectory companies={summaries} industries={industries} />
       </div>
+      {/* JCE-320: the logo line, collected at the very bottom like every other annotation. */}
+      <PageAnnotations
+        title={<T m={{ ja: "注釈・出典", en: "Notes and sources" }} />}
+        groups={[
+          {
+            id: "annotations-company-logos",
+            title: <T m={{ ja: "企業ロゴ", en: "Company logos" }} />,
+            notes: [<CompanyLogoNote key="company-logos" />],
+          },
+        ]}
+      />
     </div>
   );
 }

@@ -30,6 +30,7 @@ import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { ContentText } from "@/components/i18n/content-text";
 import { PageAnnotations } from "@/components/annotations/page-annotations";
+import { CompanyLogoNote } from "@/components/company/company-logo-note";
 
 export const dynamicParams = false;
 
@@ -382,6 +383,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
                   }}
                 />,
                 <T key="source" m={{ ja: "出典：有価証券報告書（EDINET）", en: "Source: annual securities reports (EDINET)" }} />,
+                <CompanyLogoNote key="company-logos" />,
                 <T
                   key="company-list-sort"
                   m={{

@@ -18,7 +18,7 @@ export function CompanyCard({ company }: { company: CompanySummary }) {
       href={`/companies/${company.id}`}
       className="group flex h-full gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40"
     >
-      <CompanyMark name={company.name} className="size-11 text-lg" />
+      <CompanyMark name={company.name} companyId={company.id} hasLogo={company.hasLogo} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-semibold group-hover:underline group-hover:underline-offset-4"><L s={company.name} /></span>

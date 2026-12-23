@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, ChartColumn, Compass, Layers, Network, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
 import { CompanyMark } from "@/components/company/company-mark";
+import { CompanyLogoNote } from "@/components/company/company-logo-note";
+import { PageAnnotations } from "@/components/annotations/page-annotations";
+import { hasCompanyLogo } from "@/lib/company-logos";
 import { SearchSuggest } from "@/components/search/search-suggest";
 import { T } from "@/components/i18n/t";
 import type { Message } from "@/lib/i18n";
@@ -164,7 +167,7 @@ export default async function HomePage() {
                 return (
                   <li key={c.id} className="relative w-[82%] shrink-0 snap-start md:w-auto">
                     <Link href={`/companies/${c.id}`} className="flex h-full gap-3 rounded-2xl border border-border bg-card p-3 pr-12 transition-colors hover:border-foreground/40">
-                      <CompanyMark name={c.name} />
+                      <CompanyMark name={c.name} companyId={c.id} hasLogo={hasCompanyLogo(c.id)} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className="truncate font-semibold"><L s={c.name} /></span>
@@ -404,6 +407,20 @@ export default async function HomePage() {
       </section>
 
       <AdSlot placement="home-feature" />
+
+      {/* JCE-320: the logo line, collected at the very bottom like every other annotation. */}
+      <div className="mx-auto max-w-7xl px-4 pb-10 md:px-8">
+        <PageAnnotations
+          title={<T m={{ ja: "注釈・出典", en: "Notes and sources" }} />}
+          groups={[
+            {
+              id: "annotations-company-logos",
+              title: <T m={{ ja: "企業ロゴ", en: "Company logos" }} />,
+              notes: [<CompanyLogoNote key="company-logos" />],
+            },
+          ]}
+        />
+      </div>
     </>
   );
 }
