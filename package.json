@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "NODE_OPTIONS=--max-old-space-size=4096 next build",
-    "build:static": "node scripts/build-static.mjs",
+    "build:static": "node scripts/expand-company-logos.mjs && node scripts/build-static.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",

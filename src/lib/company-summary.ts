@@ -1,3 +1,4 @@
+import { hasCompanyLogo } from "@/lib/company-logos";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { toPlainText } from "@/lib/rich-text";
 import { translationRepository } from "@/lib/repositories";
@@ -20,6 +21,12 @@ export type CompanySummary = {
   descriptionEn?: string;
   businesses: string[];
   industries: { id: IndustryId; name: string; primary: boolean }[];
+  /**
+   * The company has a logo image for its card mark (JCE-320). Present only
+   * when true, so a summary without one carries no extra bytes into the
+   * directory payload; decided here, on the server, from the logo registry.
+   */
+  hasLogo?: true;
 };
 
 export function toCompanySummary(company: Company): CompanySummary {
@@ -38,5 +45,6 @@ export function toCompanySummary(company: Company): CompanySummary {
       name: INDUSTRY_LABELS[ref.industryId].name,
       primary: ref.primary ?? false,
     })),
+    ...(hasCompanyLogo(company.id) ? { hasLogo: true as const } : {}),
   };
 }

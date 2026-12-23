@@ -142,6 +142,10 @@ never add a fact to make one appear. No photographs on company pages. Industries
 one per industry (its 仕組み tab, and as a thumbnail wherever the industry is listed), one per category of a researched
 structure, and the industries hub's banners (`src/assets/industries`, provenance in its SOURCES.md, no credit shown by
 the operator's choice — JCE-031 to JCE-033); a photograph is never of a company's own site, product or brand.
+One exception (operator decision 2026-12-20, JCE-320): a company's own logo, taken from its official site, may be
+shown small beside its name in company lists (the card mark) for identification only — unmodified, contained on
+white, with the initial-letter mark as the fallback and a removal route in the page annotations. Company pages,
+comparison and the diagnosis carry no logo.
 
 ## Development Workflow
 
