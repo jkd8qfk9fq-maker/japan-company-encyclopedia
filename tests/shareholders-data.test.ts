@@ -8,8 +8,8 @@ import { percentOf } from "../scripts/pipeline/shareholders/extract-shareholders
 import { isReleasedId, packShards } from "../scripts/pipeline/shareholders/register-shareholders.mjs";
 
 /**
- * 株主・グループ会社データの登録層（JCE-326 仮、登録準備）。値は有価証券報告書の印字値のみで、
- * 公開済み会社（src/lib/release.ts の isReleased）だけが入る。表示はまだ接続していない。
+ * 株主・グループ会社データの登録層（JCE-326、登録準備）。値は有価証券報告書の印字値のみで、
+ * 公開済み会社（src/lib/release.ts の isReleased）だけが入る。表示は会社ページが静的生成時に読む。
  * ここでは全件スキーマ検証・未公開社の混入なし・出典保持・シャード容量を機械的に確認する。
  */
 

@@ -1,11 +1,11 @@
 /**
- * Shareholders and group companies from one 有価証券報告書 — READ ONLY, from the local document cache (JCE-326 仮).
+ * Shareholders and group companies from one 有価証券報告書 — READ ONLY, from the local document cache (JCE-326).
  * Writes nothing in src/data; the output is a proposal in the shape of `shareholdersFileSchema` (./schema.mjs).
  *
  *   node scripts/pipeline/shareholders/extract-shareholders.mjs <docId> [--company <id>] [--cache <dir>]
  *
  * Where each part comes from, measured on the cache (2026-12-19, 300 type=5 CSVs spread over 2016–2026,
- * docs/decisions.md JCE-326 仮):
+ * docs/decisions.md JCE-326):
  *   【大株主の状況】   NameMajorShareholders / NumberOfSharesHeld / ShareholdingRatio (300/300), context
  *                      {CurrentYearInstant|RecordDateInstant}_No{n}MajorShareholdersMember. AddressMajorShareholders
  *                      (300/300) is not read — schema.mjs says why.

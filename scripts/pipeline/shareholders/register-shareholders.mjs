@@ -1,5 +1,5 @@
 /**
- * Register the extracted shareholder / group-company dataset into src/data (JCE-326 仮, registration preparation).
+ * Register the extracted shareholder / group-company dataset into src/data (JCE-326).
  *
  *   node scripts/pipeline/shareholders/register-shareholders.mjs --input <dataset companies dir> [--generated-at YYYY-MM-DD] [--force]
  *

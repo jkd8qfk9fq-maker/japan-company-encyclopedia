@@ -1,5 +1,5 @@
 /**
- * The extractor over the whole cached pool (JCE-326 仮) — READ ONLY on company entries and the document cache; writes
+ * The extractor over the whole cached pool (JCE-326) — READ ONLY on company entries and the document cache; writes
  * one file per company in the shape of `shareholdersFileSchema` and a summary of counts, both outside the repository.
  *
  *   node scripts/pipeline/shareholders/full-run.mjs --companies <dir> --out <dir> [--cache <dir>]

@@ -1,5 +1,5 @@
 /**
- * The shape of a company's shareholder and group-company data, kept apart from the company entry (JCE-326 仮): one file
+ * The shape of a company's shareholder and group-company data, kept apart from the company entry (JCE-326): one file
  * per company, `shareholders/<company-id>.json` in the design, not written by anything yet. Every value is the one the
  * 有価証券報告書 prints — a ratio is never computed here; a figure the filing does not print is absent, not estimated.
  *

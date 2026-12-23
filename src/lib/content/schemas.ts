@@ -563,12 +563,12 @@ export const businessDetailSchema = z.strictObject({
 });
 
 /**
- * JCE-326 (仮): shareholder and group-company data as the 有価証券報告書 prints it, registered into
+ * JCE-326: shareholder and group-company data as the 有価証券報告書 prints it, registered into
  * src/data/shareholders-<n>.json shards (released companies only, scripts/pipeline/shareholders/).
  * Mirrors scripts/pipeline/shareholders/schema.mjs — the extractor's shape — plus the per-company
  * source class. Printed values only: a filed number is the XBRL text, a ratio keeps the tagged value
  * beside its percent form, 「－」 is null, and major shareholders carry no address key (strict objects
- * refuse one). No display reads this layer yet.
+ * refuse one). Read at build time by the company page (shareholders-section.tsx), inside the registration gate.
  */
 const printedText = text.refine((s) => !s.includes("\uFFFD"), "U+FFFD（文字化け）を含む");
 const filedNumber = z.string().regex(/^\d+(\.\d+)?$/, "XBRLの数値表記ではない");

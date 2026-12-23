@@ -11,6 +11,7 @@ import type { RecentDisclosure } from "@/lib/recent-disclosures";
 import type { BrandCatalogItem } from "@/types/brand-catalog";
 import type { CompanyAnnouncements } from "@/types/announcement";
 import type { CompanyBusinessDetail } from "@/types/business-detail";
+import type { CompanyShareholders } from "@/types/shareholders";
 
 /**
  * The only way the UI reads content.
@@ -114,6 +115,12 @@ export interface AnnouncementRepository {
   get(companyId: string): Promise<CompanyAnnouncements | null>;
   /** YYYY-MM-DD the headlines were generated from the official sites. */
   generatedAt(): Promise<string>;
+}
+
+/** 株主・グループ会社 as the 有報 prints them (JCE-326); read at build time only, never imported by the Worker. */
+export interface ShareholderRepository {
+  /** The company's block; null when the layer has none for it (not "no shareholders"). */
+  get(companyId: string): Promise<CompanyShareholders | null>;
 }
 
 export interface BusinessDetailRepository {

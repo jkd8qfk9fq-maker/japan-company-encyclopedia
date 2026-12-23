@@ -11,7 +11,7 @@ import {
 } from "../scripts/pipeline/shareholders/extract-shareholders.mjs";
 import { shareholdersFileSchema } from "../scripts/pipeline/shareholders/schema.mjs";
 
-/** The shareholder and group-company extractor (JCE-326 仮). Every fixture is invented: no real person or company. */
+/** The shareholder and group-company extractor (JCE-326). Every fixture is invented: no real person or company. */
 
 const row = (element: string, context: string, value: string, name = "") => ({ 要素ID: `jpcrp_cor:${element}`, 項目名: name, コンテキストID: context, 値: value });
 const rank = (n: number, name: string, shares: string, ratio: string, instant = "CurrentYearInstant") => [

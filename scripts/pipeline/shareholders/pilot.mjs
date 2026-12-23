@@ -1,5 +1,5 @@
 /**
- * The extractor's pilot measurement (JCE-326 仮) — READ ONLY: company entries and the local document cache in, one
+ * The extractor's pilot measurement (JCE-326) — READ ONLY: company entries and the local document cache in, one
  * aggregate JSON out. Counts and rates only; no shareholder name is written.
  *
  *   node scripts/pipeline/shareholders/pilot.mjs --companies <dir> --out <file> [--cache <dir>] [--all]

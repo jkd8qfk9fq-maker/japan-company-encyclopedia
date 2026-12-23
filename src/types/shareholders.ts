@@ -1,11 +1,11 @@
 /**
- * Shareholder and group-company data as the 有価証券報告書 prints it (JCE-326 仮, registration preparation):
+ * Shareholder and group-company data as the 有価証券報告書 prints it (JCE-326):
  * 【大株主の状況】, 【所有者別状況】 and 【関係会社の状況】, extracted by scripts/pipeline/shareholders/ and
  * registered into src/data/shareholders-<n>.json shards for released companies only. Every value is the
  * printed one — a ratio keeps the tagged value and its percent form (the decimal point moved, never a
  * division), a 「－」 is null, and nothing absent from the filing is estimated or filled in. Major
- * shareholders' addresses are not kept. No display reads this layer yet; connecting it to a page is a
- * separate, previewed decision.
+ * shareholders' addresses are not kept. The company page reads it at build time
+ * (src/components/company/shareholders-section.tsx), its full tables inside the registration gate.
  */
 
 /** A ratio as tagged (0.1956) and as printed (19.56 ％) — the second is the first with the decimal point moved. */
