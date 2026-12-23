@@ -2,7 +2,7 @@ import { figureEn } from "@/lib/figure-en";
 import type { AccountingStandard, FinancialRecord } from "@/types/company";
 
 /**
- * JCE-283: the long financial history (up to ten printed years) beside the
+ * JCE-283: the long financial history (up to fourteen printed years and more, JCE-322) beside the
  * existing five-year display. `financials` may now carry years older than the
  * latest filing's five-year table, added from older filings after the overlap
  * check. Every display or calculation that was written for "the five printed

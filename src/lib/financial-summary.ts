@@ -64,8 +64,8 @@ export function financialSummary(records: FinancialRecord[]): FinancialSummary |
 
 const STANDARD: Record<FinancialRecord["accountingStandard"], string> = { ifrs: "IFRS", jgaap: "日本基準", usgaap: "米国会計基準" };
 
-const cell = (value: string | number | null) => {
-  if (value === null) return "";
+const cell = (value: string | number | null | undefined) => {
+  if (value == null) return "";
   const text = String(value);
   return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
@@ -76,7 +76,9 @@ const cell = (value: string | number | null) => {
  */
 export function financialCsv(companyName: string, records: FinancialRecord[]): string {
   const sorted = byPeriod(records);
-  const header = ["年度", "決算日", "売上の項目", "売上（円）", "利益の項目", "利益（円）", "純利益の項目", "純利益（円）", "総資産（円）", "純資産（円）", "従業員数（人）", "会計基準", "連結・個別"];
+  const header = ["年度", "決算日", "売上の項目", "売上（円）", "利益の項目", "利益（円）", "純利益の項目", "純利益（円）", "総資産（円）", "純資産（円）", "従業員数（人）", "会計基準", "連結・個別",
+    // JCE-322: appended, so the columns above keep their positions. Blank where the key is absent.
+    "営業キャッシュ・フロー（円）", "投資キャッシュ・フロー（円）", "財務キャッシュ・フロー（円）", "現金及び現金同等物の期末残高（円）", "1株当たり配当額（円・提出会社）"];
   const rows = sorted.map((r) => [
     r.fiscalYear,
     r.periodEnd,
@@ -91,6 +93,11 @@ export function financialCsv(companyName: string, records: FinancialRecord[]): s
     r.employees,
     STANDARD[r.accountingStandard],
     consolidationLabel(r),
+    r.operatingCashFlow,
+    r.investingCashFlow,
+    r.financingCashFlow,
+    r.cashAndEquivalentsEnd,
+    r.dividendPerShare,
   ]);
   const lines = [
     [`${companyName} 主要な経営指標等の推移（有価証券報告書に印字された数値・日本企業百科事典）`],
