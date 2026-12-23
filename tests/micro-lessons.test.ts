@@ -4,7 +4,7 @@ import type { QuizQuestion, UpdatesData } from "../src/lib/engagement-data";
 import { weekEnd, weekStart } from "../src/lib/jst-dates";
 import { buildLessonQuestions, type LessonQuestion } from "../src/lib/lesson-questions";
 import { LESSON_GUIDES } from "../src/lib/lesson-guide";
-import { buildMicroCourse, MICRO_LESSON_IDS } from "../src/lib/micro-lessons";
+import { buildMicroCourse, MICRO_LESSON_IDS, SECTOR_TRACK_CATALOG } from "../src/lib/micro-lessons";
 import { STRUCTURE_QUESTIONS } from "../src/lib/structure-questions";
 import { dueReviewIds, scheduleReview } from "../src/lib/review-queue";
 import type { Company, FinancialRecord, IndustryId, InterimRecord } from "../src/types/company";
@@ -849,6 +849,12 @@ describe("buildMicroCourse — the JCE-091 learn block", () => {
       expect(lesson.stumble, lesson.id).toBeTruthy();
       expect(lesson.guide?.length, lesson.id).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("gives all 10 sector-track lessons the expanded body: four paragraphs or more (JCE-323)", () => {
+    const trackLessons = SECTOR_TRACK_CATALOG.flatMap((track) => track.lessons);
+    expect(trackLessons).toHaveLength(10);
+    for (const lesson of trackLessons) expect(lesson.body.length, lesson.id).toBeGreaterThanOrEqual(4);
   });
 
   it("sizes the minutes to the enlarged lesson, not to the old four steps", () => {
