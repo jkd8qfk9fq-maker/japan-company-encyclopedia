@@ -55,7 +55,12 @@ describe("wrangler.jsonc", () => {
 });
 
 describe("npm run build:static", () => {
-  it("is the script the Cloudflare build runs", () => expect(JSON.parse(read("package.json")).scripts["build:static"]).toBe("node scripts/build-static.mjs"));
+  // JCE-320: expand the base64 logo shards into public/companies/ first, so the
+  // copy build-static.mjs makes carries the logo files.
+  it("is the script the Cloudflare build runs", () =>
+    expect(JSON.parse(read("package.json")).scripts["build:static"]).toBe(
+      "node scripts/expand-company-logos.mjs && node scripts/build-static.mjs",
+    ));
 
   it("builds a COPY of the project: it removes only its own temp folder and ./out", () => {
     // join(work, ".next") is inside the temp folder: the build cache goes before the export moves,
