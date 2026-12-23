@@ -6,6 +6,9 @@ import { L } from "@/components/i18n/label";
 const W = 560;
 const H = 260;
 const PLOT = { left: 12, right: 548, top: 28, bottom: 222 };
+// The narrowest slot a value label such as "450,953" fits at fontSize 13. Up to ten years fit the 560 width;
+// a longer series (14期, JCE-322) widens the viewBox instead of overlapping its labels.
+const MIN_SLOT = 54;
 
 /** One unit per chart, so every label in it reads the same way: 億円 from 10億円 up, else 百万円; people as people. */
 function unitFor(values: number[], people: boolean) {
@@ -72,7 +75,9 @@ export function FinancialBars({
   const y = (v: number) =>
     PLOT.bottom - ((v - scale.domainMin) / (scale.domainMax - scale.domainMin)) * (PLOT.bottom - PLOT.top);
   const baseline = y(0);
-  const slot = (PLOT.right - PLOT.left) / records.length;
+  const width = Math.max(W, PLOT.left + records.length * MIN_SLOT + (W - PLOT.right));
+  const plotRight = width - (W - PLOT.right);
+  const slot = (plotRight - PLOT.left) / records.length;
   const barWidth = Math.min(56, slot * 0.56);
   const maxAbs = Math.max(...present.map(Math.abs));
 
@@ -94,8 +99,8 @@ export function FinancialBars({
         <L s={title} /> <span className="font-sans text-sm font-normal text-muted-foreground">（<L s={unit.name} />）</span>
       </figcaption>
 
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="mt-3 hidden h-auto w-full sm:block">
-        <line x1={PLOT.left} x2={PLOT.right} y1={baseline} y2={baseline} stroke="var(--foreground)" strokeWidth={1} />
+      <svg viewBox={`0 0 ${width} ${H}`} role="img" aria-label={label} className="mt-3 hidden h-auto w-full sm:block">
+        <line x1={PLOT.left} x2={plotRight} y1={baseline} y2={baseline} stroke="var(--foreground)" strokeWidth={1} />
         {breaks.map((b) => {
           const x = PLOT.left + slot * b.index;
           return (

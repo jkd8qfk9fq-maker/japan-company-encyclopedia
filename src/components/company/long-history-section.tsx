@@ -31,7 +31,26 @@ import { L } from "@/components/i18n/label";
  * growth rate across it is computed. Labels are each year's own printed
  * wording; where they differ across the series the annotation at the page
  * bottom lists them year by year.
+ *
+ * JCE-322: the cash-flow rows and the dividend per share of the same printed
+ * table, where registered, as further columns — each only when at least one
+ * year carries it. A year without the key is blank (—), never 0; the dividend
+ * is in yen and the filing company's own figure, so it is kept apart from the
+ * million-yen amounts and labelled with its unit. No chart: the shared bars
+ * write a negative year as −, not the ▲ of the filings.
  */
+
+type CashKey = "operatingCashFlow" | "investingCashFlow" | "financingCashFlow" | "cashAndEquivalentsEnd";
+
+const CASH_ITEMS: { key: CashKey; ja: string; en: string }[] = [
+  { key: "operatingCashFlow", ja: "営業キャッシュ・フロー", en: "Operating cash flow" },
+  { key: "investingCashFlow", ja: "投資キャッシュ・フロー", en: "Investing cash flow" },
+  { key: "financingCashFlow", ja: "財務キャッシュ・フロー", en: "Financing cash flow" },
+  { key: "cashAndEquivalentsEnd", ja: "現金及び現金同等物の期末残高", en: "Cash and equivalents at year end" },
+];
+
+/** As printed, decimals included (e.g. 56.67) — never rounded to a whole yen. */
+const formatDividend = (value: number) => value.toLocaleString("ja-JP", { maximumFractionDigits: 10 });
 
 function derived(company: Company) {
   const records = sortFinancials(company.financials);
@@ -45,6 +64,9 @@ function derived(company: Company) {
     profitLabels: labelsOf((r) => r.profitLabel),
     netIncomeLabels: labelsOf((r) => r.netIncomeLabel),
     hasProfit: records.some((r) => r.profit !== null),
+    // `!= null`: an absent key (not printed, or not checked) and a null both mean blank; 0 is a value.
+    cashItems: CASH_ITEMS.filter((item) => records.some((r) => r[item.key] != null)),
+    hasDividend: records.some((r) => r.dividendPerShare != null),
     sourceIds: [...new Set(records.flatMap((r) => r.sourceIds))],
     notes: records.filter((r) => r.note),
   };
@@ -73,6 +95,8 @@ export function longHistoryAnnotations(company: Company): ReactNode[] {
     <span key="long-history-basis">
       <span data-l="ja">
         長期推移（{d.records[0]!.fiscalYear}〜{d.records.at(-1)!.fiscalYear}・{d.records.length}期）は、各期の有価証券報告書「主要な経営指標等の推移」に印字された数値をそのまま並べたものです。直近5期より前の期は、それ以前の有価証券報告書から登録しています。会計基準・連結／個別・売上の集計範囲が変わる期には区切りと注記を示し、区切りをまたぐ差や伸びは計算していません。空欄（—）は、その期の報告書に比較できる数値が印字されていない項目です。
+        {(d.cashItems.length > 0 || d.hasDividend) &&
+          "キャッシュ・フロー・現金及び現金同等物の期末残高・1株当たり配当額（提出会社、円）も同じ表の印字値で、その空欄には印字を照合できず登録していない期も含みます。"}
       </span>
       <span data-l="en">
         The long history ({d.records[0]!.fiscalYear}–{d.records.at(-1)!.fiscalYear}, {d.records.length} fiscal
@@ -81,6 +105,8 @@ export function longHistoryAnnotations(company: Company): ReactNode[] {
         consolidated/non-consolidated perimeter or the revenue scope changes, a divider and a note mark the year,
         and no difference or growth across the divider is computed. A blank (—) is an item the report of that year
         does not print in a comparable form.
+        {(d.cashItems.length > 0 || d.hasDividend) &&
+          " Cash flows, cash and equivalents at year end and dividend per share (filing company, yen) are printed values of the same table; their blanks also include years whose printed figure could not be checked and is not registered."}
       </span>
     </span>,
     ...[...d.changes.entries()].flatMap(([periodEnd, notes]) =>
@@ -237,6 +263,20 @@ export function LongHistorySection({ company }: { company: Company }) {
               value: formatOku(r.netIncome),
               strong: i === records.length - 1,
             },
+            ...d.cashItems.map((item) => ({
+              label: <T m={{ ja: item.ja, en: item.en }} />,
+              value: formatOku(r[item.key] ?? null),
+              strong: i === records.length - 1,
+            })),
+            ...(d.hasDividend
+              ? [
+                  {
+                    label: <T m={{ ja: "1株当たり配当額（提出会社・円）", en: "Dividend per share (filing company, yen)" }} />,
+                    value: r.dividendPerShare == null ? "—" : formatDividend(r.dividendPerShare),
+                    strong: i === records.length - 1,
+                  },
+                ]
+              : []),
           ],
         }))}
       />
@@ -251,7 +291,10 @@ export function LongHistorySection({ company }: { company: Company }) {
 
       {/* Desktop / print: the full table, divided where the basis changes. */}
       <div className="mt-4 hidden overflow-x-auto md:block print:block">
-        <table className="figures w-full min-w-[40rem] border-collapse text-sm">
+        <table
+          className="figures w-full border-collapse text-sm"
+          style={{ minWidth: `${40 + 7 * (d.cashItems.length + (d.hasDividend ? 1 : 0))}rem` }}
+        >
           <caption className="pb-2 text-left text-xs text-muted-foreground">
             <span data-l="ja">
               長期推移（{records.length}期・印字値）。単位：百万円。項目名は各期の報告書の表記です。
@@ -277,6 +320,16 @@ export function LongHistorySection({ company }: { company: Company }) {
               <th scope="col" className="py-2 pr-4 text-right font-semibold">
                 <T m={{ ja: "純利益", en: "Net income" }} />
               </th>
+              {d.cashItems.map((item) => (
+                <th key={item.key} scope="col" className="py-2 pr-4 text-right font-semibold">
+                  <T m={{ ja: item.ja, en: item.en }} />
+                </th>
+              ))}
+              {d.hasDividend && (
+                <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                  <T m={{ ja: "1株当たり配当額（円・提出会社）", en: "Dividend per share (yen, filing company)" }} />
+                </th>
+              )}
               <th scope="col" className="py-2 font-semibold">
                 <T m={{ ja: "会計基準・連結／個別", en: "Standard / perimeter" }} />
               </th>
@@ -309,13 +362,26 @@ export function LongHistorySection({ company }: { company: Company }) {
                     {r.netIncome === null ? "—" : formatMillionYen(r.netIncome)}
                     <span className="block text-[0.6875rem] font-normal text-muted-foreground">{r.netIncomeLabel}</span>
                   </td>
+                  {d.cashItems.map((item) => {
+                    const v = r[item.key];
+                    return (
+                      <td key={item.key} className="py-2.5 pr-4 text-right">
+                        {v == null ? "—" : formatMillionYen(v)}
+                      </td>
+                    );
+                  })}
+                  {d.hasDividend && (
+                    <td className="py-2.5 pr-4 text-right">
+                      {r.dividendPerShare == null ? "—" : formatDividend(r.dividendPerShare)}
+                    </td>
+                  )}
                   <td className="py-2.5 text-xs">{basisLine(r)}</td>
                 </tr>,
               ];
               if (changeNotes) {
                 rows.push(
                   <tr key={`${r.periodEnd}-change`} className="border-b border-border">
-                    <td colSpan={d.hasProfit ? 5 : 4} className="py-1.5 text-xs leading-5 text-muted-foreground">
+                    <td colSpan={(d.hasProfit ? 5 : 4) + d.cashItems.length + (d.hasDividend ? 1 : 0)} className="py-1.5 text-xs leading-5 text-muted-foreground">
                       {changeNotes.join("")}
                     </td>
                   </tr>,

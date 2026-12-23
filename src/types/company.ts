@@ -356,6 +356,20 @@ export type FinancialRecord = Sourced & {
    * record's `sourceIds`.
    */
   note?: string;
+  /**
+   * JCE-322: more rows of the same 主要な経営指標等の推移, as printed, cited by this record's `sourceIds`.
+   * Cash flows and 現金及び現金同等物の期末残高 in whole yen; the 提出会社's 1株当たり配当額 in yen, decimals as
+   * printed (the same row `shareFacts` carries for the latest year, JCE-066). Absent when the filing prints
+   * none or the row was not confirmed by an overlapping filing; on a period registered before JCE-322, also when the
+   * filing that period already cites was not read (the value is that filing's, so `sourceIds` is unchanged).
+   * Never computed. Not displayed yet.
+   * EPS・BPS・配当性向 are deliberately not here: invariant 4 (review P3-7) keeps them out of company data.
+   */
+  operatingCashFlow?: number | null;
+  investingCashFlow?: number | null;
+  financingCashFlow?: number | null;
+  cashAndEquivalentsEnd?: number | null;
+  dividendPerShare?: number | null;
 };
 
 /**

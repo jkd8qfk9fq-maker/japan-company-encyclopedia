@@ -150,6 +150,14 @@ export const companySchema = z.strictObject({
       revenueBasis: text.optional(),
       netIncomeBasis: text.optional(),
       note: text.optional(),
+      // JCE-322: further rows of the same 主要な経営指標等の推移, as printed. Absent when the filing prints none
+      // or the row could not be checked against a second filing (on a period registered before JCE-322, also when
+      // the filing that period cites was not read). Shown in the long history's table and CSV, blank where absent.
+      operatingCashFlow: z.number().int().nullable().optional(),
+      investingCashFlow: z.number().int().nullable().optional(),
+      financingCashFlow: z.number().int().nullable().optional(),
+      cashAndEquivalentsEnd: z.number().int().nullable().optional(),
+      dividendPerShare: z.number().nonnegative().nullable().optional(),
       ...sourced,
     }),
   ),

@@ -87,7 +87,7 @@ export function StackedRows({
                 <div key={i} className="min-w-0">
                   <dt className="text-[0.6875rem] leading-tight text-muted-foreground">{cell.label}</dt>
                   <dd
-                    className={`mt-0.5 text-[0.8125rem] leading-snug break-words ${cell.strong ? "font-bold" : ""} ${layout === "triple" && i === row.cells.length - 1 ? "text-right" : ""}`}
+                    className={`mt-0.5 text-[0.8125rem] leading-snug break-words ${cell.strong ? "font-bold" : ""} ${layout === "triple" && i % 3 === 2 ? "text-right" : ""}`}
                   >
                     {cell.value}
                   </dd>
