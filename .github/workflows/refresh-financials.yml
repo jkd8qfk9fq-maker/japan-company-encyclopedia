@@ -65,6 +65,11 @@ on:
         required: false
         type: boolean
         default: false
+      backfill_statements:
+        description: "Instead of detection: add the full statements (JCE-353) to entries that hold none, from the filing each entry already cites, and open a pull request into the branch this runs on"
+        required: false
+        type: boolean
+        default: false
       probe:
         description: "Instead of detection: print the XBRL rows of these companies' filings that the value chain reads (comma-separated ids; writes nothing)"
         required: false
@@ -86,7 +91,7 @@ concurrency:
 jobs:
   detect:
     # A backfill or a probe is a separate, hand-started run; it does not also detect.
-    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3)
+    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3 && !inputs.backfill_statements)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -360,7 +365,7 @@ jobs:
   # second detector; it fills a field entries registered before 2026-11-09 lack. Same rules as propose: a new branch,
   # the integrity suite and the type check, nothing outside src/data, a pull request a person merges.
   backfill:
-    if: github.event_name == 'workflow_dispatch' && (inputs.backfill_workforce != '' || inputs.probe != '' || inputs.backfill_cashflow_extras || inputs.backfill_segment_profit || inputs.backfill_q3)
+    if: github.event_name == 'workflow_dispatch' && (inputs.backfill_workforce != '' || inputs.probe != '' || inputs.backfill_cashflow_extras || inputs.backfill_segment_profit || inputs.backfill_q3 || inputs.backfill_statements)
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -375,6 +380,7 @@ jobs:
       CFX: ${{ inputs.backfill_cashflow_extras && '1' || '' }}
       SEGP: ${{ inputs.backfill_segment_profit && '1' || '' }}
       Q3: ${{ inputs.backfill_q3 && '1' || '' }}
+      STMT: ${{ inputs.backfill_statements && '1' || '' }}
       LIMIT: ${{ inputs.limit || '150' }}
       BASE: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -439,8 +445,32 @@ jobs:
           mkdir -p out
           node scripts/pipeline/backfill-q3.mjs --tier all --write --summary out/summary.md
 
+      # JCE-353: the filing each entry already cites — not a new filing, so not a detector. A year is kept only when it
+      # passes the gates of statement-details.mjs; every company that gets nothing is listed with its reason.
+      - name: Add the full statements
+        if: env.STMT != ''
+        run: |
+          mkdir -p out
+          node scripts/research/statement-details.mjs --write --bulk --missing --fetch > out/statements.log
+          {
+            echo "## 財務諸表のない会社への追加（JCE-353）"
+            echo
+            grep -a '^BULK-RESULT' out/statements.log | awk '{print $3}' | sort | uniq -c | sort -rn | awk '{print "- " $2 ": " $1 "社"}'
+            echo
+            echo "written だけが追加した会社。ほかは変更していない。会社ごとの理由はこの実行の成果物 statement-gaps-log にある。"
+          } > out/summary.md
+          # Read-only: which elements these filings carry, so the next field is planned on counts, not guesses.
+          node --max-old-space-size=8192 scripts/research/element-census.mjs --out out/census.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && env.STMT != ''
+        with:
+          name: statement-gaps-log
+          path: out
+          retention-days: 30
+
       - name: Check the result
-        if: env.TIER != '' || env.CFX != '' || env.SEGP != '' || env.Q3 != ''
+        if: env.TIER != '' || env.CFX != '' || env.SEGP != '' || env.Q3 != '' || env.STMT != ''
         run: |
           npx next typegen
           npx tsc --noEmit -p .
@@ -453,12 +483,21 @@ jobs:
           fi
 
       - name: Open a pull request
-        if: env.TIER != '' || env.CFX != '' || env.SEGP != '' || env.Q3 != ''
+        if: env.TIER != '' || env.CFX != '' || env.SEGP != '' || env.Q3 != '' || env.STMT != ''
         run: |
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
           if [ -z "$(git status --porcelain src/data)" ]; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$STMT" ]; then
+            branch="auto/statement-gaps-$(date -u +%Y-%m-%d)-${{ github.run_id }}"
+            git switch -c "$branch"
+            git add src/data/companies
+            git commit -m "財務諸表のない会社に、有報の損益計算書・貸借対照表・CFを追加（JCE-353）" -m "Read by statement-details.mjs --bulk --missing from the filing each entry already cites; a year is kept only when it passes that script's gates."
+            git push origin "HEAD:refs/heads/${branch}"
+            gh pr create --base "$BASE" --head "$branch" --title "財務諸表のない会社に、有報の損益計算書・貸借対照表・CFを追加" --body-file out/summary.md
+            exit 0
+          fi
           if [ -n "$Q3" ]; then
             branch="auto/q3-facts-$(date -u +%Y-%m-%d)-${{ github.run_id }}"
             git switch -c "$branch"
