@@ -698,6 +698,13 @@ export const shareholdersSchema = z.strictObject({
             }),
           )
           .nullable(),
+        previous: z
+          .strictObject({
+            docId: z.string().regex(/^S100[0-9A-Z]{4}$/, "EDINET書類管理番号ではない"),
+            periodEnd: isoDate,
+            rows: z.array(z.strictObject({ name: printedText, percent: z.string().regex(/^\d+(\.\d+)?$/) })).min(1),
+          })
+          .optional(),
       })
       .refine((f) => f.majorShareholders || f.ownership || f.affiliates, "何も抽出していない会社は登録しない"),
   ),

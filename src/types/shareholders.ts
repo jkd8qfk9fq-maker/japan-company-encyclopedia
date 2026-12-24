@@ -85,6 +85,8 @@ export interface CompanyShareholders {
   ownership: { instant: ShareholderInstant; shareClass: string; rows: OwnershipRow[] }[] | null;
   /** Only for companies whose same-filing inline XBRL was available; absent is not "no affiliates". */
   affiliates: Affiliate[] | null;
+  /** What the filing of the year before prints about the major shareholders (JCE-375); absent when it was not read. */
+  previous?: { docId: string; periodEnd: string; rows: { name: string; percent: string }[] };
 }
 
 export interface ShareholdersData {

@@ -41,8 +41,14 @@ function relationOf(affiliate: Affiliate) {
   return affiliate.relationLabel ?? NO_RELATION;
 }
 
+/** The same holder is spaced and width-ed differently from year to year; nothing looser, so two holders never merge. */
+const nameKey = (name: string) => name.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+
 export function ShareholdersSection({ data }: { data: CompanyShareholders }) {
-  const { source, majorShareholders, ownership, affiliates } = data;
+  const { source, majorShareholders, ownership, affiliates, previous } = data;
+  const before = new Map(previous?.rows.map((r) => [nameKey(r.name), r]));
+  const listed = new Set(majorShareholders?.rows.map((r) => nameKey(r.name)));
+  const gone = previous?.rows.filter((r) => !listed.has(nameKey(r.name))) ?? [];
   const top = majorShareholders?.rows.slice(0, 3) ?? [];
   // Rows counted per printed 区分, in the order the filing first prints each one.
   const relationCounts = new Map<string, number>();
@@ -111,6 +117,7 @@ export function ShareholdersSection({ data }: { data: CompanyShareholders }) {
                     <th scope="col" className="py-2 pr-2 text-left font-normal"><T m={{ ja: "氏名又は名称", en: "Name" }} /></th>
                     <th scope="col" className="py-2 pr-2 text-right font-normal"><T m={{ ja: "所有株式数（株）", en: "Shares held" }} /></th>
                     <th scope="col" className="py-2 text-right font-normal"><T m={{ ja: "所有割合", en: "Ownership" }} /></th>
+                    {previous && <th scope="col" className="py-2 pl-2 text-right font-normal"><T m={{ ja: "前年", en: "Year before" }} /></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -119,6 +126,7 @@ export function ShareholdersSection({ data }: { data: CompanyShareholders }) {
                       <td className="py-2 pr-2 break-words">{row.name}</td>
                       <td className="py-2 pr-2 text-right tabular-nums">{digits(row.shares)}</td>
                       <td className="py-2 text-right tabular-nums">{row.ratio.percent}%</td>
+                      {previous && <td className="py-2 pl-2 text-right tabular-nums text-muted-foreground">{before.has(nameKey(row.name)) ? `${before.get(nameKey(row.name))!.percent}%` : <T m={{ ja: "一覧になし", en: "Not listed" }} />}</td>}
                     </tr>
                   ))}
                   {majorShareholders.total && (
@@ -126,10 +134,20 @@ export function ShareholdersSection({ data }: { data: CompanyShareholders }) {
                       <td className="py-2 pr-2"><T m={{ ja: "計", en: "Total" }} /></td>
                       <td className="py-2 pr-2 text-right tabular-nums">{digits(majorShareholders.total.shares)}</td>
                       <td className="py-2 text-right tabular-nums">{majorShareholders.total.ratio.percent}%</td>
+                      {previous && <td />}
                     </tr>
                   )}
                 </tbody>
               </table>
+              {previous && gone.length > 0 && (
+                <p className="mt-3 text-sm leading-6"><T m={{ ja: "前年の一覧にだけある株主：", en: "Listed only in the year before: " }} />{gone.map((r, i) => <Fragment key={i}>{i > 0 && <T m={{ ja: "、", en: ", " }} />}{r.name}<span className="tabular-nums text-muted-foreground">（{r.percent}%）</span></Fragment>)}</p>
+              )}
+              {previous && (
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  <span data-l="ja">「前年」は、{formatDateJa(previous.periodEnd)}期末の有価証券報告書（{previous.docId}）に印字された所有割合です。有報の一覧は上位のおよそ10名だけなので、「一覧になし」は株を持っていなかったという意味ではありません。名義や表記が変わった株主は、別の株主として並びます。</span>
+                  <span data-l="en">{`“Year before” is the ratio printed in the report for the year ended ${previous.periodEnd} (${previous.docId}). Reports list only about the top ten holders, so “Not listed” does not mean the holder had no shares. A holder whose name is written differently appears as a different one.`}</span>
+                </p>
+              )}
               <p className="mt-2 text-xs leading-5 text-muted-foreground"><T m={{ ja: "所有割合は、発行済株式（自己株式を除く）の総数に対する割合として有報に印字された値です。", en: "Ownership is the filing's printed share of issued shares excluding treasury shares." }} /></p>
             </div>
           )}

@@ -2,11 +2,12 @@
 /**
  * The searchable text of the newest 有価証券報告書 (JCE-372), from the filing dump (JCE-365):
  *
- *   node scripts/filing-text/build.mjs --dump <dir> --out <dir>
+ *   node scripts/filing-text/build.mjs --dump <dir> --out <dir> [--previous <dir>]
  *
  *   <out>/filing-text/meta.json        companies in order, with their filing and where each section's paragraphs start
  *   <out>/filing-text/text/<id>.json   one company's paragraphs, as printed
  *   <out>/filing-text/index/<n>.bin    character pairs → paragraphs (src/lib/filing-text-format.ts)
+ *   <out>/filing-text/changes/<id>.json  with --previous, the dump of the year before: what was written differently (JCE-376)
  *
  * Its own Worker serves it (wrangler.jsonc beside this file): the site's slices are near their file limit, and this
  * changes once a year per company, not with every deploy. Tables are not indexed: a cell without its row and column
@@ -16,6 +17,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadCoverageInput } from "../pipeline/coverage-audit.mjs";
 import { readDump } from "../pipeline/filing-tables.mjs";
+import { compareParagraphs } from "./changes.mjs";
 import { BUCKETS, bucketOf, encodeBucket, encodeList, fold, pairs } from "../../src/lib/filing-text-format.ts";
 
 export const SECTIONS = {
@@ -86,6 +88,24 @@ if (process.argv[1]?.endsWith("filing-text/build.mjs")) {
   mkdirSync(join(out, "index"));
   writeFileSync(join(out, "meta.json"), JSON.stringify(meta));
   for (const [id, sections] of texts) writeFileSync(join(out, "text", `${id}.json`), JSON.stringify(sections));
+  if (process.argv.includes("--previous")) {
+    mkdirSync(join(out, "changes"));
+    const byId = new Map(meta.companies.map((c) => [c.id, c]));
+    let compared = 0;
+    for (const line of readDump(arg("--previous"))) {
+      const company = byId.get(line.id);
+      if (!company || !line.docId || Object.keys(line.sections).length === 0) continue;
+      // A section one of the two filings does not have is left out: everything in it would look new, or gone.
+      const sections = Object.fromEntries(Object.entries(SECTIONS).flatMap(([key, element]) => {
+        const before = paragraphs(line.sections[element] ?? []);
+        const after = texts.get(line.id)[key];
+        return before.length > 0 && after.length > 0 ? [[key, compareParagraphs(before, after)]] : [];
+      }));
+      writeFileSync(join(out, "changes", `${line.id}.json`), JSON.stringify({ before: { pdf: line.docId, periodEnd: line.periodEnd }, after: { pdf: company.pdf, periodEnd: company.periodEnd }, sections }));
+      compared++;
+    }
+    console.log(`前年と比べた会社 ${compared}社`);
+  }
   /** @type {[string, Uint8Array][][]} */
   const buckets = Array.from({ length: BUCKETS }, () => []);
   for (const [pair, list] of lists) buckets[bucketOf(pair)].push([pair, encodeList(list)]);
