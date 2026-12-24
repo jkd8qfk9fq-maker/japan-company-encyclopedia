@@ -47,7 +47,10 @@ export async function buildSearchIndex(): Promise<SearchEntry[]> {
         [
           c.name,
           c.officialName,
+          // A reader may know the company by the name it had: 「マルハニチロ」 finds Umios.
+          c.officialNameNote,
           c.nameEn,
+          c.nameEnNote,
           c.shortNameEn,
           c.code,
           ...c.industries.map((r) => INDUSTRY_LABELS[r.industryId]?.name ?? ""),

@@ -23,6 +23,7 @@ import { cacheDir } from "./edinet.mjs";
 import { noteCandidates } from "./note-candidates.mjs";
 import { regionalRevenueBlock } from "../pipeline/segment-revenue.mjs";
 import { financialRows } from "./financial-rows.mjs";
+import { coverNameFields } from "../pipeline/official-name.mjs";
 
 const ids = process.argv.slice(2);
 if (ids.length === 0) {
@@ -93,8 +94,9 @@ for (const id of ids) {
     // EDINET serves the cover page with HTML entities intact, so 秋川牧園's English
     // name arrives as "AKIKAWA FOODS &amp; FARMS CO., LTD." — which would be shown
     // to a reader exactly like that. These are names, not markup.
-    officialName: decodeEntities(cover["会社名、表紙"]),
-    nameEn: decodeEntities(cover["英訳名、表紙"]),
+    // What the cover prints after the name in the same cell goes to its own field (JCE-350).
+    nameEn: null,
+    ...coverNameFields(decodeEntities(cover["会社名、表紙"]), decodeEntities(cover["英訳名、表紙"])),
     _上場金融商品取引所名: cover["上場金融商品取引所名又は登録認可金融商品取引業協会名"] ?? null,
     _決算期: pack.filing.resolvedPeriodEnd,
     _有報: `${pack.filing.docDescription} (docID ${pack.filing.docID})`,

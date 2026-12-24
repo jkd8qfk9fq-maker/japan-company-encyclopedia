@@ -94,7 +94,10 @@ export const companySchema = z.strictObject({
   corporateNumber: z.string().regex(/^[0-9]{13}$/, "法人番号は13桁の数字です").optional(),
   name: text,
   officialName: text,
+  // JCE-350: what the cover prints after the name in the same cell (「（旧会社名　…）」), verbatim — never part of the name.
+  officialNameNote: text.optional(),
   nameEn: text.optional(),
+  nameEnNote: text.optional(),
   shortNameEn: text.optional(),
   // Nullable and possibly empty only for a figures-only entry; checkCompany is
   // what ties these three to that status, because the shape alone cannot say

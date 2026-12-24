@@ -14,7 +14,7 @@ export function loadRegistry(root = process.cwd()) {
   if (!existsSync(dir)) return out;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
     const e = JSON.parse(readFileSync(join(dir, f), "utf8"));
-    out.set(e.id, { id: e.id, code: e.code, name: e.name, officialName: e.officialName, tier: e.status?.state ?? "published" });
+    out.set(e.id, { id: e.id, code: e.code, name: e.name, officialName: e.officialName, officialNameNote: e.officialNameNote, tier: e.status?.state ?? "published" });
   }
   return out;
 }
