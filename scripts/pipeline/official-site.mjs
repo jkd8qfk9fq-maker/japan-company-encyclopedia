@@ -250,6 +250,9 @@ const ENTITIES = {
   Phi: "Φ",
   Eacute: "É",
   eacute: "é",
+  yen: "¥",
+  rarr: "→",
+  larr: "←",
 };
 
 export function decodeEntities(text) {
@@ -805,7 +808,7 @@ const BUSINESS_DETAIL_EXCLUDE = new Set([
 const BUSINESS_INDEX_LABEL =
   /事業(紹介|内容|案内|・サービス|とサービス|領域)?$|サービス(紹介|一覧)?$|製品(情報|紹介|一覧)?$|商品(情報|紹介|一覧)?$|ブランド(紹介|一覧)?$|business|services?|products?|brands?/i;
 const BUSINESS_BOILER =
-  /cookie|プライバシー|個人情報|利用規約|サイトマップ|お問い合わせ|採用情報|copyright|all rights reserved|javascript|ブラウザ|推奨環境|ニュースリリース|プレスリリース|最新ニュース|お知らせ一覧|press releases?|news releases?|ページの先頭|トップへ戻る/i;
+  /cookie|クッキー|プライバシー|個人情報|利用規約|サイトマップ|お問い合わせ|採用情報|copyright|all rights reserved|javascript|ブラウザ|推奨環境|ニュースリリース|プレスリリース|最新ニュース|お知らせ一覧|press releases?|news releases?|ページの先頭|トップへ戻る/i;
 /** Headings that name the site furniture, not a business; dropped from tiles and cards. */
 const BUSINESS_GENERIC_HEADINGS = new Set([
   ...GENERIC_TITLES,
@@ -844,8 +847,10 @@ export function businessPageTitle(rawTitle) {
  * News, notices and blog posts (JCE-361): dated announcements, not what the company does — some sites file them under a
  * product path (/news-cat/product-info/). "newspaper" and "information-service" are businesses and stay.
  */
-const DATED_SEGMENT = /^(news(?!paper)\S*|topics|blogs?|releases?|press[-_]?releases?)$/;
-const DATED_TITLE = /^(ニュース|ニュースリリース|プレスリリース|トピックス|お知らせ|新着情報)$|休業|時間変更のお知らせ/;
+const DATED_SEGMENT = /^(news(?!paper)\S*|topics|blogs?|releases?|press[-_]?releases?|404)$/;
+/** A line of a news list, or a contact line with an address: neither says what the business is. */
+export const isNoticeText = (text) => /^20\d\d\s?[年./-]\s?\d{1,2}\s?[月./-]\s?\d{1,2}|^令和.{1,3}年\d{1,2}月\d{1,2}日|20\d\d[年./-]\d{1,2}[月./-]\d{1,2}日?\s*(お知らせ|IRニュース|ニュース|トピックス|プレス)|[\w.+-]+@[\w-]+\.[\w.]+/.test(text);
+const DATED_TITLE = /^(ニュース|ニュースリリース|プレスリリース|トピックス|お知らせ|新着情報)$|休業|時間変更のお知らせ|ページが(見つか|存在)|not found/i;
 export function isDatedPage(page) {
   return pathSegments(page.url).some((seg) => DATED_SEGMENT.test(seg)) || DATED_TITLE.test(businessPageTitle(page.title));
 }
@@ -902,6 +907,7 @@ export function extractBusinessBody(html) {
     const text = cleanText(match[1]);
     if (text.length < 40 || text.length > 2000) continue;
     if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
+    if (isNoticeText(text)) continue;
     if (/詳しくはこちら|詳細はこちら|一覧はこちら|こちらをご覧ください。?$/.test(text)) continue;
     const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
     if (japanese / text.length < 0.3) continue;
@@ -1041,7 +1047,7 @@ export function normalizeBusinessDetail(pages) {
     for (const raw of page.paragraphs ?? []) {
       if (paragraphs.length >= BUSINESS_DETAIL_LIMITS.paragraphs) break;
       const text = String(raw).trim();
-      if (text.length < 40 || MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
+      if (text.length < 40 || MOJIBAKE.test(text) || BUSINESS_BOILER.test(text) || isNoticeText(text)) continue;
       if (seenParagraphs.some((p) => p.includes(text) || text.includes(p))) continue;
       const cut =
         text.length > BUSINESS_DETAIL_LIMITS.paragraphChars
