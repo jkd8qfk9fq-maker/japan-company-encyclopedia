@@ -159,6 +159,17 @@ export type ResearchAndDevelopment = Sourced & {
  * One year's revenue by region, as 【関連情報】（地域ごとの情報） prints it, in yen (JCE-038).
  * `domestic` marks the 日本 row; the overseas share is every other row over the total, computed on the page.
  */
+/**
+ * Why a filing prints no regional revenue, in its own terms (JCE-351): sales at home are over 90% / nearly all of the
+ * total, there are none abroad, or the figures are in another note. An entry with neither this nor `regionalRevenue`
+ * is a gap of this site, not of the filing.
+ */
+export type RegionalRevenueAbsence = Sourced & {
+  fiscalYear: string;
+  periodEnd: string;
+  reason: "mostly-home" | "home-only" | "other-note";
+};
+
 export type RegionalRevenue = Sourced & {
   fiscalYear: string;
   periodEnd: string;
@@ -631,7 +642,10 @@ export type Company = {
   name: string;
   /** 商号 as registered, e.g. "トヨタ自動車株式会社". */
   officialName: string;
+  /** What the cover prints after the name in the same cell, verbatim (JCE-350). */
+  officialNameNote?: string;
   nameEn?: string;
+  nameEnNote?: string;
   /** The large Latin wordmark in the hero, e.g. "TOYOTA". */
   shortNameEn?: string;
   /**
@@ -659,6 +673,7 @@ export type Company = {
   quarterlyEarnings?: QuarterlyRecord[];
   segmentRevenue?: SegmentRevenue;
   regionalRevenue?: RegionalRevenue;
+  regionalRevenueAbsence?: RegionalRevenueAbsence;
   researchAndDevelopment?: ResearchAndDevelopment;
   workforce?: Workforce;
   shareFacts?: ShareFacts;

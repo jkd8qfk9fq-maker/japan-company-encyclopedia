@@ -3,6 +3,7 @@ import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
 import { hasCompanyLogo} from "@/lib/company-logos";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
+import { formerName} from "@/lib/company-name";
 import { INDUSTRY_LABELS} from "@/lib/industry-labels";
 import { median} from "@/lib/industry-figures";
 import { RELATIONSHIP_LABEL} from "@/components/company/related-companies";
@@ -30,6 +31,8 @@ shortNameEn: string | null;
 */
 hasLogo: boolean;
 officialName: string;
+/** The former name the cover prints after the name (JCE-350); null when it prints none, or something else. */
+formerName: { ja: string; en: string } | null;
 code: string;
 listingsLabel: string;
 listingsLabelEn: string;
@@ -554,6 +557,7 @@ nameEn: company.nameEn?? null,
 shortNameEn: company.shortNameEn?? null,
 hasLogo: hasCompanyLogo(company.id),
 officialName: company.officialName,
+formerName: formerName(company),
 code: company.code,
 listingsLabel: company.listings
 .map((l) => `${EXCHANGE_NAME[l.exchange]}${l.market?? ""}`)

@@ -49,6 +49,7 @@ export function screeningRow(company: Company, prefecture: string | null): Scree
     growth5y: growth === null ? null : Math.round(growth * 100) / 100,
     netMargin: metrics?.netProfitMargin?.percent ?? null,
     overseas: metrics?.overseasSalesRatio?.percent ?? null,
+    ...(company.regionalRevenueAbsence ? { overseasAbsence: company.regionalRevenueAbsence.reason } : {}),
     employees: latest?.employees ?? null,
     topLine: latest && NOT_SALES.test(latest.revenueLabel) ? latest.revenueLabel : null,
     operatingMargin: metrics?.operatingMargin?.percent ?? null,

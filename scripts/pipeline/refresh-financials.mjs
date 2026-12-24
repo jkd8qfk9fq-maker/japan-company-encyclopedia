@@ -205,11 +205,13 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   }
   const segmentRevenue = builtSegment ?? stillInTable(entry.segmentRevenue);
   const regionalRevenue = draft.regionalRevenue ?? stillInTable(entry.regionalRevenue);
+  // The reason a filing prints no table (JCE-351) holds only while there is no table, and only for its own year.
+  const regionalRevenueAbsence = regionalRevenue ? undefined : (draft.regionalRevenueAbsence ?? stillInTable(entry.regionalRevenueAbsence));
   // R&D (JCE-110) names one of the entry's own years, like the workforce and share blocks: it is kept
   // only while that year is still in the table. Carrying it over unconditionally left it pointing at a
   // year the refresh had retired, and the integrity rules failed the whole run (JCE-166).
   const researchAndDevelopment = stillInTable(entry.researchAndDevelopment);
-  return { kind: "update", financials, source, added, dropped: [], workforce, shareFacts, segmentRevenue, regionalRevenue, researchAndDevelopment };
+  return { kind: "update", financials, source, added, dropped: [], workforce, shareFacts, segmentRevenue, regionalRevenue, regionalRevenueAbsence, researchAndDevelopment };
 }
 
 /**
@@ -476,12 +478,14 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
     shareFacts: undefined,
     segmentRevenue: undefined,
     regionalRevenue: undefined,
+    regionalRevenueAbsence: undefined,
     researchAndDevelopment: undefined,
     financials: plan.financials,
     ...(plan.workforce ? { workforce: plan.workforce } : {}),
     ...(plan.shareFacts ? { shareFacts: plan.shareFacts } : {}),
     ...(plan.segmentRevenue ? { segmentRevenue: plan.segmentRevenue } : {}),
     ...(plan.regionalRevenue ? { regionalRevenue: plan.regionalRevenue } : {}),
+    ...(plan.regionalRevenueAbsence ? { regionalRevenueAbsence: plan.regionalRevenueAbsence } : {}),
     ...(plan.researchAndDevelopment ? { researchAndDevelopment: plan.researchAndDevelopment } : {}),
     sources: plan.source ? [...entry.sources, plan.source] : entry.sources,
     updatedAt: today,

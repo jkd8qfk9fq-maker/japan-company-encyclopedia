@@ -6,6 +6,7 @@
  * (with the filing's own labels), the two ratios of JCE-038, and 5期の売上高の伸び (JCE-041/043). A figure the filing
  * does not give is shown as 「データなし」, never as zero. Facts side by side only — no verdict, no "which to buy".
  */
+import type { RegionalRevenueAbsence } from "@/types/company";
 
 export type CompareRow = {
   id: string;
@@ -23,6 +24,8 @@ export type CompareRow = {
   growthFrom: string | null;
   /** Overseas share of regional revenue, percent. */
   overseas: number | null;
+  /** The filing's own reason for printing no regional revenue (JCE-351), shown instead of 「データなし」. */
+  overseasAbsence?: RegionalRevenueAbsence["reason"];
   employees: number | null;
   // 就活生モード (JCE-260): 【従業員の状況】of the 提出会社 as printed, never the group's.
   /** 平均年間給与（提出会社）, yen as printed. */

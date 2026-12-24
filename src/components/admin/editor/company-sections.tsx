@@ -23,7 +23,8 @@ export function BasicInfoSection({ draft, update }: SectionProps) {
     <div className="space-y-4">
       <div className="grid gap-3 md:grid-cols-2">
         <TextField label="企業名（表示名）" value={draft.name} onChange={(v) => update({ name: v ?? "" })} />
-        <TextField label="商号" value={draft.officialName} onChange={(v) => update({ officialName: v ?? "" })} hint="有報の表紙どおり" />
+        <TextField label="商号" value={draft.officialName} onChange={(v) => update({ officialName: v ?? "" })} hint="有報の表紙の会社名だけ" />
+        <TextField label="商号に添えた注記" value={draft.officialNameNote} onChange={(v) => update({ officialNameNote: v })} optional hint="（旧会社名 …）など。表紙どおり" />
         <TextField label="英語名" value={draft.nameEn} onChange={(v) => update({ nameEn: v })} optional />
         <TextField label="欧文ロゴ" value={draft.shortNameEn} onChange={(v) => update({ shortNameEn: v })} optional hint="他社と混同しない表記" />
         <TextField label="証券コード" value={draft.code} onChange={(v) => update({ code: v ?? "" })} mono />
