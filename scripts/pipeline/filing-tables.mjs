@@ -241,7 +241,10 @@ export function readOrders(blocks, revenue) {
 }
 
 /** As printed, with only the line breaks and padding of the page taken out. */
-const clean = (/** @type {unknown} */ s) => String(s ?? "").replace(/[\s　]+/g, " ").trim();
+const clean = (/** @type {unknown} */ s) => {
+  const t = String(s ?? "").replace(/[\s　]+/g, " ").trim();
+  return t.includes(" ") && t.split(" ").every((c) => /^\p{Script=Han}$/u.test(c)) ? t.replaceAll(" ", "") : t; // 売 上 高
+};
 const PLAN = /目標|計画/, ACTUAL = /実績/;
 /** Rows CLAUDE.md 不変条件4 keeps off this section — what needs a share price, ROE and ROA — also when the company prints them as a target. */
 const NOT_SHOWN = /PBR|\bPER\b|株価|時価総額|TSR|株主総利回り|配当利回り|EV\/EBITDA|ROE|ROA|(自己|株主)資本(当期)?(純)?利益率|持分.*利益率|総資産.*利益率/i;

@@ -238,19 +238,20 @@ export function PlansSection({ tables }: { tables: CompanyFilingTables }) {
   const table = ({ lead, rows: [head, ...rows], omitted }: NonNullable<Own["plans"]>[number], key: number) => (
     <div key={key} className="mt-6 first:mt-0">
       {lead.map((t, i) => <p key={i} lang="ja" className="text-sm leading-6 text-muted-foreground">{t}</p>)}
+      {head.length > 3 && <p className="mt-2 text-xs text-muted-foreground sm:hidden"><T m={{ ja: "表は横に動かせます。", en: "The table scrolls sideways." }} /></p>}
       {/* As wide as the company printed it: on a phone the table scrolls, the page does not. */}
       <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="有価証券報告書の目標と実績の表">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm" style={{ minWidth: `${8 + (head.length - 1) * 6}rem` }}>
           <thead className="text-xs text-muted-foreground">
             <tr className="border-b border-border">
-              {head.map((h, i) => <th key={i} scope="col" className={`min-w-24 py-2 align-bottom font-normal ${i === 0 ? "pr-3 text-left" : "pl-3 text-right"}`}><L s={h} /></th>)}
+              {head.map((h, i) => <th key={i} scope="col" className={`py-2 align-bottom font-normal ${i === 0 ? "w-32 pr-3 text-left" : "pl-3 text-right"}`}><L s={h} /></th>)}
             </tr>
           </thead>
           <tbody>
             {rows.map((r, n) => (
               <tr key={n} className="border-b border-border/60 align-top">
                 {r.map((c, i) => i === 0
-                  ? <th key={i} scope="row" className="min-w-28 py-2 pr-3 text-left font-normal"><L s={c} /></th>
+                  ? <th key={i} scope="row" className="py-2 pr-3 text-left font-normal"><L s={c} /></th>
                   : <td key={i} className="figures py-2 pl-3 text-right"><F s={c} /></td>)}
               </tr>
             ))}
