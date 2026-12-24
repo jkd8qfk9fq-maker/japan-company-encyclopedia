@@ -1,5 +1,6 @@
 import { median } from "@/lib/industry-figures";
 import { industryPosition, PEER_WINDOW_DAYS, profitLineKind, type IndustryPosition } from "@/lib/report-metrics";
+import { remember } from "@/lib/utils/per-company";
 import type { Company, FinancialRecord, FinancialStatements, IndustryId, StatementRole } from "@/types/company";
 import type { AnalysisGroup, AnalysisPerspectiveId, AnalysisRow } from "@/lib/company-analysis";
 
@@ -51,7 +52,7 @@ export type DecompModuleDef = {
 
 /* ---------- shared preprocessing ---------- */
 
-const byPeriod = (records: FinancialRecord[]): FinancialRecord[] => [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+const byPeriod = remember((records: FinancialRecord[]): readonly FinancialRecord[] => [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)));
 const latestOf = (c: Company): FinancialRecord | undefined => byPeriod(c.financials).at(-1);
 
 function primaryIndustry(company: Company): IndustryId | null {
@@ -146,7 +147,7 @@ export function bennetA1(r0: number, p0: number, r1: number, p1: number): { reve
 
 type A1Values = ReturnType<typeof bennetA1> & { bridge: number; netIncomeChange: number };
 
-function a1Values(c: Company): A1Values | null {
+const a1Values = remember((c: Company): A1Values | null => {
   const checked = pairCheck(c, { finance: true, scope: true });
   if ("reason" in checked) return null;
   const { prev, latest } = checked.pair;
@@ -159,7 +160,7 @@ function a1Values(c: Company): A1Values | null {
     bridge: latest.netIncome - latest.profit - (prev.netIncome - prev.profit),
     netIncomeChange: latest.netIncome - prev.netIncome,
   };
-}
+});
 
 const a1: DecompModuleDef = {
   id: "a1",
@@ -218,13 +219,13 @@ const a1: DecompModuleDef = {
 
 /* ---------- A2: 業界成長への寄与度 (leave-one-out) ---------- */
 
-function a2Member(c: Company): { r0: number; r1: number } | null {
+const a2Member = remember((c: Company): { r0: number; r1: number } | null => {
   const checked = pairCheck(c, { scope: true });
   if ("reason" in checked) return null;
   const { prev, latest } = checked.pair;
   if (prev.revenue === null || latest.revenue === null || prev.revenue <= 0 || latest.revenue <= 0) return null;
   return { r0: prev.revenue, r1: latest.revenue };
-}
+});
 
 const a2: DecompModuleDef = {
   id: "a2",
@@ -333,7 +334,7 @@ type A3Values = {
   oneSided: number;
 };
 
-function a3Values(c: Company): A3Values | null {
+const a3Values = remember((c: Company): A3Values | null => {
   const seg = c.segmentRevenue;
   if (!seg?.previous) return null;
   const checked = pairCheck(c, { scope: true });
@@ -363,7 +364,7 @@ function a3Values(c: Company): A3Values | null {
   const totalChange = latest.revenue - prev.revenue;
   const adjustment = totalChange - parts.reduce((a, p) => a + p.change, 0);
   return { totalChange, base: prev.revenue, parts, adjustment, oneSided };
-}
+});
 
 const a3: DecompModuleDef = {
   id: "a3",
@@ -572,7 +573,7 @@ const sLine = (s: FinancialStatements, side: "incomeStatement" | "balanceSheet",
  * current pair), under one accounting standard, at least twelve months apart — and, where both blocks
  * name the filing they were read from, it must be the same filing, so the difference is as filed.
  */
-function stmtPairOf(c: Company): StmtPair | null {
+const stmtPairOf = remember((c: Company): StmtPair | null => {
   const stmts = c.financialStatements;
   if (!stmts || stmts.length < 2) return null;
   const sorted = [...stmts].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
@@ -587,7 +588,7 @@ function stmtPairOf(c: Company): StmtPair | null {
   if (prev.docId && latest.docId && prev.docId !== latest.docId) return null;
   if (shortGap(pr, lr)) return null;
   return { prev, latest };
-}
+});
 
 const stmtSources = (pair: StmtPair): string[] => [...new Set([...pair.prev.sourceIds, ...pair.latest.sourceIds])];
 
@@ -629,7 +630,7 @@ export function bennetAFull(
   return { revenueEffect, grossEffect, sgaEffect, residual: opChange - (revenueEffect + grossEffect + sgaEffect), opChange };
 }
 
-function aFullValues(c: Company): AFullValues | null {
+const aFullValues = remember((c: Company): AFullValues | null => {
   const pair = stmtPairOf(c);
   if (!pair) return null;
   const read = (s: FinancialStatements) => {
@@ -647,7 +648,7 @@ function aFullValues(c: Company): AFullValues | null {
   const y1 = read(pair.latest);
   if (!y0 || !y1 || y0.operatingGross !== y1.operatingGross) return null;
   return { ...bennetAFull(y0.revenue, y0.gross, y0.sga, y0.op, y1.revenue, y1.gross, y1.sga, y1.op), operatingGross: y0.operatingGross };
-}
+});
 
 const aFull: DecompModuleDef = {
   id: "a-full",
@@ -702,7 +703,7 @@ const aFull: DecompModuleDef = {
 
 type B1Values = { dE: number; ni: number; other: number; growth: number | null; ratio: number | null };
 
-function b1Values(c: Company): B1Values | null {
+const b1Values = remember((c: Company): B1Values | null => {
   const checked = pairCheck(c, {});
   if ("reason" in checked) return null;
   const { prev, latest } = checked.pair;
@@ -715,7 +716,7 @@ function b1Values(c: Company): B1Values | null {
     growth: prev.netAssets > 0 ? dE / prev.netAssets : null,
     ratio: latest.netIncome > 0 ? dE / latest.netIncome : null,
   };
-}
+});
 
 const b1: DecompModuleDef = {
   id: "b1",
@@ -818,7 +819,7 @@ type B2Values = {
  * other retained-earnings movements, the lines' own rounding) stays in the residual, labelled
  * as such — never dressed up as a named item.
  */
-function b2Values(c: Company): B2Values | null {
+const b2Values = remember((c: Company): B2Values | null => {
   const pair = stmtPairOf(c);
   if (!pair) return null;
   const na0 = sLine(pair.prev, "balanceSheet", "total-net-assets");
@@ -860,7 +861,7 @@ function b2Values(c: Company): B2Values | null {
     residual: dE - (ni + aoci + capital + treasury + (nci ?? 0)),
     netAssets: na1,
   };
-}
+});
 
 const b2: DecompModuleDef = {
   id: "b2",
@@ -910,7 +911,7 @@ const b2: DecompModuleDef = {
 
 type C1Values = { assetGrowth: number; equityContribution: number; liabilityContribution: number; equityRatioChange: number; selfFinancing: number | null };
 
-function c1Values(c: Company): C1Values | null {
+const c1Values = remember((c: Company): C1Values | null => {
   const checked = pairCheck(c, { finance: true });
   if ("reason" in checked) return null;
   const { prev, latest } = checked.pair;
@@ -926,7 +927,7 @@ function c1Values(c: Company): C1Values | null {
     equityRatioChange: latest.netAssets / latest.totalAssets - prev.netAssets / prev.totalAssets,
     selfFinancing: dA > 0 && dA / prev.totalAssets >= 0.01 ? dE / dA : null,
   };
-}
+});
 
 const c1: DecompModuleDef = {
   id: "c1",
@@ -1039,7 +1040,7 @@ function workingCapitalOf(s: FinancialStatements): number | null {
   return receivables + inventories - payables;
 }
 
-function c2Values(c: Company): C2Values | null {
+const c2Values = remember((c: Company): C2Values | null => {
   const pair = stmtPairOf(c);
   if (!pair) return null;
   const wc0 = workingCapitalOf(pair.prev);
@@ -1070,7 +1071,7 @@ function c2Values(c: Company): C2Values | null {
     workingCapitalChange: wc1 - wc0,
     gap: capex + (wc1 - wc0) - op,
   };
-}
+});
 
 const c2: DecompModuleDef = {
   id: "c2",
@@ -1228,7 +1229,7 @@ export function theilSen(logValues: number[]): { slope: number; intercept: numbe
 
 type E1Values = { trendGrowth: number; deviation: number; cagr: number };
 
-function e1Values(c: Company): E1Values | null {
+const e1Values = remember((c: Company): E1Values | null => {
   const records = byPeriod(c.financials).slice(-5);
   if (records.length < 5) return null;
   const first = records[0]!;
@@ -1246,7 +1247,7 @@ function e1Values(c: Company): E1Values | null {
     deviation: actual / predicted - 1,
     cagr: Math.pow(actual / records[0]!.revenue!, 1 / 4) - 1,
   };
-}
+});
 
 const e1: DecompModuleDef = {
   id: "e1",
@@ -1295,7 +1296,7 @@ const e1: DecompModuleDef = {
 
 type F2Values = { sd: number; range: number; label: string };
 
-function f2Values(c: Company): F2Values | null {
+const f2Values = remember((c: Company): F2Values | null => {
   const records = byPeriod(c.financials).slice(-5);
   if (records.length < 5) return null;
   const first = records[0]!;
@@ -1315,7 +1316,7 @@ function f2Values(c: Company): F2Values | null {
   }
   if (!margins || !label) return null;
   return { sd: popStd(margins), range: Math.max(...margins) - Math.min(...margins), label };
-}
+});
 
 const f2: DecompModuleDef = {
   id: "f2",
@@ -1360,14 +1361,14 @@ const f2: DecompModuleDef = {
 
 /* ---------- F3: 成長の資産効率 ---------- */
 
-function f3Value(c: Company): number | null {
+const f3Value = remember((c: Company): number | null => {
   const checked = pairCheck(c, { scope: true });
   if ("reason" in checked) return null;
   const { prev, latest } = checked.pair;
   if (prev.revenue === null || latest.revenue === null || prev.totalAssets === null || latest.totalAssets === null) return null;
   if (prev.revenue <= 0 || prev.totalAssets <= 0) return null;
   return latest.revenue / prev.revenue - 1 - (latest.totalAssets / prev.totalAssets - 1);
-}
+});
 
 const f3: DecompModuleDef = {
   id: "f3",
@@ -1408,7 +1409,7 @@ const f3: DecompModuleDef = {
 
 type D1Values = { pooled: number; sd: number; incremental: number | null };
 
-function d1Values(c: Company): D1Values | null {
+const d1Values = remember((c: Company): D1Values | null => {
   const records = byPeriod(c.financials).slice(-5);
   if (records.length < 5) return null;
   const first = records[0]!;
@@ -1419,7 +1420,7 @@ function d1Values(c: Company): D1Values | null {
   const den = records[3]!.netAssets! - first.netAssets!;
   const incremental = den > 0 && den >= 0.05 * first.netAssets! ? (records[4]!.netIncome! - records[1]!.netIncome!) / den : null;
   return { pooled, sd, incremental };
-}
+});
 
 const d1: DecompModuleDef = {
   id: "d1",
@@ -1500,7 +1501,7 @@ function d2Year(s: FinancialStatements): D2Year | null {
   return { nopat: op * (1 - clipTaxRate(taxes, preTax)), grossDebt, ic };
 }
 
-function d2Values(c: Company): D2Values | null {
+const d2Values = remember((c: Company): D2Values | null => {
   if (primaryIndustry(c) === "finance") return null;
   const pair = stmtPairOf(c);
   if (!pair) return null;
@@ -1518,7 +1519,7 @@ function d2Values(c: Company): D2Values | null {
     icChange,
     fundingRate: interest !== null && avgDebt > 0 ? interest / avgDebt : null,
   };
-}
+});
 
 const d2: DecompModuleDef = {
   id: "d2",
@@ -1602,7 +1603,7 @@ export function shapleyProduct3(oldF: [number, number, number], newF: [number, n
 
 type F1Values = { roePrev: number; roeLatest: number; effects: [number, number, number] };
 
-function f1Values(c: Company): F1Values | null {
+const f1Values = remember((c: Company): F1Values | null => {
   const records = byPeriod(c.financials).slice(-3);
   if (records.length < 3) return null;
   const [base, prev, latest] = records as [FinancialRecord, FinancialRecord, FinancialRecord];
@@ -1619,7 +1620,7 @@ function f1Values(c: Company): F1Values | null {
   const y1 = year(latest, prev);
   if (!y0 || !y1) return null;
   return { roePrev: y0.roe, roeLatest: y1.roe, effects: shapleyProduct3([y0.m, y0.t, y0.l], [y1.m, y1.t, y1.l]) };
-}
+});
 
 const f1: DecompModuleDef = {
   id: "f1",

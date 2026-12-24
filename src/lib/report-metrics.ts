@@ -2,6 +2,7 @@ import { changeBetween } from "@/lib/financial-summary";
 import { median, quantile, revenueGrowth5y } from "@/lib/industry-figures";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { STATEMENT_METRICS, type StatementMetricGroup } from "@/lib/statement-metrics";
+import { remember } from "@/lib/utils/per-company";
 import type { Company, FinancialRecord, IndustryId } from "@/types/company";
 
 /**
@@ -83,7 +84,7 @@ export function industryPosition(own: number, values: number[]): IndustryPositio
   };
 }
 
-const byPeriod = (records: FinancialRecord[]): FinancialRecord[] => [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+const byPeriod = remember((records: FinancialRecord[]): readonly FinancialRecord[] => [...records].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)));
 const latestOf = (c: Company): FinancialRecord | undefined => byPeriod(c.financials).at(-1);
 
 function primaryIndustry(company: Company): IndustryId | null {
