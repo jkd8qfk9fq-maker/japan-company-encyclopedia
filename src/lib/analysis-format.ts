@@ -24,6 +24,8 @@ export function formatAnalysisValue(row: Pick<AnalysisRow, "unit">, value: numbe
     case "yen-per-person":
     case "yen":
       return formatYen(value);
+    case "days":
+      return `${value.toFixed(1)}日`;
     case "people":
       return `${value.toLocaleString("ja-JP")}人`;
   }

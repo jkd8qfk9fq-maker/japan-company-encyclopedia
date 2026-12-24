@@ -62,7 +62,8 @@ function ownEquity(s: FinancialStatements, standard: AccountingStandard): number
   const net = rowsOf(s, "total-net-assets");
   if (net.length !== 1) return null;
   if (standard !== "jgaap") return /帰属する持分/.test(net[0]!.label) ? net[0]!.amount : null;
-  const parts = (role: StatementRole) => rowsOf(s, role).reduce((acc, l) => acc + l.amount, 0);
+  // The balance sheet only: 非支配株主に帰属する純利益 carries the same role in the income statement.
+  const parts = (role: StatementRole) => s.balanceSheet.filter((l) => l.role === role).reduce((acc, l) => acc + l.amount, 0);
   const shareholders = one(s, "total-shareholders-equity");
   if (shareholders === null) return null;
   const own = shareholders + parts("accumulated-other-comprehensive-income");
@@ -71,6 +72,9 @@ function ownEquity(s: FinancialStatements, standard: AccountingStandard): number
 }
 
 const over = (num: number | null, den: number | null) => (num !== null && den !== null && den > 0 ? num / den : null);
+
+/** 売上原価 below this share of 売上高 is not the flow that inventories and payables turn over. */
+const MIN_COST_SHARE = 0.1;
 
 /** Average of the two year-ends, when both are known and positive. */
 function averaged(b: Basis, read: (s: FinancialStatements) => number | null): number | null {
@@ -101,10 +105,16 @@ function heldTotal(s: FinancialStatements, role: StatementRole, skip?: RegExp): 
 /**
  * Days a balance stands for, on the year-end balance. J-GAAP only: the IFRS row is 「営業債権及びその他の債権」, which holds
  * more than trade receivables. A year that is not twelve months long has no `previous`, and no day count.
+ * Against 売上原価 the count needs a cost that carries the business: a company selling services on commission prints a
+ * cost of a few percent of revenue beside ordinary payables, and the division then says tens of thousands of days.
  */
 function daysHeld(b: Basis, role: "accounts-receivable" | "inventories" | "accounts-payable"): number | null {
   if (b.standard !== "jgaap" || !b.previous) return null;
   const flow = one(b.statement, role === "accounts-receivable" ? "revenue" : "cost-of-sales");
+  if (role !== "accounts-receivable") {
+    const share = over(flow, one(b.statement, "revenue"));
+    if (share === null || share < MIN_COST_SHARE) return null;
+  }
   const held = heldTotal(b.statement, role, role === "accounts-receivable" ? /^契約資産$/ : undefined);
   const turn = over(held, flow);
   return turn === null ? null : turn * 365;

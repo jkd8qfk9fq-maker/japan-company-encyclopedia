@@ -3,7 +3,7 @@ import { ArrowLeft, BarChart3, Coins, Globe, ListOrdered, Users, Wallet, type Lu
 import { RichText } from "@/components/rich-text/rich-text";
 import { PredictionPanel } from "@/components/engagement/prediction-panel";
 import { predictionDataFor } from "@/lib/predictions";
-import { peerTable, reportMetrics, type ReportMetric } from "@/lib/report-metrics";
+import { peerTable, reportMetrics, type MetricGroup, type ReportMetric } from "@/lib/report-metrics";
 import { overseasCoverage, skillPerspectives, SKILL_PERSPECTIVE_NOTE } from "@/lib/skill-perspectives";
 import { segmentChange } from "@/lib/segment-change";
 import { periodComparisons } from "@/lib/period-change";
@@ -59,9 +59,22 @@ function formatValue(metric: Pick<ReportMetric, "unit">, value: number): string 
     case "times":
       return times(value);
     case "yen-per-person":
+    case "yen":
       return formatYen(value);
+    case "days":
+      return `${value.toFixed(1)}日`;
   }
 }
+
+/** The order and headings of the position chapter's lists. */
+const METRIC_GROUPS: { id: MetricGroup; title: { ja: string; en: string } }[] = [
+  { id: "basic", title: { ja: "5期の数字から", en: "From the five-year figures" } },
+  { id: "returns", title: { ja: "利益と資本", en: "Profit and capital" } },
+  { id: "cash", title: { ja: "お金の出入りと投資", en: "Cash flow and investment" } },
+  { id: "safety", title: { ja: "支払いと負債", en: "Obligations and liabilities" } },
+  { id: "turnover", title: { ja: "回転日数", en: "Turnover days" } },
+  { id: "growth", title: { ja: "売上高の年平均成長率", en: "Compound annual revenue growth" } },
+];
 
 type Line = { label: React.ReactNode; pick: (r: FinancialRecord) => number | null; format: (v: number) => string; shown: boolean; unit: "oku" | "people" };
 
@@ -656,8 +669,13 @@ export function CompanyReport({
                       <span className="inline-flex items-center gap-1.5"><span data-l="ja"><span className="h-2.5 w-5 rounded-full bg-[var(--chart-revenue)]/35" />業界の中ほど半分（第1〜第3四分位）</span><span data-l="en"><span className="h-2.5 w-5 rounded-full bg-[var(--chart-revenue)]/35" />Middle half of the industry (1st to 3rd quartile)</span></span>
                     </p>
                   )}
+                  {METRIC_GROUPS.map((group) => ({ group, metrics: layer.metrics.filter((m) => m.group === group.id) }))
+                    .filter(({ metrics }) => metrics.length > 0)
+                    .map(({ group, metrics }) => (
+                      <section key={group.id} className="mt-5 first-of-type:mt-0">
+                  <h3 className="mb-2 text-sm font-semibold"><T m={group.title} /></h3>
                   <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-                    {layer.metrics.map((m) => (
+                    {metrics.map((m) => (
                       <li key={m.key} className="grid gap-2 px-4 py-3.5 sm:grid-cols-[minmax(0,13rem)_6.5rem_minmax(0,1fr)] sm:items-center sm:gap-4 md:px-5">
                         <div className="min-w-0">
                           <p className="text-sm font-medium"><L s={m.title} /></p>
@@ -672,11 +690,19 @@ export function CompanyReport({
                             </span><span data-l="en">Median {formatValue(m, m.industry.median)} · No. {m.industry.rank} of {m.industry.members} companies</span></p>
                           </div>
                         ) : (
-                          <p className="text-xs text-muted-foreground"><T m={{ ja: "業界で比べられる会社が少ないため、分布は示していません。", en: "The distribution is not shown because few companies in the industry are comparable." }} /></p>
+                          <p className="text-xs text-muted-foreground">
+                            {m.positioned ? (
+                              <T m={{ ja: "業界で比べられる会社が少ないため、分布は示していません。", en: "The distribution is not shown because few companies in the industry are comparable." }} />
+                            ) : (
+                              <T m={{ ja: "金額は会社の規模で決まるため、業界での位置は示していません。", en: "The position within the industry is not shown because the amount depends on company size." }} />
+                            )}
+                          </p>
                         )}
                       </li>
                     ))}
                   </ul>
+                      </section>
+                    ))}
                   <Fold label={<T m={{ ja: "計算式と分布の表（中央値・四分位・順位・パーセンタイル）", en: "Formulas and distribution table (median, quartiles, rank, percentile)" }} />} defaultOpen={printView}>
                     <p className="max-w-3xl text-xs leading-5 text-muted-foreground">
                       <span data-l="ja">業界の分布は、主たる産業が同じ掲載企業
@@ -762,7 +788,7 @@ export function CompanyReport({
                       </table>
                     </div>
                     <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      <T m={{ ja: "「—」は、その指標を計算できる会社が業界に少なく、分布を示していないものです（自社の値は印字値から計算できています）。前期比は、会計基準と売上の範囲が前期と同じ場合だけ計算しています。", en: "\"—\" means few companies in the industry allow this metric to be computed, so no distribution is shown (the company's own value can be computed from printed values). Year on year is computed only when the accounting standard and revenue scope match the prior fiscal year." }} />
+                      <T m={{ ja: "「—」は、その指標を計算できる会社が業界に少なく、分布を示していないものです（自社の値は印字値から計算できています）。フリー・キャッシュ・フローの金額は会社の規模で決まるため、分布を示していません。前期比は、会計基準と売上の範囲が前期と同じ場合だけ計算しています。財務諸表の行が足りず計算できない指標は載せていません。", en: "\"—\" means few companies in the industry allow this metric to be computed, or, for the free cash flow amount, that it depends on company size, so no distribution is shown (the company's own value can be computed from printed values). Year on year is computed only when the accounting standard and revenue scope match the prior fiscal year. Metrics that cannot be computed because a statement row is missing are not listed." }} />
                     </p>
                   </Fold>
                   {peers && (

@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { reportMetrics } from "../src/lib/report-metrics";
+import { STATEMENT_METRICS } from "../src/lib/statement-metrics";
+import { UI_DICTIONARY_EN } from "../src/lib/ui-dictionary-en";
+import type { Company, FinancialRecord, FinancialStatements } from "../src/types/company";
+import nintendo from "../src/data/companies/nintendo.json";
+
+/**
+ * The statement metrics (JCE-347): each is arithmetic on printed rows, and one missing or ambiguous row leaves the
+ * metric out — a wrong ROE beside a real company name is worse than none.
+ */
+
+const line = (role: string, amount: number, label: string = role) => ({ role, label, amount });
+type Lines = Record<string, number>;
+const IS: Lines = { revenue: 1000, "cost-of-sales": 600, "operating-income": 100, "net-income-attributable-to-parent": 60 };
+const BS: Lines = {
+  "accounts-receivable": 100, inventories: 60, "accounts-payable": 30, "total-current-assets": 500, "total-current-liabilities": 250,
+  "total-assets": 1200, "total-liabilities": 500, "total-shareholders-equity": 600, "accumulated-other-comprehensive-income": 40,
+  "non-controlling-interests": 60, "total-net-assets": 700,
+};
+const CF: Lines = { "operating-cash-flow": 90, "investing-cash-flow": -40, "capital-expenditure": -30 };
+const M = 1_000_000;
+const rows = (o: Lines) => Object.entries(o).filter(([, v]) => !Number.isNaN(v)).map(([k, v]) => line(k, v * M));
+
+const year = (y: number, over: { is?: Lines; bs?: Lines; cf?: Lines } = {}) =>
+  ({
+    fiscalYear: `${y}年3月期`, periodEnd: `${y}-03-31`, sourceIds: ["s"],
+    incomeStatement: rows({ ...IS, ...over.is }), balanceSheet: rows({ ...BS, ...over.bs }), cashFlowStatement: rows({ ...CF, ...over.cf }),
+  }) as unknown as FinancialStatements;
+const record = (y: number, over: Partial<FinancialRecord> = {}) =>
+  ({
+    fiscalYear: `${y}年3月期`, periodEnd: `${y}-03-31`, revenue: 1000 * M, revenueLabel: "売上高", profit: 100 * M, profitLabel: "経常利益",
+    netIncome: 60 * M, netIncomeLabel: "当期純利益", totalAssets: 1200 * M, netAssets: 700 * M, employees: 10, currency: "JPY",
+    accountingStandard: "jgaap", sourceIds: ["s"], ...over,
+  }) as FinancialRecord;
+const company = (statements: FinancialStatements[], financials = [record(2025), record(2026)], id = "c") =>
+  ({ id, name: id, industries: [{ industryId: "retail", primary: true }], financials, financialStatements: statements, businesses: [], sources: [] }) as unknown as Company;
+
+const read = (c: Company, key: string) => STATEMENT_METRICS.find((m) => m.key === key)!.read(c)?.value ?? null;
+
+describe("statement metrics", () => {
+  const plain = company([year(2025, { bs: { "total-shareholders-equity": 500, "total-net-assets": 600 } }), year(2026)]);
+
+  it("computes on the printed rows, with the average of two year-ends for ROE and ROA", () => {
+    expect(read(plain, "roe")).toBeCloseTo(60 / ((640 + 540) / 2));
+    expect(read(plain, "roa")).toBeCloseTo(60 / 1200);
+    expect(read(plain, "operating-margin")).toBeCloseTo(0.1);
+    expect(read(plain, "fcf")).toBe(50 * M);
+    expect(read(plain, "current-ratio")).toBeCloseTo(2);
+    expect(read(plain, "liabilities-to-equity")).toBeCloseTo(500 / 640);
+    expect(read(plain, "cash-conversion-cycle")).toBeCloseTo((100 / 1000 + 60 / 600 - 30 / 600) * 365);
+  });
+
+  it("does not take the minority's share of profit for the minority's share of equity: both rows carry one role", () => {
+    const c = company([year(2025, { is: { "non-controlling-interests": 5 } }), year(2026, { is: { "non-controlling-interests": 5 } })]);
+    expect(read(c, "roe")).toBeCloseTo(60 / 640);
+  });
+
+  it("reads Nintendo's ROE as its own balance sheets give it", () => {
+    expect(read(nintendo as unknown as Company, "roe")).not.toBeNull();
+  });
+
+  it("leaves ROE out when the parts of net assets do not add up, or the year before is missing", () => {
+    expect(read(company([year(2025), year(2026, { bs: { "total-net-assets": 730 } })]), "roe")).toBeNull();
+    expect(read(company([year(2026)]), "roe")).toBeNull();
+    expect(read(company([year(2025), year(2026)], [record(2025, { accountingStandard: "ifrs" }), record(2026)]), "roe")).toBeNull();
+  });
+
+  it("leaves a metric out when its row is absent, and when the statements do not reach the newest year", () => {
+    expect(read(company([year(2025), year(2026, { cf: { "investing-cash-flow": NaN } })]), "fcf")).toBeNull();
+    expect(read(company([year(2024), year(2025)]), "roa")).toBeNull();
+  });
+
+  it("gives no day count on a cost of sales that does not carry the business", () => {
+    const c = company([year(2025), year(2026, { is: { "cost-of-sales": 50 } })]);
+    expect(read(c, "payable-days")).toBeNull();
+    expect(read(c, "inventory-days")).toBeNull();
+    expect(read(c, "receivable-days")).toBeCloseTo(36.5);
+  });
+
+  it("ranks ROE only beside the same accounting standard, and never ranks an amount of cash", () => {
+    const peers = [1, 2, 3, 4, 5].map((n) => company([year(2025), year(2026, { is: { "net-income-attributable-to-parent": n * 10 } })], undefined, `p${n}`));
+    const other = company([year(2025), year(2026)], [record(2025, { accountingStandard: "ifrs" }), record(2026, { accountingStandard: "ifrs" })], "i");
+    const metrics = reportMetrics(plain, [plain, ...peers, other]).metrics;
+    expect(metrics.find((m) => m.key === "roe")!.industry!.members).toBe(6);
+    const fcf = metrics.find((m) => m.key === "fcf")!;
+    expect(fcf.industry).toBeNull();
+    expect(fcf.positioned).toBe(false);
+  });
+
+  it("has an English name and formula for every metric", () => {
+    for (const m of STATEMENT_METRICS) {
+      expect(UI_DICTIONARY_EN[m.title], m.title).toBeTruthy();
+      expect(UI_DICTIONARY_EN[m.formula], m.formula).toBeTruthy();
+    }
+  });
+});
