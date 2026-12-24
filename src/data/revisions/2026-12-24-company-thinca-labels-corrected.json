@@ -1,0 +1,14 @@
+{
+  "id": "2026-12-24-company-thinca-labels-corrected",
+  "targetType": "company",
+  "targetId": "thinca",
+  "changedAt": "2026-12-24",
+  "reason": "財務の年度表の行名に、有報の表で隣にある行の空欄（「－」）や数字、単位が混じって取り込まれていた。行名だけを直し、数字は変えていない。取り込み側（evidence-pack の tidyLabel）も直した（JCE-346）。",
+  "summary": "純資産の行名を「－純資産額」から「純資産額」に訂正、純資産の行名を「－－－純資産額」から「純資産額」に訂正（数字は変更なし）",
+  "before": {
+    "financials[].netAssetsLabel": "－純資産額 / －－－純資産額"
+  },
+  "after": {
+    "financials[].netAssetsLabel": "純資産額"
+  }
+}

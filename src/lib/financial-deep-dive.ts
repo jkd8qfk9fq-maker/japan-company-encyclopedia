@@ -13,7 +13,7 @@ import type { Company, FinancialRecord, IndustryId } from "@/types/company";
  *   規模の推移        総資産・純資産・従業員数, each as an index with the oldest year = 100
  * The industry line is the median over companies of the same ratio in the same position of their five-year
  * table (5期前 … 最新期), so it compares the same roster with itself. A year a company does not print is a gap
- * in its line, never a filled-in value. ROE, ROA and every market measure stay out (invariant 4).
+ * in its line, never a filled-in value. ROE and ROA live in the report's position chapter (JCE-347); every market measure stays out (invariant 4).
  */
 
 export type Point = { label: string; value: number | null };

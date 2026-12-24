@@ -95,7 +95,7 @@ export function financialDeepDiveAnnotations(deepDive: DeepDive): ReactNode[] {
           </span><span data-l="en"><L s={trend.title} />: Computed: <L s={trend.formula} />. Industry: {trend.industryCompanies} companies.</span>
         </span>
       )),
-    <T key="basis" m={{ ja: "すべて有価証券報告書に印字された同じ年度の数値どうしの割り算です。数値の無い年度は線が途切れ、補っていません。株価にもとづく指標（ROE・PER など）は扱いません。", en: "All are ratios between figures from the same fiscal year as printed in the annual securities reports. Where a year has no figure, the line breaks and is not filled in. Share price–based indicators (ROE, PER, etc.) are not covered." }} />,
+    <T key="basis" m={{ ja: "すべて有価証券報告書に印字された同じ年度の数値どうしの割り算です。数値の無い年度は線が途切れ、補っていません。株価にもとづく指標（PER・PBR など）は扱いません。", en: "All are ratios between figures from the same fiscal year as printed in the annual securities reports. Where a year has no figure, the line breaks and is not filled in. Share price–based indicators (PER, PBR, etc.) are not covered." }} />,
   ];
 }
 
@@ -146,7 +146,7 @@ export function FinancialDeepDiveBlock({
       })}
       {annotations === "inline" && (
       <p className="mt-6 text-xs leading-5 text-muted-foreground">
-        <T m={{ ja: "すべて有価証券報告書に印字された同じ年度の数値どうしの割り算です。数値の無い年度は線が途切れ、補っていません。株価にもとづく指標（ROE・PER など）は扱いません。", en: "All are ratios between figures from the same fiscal year as printed in the annual securities reports. Where a year has no figure, the line breaks and is not filled in. Share price–based indicators (ROE, PER, etc.) are not covered." }} />
+        <T m={{ ja: "すべて有価証券報告書に印字された同じ年度の数値どうしの割り算です。数値の無い年度は線が途切れ、補っていません。株価にもとづく指標（PER・PBR など）は扱いません。", en: "All are ratios between figures from the same fiscal year as printed in the annual securities reports. Where a year has no figure, the line breaks and is not filled in. Share price–based indicators (PER, PBR, etc.) are not covered." }} />
       </p>
       )}
     </div>

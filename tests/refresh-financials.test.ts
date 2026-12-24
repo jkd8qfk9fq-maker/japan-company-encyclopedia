@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildReport, exitCodeFor, groupReasons, filingStatus, latestPeriod, message, newestFilings, planFinancialsRefresh, rehearsalEntry, renderSummary, revisionChange, scanFrom } from "../scripts/pipeline/refresh-financials.mjs";
+import { buildReport, comparableYears, exitCodeFor, groupReasons, filingStatus, latestPeriod, message, newestFilings, planFinancialsRefresh, rehearsalEntry, renderSummary, revisionChange, scanFrom } from "../scripts/pipeline/refresh-financials.mjs";
 
 /**
  * The refresh adds a new fiscal year and never rewrites what is registered: a restated year, a changed
@@ -375,4 +375,21 @@ describe("groupReasons", () => {
     ]);
   });
   it("is empty for no reasons", () => expect(groupReasons([])).toEqual([]));
+});
+
+describe("comparableYears (JCE-346)", () => {
+  const registered = [
+    { periodEnd: "2020-08-31", profit: -5, profitLabel: "経常損失(△)" },
+    { periodEnd: "2025-08-31", profit: -7, profitLabel: "経常損失(△)", netAssetsLabel: null },
+  ];
+  const drafted = [{ periodEnd: "2025-08-31", profit: -8, profitLabel: "経常利益又は経常損失(△)", netAssetsLabel: "純資産額" }];
+
+  it("shows the verifier the years the new filing prints, under its row names, with the registered figures", () => {
+    expect(comparableYears(registered, drafted)).toEqual([{ periodEnd: "2025-08-31", profit: -7, profitLabel: "経常利益又は経常損失(△)", netAssetsLabel: null }]);
+  });
+
+  it("does not touch the registered rows", () => {
+    comparableYears(registered, drafted);
+    expect(registered[1].profitLabel).toBe("経常損失(△)");
+  });
 });

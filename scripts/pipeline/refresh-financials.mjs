@@ -230,6 +230,22 @@ export function withNewStatements({ entry, financials, added, docID, sourceId, r
   return { statements: [...have, ...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)), reasons };
 }
 
+/**
+ * The years verify-financials can compare with the new filing, under the new filing's row names. A filer rewords a row
+ * between filings (キャスター: 「経常損失(△)」, then another name once it turned a profit), and a registered year keeps the
+ * wording of the filing it cites — which the new filing does not print, so a correct year failed on its name (JCE-346).
+ * Only the names are the new filing's; the figures compared are the registered ones.
+ * @param {any[]} financials the merged rows
+ * @param {any[]} drafted the new filing's rows
+ */
+export function comparableYears(financials, drafted) {
+  const printed = new Map(drafted.map((r) => [r.periodEnd, r]));
+  const names = ["revenueLabel", "profitLabel", "netIncomeLabel", "totalAssetsLabel", "netAssetsLabel"];
+  return financials
+    .filter((r) => printed.has(r.periodEnd))
+    .map((r) => ({ ...r, ...Object.fromEntries(names.filter((k) => r[k] && printed.get(r.periodEnd)[k]).map((k) => [k, printed.get(r.periodEnd)[k]])) }));
+}
+
 /** `before`/`after` for a Revision: the figures of the years that left and the years that arrived. */
 export function revisionChange(/** @type {any[]} */ dropped, /** @type {any[]} */ added) {
   const cells = (/** @type {any[]} */ rows) => rows.flatMap((r) => FIGURES.map((field) => ({ fiscalYear: r.fiscalYear, field, value: r[field] ?? null })));
@@ -481,8 +497,7 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
   // verify-financials compares every row with the NEW filing, which prints only its own table's years. The older
   // years are byte-identical to the registered ones (asserted by the plan's tests), so it is shown the years it can
   // speak about; the integrity rules then read the whole entry.
-  const printedYears = new Set(draft.financials.map((/** @type {any} */ r) => r.periodEnd));
-  const comparable = { ...next, financials: next.financials.filter((/** @type {any} */ r) => printedYears.has(r.periodEnd)) };
+  const comparable = { ...next, financials: comparableYears(next.financials, draft.financials) };
   try {
     writeFileSync(stagedPath, `${JSON.stringify(comparable, null, 2)}\n`);
     run(["scripts/research/verify-financials.mjs", id, "--entry", stagedRelative]);

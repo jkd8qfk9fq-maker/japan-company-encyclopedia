@@ -36,14 +36,17 @@ variables, and never reference them in the application. Decision recorded in
    anything that contradicts the filing (operator decision 2026-10-30, `docs/decisions.md` JCE-030). Other
    aggregator sites are not sources — with one exception: 第1・第3四半期 come from EDINET DB's structured 決算短信,
    checked against the entry's EDINET figures and shown with its attribution (operator decision 2026-11-15, JCE-049).
-4. **Not a brokerage.** No stock price, PER, PBR, ROE, ROA, dividend yield, technical indicators,
-   price targets or recommendations. The financial section shows the filing's own five-year summary as printed —
+4. **Not a brokerage.** No stock price, PER, PBR, dividend yield, technical indicators,
+   price targets or recommendations, and no ROE or ROA outside the analysis report. The financial section shows the filing's own five-year summary as printed —
    revenue, the profit line the filing prints between revenue and net income (with its label), net income, total
    assets, net assets, employees (operator's request, 2026-09-21, commit "Add 利益・総資産・純資産・従業員数 to every
    entry"). **Three ratios are allowed** (operator decision 2026-11-09, `docs/decisions.md` JCE-038): each business's
    share of segment revenue, 純利益率 and 海外売上高比率 — computed by code on the page from printed figures of one
    year (`src/lib/company-metrics.ts`, `src/lib/value-chain.ts`), labelled 計算値 with their formula, never stored,
-   never written by hand or by an agent, never estimated. 平均年間給与・平均勤続年数 (提出会社) are shown as printed, and so
+   never written by hand or by an agent, never estimated. The **analysis report** (not the entry's financial
+   section, not prose) may also show ROE, ROA, FCF and the other ratios of `src/lib/statement-metrics.ts` (operator
+   instruction 2026-12-24, JCE-347): 計算値 with formula, year and source, left out when an input is not printed, never
+   combined into a score. PER, PBR and anything else that needs a share price stay out. 平均年間給与・平均勤続年数 (提出会社) are shown as printed, and so
    are 1株当たり配当額・発行済株式総数 (提出会社, `shareFacts`, operator decision 2026-11-18, JCE-066) — still never a share
    price, market value or yield: no source this site may republish provides prices (J-Quants is private use only).
    **Prose** cites revenue and net income only (`docs/agent-brief.md`, checked by `scripts/pipeline/prose-policy.mjs`).
