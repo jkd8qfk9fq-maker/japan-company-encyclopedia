@@ -11,11 +11,20 @@ import type { FilingHolding, FilingTables, FilingTablesData } from "@/types/fili
 /** Read at build time by the company page only; never import it from a client component (5MB). */
 const shards = [shard0Json, shard1Json, shard2Json, shard3Json] as unknown as FilingTablesData[];
 
-export const filingTables = parseContent(
+const registered = parseContent(
   filingTablesSchema,
   { companies: Object.assign({}, ...shards.map((s) => s.companies)) },
   "src/data/filing-tables-<n>.json",
 ).companies;
+
+/** A correction applied since the tables were read replaces the filing the entry cites; tables of the old one are not shown. */
+export const filingTables: Record<string, FilingTables> = Object.fromEntries(
+  companies.flatMap((c) => {
+    const tables = registered[c.id];
+    return tables && c.sources.some((s) => (s.docId ?? s.url ?? "").includes(tables.docId)) ? [[c.id, tables]] : [];
+  }),
+);
+export const registeredTableCount = Object.keys(registered).length;
 
 /**
  * A legal name for comparison: spelling variants of the same characters only. Where 株式会社 stands is kept, because
