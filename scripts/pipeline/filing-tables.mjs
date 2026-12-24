@@ -390,6 +390,16 @@ function readOrdersOrWork(blocks, revenue, periodEnd) {
   return !revenue || taken > revenue * 5 || backlog > revenue * 20 || backlog === null ? { reason: "売上高と合わない" } : work;
 }
 
+/**
+ * The end of the period a filing prints in its title, 「有価証券報告書－第16期(2025/04/01－2026/03/31)」. The newest year on
+ * file is not always the filing's: a year whose 売上高 is 「－」 may be missing (JCE-385).
+ * @param {string | undefined} title
+ */
+export function titlePeriodEnd(title) {
+  const m = /[－-]\s*(\d{4})\/(\d{2})\/(\d{2})\)/.exec(title ?? "");
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -404,8 +414,9 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
-    const year = entry.financials.find((/** @type {any} */ r) => r.periodEnd === line.periodEnd);
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
+    line.periodEnd = titlePeriodEnd(source?.title) ?? line.periodEnd;
+    const year = entry.financials.find((/** @type {any} */ r) => r.periodEnd === line.periodEnd);
     // The entry may have moved to a newer filing since the dump: a table is kept only beside the filing it came from.
     if (!year || !source || !year.sourceIds.includes(source.id)) continue;
     const read = {
