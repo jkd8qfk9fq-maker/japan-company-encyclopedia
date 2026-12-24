@@ -35,6 +35,7 @@ export function growthStreak(financials: FinancialRecord[]): number | null {
 /** The printed total of 受注残高, or the only row when the filing prints no total; rows are never added up here. */
 function backlogOf(companyId: string): number | null {
   const orders = filingTablesOf(companyId).own?.orders;
+  if (orders?.work === "company") return null; // the parent's own works, without its subsidiaries' (JCE-383)
   return orders?.total ? orders.total.backlog : orders?.segments.length === 1 ? orders.segments[0].backlog : null;
 }
 

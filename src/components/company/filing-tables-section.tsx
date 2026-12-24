@@ -205,19 +205,19 @@ export function MarketSection({ tables }: { tables: CompanyFilingTables }) {
 export function OrdersSection({ tables }: { tables: CompanyFilingTables }) {
   const own = tables.own;
   if (!own?.orders) return null;
-  const { segments, total } = own.orders;
+  const { segments, total, work } = own.orders;
   const rows = [...segments, ...(total ? [{ name: "合計", ...total }] : [])];
   return (
     <CompanySection
       id="orders"
       eyebrow="Orders"
-      title={<T m={{ ja: "受注高と受注残高", en: "Orders and order backlog" }} />}
-      lead={<T m={{ ja: "受注高は1年間に受けた注文の額、受注残高は受けた注文のうち期末にまだ売上になっていない額です。注文を受けてから作る事業だけの数字で、会社全体の売上高とは範囲が違うことがあります。", en: "Orders are what customers ordered in the year; the backlog is the part not yet recognised as revenue at the year-end. They cover only businesses that work to order, so the scope can differ from total revenue." }} />}
+      title={work ? <T m={{ ja: "受注工事高と繰越工事高", en: "Construction orders and work in hand" }} /> : <T m={{ ja: "受注高と受注残高", en: "Orders and order backlog" }} />}
+      lead={work ? <T m={{ ja: "受注工事高は1年間に受注した工事の額、次期繰越工事高は受注した工事のうち期末にまだ完成していない分の額です（会社によって「受注高」「繰越高」とも書きます）。工事にかかわる事業の数字で、会社全体の売上高とは範囲が違うことがあります。", en: "Orders are the contracts won in the year; work in hand is the part of them not yet completed at the year-end. They cover only the construction businesses, so the scope can differ from total revenue." }} /> : <T m={{ ja: "受注高は1年間に受けた注文の額、受注残高は受けた注文のうち期末にまだ売上になっていない額です。注文を受けてから作る事業だけの数字で、会社全体の売上高とは範囲が違うことがあります。", en: "Orders are what customers ordered in the year; the backlog is the part not yet recognised as revenue at the year-end. They cover only businesses that work to order, so the scope can differ from total revenue." }} />}
     >
       <div className="max-w-2xl">
         <Rows
-          caption={<T m={{ ja: "有価証券報告書の「受注実績」", en: "“Orders received” in the annual securities report" }} />}
-          heads={[<T key="n" m={{ ja: "区分", en: "Business" }} />, <T key="o" m={{ ja: "受注高", en: "Orders" }} />, <T key="b" m={{ ja: "受注残高", en: "Backlog" }} />]}
+          caption={work === "company" ? <T m={{ ja: "提出会社だけの数字（子会社を含みません）", en: "The filing company alone, without its subsidiaries" }} /> : work ? <T m={{ ja: "有価証券報告書の「受注工事高・次期繰越工事高」", en: "Construction orders and work carried over, in the annual securities report" }} /> : <T m={{ ja: "有価証券報告書の「受注実績」", en: "“Orders received” in the annual securities report" }} />}
+          heads={[<T key="n" m={{ ja: "区分", en: "Business" }} />, work ? <T key="o" m={{ ja: "受注工事高", en: "Orders" }} /> : <T key="o" m={{ ja: "受注高", en: "Orders" }} />, work ? <T key="b" m={{ ja: "次期繰越工事高", en: "Work in hand" }} /> : <T key="b" m={{ ja: "受注残高", en: "Backlog" }} />]}
           rows={rows.map((r, i) => ({ key: `${i}`, cells: [i === segments.length ? <T key="t" m={{ ja: "合計", en: "Total" }} /> : <L key="n" s={r.name} />, yen(r.orders), yen(r.backlog)] }))}
           note={
             <>

@@ -240,6 +240,90 @@ export function readOrders(blocks, revenue) {
   return { value: { segments, total: total && { orders: total.orders, backlog: total.backlog } } };
 }
 
+/** The amount printed in a cell: 「(207,134) 206,822」 and 「157,168 (156,943)」 carry a second figure in brackets. @param {unknown} cell */
+const mainOf = (cell) => tidy(cell).replace(/^\([\d,]+\)\s*(?=\d)|(?<=\d)\s*\([\d,]+\)$/g, "");
+
+/**
+ * 建設業's own form of 受注実績 (JCE-383): 前期繰越 + 当期受注 = 計, 計 - 当期完成 = 次期繰越, by kind of work. Both sums are
+ * checked on every row of the year, so a shifted column cannot pass. Most companies print it for the filing company alone,
+ * which is not comparable with a group's backlog: whose figures they are is kept, and where the report does not say, not read.
+ * @param {any[]} blocks @param {string} periodEnd
+ */
+export function readWorkInHand(blocks, periodEnd) {
+  const whose = "(前期|期首|当期|期中|次期|期末|翌期|[前当](連結|事業)?会計年度|[前当]事業年度)";
+  const HEAD = [`^${whose}?末?(より|の)?繰越`, `^${whose}?の?(受注|契約)`, "^計", `^${whose}?の?(完成|売上)`, `^${whose}(へ|の)?繰越`].map((s) => new RegExp(s));
+  const [year, month] = periodEnd.split("-").map(Number);
+  const isNow = (/** @type {string} */ s) => /^\(?当(期|事業|連結)/.test(s) || new RegExp(`至\\D*(${year}|令和${year - 2018})年${month}月`).test(s);
+  const isPeriod = (/** @type {string} */ s) => /年度|第\d+期|自.*至|^[前当]期/.test(s);
+  const alone = !/連結会計年度/.test(plain(JSON.stringify(blocks))); // no consolidated accounts: the company is the whole
+  /** @type {any[]} */
+  const read = [];
+  /** @type {string[]} */
+  const reasons = [];
+  let seen = false;
+  blocks.forEach((/** @type {any} */ b, /** @type {number} */ i) => {
+    if (b.type !== "table") return;
+    const at = b.rows.findIndex((/** @type {string[]} */ r) => HEAD.every((h) => r.some((c) => h.test(plain(c)))));
+    if (at === -1) return;
+    seen = true;
+    const head = b.rows[at].map(plain);
+    const from = head.findIndex((/** @type {string} */ c) => HEAD[0].test(c));
+    if (!HEAD.every((h, n) => h.test(head[from + n] ?? ""))) return void reasons.push("繰越の列の並びが違う");
+    const before = blocks.slice(0, i).filter((/** @type {any} */ x) => x.type !== "table").map((/** @type {any} */ x) => plain(x.text));
+    const units = (/** @type {string} */ s) => [...new Set(s.match(/百万円|千円|億円/g) ?? [])];
+    const own = units(b.rows.slice(0, at + 2).flat().map(plain).join(" "));
+    const unit = own.length > 0 ? own : units(before.slice(-2).join(" "));
+    if (unit.length !== 1) return void reasons.push("繰越の単位を決められない");
+    // With no year column the year stands in the line above the table.
+    // 「第109期」「第110期」 with no dates: the year the report is for is the last of them.
+    const numbered = b.rows.map((/** @type {string[]} */ r) => plain(r[0])).filter((/** @type {string} */ c) => /^第\d+期$/.test(c));
+    let period = before.slice(-3).reverse().find(isPeriod) ?? "";
+    const lines = [];
+    for (const row of b.rows.slice(at + 1)) {
+      const first = row.findIndex((/** @type {string} */ c, /** @type {number} */ n) => n > 0 && plain(c) !== "" && figure(mainOf(c)) !== undefined);
+      const names = (first === -1 ? row : row.slice(0, first)).map(plain).filter(Boolean);
+      period = names.find(isPeriod) ?? period;
+      if (first === -1 || row.length - first < 5 || !(isNow(period) || (numbered.length === 2 && period === numbered[1]))) continue;
+      const raw = row.slice(first, first + 5);
+      const cells = raw.map((/** @type {string} */ c) => figure(mainOf(c)));
+      if (cells.includes(undefined)) return void reasons.push("繰越の行を読めない");
+      const [opening, orders, sum, done, closing] = cells.map((/** @type {number | null | undefined} */ c) => c ?? 0);
+      // Sales of a business that takes no orders stand in the same table with every other cell a dash.
+      if ([0, 1, 2, 4].every((n) => cells[n] === null)) continue;
+      // 「(589,484) 588,907」, 「157,168 (156,943)」: earlier contracts changed in the year, and the bracketed amount adds up.
+      const either = (/** @type {string} */ c, /** @type {number} */ v) => [v, ...[...tidy(c).matchAll(/\(([\d,]+)\)/g)].map((m) => Number(m[1].replaceAll(",", "")))];
+      const closes = either(raw[3], done).some((d) => either(raw[4], closing).some((c) => Math.abs(sum - d - c) <= 2));
+      if (Math.abs(opening + orders - sum) > 2 || !closes) return void reasons.push("繰越の検算が合わない");
+      lines.push({ label: names.filter((/** @type {string} */ c) => !isPeriod(c)).at(-1) ?? "", orders: cells[1], backlog: cells[4] });
+    }
+    if (lines.length === 0) return void reasons.push("繰越の当期を決められない");
+    const totals = lines.filter((l) => /^(合計|総合計|総計|計|工事合計|)$/.test(l.label));
+    const total = totals.at(-1);
+    const most = (/** @type {"orders" | "backlog"} */ k) => Math.max(...lines.map((l) => l[k] ?? 0));
+    if (total ? (total.orders ?? 0) < most("orders") || (total.backlog ?? 0) < most("backlog") : lines.length > 1) return void reasons.push("繰越の合計がない");
+    let segments = lines.filter((l) => !totals.includes(l));
+    const adds = (/** @type {"orders" | "backlog"} */ k) => Math.abs(segments.reduce((s, l) => s + (l[k] ?? 0), 0) - (total?.[k] ?? 0)) <= segments.length + 1;
+    // Subtotals among the rows, or one label under two headings: the printed total alone.
+    if (total && (totals.length > 1 || !adds("orders") || !adds("backlog") || new Set(segments.map((l) => l.label)).size !== segments.length)) segments = [];
+    const said = before.slice(-25).join(" ");
+    const company = /提出会社|当社単独|単独の|個別の|個別事業|当社個別|単体/.test(said) || /当事業年度/.test(period);
+    const group = /連結/.test(period) || /当社グループの主力事業である/.test(before.slice(-6).join(" "));
+    if (!alone && company === group) return void reasons.push("繰越が連結か提出会社か分からない");
+    const yen = (/** @type {number | null} */ v) => (v === null ? null : v * UNIT[/** @type {keyof typeof UNIT} */ (unit[0])]);
+    read.push({
+      work: alone || group ? "whole" : "company",
+      segments: segments.map((l) => ({ name: nameOf(l.label), orders: yen(l.orders), backlog: yen(l.backlog) })),
+      total: total ? { orders: yen(total.orders), backlog: yen(total.backlog) } : null,
+    });
+  });
+  if (!seen) return null;
+  // Both the group's and the company's table may stand in one report; two of the same kind cannot be told apart.
+  const whole = read.filter((r) => r.work === "whole");
+  const pick = whole.length > 0 ? whole : read;
+  if (pick.length === 1) return { value: pick[0] };
+  return { reason: pick.length > 1 ? "繰越の表が複数ある" : reasons.find((r) => r !== "繰越の当期を決められない") ?? "繰越の当期を決められない" };
+}
+
 /** As printed, with only the line breaks and padding of the page taken out. */
 const clean = (/** @type {unknown} */ s) => {
   const t = String(s ?? "").replace(/[\s　]+/g, " ").trim();
@@ -295,6 +379,17 @@ export function readPlans(sections) {
   return found.length > 0 ? { value: found.slice(0, 6) } : { reason: refused ? "表の形を読めない" : "記載なし" };
 }
 
+/** @param {any[] | undefined} blocks @param {number | null} revenue @param {string} periodEnd */
+function readOrdersOrWork(blocks, revenue, periodEnd) {
+  const orders = readOrders(blocks, revenue);
+  if ("value" in orders || !blocks) return orders;
+  const work = readWorkInHand(blocks, periodEnd);
+  if (!work || "reason" in work) return work ?? orders;
+  const { total, segments } = work.value;
+  const { orders: taken, backlog } = total ?? segments[0];
+  return !revenue || taken > revenue * 5 || backlog > revenue * 20 || backlog === null ? { reason: "売上高と合わない" } : work;
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -317,7 +412,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       price: readPrice(line.sections.sharePriceTable, line.periodEnd),
       customers: readCustomers(line.sections.InformationForEachOfMainCustomersTextBlock, year.revenue),
       holdings: readHoldings(line.facts),
-      orders: readOrders(line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat(), year.revenue),
+      orders: readOrdersOrWork(line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat(), year.revenue, line.periodEnd),
       plans: readPlans(["BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock", "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock"].map((k) => (line.sections[k] ?? []).flat())),
     };
     const kept = Object.fromEntries(Object.entries(read).flatMap(([k, r]) => ("value" in r ? [[k, r.value]] : [])));

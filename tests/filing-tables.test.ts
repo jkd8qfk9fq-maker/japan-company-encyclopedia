@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
 import { entryNamed, filingTables, filingTablesOf, legalNameKey, registeredTableCount } from "@/lib/filing-tables-data";
-import { readCustomers, readHoldings, readOrders, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { readCustomers, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -35,6 +35,32 @@ describe("reading the filing's tables (JCE-342, JCE-369)", () => {
       [e("BookValue"), "Prior1YearInstant_Row1Member", "5000000"],
       [e("WhetherIssuer"), "CurrentYearInstant_Row1Member", "無(注)２"],
     ])).toEqual({ value: [{ name: "例&例(株)", shares: null, amount: null, priorShares: null, priorAmount: 5_000_000, mutual: false }] });
+  });
+});
+
+describe("reading 建設業's 繰越工事高 (JCE-383)", () => {
+  const head = ["期別", "区分", "前期繰越工事高(百万円)", "当期受注工事高(百万円)", "計(百万円)", "当期完成工事高(百万円)", "次期繰越工事高(百万円)"];
+  const before = ["前事業年度(自 2024年４月１日 至 2025年３月31日)", "土木", "10", "20", "30", "15", "15"];
+  const now = [["当事業年度(自 2025年４月１日 至 2026年３月31日)", "土木", "15", "30", "45", "20", "25"], ["建築", "5", "10", "15", "5", "10"], ["計", "20", "40", "60", "25", "35"]];
+  const read = (rows: string[][], lead = "提出会社個別の事業の状況は次のとおりであります。") => readWorkInHand([text("当連結会計年度の経営成績"), text(lead), table([head, ...rows])], "2026-03-31");
+  const M = 1_000_000;
+
+  it("takes this year's rows and says whose they are", () => {
+    const segments = [{ name: "土木", orders: 30 * M, backlog: 25 * M }, { name: "建築", orders: 10 * M, backlog: 10 * M }];
+    expect(read([before, ...now])).toEqual({ value: { work: "company", segments, total: { orders: 40 * M, backlog: 35 * M } } });
+    expect(readWorkInHand([text("当事業年度の経営成績"), table([head, before, ...now])], "2026-03-31")).toHaveProperty("value.work", "whole");
+    expect(read([before, ...now.with(0, now[0]!.with(0, "第80期(自 2025年４月１日 至 2026年３月31日)"))], "次のとおりであります。")).toHaveProperty("reason");
+  });
+
+  it("refuses a row whose sums do not hold, and a year it cannot name", () => {
+    expect(read([before, ...now.with(1, ["建築", "5", "10", "15", "5", "19"])])).toHaveProperty("reason");
+    expect(read([before])).toHaveProperty("reason");
+    // Earlier contracts changed in the year: the bracketed amount is the one that adds up, the other is carried over.
+    expect(read([before, ["当事業年度", "計", "20", "40", "60", "25", "(35) 38"]])).toHaveProperty("value.total.backlog", 38 * M);
+  });
+
+  it("does not mistake another table for it", () => {
+    expect(readWorkInHand([text("x"), table([["区分", "受注高", "受注残高"], ["Ａ", "1", "2"]])], "2026-03-31")).toBeNull();
   });
 });
 
