@@ -29,6 +29,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { amendedSectionsNote, sectionNames } from "./amendment-note.mjs";
 import { amendmentIdentity, diffTextBlocks, entryMismatches, financialsDifferences } from "../research/amendments.mjs";
 import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { PROSE_ELEMENTS, fiveYearFiguresDated, indicatorsTextOf, packFor } from "../research/evidence-pack.mjs";
@@ -136,8 +137,11 @@ if (staleAgainstOriginal.length > 0 && (figuresChanged || basis.length > 0)) {
 const update = plan.update;
 let nextStatus = entry.status;
 const flagNotes = [];
-if (flagText && textDiff.any) {
-  flagNotes.push(`訂正有価証券報告書（docID ${amend.effectiveDocID}）で ${textDiff.changed.join("・")} が変更された。解説が訂正前の記述に依拠している可能性があるため、原本との差分を確認すること`);
+// An entry that already cites the effective correction was written from it (クエスト, テリロジー): nothing in it rests on
+// the text before, and flagging it would take a published page down for no reason.
+const writtenFromEffective = entry.sources.some((/** @type {any} */ s) => s.docId === amend.effectiveDocID);
+if (flagText && textDiff.any && !writtenFromEffective) {
+  flagNotes.push(amendedSectionsNote(amend.effectiveDocID, textDiff.changed));
 }
 if (update && basis.length > 0) {
   flagNotes.push(`訂正有価証券報告書（docID ${amend.effectiveDocID}）で財務系列の前提が変わった（${basis.join("／")}）。解説が訂正前の前提の数値に依拠している可能性があるため、原本との差分を確認すること`);
@@ -276,7 +280,7 @@ const revision = {
     : "訂正有価証券報告書で本文系の記載が変更されており、公開済みの解説が訂正前の記述に依拠している可能性があるため要確認にした",
   summary: update
     ? `${draft._有報.replace(/\s*\(docID [^)]+\)/, "")}（docID ${draft._docID}、提出 ${draft._提出日}）に基づき、${changedFields.length}項目を更新（原本 docID ${original}）${basis.length > 0 ? `。前提の変更: ${basis.join("／")}` : ""}${factsPlan.replaced.length > 0 ? `。有効文書から読み直した項目: ${factsPlan.replaced.join("・")}` : ""}${factsPlan.dropped.length > 0 ? `。読み直せず外した項目: ${factsPlan.dropped.join("・")}` : ""}`
-    : `訂正（docID ${amend.effectiveDocID}）で ${textDiff.changed.join("・")} が変更。解説は自動では書き換えていない`,
+    : `訂正（docID ${amend.effectiveDocID}）で${sectionNames(textDiff.changed)}の記載が変更。解説は自動では書き換えていない`,
   ...(update ? { before: differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.registered })), after: differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.effective })) } : {}),
 };
 try {
