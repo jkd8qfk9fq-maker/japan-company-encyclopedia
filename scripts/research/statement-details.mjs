@@ -25,6 +25,9 @@
  * does not touch `updatedAt`; the batch is recorded in docs/decisions.md instead. Each company
  * prints one machine-readable result line (BULK-RESULT …) for the batch log.
  *
+ * `--write --bulk --missing --fetch` (JCE-353): the same mode over every entry that holds no statements, reading the
+ * filing each entry already cites when the cache lacks it. Started by hand from .github/workflows/statement-gaps.yml.
+ *
  * History extension (JCE-223): `--extend-history` adds the older years of the five-year record
  * (the 3rd–5th latest) to entries that already hold statements, reading the older 有価証券報告書
  * themselves — a filing carries its current and prior year, so the filings of two and four years
@@ -983,6 +986,13 @@ async function main() {
       .filter((id) => (JSON.parse(readFileSync(join(root, "src/data/companies", `${id}.json`), "utf8")).financialStatements ?? []).length > 0)
       .sort();
   }
+  if (args.includes("--missing")) {
+    ids = readdirSync(join(root, "src/data/companies"))
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => f.slice(0, -5))
+      .filter((id) => !JSON.parse(readFileSync(join(root, "src/data/companies", `${id}.json`), "utf8")).financialStatements)
+      .sort();
+  }
   if (ids.length === 0) throw new Error("company id を1つ以上指定してください");
   if (args.includes("--extend-history")) {
     await extendHistory(ids, write, option("--scan-from", "2020-09-01"), option("--scan-to", "2026-12-05"));
@@ -1026,7 +1036,7 @@ async function main() {
     }
     let zip;
     if (bulk) {
-      zip = cachedZipPath(docId);
+      zip = cachedZipPath(docId) ?? (args.includes("--fetch") ? await downloadDocument(docId, 5).catch(() => null) : null);
       if (!zip) {
         console.log(`BULK-RESULT ${id} not-cached ${docId}`);
         continue;
