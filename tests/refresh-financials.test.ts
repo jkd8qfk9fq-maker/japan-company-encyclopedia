@@ -59,18 +59,28 @@ const setBasis = (rows: unknown[]) => {
 };
 
 describe("planFinancialsRefresh", () => {
-  it("adds the new year, keeps registered rows untouched, and lets the oldest year leave the five-year window", () => {
+  it("adds the new year, keeps registered rows untouched, and keeps the years older than the new filing's table (JCE-343)", () => {
     const result = plan(entry([2022, 2023, 2024, 2025, 2026]), draft([2023, 2024, 2025, 2026, 2027]));
     expect(result.kind).toBe("update");
     if (result.kind !== "update") return;
-    expect(result.financials.map((r: { periodEnd: string }) => r.periodEnd)).toEqual(["2023-03-31", "2024-03-31", "2025-03-31", "2026-03-31", "2027-03-31"]);
+    expect(result.financials.map((r: { periodEnd: string }) => r.periodEnd)).toEqual(["2022-03-31", "2023-03-31", "2024-03-31", "2025-03-31", "2026-03-31", "2027-03-31"]);
     // kept rows are the registered ones, with their notes and their own source ids
-    expect(result.financials[0]).toMatchObject({ note: "2023の注記", sourceIds: ["yuho-2023"] });
+    expect(result.financials[0]).toMatchObject({ note: "2022の注記", sourceIds: ["yuho-2022"] });
     // the new row comes from the new filing, with the new source
-    expect(result.financials[4]).toMatchObject({ revenue: 2027 * 1_000_000, sourceIds: ["yuho-2027"] });
+    expect(result.financials[5]).toMatchObject({ revenue: 2027 * 1_000_000, sourceIds: ["yuho-2027"] });
     expect(result.added.map((r: { fiscalYear: string }) => r.fiscalYear)).toEqual(["2027年3月期"]);
-    expect(result.dropped.map((r: { fiscalYear: string }) => r.fiscalYear)).toEqual(["2022年3月期"]);
+    expect(result.dropped).toEqual([]);
     expect(result.source).toMatchObject({ id: "yuho-2027", title: "有価証券報告書－第2027期", publisher: "株式会社テスト", publishedAt: "2027-06-26", accessedAt: "2027-07-01", url: "https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/DOC2027.pdf" });
+  });
+
+  it("keeps a fourteen-year history whole and byte-identical when a year is added (JCE-322/343)", () => {
+    const years = Array.from({ length: 14 }, (_, i) => 2013 + i);
+    const e = entry(years);
+    const result = plan(e, draft([2023, 2024, 2025, 2026, 2027]));
+    expect(result.kind).toBe("update");
+    if (result.kind !== "update") return;
+    expect(result.financials).toHaveLength(15);
+    expect(result.financials.slice(0, 14)).toEqual(e.financials);
   });
 
   it("does not drop anything when the entry has fewer than five years", () => {
@@ -167,7 +177,7 @@ describe("planFinancialsRefresh", () => {
     if (kept.kind === "update") expect(kept.researchAndDevelopment).toMatchObject({ fiscalYear: "2026年3月期" });
 
     const leaving = entry([2022, 2023, 2024, 2025, 2026]) as ReturnType<typeof entry> & { researchAndDevelopment?: unknown };
-    leaving.researchAndDevelopment = rd(2022);
+    leaving.researchAndDevelopment = rd(2021); // a year the entry does not hold: 2022 now stays registered (JCE-343)
     const gone = plan(leaving as ReturnType<typeof entry>, draft([2023, 2024, 2025, 2026, 2027]));
     expect(gone.kind).toBe("update");
     if (gone.kind === "update") expect(gone.researchAndDevelopment).toBeNull();
