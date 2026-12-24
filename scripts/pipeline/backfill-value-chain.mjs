@@ -136,8 +136,12 @@ if (probe) {
         console.log(`AMEND-CHECK ${id} cited=${found.docID} original=${original.docID} cited=${a} original=${b} ${a === b ? "MATCH" : "DIFFER"}`);
       }
     }
-    // Many ids at once is a check, not an investigation: print only the lines above.
-    if (probe.length > 12) continue;
+    // Many ids at once is a check, not an investigation: print only the lines above and where 地域ごとの情報 stands (JCE-345).
+    if (probe.length > 12) {
+      const holding = rows.filter((r) => /地域ごとの情報|地域に関する情報|地域別情報/.test(String(r["値"] ?? "")));
+      console.log(`REGION ${id} ${found.docID} ${JSON.stringify({ revenue: found.latest.revenue, standard: found.latest.accountingStandard, blocks: holding.map((r) => `${r["要素ID"]}@${r["コンテキストID"]}`), note: textBlockToText(regionalNoteOf(rows) ?? "").slice(0, 1800) })}`);
+      continue;
+    }
     console.log(`=== ${id} ${found.docID} (${rows.length} rows)`);
     for (const r of rows.filter((r) => wanted.test(r["要素ID"] ?? "") && /^CurrentYear/.test(r["コンテキストID"] ?? "") && !/TextBlock$/.test(r["要素ID"]))) {
       console.log([r["要素ID"], r["項目名"], r["コンテキストID"], r["単位"], String(r["値"]).slice(0, 40)].join("\t"));
