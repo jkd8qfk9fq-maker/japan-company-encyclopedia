@@ -230,6 +230,26 @@ const ENTITIES = {
   ndash: "–",
   laquo: "«",
   raquo: "»",
+  ldquo: "“",
+  rdquo: "”",
+  lsquo: "‘",
+  rsquo: "’",
+  emsp: " ",
+  ensp: " ",
+  thinsp: " ",
+  zwnj: "",
+  middot: "·",
+  bull: "•",
+  times: "×",
+  minus: "−",
+  deg: "°",
+  micro: "µ",
+  mu: "μ",
+  alpha: "α",
+  beta: "β",
+  Phi: "Φ",
+  Eacute: "É",
+  eacute: "é",
 };
 
 export function decodeEntities(text) {
@@ -820,6 +840,16 @@ export function businessPageTitle(rawTitle) {
   return businessPart ?? nonCompany ?? parts[0];
 }
 
+/**
+ * News, notices and blog posts (JCE-361): dated announcements, not what the company does — some sites file them under a
+ * product path (/news-cat/product-info/). "newspaper" and "information-service" are businesses and stay.
+ */
+const DATED_SEGMENT = /^(news(?!paper)\S*|topics|blogs?|releases?|press[-_]?releases?)$/;
+const DATED_TITLE = /^(ニュース|ニュースリリース|プレスリリース|トピックス|お知らせ|新着情報)$|休業|時間変更のお知らせ/;
+export function isDatedPage(page) {
+  return pathSegments(page.url).some((seg) => DATED_SEGMENT.test(seg)) || DATED_TITLE.test(businessPageTitle(page.title));
+}
+
 function pathSegments(url) {
   try {
     return new URL(url).pathname
@@ -988,9 +1018,12 @@ export function normalizeBusinessDetail(pages) {
   const seenTitles = new Set();
   const seenBodies = new Set();
   let total = 0;
-  for (const page of pages ?? []) {
+  for (const raw of pages ?? []) {
     if (kept.length >= BUSINESS_DETAIL_LIMITS.pages) break;
-    if (!page?.url || !page?.title || MOJIBAKE.test(page.title)) continue;
+    if (!raw?.url || !raw?.title || MOJIBAKE.test(raw.title) || isDatedPage(raw)) continue;
+    // Text read before an entity was known still carries it ("&ldquo;").
+    const plain = (s) => decodeEntities(s).replace(/\s+/g, " ").trim();
+    const page = { url: raw.url, title: plain(raw.title), headings: (raw.headings ?? []).map(plain), paragraphs: (raw.paragraphs ?? []).map(plain) };
     const title = businessPageTitle(page.title);
     const titleKey = title.toLowerCase();
     if (seenTitles.has(titleKey)) continue;

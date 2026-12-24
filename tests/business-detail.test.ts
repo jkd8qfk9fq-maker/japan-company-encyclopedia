@@ -6,6 +6,7 @@ import {
   businessPageTitle,
   extractBusinessBody,
   isBusinessDetailUrl,
+  isDatedPage,
   normalizeBusinessDetail,
   planOfficialSiteUpdate,
   addMissingBusinessDetail,
@@ -102,6 +103,19 @@ describe("normalizeBusinessDetail", () => {
     expect(all.filter((p: string) => p === shared)).toHaveLength(1);
     expect(all.some((p: string) => p.endsWith("…"))).toBe(true);
     expect(all.join("").length).toBeLessThanOrEqual(6000 + 421);
+  });
+
+  it("leaves out news and notices, keeps businesses whose path only looks like it (JCE-361)", () => {
+    const at = (path: string, title = "製品情報") => isDatedPage({ url: `https://example.co.jp${path}`, title });
+    for (const path of ["/news-cat/product-info/", "/news/2016/05/businessshow/", "/newstopic/", "/service/topics/2025/", "/press_release/", "/blog/1/"]) expect(at(path)).toBe(true);
+    for (const path of ["/product/paper/newspaper/", "/products/press_systems/", "/business/information/", "/products/column/"]) expect(at(path)).toBe(false);
+    expect(at("/information/business_2022/", "年末年始休業のご案内")).toBe(true);
+  });
+
+  it("decodes entities left in text already read", () => {
+    const [page] = normalizeBusinessDetail([{ url: "https://example.co.jp/business/", title: "A&middot;B", headings: [], paragraphs: [`&ldquo;使う&rdquo;${para(1)}`] }]);
+    expect(page!.title).toBe("A·B");
+    expect(page!.paragraphs[0]).toContain("“使う”");
   });
 
   it("drops pages with too little body and repeated titles", () => {
