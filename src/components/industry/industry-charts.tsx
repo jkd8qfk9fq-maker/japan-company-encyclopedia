@@ -284,17 +284,17 @@ function sector(from: number, to: number, r: number, width: number): string {
 }
 
 /**
- * Several five-point indexes on one axis (JCE-047): each line labelled at its right end with its name and latest
- * value, told apart by weight and dash rather than colour, so it reads in print and for colour-blind readers.
+ * Several five-point indexes on one axis (JCE-047): each line labelled at its right end with its latest
+ * value and named in the key below, told apart by weight and dash rather than colour, so it reads in print and for colour-blind readers.
  * Every series is 100 at its oldest year; lines whose rosters differ say so in the caption, not here.
  */
-export function MultiIndexChart({ lines, width = 560, height = 220 }: { lines: { series: IndexSeries; name: string; style: "strong" | "medium" | "dashed" | "faint" }[]; width?: number; height?: number }) {
+export function MultiIndexChart({ lines, width = 400, height = 220 }: { lines: { series: IndexSeries; name: string; nameEn?: string; style: "strong" | "medium" | "dashed" | "faint" }[]; width?: number; height?: number }) {
   const drawn = lines.filter((l) => l.series.values.length === 5);
   if (drawn.length === 0) return null;
   const all = drawn.flatMap((l) => l.series.values);
   const lo = Math.min(100, ...all) - 3;
   const hi = Math.max(100, ...all) + 3;
-  const pad = { l: 34, r: 150, t: 12, b: 24 };
+  const pad = { l: 34, r: 40, t: 12, b: 24 };
   const x = (i: number) => pad.l + (i / 4) * (width - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo)) * (height - pad.t - pad.b);
   const path = (vals: number[]) => vals.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
@@ -311,6 +311,7 @@ export function MultiIndexChart({ lines, width = 560, height = 220 }: { lines: {
   const ticks = [lo + 3, 100, hi - 3].filter((v, i, a) => a.indexOf(v) === i && (v === 100 || Math.abs(v - 100) > 8));
   const aria = drawn.map((l) => `${l.name} ${l.series.values.map((v) => v.toFixed(0)).join("→")}`).join("。");
   return (
+    <figure>
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`5期の指数（5期前＝100）。${aria}`} className="h-auto w-full">
       {ticks.map((t) => (
         <g key={t}>
@@ -326,7 +327,7 @@ export function MultiIndexChart({ lines, width = 560, height = 220 }: { lines: {
       })}
       {ends.map(({ l, y: ly }) => (
         <text key={l.name} x={width - pad.r + 8} y={ly} dominantBaseline="central" fontSize={11} fill="currentColor" opacity={STYLE[l.style].opacity < 0.5 ? 0.6 : 1} className="figures">
-          <tspan fontWeight={600}>{l.series.values.at(-1)!.toFixed(0)}</tspan> {l.name}
+          <tspan fontWeight={600}>{l.series.values.at(-1)!.toFixed(0)}</tspan>
         </text>
       ))}
       {labels.map((label, i) => (
@@ -335,6 +336,20 @@ export function MultiIndexChart({ lines, width = 560, height = 220 }: { lines: {
         </text>
       ))}
     </svg>
+    {/* The names sit in text, not in the drawing: at a phone's width the drawing shrinks, and a long name would be cut. */}
+    <figcaption>
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs leading-5">
+        {drawn.map((l) => (
+          <li key={l.name} className="flex items-center gap-1.5">
+            <svg viewBox="0 0 24 8" className="h-2 w-6 shrink-0" aria-hidden="true">
+              <line x1={0} x2={24} y1={4} y2={4} stroke="currentColor" strokeOpacity={STYLE[l.style].opacity} strokeWidth={STYLE[l.style].width} strokeDasharray={STYLE[l.style].dash} />
+            </svg>
+            {l.nameEn ? <T m={{ ja: l.name, en: l.nameEn }} /> : l.name}
+          </li>
+        ))}
+      </ul>
+    </figcaption>
+    </figure>
   );
 }
 

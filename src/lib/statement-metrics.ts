@@ -37,9 +37,10 @@ function basisOf(company: Company): Basis | null {
   let basis: Basis | null = null;
   if (record && statement && record.periodEnd === statement.periodEnd) {
     const before = statements.at(-2);
+    const sameScope = before?.consolidated === statement.consolidated;
     const gap = before ? daysBetween(before.periodEnd, statement.periodEnd) : 0;
     const sameStandard = before && records.find((r) => r.periodEnd === before.periodEnd)?.accountingStandard === record.accountingStandard;
-    basis = { record, statement, previous: before && sameStandard && gap >= 340 && gap <= 400 ? before : null, standard: record.accountingStandard };
+    basis = { record, statement, previous: before && sameStandard && sameScope && gap >= 340 && gap <= 400 ? before : null, standard: record.accountingStandard };
   }
   basisCache.set(company, basis);
   return basis;
@@ -85,6 +86,7 @@ function averaged(b: Basis, read: (s: FinancialStatements) => number | null): nu
 
 /** 営業CF + 投資CF; the signs are the filing's own. */
 function freeCashFlow(b: Basis): number | null {
+  if (isFinancial(b)) return null;
   const operating = one(b.statement, "operating-cash-flow");
   const investing = one(b.statement, "investing-cash-flow");
   return operating !== null && investing !== null ? operating + investing : null;
@@ -110,6 +112,7 @@ function heldTotal(s: FinancialStatements, role: StatementRole, skip?: RegExp): 
  */
 function daysHeld(b: Basis, role: "accounts-receivable" | "inventories" | "accounts-payable"): number | null {
   if (b.standard !== "jgaap" || !b.previous) return null;
+  if (isFinancial(b)) return null;
   const flow = one(b.statement, role === "accounts-receivable" ? "revenue" : "cost-of-sales");
   if (role !== "accounts-receivable") {
     const share = over(flow, one(b.statement, "revenue"));
@@ -170,18 +173,21 @@ const fromStatement = (read: (b: Basis) => number | null, both = false) => (comp
   return { value, fiscalYear: b.record.fiscalYear, sourceIds: [...new Set([...(both && b.previous ? b.previous.sourceIds : []), ...b.statement.sourceIds])] };
 };
 
-const income = (b: Basis) => one(b.statement, "net-income-attributable-to-parent");
-const revenue = (b: Basis) => one(b.statement, "revenue");
+/** 単体の会社 has no 親会社株主: its 当期純利益 is the whole of it. */
+const income = (b: Basis) => one(b.statement, b.statement.consolidated === false ? "net-income" : "net-income-attributable-to-parent");
+/** 銀行・保険の経常収益 is not 売上高, and their cash flows carry the deposits and policies themselves (JCE-364). */
+const isFinancial = (b: Basis) => rowsOf(b.statement, "revenue").some((l) => /経常収益/.test(l.label));
+const revenue = (b: Basis) => (isFinancial(b) ? null : one(b.statement, "revenue"));
 const operating = (b: Basis) => one(b.statement, "operating-income");
 
 export const STATEMENT_METRICS: StatementMetric[] = [
-  { key: "roe", group: "returns", title: "自己資本利益率（ROE）", formula: "親会社株主に帰属する純利益 ÷ 自己資本の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => ownEquity(s, b.standard))), true) },
-  { key: "roa", group: "returns", title: "総資産利益率（ROA）", formula: "親会社株主に帰属する純利益 ÷ 総資産の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => one(s, "total-assets"))), true) },
+  { key: "roe", group: "returns", title: "自己資本利益率（ROE）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 自己資本の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => ownEquity(s, b.standard))), true) },
+  { key: "roa", group: "returns", title: "総資産利益率（ROA）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 総資産の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => one(s, "total-assets"))), true) },
   { key: "operating-margin", group: "returns", title: "営業利益率", formula: "営業利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), revenue(b))) },
   { key: "operating-income-per-employee", group: "returns", title: "従業員1人あたり営業利益", formula: "営業利益 ÷ 従業員数（連結）", unit: "yen-per-person", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), b.record.employees)) },
   { key: "fcf", group: "cash", title: "フリー・キャッシュ・フロー", formula: "営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー", unit: "yen", sameStandard: false, positioned: false, read: fromStatement(freeCashFlow) },
   { key: "fcf-margin", group: "cash", title: "フリー・キャッシュ・フロー比率", formula: "（営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー） ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(freeCashFlow(b), revenue(b))) },
-  { key: "cash-to-net-income", group: "cash", title: "営業キャッシュ・フロー ÷ 純利益", formula: "営業活動によるキャッシュ・フロー ÷ 親会社株主に帰属する純利益（純利益がプラスの年だけ）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "operating-cash-flow"), income(b))) },
+  { key: "cash-to-net-income", group: "cash", title: "営業キャッシュ・フロー ÷ 純利益", formula: "営業活動によるキャッシュ・フロー ÷ 純利益（連結の会社は親会社株主に帰属する純利益。プラスの年だけ）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => (isFinancial(b) ? null : over(one(b.statement, "operating-cash-flow"), income(b)))) },
   { key: "capex-to-revenue", group: "cash", title: "売上高に対する設備投資", formula: "固定資産の取得による支出（キャッシュ・フロー計算書） ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => { const paid = one(b.statement, "capital-expenditure"); return paid !== null && paid <= 0 ? over(-paid, revenue(b)) : null; }) },
   { key: "rd-to-revenue", group: "cash", title: "売上高に対する研究開発費", formula: "研究開発費 ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: (company) => { const rd = company.researchAndDevelopment; const reading = fromStatement((b) => (rd && rd.periodEnd === b.record.periodEnd ? over(rd.amount, revenue(b)) : null))(company); return reading && rd ? { ...reading, sourceIds: [...new Set([...rd.sourceIds, ...reading.sourceIds])] } : null; } },
   { key: "current-ratio", group: "safety", title: "流動比率", formula: "流動資産 ÷ 流動負債", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "total-current-assets"), one(b.statement, "total-current-liabilities"))) },

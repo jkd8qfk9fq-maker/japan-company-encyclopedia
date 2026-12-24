@@ -381,7 +381,7 @@ export function buildIndustryFigures(companies: Company[]): IndustryFiguresData 
  * roster would otherwise draw growth that is only new entries. Years are positions in the filing's five-year
  * table (5期前 … 最新期); the label is the calendar year most of the companies' periods end in.
  */
-export type IndexSeries = { id: IndustryId | "all"; name: string; companies: number; labels: string[]; values: number[] };
+export type IndexSeries = { id: IndustryId | "all"; name: string; companies: number; labels: string[]; values: number[]; /** The period end most of the companies share at each position (JCE-366). */ ends: string[] };
 
 export function revenueIndexSeries(companies: Company[]): { all: IndexSeries; industries: IndexSeries[] } {
   return indexSeries(companies, (r) => r.revenue);
@@ -397,16 +397,20 @@ export function indexSeries(companies: Company[], pick: (r: FinancialRecord) => 
   const build = (id: IndexSeries["id"], name: string, members: typeof complete): IndexSeries => {
     const sums = [0, 0, 0, 0, 0];
     const years: Map<string, number>[] = [new Map(), new Map(), new Map(), new Map(), new Map()];
+    const closings: Map<string, number>[] = [new Map(), new Map(), new Map(), new Map(), new Map()];
     for (const { records } of members) {
       records.forEach((r, k) => {
         sums[k] += pick(r)!;
         const y = r.periodEnd.slice(0, 4);
         years[k].set(y, (years[k].get(y) ?? 0) + 1);
+        closings[k].set(r.periodEnd, (closings[k].get(r.periodEnd) ?? 0) + 1);
       });
     }
-    const labels = years.map((m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "");
+    const commonest = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+    const labels = years.map(commonest);
+    const ends = closings.map(commonest);
     const base = sums[0];
-    return { id, name, companies: members.length, labels, values: base > 0 ? sums.map((s) => (s / base) * 100) : [] };
+    return { id, name, companies: members.length, labels, ends, values: base > 0 ? sums.map((s) => (s / base) * 100) : [] };
   };
 
   const groups = new Map<IndustryId, typeof complete>();

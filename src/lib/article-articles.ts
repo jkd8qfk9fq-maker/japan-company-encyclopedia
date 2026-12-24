@@ -245,7 +245,10 @@ const GROUP_HEADS: { key: "japan" | "us" | "fx"; en: string; jp: string }[] = [
 ];
 
 function buildIndicatorsDigest(): Article {
-  const publishedAt = indicators.map((i) => i.updatedAt).sort().at(-1) ?? "2026-11-24";
+  // One page, refreshed whenever the indicators are: its address and first date stay, only the update date moves.
+  // An id taken from the data's date would leave a dead link each month.
+  const publishedAt = "2026-11-24";
+  const updatedAt = [UPDATED_AT_JCE183, ...indicators.map((i) => i.updatedAt)].sort().at(-1)!;
   const blocks: ArticleBlock[] = [];
   blocks.push({
     type: "paragraph",
@@ -299,16 +302,16 @@ function buildIndicatorsDigest(): Article {
     }
   }
   return {
-    id: `indicators-digest-${publishedAt.slice(0, 7)}`,
+    id: "indicators-digest-2026-11",
     kind: "indicators-digest",
     kindLabel: "月次",
     tags: "Indicators, Data",
     title: `経済指標ダイジェスト｜${indicators.length}指標の直近の公表値`,
     lead: `物価・生産・雇用・景気判断など、掲載している${indicators.length}の経済指標について、直近の公表値を対象期間と公表元つきで並べます。数字は公表元の発表した値そのものです。`,
     publishedAt,
-    updatedAt: UPDATED_AT_JCE183,
+    updatedAt,
     blocks,
-    sourceNote: `本記事の値は、各指標の公表元（総務省統計局・日本銀行・経済産業省・厚生労働省・財務省・FRED ほか）が発表した公表値そのものです。百科事典の指標データは${md(publishedAt)}時点までに取り込んだ公表値で、各指標ページに推移と出典を掲載しています。差分の計算・予測・解釈は含みません。`,
+    sourceNote: `本記事の値は、各指標の公表元（総務省統計局・日本銀行・経済産業省・厚生労働省・財務省・FRED ほか）が発表した公表値そのものです。百科事典の指標データは${md(updatedAt)}時点までに取り込んだ公表値で、各指標ページに推移と出典を掲載しています。差分の計算・予測・解釈は含みません。`,
     readNext: [
       { type: "page", href: "/indicators", title: "経済指標｜掲載指標の推移と出典", tags: "Indicators, Data", kindLabel: "指標" },
       { type: "article", id: `weekly-earnings-${WEEKLY_WEEKS[0].start}` },

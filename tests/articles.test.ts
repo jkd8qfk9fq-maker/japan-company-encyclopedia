@@ -31,8 +31,10 @@ describe("articles (JCE-180)", () => {
     expect(articles.map((a) => a.id)).toEqual(["weekly-earnings-2026-11-23", "indicators-digest-2026-11"]);
     expect(articles.map((a) => a.kind)).toEqual(["weekly-earnings", "indicators-digest"]);
     // JCE-299: last substantive revision (the JCE-183 charts), not the byline addition.
+    // The digest is rebuilt with the indicators, so it is as new as they are.
+    const latestIndicator = indicators.map((i) => i.updatedAt).sort().at(-1)!;
+    expect(articles.map((a) => a.updatedAt)).toEqual(["2026-12-03", latestIndicator > "2026-12-03" ? latestIndicator : "2026-12-03"]);
     for (const a of articles) {
-      expect(a.updatedAt, a.id).toBe("2026-12-03");
       expect(a.updatedAt >= a.publishedAt, a.id).toBe(true);
     }
   });
@@ -143,7 +145,7 @@ describe("articles (JCE-180)", () => {
 
   it("indicators digest: every row is the indicator's latest published value, with its source", () => {
     const digest = articles[1];
-    expect(digest.publishedAt).toBe(indicators.map((i) => i.updatedAt).sort().at(-1));
+    expect(digest.publishedAt).toBe("2026-11-24");
     const rows = tables(digest.blocks).flatMap((t) => t.rows);
     expect(rows.length).toBe(indicators.length);
     for (const ind of indicators) {

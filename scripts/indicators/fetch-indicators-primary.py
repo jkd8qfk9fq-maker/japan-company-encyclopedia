@@ -291,7 +291,7 @@ def job_ratio_observations() -> list[tuple[str, float]]:
             if not zipfile.is_zipfile(io.BytesIO(data)) or sheet not in sheet_titles(data):
                 continue
             rows = read_xlsx(data, sheet)
-        except Exception:
+        except (Exception, SystemExit):  # e-Stat replaces the file (and its id) at every release; the old id then answers 404
             continue
         if not rows or "有効求人倍率" not in str(rows[0][1][0] or ""):
             continue
@@ -483,9 +483,7 @@ def write_snapshot(payload: dict, observations: list[tuple[str, float]]) -> None
     )
 
 
-def main() -> int:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-
+def japan_cpi() -> None:
     write_snapshot(
         {
             "id": "japan-cpi",
@@ -497,6 +495,8 @@ def main() -> int:
         cpi_observations(),
     )
 
+
+def japan_cgpi() -> None:
     result, observations = boj_observations("PR01", "PRCG20_2200000000", quarterly=False)
     if "企業物価" not in str(result.get("NAME_OF_TIME_SERIES_J", "")):
         raise SystemExit("BOJ PR01 series name mismatch")
@@ -511,6 +511,8 @@ def main() -> int:
         observations,
     )
 
+
+def japan_industrial_production() -> None:
     write_snapshot(
         {
             "id": "japan-industrial-production",
@@ -522,6 +524,8 @@ def main() -> int:
         iip_observations(),
     )
 
+
+def japan_job_offers_ratio() -> None:
     write_snapshot(
         {
             "id": "japan-job-offers-ratio",
@@ -533,6 +537,8 @@ def main() -> int:
         job_ratio_observations(),
     )
 
+
+def japan_real_wages() -> None:
     write_snapshot(
         {
             "id": "japan-real-wages",
@@ -544,6 +550,8 @@ def main() -> int:
         real_wage_observations(),
     )
 
+
+def japan_exports() -> None:
     write_snapshot(
         {
             "id": "japan-exports",
@@ -555,6 +563,8 @@ def main() -> int:
         export_observations(),
     )
 
+
+def japan_current_account() -> None:
     result, observations = boj_observations("BP01", "BPBP6JYNCB", quarterly=False)
     if result.get("NAME_OF_TIME_SERIES_J") != "経常収支":
         raise SystemExit("BOJ BP01 series name mismatch")
@@ -569,6 +579,8 @@ def main() -> int:
         observations,
     )
 
+
+def boj_tankan_di() -> None:
     result, observations = boj_observations("CO", "TK99F1000601GCQ01000", quarterly=True)
     series_name = str(result.get("NAME_OF_TIME_SERIES_J", ""))
     if not ("業況" in series_name and "大企業" in series_name and "製造業" in series_name):
@@ -583,7 +595,22 @@ def main() -> int:
         },
         observations,
     )
-    return 0
+
+
+SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di]
+
+
+def main() -> int:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    failed = 0
+    for series in SERIES:
+        try:
+            series()
+        except (Exception, SystemExit) as error:
+            # One publisher's trouble must not hold back the rest: this series keeps its committed snapshot and date.
+            failed += 1
+            print(f"::warning::{series.__name__} not refreshed: {error}")
+    return 1 if failed == len(SERIES) else 0
 
 
 if __name__ == "__main__":

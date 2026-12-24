@@ -88,7 +88,18 @@ const PL_SLOTS = [
   // IFRS (JCE-102): the top line is RevenueIFRS （売上収益） or NetSalesIFRS （売上高） — the two
   // taxonomies' names never coexist in one filing, and the cross-check against the entry's own
   // revenue figure rejects a wrong pick exactly.
-  { elements: ["OperatingRevenue1", "NetSales", "RevenueIFRS", "NetSalesIFRS"], role: "revenue", first: true },
+  // JCE-364: the industry forms of the same line (銀行・保険の経常収益, 証券・電気・鉄道・特定金融の営業収益, 完成工事高 …) and
+  // IFRS 収益. Which of them is the entry's own revenue row is settled by the amount (`match`), never by this order.
+  {
+    elements: [
+      "OperatingRevenue1", "NetSales", "RevenueIFRS", "NetSalesIFRS", "Revenue2IFRS", "OperatingRevenueIFRS", "InsuranceRevenueIFRS",
+      "OrdinaryIncomeBNK", "OperatingIncomeINS", "OperatingRevenueSEC", "OperatingRevenueSPF", "OperatingRevenueELE", "OperatingRevenueRWY",
+      "OperatingRevenueIVT", "OperatingRevenueCMD", "NetSalesOfCompletedConstructionContractsCNS", "GrossOperatingRevenue", "BusinessRevenue",
+    ],
+    role: "revenue",
+    first: true,
+    match: "revenue",
+  },
   { elements: ["CostOfSales", "CostOfSalesIFRS"], role: "cost-of-sales" },
   { elements: ["GrossProfit", "GrossProfitIFRS"], role: "gross-profit" },
   { elements: ["OperatingRevenueFromFinancialServicesBusiness", "OtherOperatingRevenue1RevOA", "OperatingRevenue2"], role: "other-operating-revenue-item" },
@@ -178,6 +189,7 @@ const BS_SLOTS = [
   { elements: ["IntangibleAssets", "IntangibleAssetsIFRS"], role: "total-intangible-assets" },
   { element: "InvestmentsAndOtherAssets", role: "total-investments-and-other-assets" },
   { elements: ["NoncurrentAssets", "NonCurrentAssetsIFRS"], role: "total-non-current-assets" },
+  { element: "DeferredAssets", role: "deferred-assets" },
   { elements: ["Assets", "AssetsIFRS"], role: "total-assets" },
   {
     elements: [
@@ -210,7 +222,8 @@ const BS_SLOTS = [
   { elements: ["ValuationAndTranslationAdjustments", "OtherComponentsOfEquityIFRS"], role: "accumulated-other-comprehensive-income" },
   { element: "SubscriptionRightsToShares", role: "share-acquisition-rights" },
   { elements: ["NonControllingInterests", "NonControllingInterestsIFRS"], role: "non-controlling-interests" },
-  { elements: ["NetAssets", "EquityAttributableToOwnersOfParentIFRS"], role: "total-net-assets" },
+  // An IFRS entry whose five-year table prints 資本合計 rather than the owners' share holds that total as its 純資産 (JCE-364).
+  { elements: ["NetAssets", "EquityAttributableToOwnersOfParentIFRS", "EquityIFRS"], role: "total-net-assets", first: true, match: "netAssets" },
 ];
 
 /** Rows of one context as element local-name → { label, amount }, in first-appearance order. Throws on a disagreement. */
@@ -235,7 +248,8 @@ function contextRows(rows, context) {
   return map;
 }
 
-function buildLines(map, slots, kind) {
+/** `rec` is the entry's own record of the year: where a filing prints several candidates for one row, the amount says which is meant. */
+function buildLines(map, slots, rec) {
   const lines = [];
   const push = (role, entry, section) => {
     const label = section ? itemLabel(entry.label, section) : stageLabel(entry.label, entry.amount);
@@ -280,7 +294,9 @@ function buildLines(map, slots, kind) {
       }
       continue;
     }
-    const names = slot.elements ?? [slot.element];
+    const all = slot.elements ?? [slot.element];
+    const matched = slot.match && rec ? all.find((name) => map.has(name) && map.get(name).amount === rec[slot.match]) : undefined;
+    const names = matched ? [matched] : all;
     for (const name of names) {
       const entry = map.get(name);
       if (entry) {
@@ -472,20 +488,22 @@ function checkYear(pl, bs, rec) {
     if (net !== null) close("継続＋非継続＝当期純利益", cont + (disc ?? 0), net);
   } else if (pre !== null && tax !== null && net !== null) close("税引前−法人税等＝当期純利益", pre - tax, net);
   if (net !== null && attr !== null) close("当期純利益−非支配帰属＝親会社帰属", net - (nci ?? 0), attr);
+  const ownersOnly = /帰属/.test(byRole(bs, "total-net-assets")[0]?.label ?? "");
   const ca = one(bs, "total-current-assets"), nca = one(bs, "total-non-current-assets"), ta = one(bs, "total-assets");
   const cl = one(bs, "total-current-liabilities"), ncl = one(bs, "total-non-current-liabilities"), tl = one(bs, "total-liabilities"), na = one(bs, "total-net-assets");
-  if (ca !== null && nca !== null && ta !== null) close("流動資産＋固定資産＝総資産", ca + nca, ta);
+  const deferred = one(bs, "deferred-assets");
+  if (ca !== null && nca !== null && ta !== null) close(deferred === null ? "流動資産＋固定資産＝総資産" : "流動資産＋固定資産＋繰延資産＝総資産", ca + nca + (deferred ?? 0), ta, deferred === null ? 3 : 4);
   if (cl !== null && ncl !== null && tl !== null) close("流動負債＋固定負債＝負債", cl + ncl, tl);
   if (tl !== null && na !== null && ta !== null) {
     // For IFRS the transcribed 純資産 is the parent-attributable equity alone, so the identity
     // closes only with non-controlling interests added back (JCE-102).
-    const nciForIdentity = rec.accountingStandard === "ifrs" ? (one(bs, "non-controlling-interests") ?? 0) : 0;
+    const nciForIdentity = rec.accountingStandard === "ifrs" && ownersOnly ? (one(bs, "non-controlling-interests") ?? 0) : 0;
     close("負債＋純資産＝総資産", tl + na + nciForIdentity, ta, nciForIdentity !== 0 ? 4 : 3);
   }
   const se = one(bs, "total-shareholders-equity"), aoci = one(bs, "accumulated-other-comprehensive-income");
   const rights = one(bs, "share-acquisition-rights"), nciBs = one(bs, "non-controlling-interests");
   if (se !== null && aoci !== null && na !== null) close("株主資本＋評価・換算差額等＋新株予約権＋非支配株主持分＝純資産", se + aoci + (rights ?? 0) + (nciBs ?? 0), na, 5);
-  if (rec.accountingStandard === "ifrs" && na !== null) {
+  if (rec.accountingStandard === "ifrs" && na !== null && ownersOnly) {
     // The IFRS composition: 純資産 here is the parent-attributable equity, whose printed
     // components are capital, surplus, retained earnings, treasury shares and other components
     // of equity. No shareholders'-equity total is transcribed for IFRS (see BS_SLOTS).
@@ -495,13 +513,72 @@ function checkYear(pl, bs, rec) {
       close("資本金＋資本剰余金＋利益剰余金＋自己株式＋その他の資本の構成要素＝親会社帰属持分", cap + surplus + retained + treasury + aoci, na, 6);
     }
   }
-  // Section totals against their transcribed items, where a total is printed and items were kept.
-  if (sga !== null && byRole(pl, "sga-item").length > 0) {
-    const s = sum(pl, "sga-item");
-    if (s > sga) problems.push(`販管費内訳の合計 ${s} が販管費 ${sga} を超える`);
-  }
   return problems;
 }
+
+/** 提出会社単体: the filer prepares no consolidated statements, so its own are the ones the five-year record was read from. */
+const isSolo = (rec) => /^提出会社単体/.test(rec.revenueBasis ?? "");
+
+/**
+ * One year read against the entry's record of it: the block's rows, or the reason it is not kept. Every way into
+ * `financialStatements` goes through here, so no two of them can hold different gates.
+ */
+export function readYear(rows, ctx, rec) {
+  const solo = isSolo(rec);
+  const member = solo ? "_NonConsolidatedMember" : "";
+  let pl, bs, durMap;
+  try {
+    durMap = contextRows(rows, `${ctx}Duration${member}`);
+    pl = buildLines(durMap, PL_SLOTS, rec);
+    bs = buildLines(contextRows(rows, `${ctx}Instant${member}`), BS_SLOTS, rec);
+  } catch (error) {
+    return { reason: `読み取り失敗 — ${error.message}` };
+  }
+  // A year whose key stages did not read at all must fail loudly — with every line missing, each check below skips
+  // itself and the year would "pass" empty. The rows asked for are the ones the integrity suite asks for.
+  const missing = [];
+  if (one(pl, "revenue") === null) missing.push("売上（にあたる行）");
+  if (one(pl, "operating-income") === null && one(pl, "ordinary-income") === null) missing.push("営業利益・経常利益");
+  if (one(pl, rec.netIncomeLabel.includes("親会社") ? "net-income-attributable-to-parent" : "net-income") === null) missing.push("純利益");
+  if (rec.profitLabel?.includes("税引前") && one(pl, "income-before-income-taxes") === null) missing.push("税引前利益");
+  if (rec.profitLabel === "経常利益" && one(pl, "ordinary-income") === null) missing.push("経常利益");
+  if (one(bs, "total-assets") === null) missing.push("総資産");
+  if (one(bs, "total-net-assets") === null) missing.push("純資産");
+  if (missing.length > 0) return { reason: `必須の行が読めないため不採用 — ${missing.join("・")}` };
+  const problems = checkYear(pl, bs, rec);
+  if (problems.length > 0) return { reason: `照合不一致のため不採用 — ${problems.join("／")}` };
+  // Filings print 千円 or 百万円. An amount finer than that is a tagging slip, and which row is right cannot be told from here.
+  const finer = [...pl, ...bs].filter((l) => l.amount % 1000 !== 0);
+  if (finer.length > 0) return { reason: `千円より細かい金額があるため不採用 — ${finer.map((l) => `${l.label} ${l.amount}`).join("・")}` };
+  const notes = [];
+  // The items come from a note, and some notes list amounts that overlap (研究開発費 beside the salaries inside it) or
+  // reach into 製造費用. Items that add up to more than the printed total are not a breakdown of it: the total stays, they go.
+  const sga = one(pl, "selling-general-and-administrative-expenses");
+  if (sga !== null && sum(pl, "sga-item") > sga) {
+    pl = pl.filter((l) => l.role !== "sga-item");
+    notes.push("販管費の内訳は付けない — 合計が販管費を超える（注記の費目が重なっている）");
+  }
+  const cf = buildCashFlow(durMap, rec.accountingStandard);
+  if (cf.lines?.some((l) => l.amount % 1000 !== 0)) Object.assign(cf, { lines: null, reason: "千円より細かい金額がある" });
+  if (!cf.lines) notes.push(`CFは付けない — ${cf.reason}`);
+  return {
+    notes,
+    block: {
+      fiscalYear: rec.fiscalYear,
+      periodEnd: rec.periodEnd,
+      accountingStandard: rec.accountingStandard,
+      ...(solo ? { consolidated: false } : {}),
+      incomeStatement: pl,
+      balanceSheet: bs,
+      ...(cf.lines ? { cashFlowStatement: cf.lines } : {}),
+    },
+  };
+}
+
+/** The block in the field order the registered ones have: the document read, and its sources last. */
+const placed = ({ incomeStatement, balanceSheet, cashFlowStatement, ...head }, docId, sourceIds) => ({
+  ...head, docId, incomeStatement, balanceSheet, ...(cashFlowStatement ? { cashFlowStatement } : {}), sourceIds,
+});
 
 /**
  * The --cashflow backfill (JCE-102): add `cashFlowStatement` to the statement blocks an entry
@@ -713,8 +790,8 @@ function balanceSheetBackfill(ids, write) {
         const ctx = s.periodEnd === currentEnd ? "CurrentYear" : "Prior1Year";
         let pl, bs;
         try {
-          pl = buildLines(contextRows(rows, `${ctx}Duration`), PL_SLOTS, "pl");
-          bs = buildLines(contextRows(rows, `${ctx}Instant`), BS_SLOTS, "bs");
+          pl = buildLines(contextRows(rows, `${ctx}Duration`), PL_SLOTS);
+          bs = buildLines(contextRows(rows, `${ctx}Instant`), BS_SLOTS);
         } catch (error) {
           notes.push(`${s.fiscalYear}: ${error.message}`);
           continue;
@@ -815,42 +892,13 @@ export function readFilingYears(rows, filing, recordsByEnd, wantedEnds) {
   const prior = current ? sorted[sorted.indexOf(current) - 1] : null;
   for (const { ctx, rec } of [{ ctx: "Prior1Year", rec: prior }, { ctx: "CurrentYear", rec: current }]) {
     if (!rec || !wantedEnds.has(rec.periodEnd)) continue;
-    let pl, bs, durMap;
-    try {
-      durMap = contextRows(rows, `${ctx}Duration`);
-      pl = buildLines(durMap, PL_SLOTS, "pl");
-      bs = buildLines(contextRows(rows, `${ctx}Instant`), BS_SLOTS, "bs");
-    } catch (error) {
-      reasons.push(`${rec.fiscalYear}: 読み取り失敗 — ${error.message}`);
+    const read = readYear(rows, ctx, rec);
+    if (!read.block) {
+      reasons.push(`${rec.fiscalYear}: ${read.reason}`);
       continue;
     }
-    const missing = [];
-    if (one(pl, "revenue") === null) missing.push("売上（にあたる行）");
-    if (one(pl, "operating-income") === null && one(pl, "ordinary-income") === null) missing.push("営業利益・経常利益");
-    if (one(pl, "net-income-attributable-to-parent") === null && one(pl, "net-income") === null) missing.push("純利益");
-    if (one(bs, "total-assets") === null) missing.push("総資産");
-    if (one(bs, "total-net-assets") === null) missing.push("純資産");
-    if (missing.length > 0) {
-      reasons.push(`${rec.fiscalYear}: 必須の行が読めない — ${missing.join("・")}`);
-      continue;
-    }
-    const problems = checkYear(pl, bs, rec);
-    if (problems.length > 0) {
-      reasons.push(`${rec.fiscalYear}: 照合不一致 — ${problems.join("／")}`);
-      continue;
-    }
-    const cf = buildCashFlow(durMap, rec.accountingStandard);
-    if (!cf.lines) reasons.push(`${rec.fiscalYear}: CFは付けない — ${cf.reason}`);
-    built.set(rec.periodEnd, {
-      fiscalYear: rec.fiscalYear,
-      periodEnd: rec.periodEnd,
-      accountingStandard: rec.accountingStandard,
-      docId: filing.docID,
-      incomeStatement: pl,
-      balanceSheet: bs,
-      ...(cf.lines ? { cashFlowStatement: cf.lines } : {}),
-      sourceIds: [], // filled by the caller with the source of the filing actually read
-    });
+    reasons.push(...read.notes.map((n) => `${rec.fiscalYear}: ${n}`));
+    built.set(rec.periodEnd, placed(read.block, filing.docID, [])); // sourceIds: filled by the caller with the source of the filing actually read
   }
   return { built, reasons };
 }
@@ -1065,50 +1113,17 @@ async function main() {
     const built = [];
     for (const { ctx, rec } of years) {
       if (!rec) continue;
-      let pl, bs, durMap;
-      try {
-        durMap = contextRows(rows, `${ctx}Duration`);
-        pl = buildLines(durMap, PL_SLOTS, "pl");
-        bs = buildLines(contextRows(rows, `${ctx}Instant`), BS_SLOTS, "bs");
-      } catch (error) {
-        console.log(`  ${rec.fiscalYear}: 読み取り失敗 — ${error.message}`);
+      const read = readYear(rows, ctx, rec);
+      if (!read.block) {
+        console.log(`  ${rec.fiscalYear}: ${read.reason}`);
         continue;
       }
-      // A year whose key stages did not read at all (an IFRS filer's CSV, whose elements this map
-      // does not cover) must fail loudly — with every line missing, each check below skips itself
-      // and the year would "pass" empty.
-      const missing = [];
-      if (one(pl, "revenue") === null) missing.push("売上（にあたる行）");
-      if (one(pl, "operating-income") === null && one(pl, "ordinary-income") === null) missing.push("営業利益・経常利益");
-      if (one(pl, "net-income-attributable-to-parent") === null && one(pl, "net-income") === null) missing.push("純利益");
-      if (one(bs, "total-assets") === null) missing.push("総資産");
-      if (one(bs, "total-net-assets") === null) missing.push("純資産");
-      if (missing.length > 0) {
-        console.log(`  ${rec.fiscalYear}: 必須の行が読めないため不採用 — ${missing.join("・")}`);
-        continue;
-      }
-      const problems = checkYear(pl, bs, rec);
-      if (problems.length > 0) {
-        console.log(`  ${rec.fiscalYear}: 照合不一致のため不採用 — ${problems.join("／")}`);
-        continue;
-      }
-      console.log(`  ${rec.fiscalYear}: 照合OK (P/L ${pl.length}行 / B/S ${bs.length}行)`);
-      // JCE-102: the year's cash-flow rows ride along where they read and cross-check; a year
-      // whose cash flow cannot be kept still keeps its P/L and B/S, with no cash-flow rows.
-      const cf = buildCashFlow(durMap, rec.accountingStandard);
-      if (!cf.lines) console.log(`  ${rec.fiscalYear}: CFは付けない — ${cf.reason}`);
-      built.push({
-        fiscalYear: rec.fiscalYear,
-        periodEnd: rec.periodEnd,
-        accountingStandard: rec.accountingStandard,
-        // JCE-098 (asFiledIn): the document actually read. Both years come out of this one filing,
-        // so naming it is what lets a later change inside the block claim to be as-filed.
-        docId,
-        incomeStatement: pl,
-        balanceSheet: bs,
-        ...(cf.lines ? { cashFlowStatement: cf.lines } : {}),
-        sourceIds: rec.sourceIds,
-      });
+      const { incomeStatement, balanceSheet } = read.block;
+      console.log(`  ${rec.fiscalYear}: 照合OK (P/L ${incomeStatement.length}行 / B/S ${balanceSheet.length}行)`);
+      for (const note of read.notes) console.log(`  ${rec.fiscalYear}: ${note}`);
+      // JCE-098 (asFiledIn): both years come out of this one filing, so naming it is what lets a later change inside
+      // the block claim to be as-filed.
+      built.push(placed(read.block, docId, rec.sourceIds));
     }
     if (built.length === 0) {
       console.log("  採用できる年度がない");
