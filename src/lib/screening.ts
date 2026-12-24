@@ -6,6 +6,11 @@
  * revenue and employees as printed, 純利益率 and 海外売上高比率 (JCE-038), 5期の売上高の伸び (latest ÷ five years
  * earlier, JCE-041/043). Nothing new is estimated. A company without the figure a condition asks about is left out of
  * that result and counted as 「データなし」 — never treated as zero or as passing.
+ *
+ * JCE-344 adds conditions with the reader's own numbers over every figure below, joined by AND or OR and each
+ * reversible by NOT. They are judged in three values (met / not met / cannot be said), so a missing figure passes
+ * neither a condition nor its NOT. A financial company's top line (経常収益, 保険料等収入 …) is not a 売上高: it is
+ * shown under its own name and never compared or ranked as one.
  */
 
 export type ScreeningRow = {
@@ -24,6 +29,18 @@ export type ScreeningRow = {
   /** Overseas share of regional revenue, percent. */
   overseas: number | null;
   employees: number | null;
+  /** The filing's own name for the top line, only when it is not a 売上高; null otherwise. */
+  topLine: string | null;
+  /** 営業利益 ÷ 売上高, percent (company-metrics, JCE-260's definition). */
+  operatingMargin: number | null;
+  /** 純資産 ÷ 総資産, percent (same). */
+  equityRatio: number | null;
+  /** 営業活動によるキャッシュ・フロー of the latest year, yen. */
+  operatingCashFlow: number | null;
+  /** Years in a row, back from the latest, that the top line rose on one basis (screening-index.ts). */
+  growthStreak: number | null;
+  /** 平均年間給与 of the 提出会社, yen. */
+  salary: number | null;
 };
 
 export type ScreeningIndex = {
@@ -47,7 +64,14 @@ export type Conditions = {
   marginMin: number | null;
   overseasMin: number | null;
   employeesMin: number | null;
+  /** JCE-344. Absent in conditions saved before it, which read as none. */
+  rules?: Rule[];
+  /** How the rules join each other; the choices above always apply as well. */
+  join?: "all" | "any";
 };
+
+export type Rule = { field: FieldId; op: "gte" | "lte"; value: number; not?: boolean };
+export const MAX_RULES = 10;
 
 export const EMPTY_CONDITIONS: Conditions = {
   industries: [],
@@ -59,11 +83,32 @@ export const EMPTY_CONDITIONS: Conditions = {
   employeesMin: null,
 };
 
-export type SortKey = "revenue" | "growth5y" | "employees";
-export const SORT_LABELS: Record<SortKey, string> = { revenue: "売上高の大きい順", growth5y: "5期の売上高の伸びの大きい順", employees: "従業員数の多い順" };
+/** The figures a reader can put a number on, sort by or show (JCE-344). `scale`: what one unit of the input is in the stored figure. */
+export const FIELD_IDS = ["revenue", "growth5y", "growthStreak", "netMargin", "operatingMargin", "equityRatio", "operatingCashFlow", "overseas", "employees", "salary"] as const;
+export type FieldId = (typeof FIELD_IDS)[number];
+export const FIELDS: Record<FieldId, { label: string; short: string; unit: string; scale: number; missing: string }> = {
+  revenue: { label: "売上高", short: "売上高", unit: "億円", scale: 1e8, missing: "売上高の行がない（銀行・保険などの経常収益・保険料等収入は売上高として扱わない）か、最新期の数値が未登録" },
+  growth5y: { label: "5期の売上高の伸び", short: "5期の伸び", unit: "倍", scale: 1, missing: "5期分の数値がそろっていない" },
+  growthStreak: { label: "連続増収", short: "連続増収", unit: "期", scale: 1, missing: "同じ基準で比べられる前の期がない" },
+  netMargin: { label: "純利益率", short: "純利益率", unit: "%", scale: 1, missing: "最新期の売上高か純利益が未登録" },
+  operatingMargin: { label: "営業利益率", short: "営業利益率", unit: "%", scale: 1, missing: "最新期の財務諸表が未登録か、営業利益の行がない" },
+  equityRatio: { label: "自己資本比率（純資産 ÷ 総資産）", short: "自己資本比率", unit: "%", scale: 1, missing: "最新期の純資産か総資産が未登録" },
+  operatingCashFlow: { label: "営業キャッシュ・フロー", short: "営業CF", unit: "億円", scale: 1e8, missing: "最新期のキャッシュ・フロー計算書が未登録" },
+  overseas: { label: "海外売上高比率", short: "海外", unit: "%", scale: 1, missing: "地域別の売上がこのサイトに未登録" },
+  employees: { label: "従業員数（連結）", short: "従業員", unit: "人", scale: 1, missing: "最新期の従業員数が未登録" },
+  salary: { label: "平均年間給与（提出会社）", short: "平均年間給与", unit: "万円", scale: 1e4, missing: "平均年間給与が未登録" },
+};
+
+/** What a condition or the order may read: a top line that is not a 売上高 is no 売上高 figure. */
+export function valueOf(row: ScreeningRow, field: FieldId): number | null {
+  return field === "revenue" && row.topLine !== null ? null : row[field];
+}
+
+export type SortKey = FieldId;
+export type SortDirection = "desc" | "asc";
 
 /** The figure each numeric condition reads; a company without it cannot be said to meet the condition. */
-const NEEDS: { key: keyof Conditions; field: keyof ScreeningRow }[] = [
+const NEEDS: { key: keyof Conditions; field: FieldId }[] = [
   { key: "revenueBand", field: "revenue" },
   { key: "growthMin", field: "growth5y" },
   { key: "marginMin", field: "netMargin" },
@@ -71,37 +116,63 @@ const NEEDS: { key: keyof Conditions; field: keyof ScreeningRow }[] = [
   { key: "employeesMin", field: "employees" },
 ];
 
-export function applyConditions(rows: ScreeningRow[], c: Conditions): { matches: ScreeningRow[]; withoutData: number } {
+/** true / false, or null when the figure is missing: NOT of an unknown is still unknown. */
+function judge(row: ScreeningRow, rule: Rule): boolean | null {
+  const value = valueOf(row, rule.field);
+  if (value === null) return null;
+  const met = rule.op === "gte" ? value >= rule.value : value <= rule.value;
+  return rule.not ? !met : met;
+}
+
+export type ScreeningResult = { matches: ScreeningRow[]; withoutData: number; missing: Partial<Record<FieldId, number>> };
+
+export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningResult {
   const band = REVENUE_BANDS.find((b) => b.id === c.revenueBand) ?? null;
-  const active = NEEDS.filter(({ key }) => c[key] !== null);
+  const active = NEEDS.filter(({ key }) => c[key] !== null).map(({ field }) => field);
+  const rules = c.rules ?? [];
+  const missing: Partial<Record<FieldId, number>> = {};
   let withoutData = 0;
+  const leaveOut = (fields: FieldId[]) => {
+    withoutData++;
+    for (const field of new Set(fields)) missing[field] = (missing[field] ?? 0) + 1;
+    return false;
+  };
   const matches = rows.filter((r) => {
     if (c.industries.length > 0 && !r.industries.some((id) => c.industries.includes(id))) return false;
     if (c.prefecture !== null && r.prefecture !== c.prefecture) return false;
-    if (active.some(({ field }) => r[field] === null)) {
-      withoutData++;
-      return false;
-    }
+    const verdicts = rules.map((rule) => judge(r, rule));
+    const unknownRules = rules.filter((_, i) => verdicts[i] === null).map((rule) => rule.field);
+    // OR is settled by one condition that is met; AND needs every one.
+    const undecided = c.join === "any" ? !verdicts.includes(true) && unknownRules.length > 0 : unknownRules.length > 0;
+    const gaps = [...active.filter((field) => valueOf(r, field) === null), ...(undecided ? unknownRules : [])];
+    if (gaps.length > 0) return leaveOut(gaps);
     if (band && !(r.revenue! >= band.min && r.revenue! < band.max)) return false;
     if (c.growthMin !== null && !(r.growth5y! >= c.growthMin)) return false;
     if (c.marginMin !== null && !(r.netMargin! >= c.marginMin)) return false;
     if (c.overseasMin !== null && !(r.overseas! >= c.overseasMin)) return false;
     if (c.employeesMin !== null && !(r.employees! >= c.employeesMin)) return false;
+    if (rules.length > 0) return c.join === "any" ? verdicts.includes(true) : verdicts.every((v) => v === true);
     return true;
   });
-  return { matches, withoutData };
+  return { matches, withoutData, missing };
 }
 
-/** Largest first; a company without the figure goes last, then by name, so the order is stable. */
-export function sortRows(rows: ScreeningRow[], key: SortKey): ScreeningRow[] {
+/** By the figure, in either direction; a company without it goes last both ways, then by name, so the order is stable. */
+export function sortRows(rows: ScreeningRow[], key: SortKey, direction: SortDirection = "desc"): ScreeningRow[] {
+  const sign = direction === "desc" ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const x = a[key];
-    const y = b[key];
+    const x = valueOf(a, key);
+    const y = valueOf(b, key);
     if (x === null && y === null) return a.name.localeCompare(b.name, "ja");
     if (x === null) return 1;
     if (y === null) return -1;
-    return y - x || a.name.localeCompare(b.name, "ja");
+    return sign * (y - x) || a.name.localeCompare(b.name, "ja");
   });
+}
+
+/** How many companies have each figure — the coverage the picker prints beside it. */
+export function coverage(rows: ScreeningRow[]): Record<FieldId, number> {
+  return Object.fromEntries(FIELD_IDS.map((f) => [f, rows.filter((r) => valueOf(r, f) !== null).length])) as Record<FieldId, number>;
 }
 
 /** Saved conditions per browser: free, and with the YUGENQ premium plan (P2-1, JCE-064). A setting, not a rule. */
@@ -119,6 +190,41 @@ export function isConditions(value: unknown): value is Conditions {
     num(v.growthMin) &&
     num(v.marginMin) &&
     num(v.overseasMin) &&
-    num(v.employeesMin)
+    num(v.employeesMin) &&
+    (v.rules === undefined || (Array.isArray(v.rules) && v.rules.length <= MAX_RULES && v.rules.every(isRule))) &&
+    (v.join === undefined || v.join === "all" || v.join === "any")
   );
+}
+
+function isRule(value: unknown): value is Rule {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    FIELD_IDS.includes(v.field as FieldId) &&
+    (v.op === "gte" || v.op === "lte") &&
+    typeof v.value === "number" &&
+    Number.isFinite(v.value) &&
+    (v.not === undefined || typeof v.not === "boolean")
+  );
+}
+
+/**
+ * A link that opens the same conditions. They go in the #fragment, which browsers never send to a server, so sharing
+ * keeps this page's promise that what a reader looks for stays on their device.
+ */
+export type SharedView = { c: Conditions; sort: SortKey; direction: SortDirection };
+
+export function encodeView(view: SharedView): string {
+  return `#q=${encodeURIComponent(JSON.stringify(view))}`;
+}
+
+export function decodeView(hash: string): SharedView | null {
+  if (!hash.startsWith("#q=")) return null;
+  try {
+    const v = JSON.parse(decodeURIComponent(hash.slice(3))) as Partial<SharedView> | null;
+    if (!v || !isConditions(v.c) || !FIELD_IDS.includes(v.sort as FieldId) || (v.direction !== "asc" && v.direction !== "desc")) return null;
+    return { c: v.c, sort: v.sort as SortKey, direction: v.direction };
+  } catch {
+    return null; // a cut or edited link opens the page without conditions
+  }
 }
