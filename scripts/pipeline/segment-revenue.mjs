@@ -284,6 +284,62 @@ const UNIT = { 百万円: 1_000_000, 千円: 1_000, 円: 1 };
  * @param {number | null} revenueYen
  */
 export function regionalRevenueFromText(text, revenueYen) {
+  return regionalTableClosedBy合計(text, revenueYen) ?? regionalTableClosedByRevenue(text, revenueYen);
+}
+
+/** What a 地域 table calls the measure or its total; printed in front of the first region or as the total row's name. */
+const MEASURE = "(?:外部顧客(?:への|に対する|からの|向け))?(?:連結)?(?:売上高|売上収益|営業収益|収益|金額)";
+const TOTAL_ROW = new RegExp(`^(?:${MEASURE})?(?:合計|総計|計)$|^${MEASURE}(?:合計)?$`);
+/** Rows that add up other rows (日立 prints 「海外売上収益」 under its regions). */
+const SUBTOTAL = new RegExp(`^(?:海外|国外)(?:${MEASURE})?(?:合計|計)?$|^小計$`);
+
+/**
+ * The same table where the total is not a row named 合計 right after 「単位：」 (JCE-345): トヨタ heads it 「金額：百万円」,
+ * ソニー and クボタ close it with 「計」, 日立 with the revenue line's own name after a subtotal, 三菱商事 puts the unit in
+ * the column heads. The anchor is the consolidated revenue the entry already has: a total row printing exactly it,
+ * preceded by rows with the same number of columns that add up to it in EVERY column — the prior year's column has to
+ * close as well, so a misread row cannot pass by chance. The other refusals are the first reader's: a region printed
+ * twice, no single domestic row, a table that is left out.
+ * @param {string} text
+ * @param {number | null} revenueYen
+ */
+function regionalTableClosedByRevenue(text, revenueYen) {
+  if (!text || !revenueYen) return null;
+  // A circled number starts the next table (「50,684,952②非流動資産」); NFKC would turn it into one more digit.
+  const flat = text.replace(/[①-⑳]/g, "。").normalize("NFKC").replace(/\s+/g, "");
+  const unitMatch = /[(:](百万円|千円|円)/.exec(flat);
+  if (!unitMatch) return null;
+  const unit = UNIT[/** @type {keyof typeof UNIT} */ (unitMatch[1])];
+  // What stands in front of the first region: column heads ending in a unit or a date, a colon, the measure's name.
+  const heading = new RegExp(`^(?:[年月]|日(?!本))*(?:${MEASURE})?`);
+  const cleaned = (/** @type {string} */ name) => name.replace(/^.*[。:]/, "").replace(/^.*(?:円|日|月|年度?)\)/, "").replace(/^\)+/, "").replace(heading, "");
+  const rows = [...flat.matchAll(/([^\d,△▲]+)((?:\d{1,3}(?:,\d{3})+|\d{1,3}(?!\d))+)/g)].map((m) => ({
+    region: cleaned(m[1]),
+    name: m[1].replace(/^[)]+/, ""),
+    values: [...m[2].matchAll(/\d{1,3}(?:,\d{3})*/g)].map((n) => Number(n[0].replace(/,/g, ""))),
+  }));
+  for (let end = 2; end < rows.length; end++) {
+    const total = rows[end].values;
+    if (total.length < 2 || !TOTAL_ROW.test(rows[end].name) || Math.abs(/** @type {number} */ (total.at(-1)) * unit - revenueYen) > unit) continue;
+    let start = end;
+    while (start > 0 && rows[start - 1].values.length === total.length && !TOTAL_ROW.test(rows[start - 1].name)) start--;
+    const regions = rows.slice(start, end).filter((row) => !SUBTOTAL.test(row.region) && !/^[(]?うち/.test(row.region));
+    if (regions.length < 2 || regions.some((row) => row.region === "" || row.region.length > 20)) continue;
+    if (new Set(regions.map((row) => row.region)).size !== regions.length) continue;
+    // Each figure is rounded to the unit: one unit per row, in every column.
+    if (total.some((sum, col) => Math.abs(regions.reduce((acc, row) => acc + row.values[col], 0) - sum) > regions.length)) continue;
+    if (regions.filter((row) => DOMESTIC.has(row.region)).length !== 1) continue;
+    return { items: regions.map((row) => ({ region: row.region, domestic: DOMESTIC.has(row.region), amount: /** @type {number} */ (row.values.at(-1)) * unit })) };
+  }
+  return null;
+}
+
+/**
+ * The table as アイシン and AGC print it: 「単位：」, the regions, 「合計」.
+ * @param {string} text
+ * @param {number | null} revenueYen
+ */
+function regionalTableClosedBy合計(text, revenueYen) {
   if (!text || !revenueYen) return null;
   const flat = text.normalize("NFKC").replace(/\s+/g, "");
   // The first heading: revenue comes before 非流動資産 in the note (AGC's says 「地域別」 for both). The J-GAAP note's
