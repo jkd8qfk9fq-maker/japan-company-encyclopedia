@@ -92,3 +92,6 @@ export function formatDateJa(isoDate: string): string {
   const [, y, m, d] = match;
   return `${Number(y)}年${Number(m)}月${Number(d)}日`;
 }
+
+/** "Dec 24, 2026" from 2026-12-24. */
+export const formatDateEn = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });

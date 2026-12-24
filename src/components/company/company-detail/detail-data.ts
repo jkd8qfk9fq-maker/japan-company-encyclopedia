@@ -1,9 +1,9 @@
-import { companyRepository, disclosureRepository, headquartersRepository, industryRepository, translationRepository} from "@/lib/repositories";
+import { companyIdentifierRepository, companyRepository, disclosureRepository, headquartersRepository, industryRepository, translationRepository} from "@/lib/repositories";
 import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
 import { hasCompanyLogo} from "@/lib/company-logos";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
-import { formerName} from "@/lib/company-name";
+import { displayCompanyName, formerName} from "@/lib/company-name";
 import { INDUSTRY_LABELS} from "@/lib/industry-labels";
 import { median} from "@/lib/industry-figures";
 import { RELATIONSHIP_LABEL} from "@/components/company/related-companies";
@@ -33,6 +33,10 @@ hasLogo: boolean;
 officialName: string;
 /** The former name the cover prints after the name (JCE-350); null when it prints none, or something else. */
 formerName: { ja: string; en: string } | null;
+/** JCE-359: the name EDINET lists now, where the company took another after the filing this entry is made from. */
+currentName: { ja: string; en: string; asOf: string } | null;
+/** The numbers public registers know the company by, as they print them. */
+identifiers: { label: string; labelEn: string; value: string }[];
 code: string;
 listingsLabel: string;
 listingsLabelEn: string;
@@ -459,6 +463,9 @@ sourceNote: { ja: "出典：有価証券報告書（EDINET）に書かれた関�
 }
 : null;
 
+const registered = await companyIdentifierRepository.get(company.id);
+const registerDates = await companyIdentifierRepository.asOf();
+
 // --- 一次資料 (spec §8): recent EDINET filings (JCE-225) and the entry's sources.
 const disclosures = await disclosureRepository.list(company.id);
 const filings: CompanyDetailData["filings"] =
@@ -558,6 +565,15 @@ shortNameEn: company.shortNameEn?? null,
 hasLogo: hasCompanyLogo(company.id),
 officialName: company.officialName,
 formerName: formerName(company),
+currentName: registered?.currentName
+? { ja: displayCompanyName(registered.currentName), en: displayCompanyName(registered.currentNameEn ?? registered.currentName), asOf: registerDates.names }
+: null,
+identifiers: [
+{ label: "証券コード", labelEn: "Securities code", value: company.code },
+...(company.edinetCode ? [{ label: "EDINETコード", labelEn: "EDINET code", value: company.edinetCode }] : []),
+...(company.corporateNumber ? [{ label: "法人番号", labelEn: "Corporate number", value: company.corporateNumber }] : []),
+...(registered?.lei ? [{ label: "LEI", labelEn: "LEI", value: registered.lei }] : []),
+],
 code: company.code,
 listingsLabel: company.listings
 .map((l) => `${EXCHANGE_NAME[l.exchange]}${l.market?? ""}`)

@@ -15,7 +15,7 @@ import { RegistrationGate} from "@/components/company/registration-gate";
 import { useRegistration} from "@/lib/plan";
 import { tabForPanel, visibleCompanyTabs, type CompanyTabId} from "@/lib/company-tabs";
 import { MarginDistribution, SegmentTreemap} from "@/components/charts/chart-types";
-import { formatDateJa, formatYen} from "@/lib/utils/format";
+import { formatDateEn, formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
 import { displayCompanyName } from "@/lib/company-name";
 import type { CompanyDetailData} from "./detail-data";
@@ -995,6 +995,7 @@ pre-sized WebP in the static export, with no optimizer server to run on. */}
 {data.shortNameEn && <p className={styles.shortNameEn} aria-hidden>{data.shortNameEn}</p>}
 <h1 id="company-name" className={styles.companyName}>{B(displayCompanyName(data.officialName), data.nameEn ?? data.officialName)}</h1>
 {data.formerName && <p className={styles.formerName}>{B(`旧会社名 ${data.formerName.ja}`, `Formerly ${data.formerName.en}`)}</p>}
+{data.currentName && <p className={styles.formerName}>{B(`EDINETの登録名 ${data.currentName.ja}（${formatDateJa(data.currentName.asOf)}時点）`, `Registered on EDINET as ${data.currentName.en} (${formatDateEn(data.currentName.asOf)})`)}</p>}
 </div>
 </div>
 <p className={styles.metaLine}>
@@ -1692,6 +1693,14 @@ className={styles.photoFill}
 ))}
 </div>
 )}
+<dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+{data.identifiers.map((item) => (
+<div key={item.label} className="min-w-0">
+<dt className="text-xs text-muted-foreground">{B(item.label, item.labelEn)}</dt>
+<dd className="figures break-all">{item.value}</dd>
+</div>
+))}
+</dl>
 <DetailDisclosure id="detail-filings-detail" label={B("出典・対象期の詳細を見る", "Sources and periods in detail")} labelText="出典・対象期の詳細を見る">
 {data.filings.sources.length > 0 && (
 <p>{B(

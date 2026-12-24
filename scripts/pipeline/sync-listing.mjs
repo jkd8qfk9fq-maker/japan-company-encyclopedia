@@ -93,11 +93,11 @@ export function parseCsvLine(/** @type {string} */ line) {
 
 const COLUMNS = { edinetCode: "ＥＤＩＮＥＴコード", kind: "提出者種別", listing: "上場区分", closing: "決算日", name: "提出者名", industry: "提出者業種", secCode: "証券コード" };
 /** Read when present: the corporate number (法人番号) ties a filer to the national register, across code changes. */
-const OPTIONAL_COLUMNS = { corporateNumber: "提出者法人番号" };
+const OPTIONAL_COLUMNS = { corporateNumber: "提出者法人番号", nameEn: "提出者名（英字）" };
 
 /**
  * @param {string} text the decoded CSV
- * @returns {{ asOf: string | null, declared: number, rows: { edinetCode: string, kind: string, listing: string, closing: string, name: string, industry: string, secCode: string, corporateNumber: string }[] }}
+ * @returns {{ asOf: string | null, declared: number, rows: { edinetCode: string, kind: string, listing: string, closing: string, name: string, industry: string, secCode: string, corporateNumber: string, nameEn?: string }[] }}
  */
 export function parseCodeList(text) {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l !== "");
@@ -109,9 +109,10 @@ export function parseCodeList(text) {
   const missing = Object.entries(at).filter(([, i]) => i < 0).map(([k]) => COLUMNS[/** @type {keyof typeof COLUMNS} */ (k)]);
   if (missing.length > 0) throw new Error(`コードリストの列が変わった（無い列: ${missing.join("、")}）`);
   const corporateAt = header.indexOf(OPTIONAL_COLUMNS.corporateNumber);
+  const nameEnAt = header.indexOf(OPTIONAL_COLUMNS.nameEn);
   const rows = lines.slice(2).map((line) => {
     const c = parseCsvLine(line);
-    return { edinetCode: c[at.edinetCode], kind: c[at.kind], listing: c[at.listing], closing: c[at.closing], name: c[at.name], industry: c[at.industry], secCode: c[at.secCode], corporateNumber: corporateAt < 0 ? "" : (c[corporateAt] ?? "").trim() };
+    return { edinetCode: c[at.edinetCode], kind: c[at.kind], listing: c[at.listing], closing: c[at.closing], name: c[at.name], industry: c[at.industry], secCode: c[at.secCode], corporateNumber: corporateAt < 0 ? "" : (c[corporateAt] ?? "").trim(), ...(nameEnAt < 0 ? {} : { nameEn: (c[nameEnAt] ?? "").trim() }) };
   });
   return {
     asOf: date ? `${date[1]}-${date[2].padStart(2, "0")}-${date[3].padStart(2, "0")}` : null,
