@@ -6,6 +6,7 @@ import type { Industry } from "@/types/industry";
 import type { Revision, RevisionTargetType } from "@/types/revision";
 import type { Term } from "@/types/term";
 import type { Website } from "@/types/website";
+import type { CompanyIdentifiers } from "@/types/company-identifiers";
 import type { Disclosure } from "@/types/disclosure";
 import type { NextFiling } from "@/lib/next-filing";
 import type { RecentDisclosure } from "@/lib/recent-disclosures";
@@ -77,6 +78,13 @@ export interface RevisionRepository {
    */
   listCorrectionsForTarget(targetType: RevisionTargetType, targetId: string): Promise<Revision[]>;
   get(id: string): Promise<Revision | null>;
+}
+
+/** JCE-359: the current registered name where it changed after the filing, and the LEI. */
+export interface CompanyIdentifierRepository {
+  get(companyId: string): Promise<CompanyIdentifiers | null>;
+  /** The dates of the two lists the values were read from. */
+  asOf(): Promise<{ names: string; lei: string }>;
 }
 
 export interface HeadquartersRepository {

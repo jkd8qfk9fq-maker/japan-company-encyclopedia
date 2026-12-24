@@ -1,4 +1,5 @@
 import { companies } from "@/data/companies";
+import companyIdentifiersJson from "@/data/company-identifiers.json";
 import headquartersJson from "@/data/headquarters.json";
 import websitesJson from "@/data/websites.json";
 import disclosuresJson from "@/data/disclosures.json";
@@ -10,7 +11,7 @@ import { industries } from "@/data/industries";
 import { terms } from "@/data/terms";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { announcementsSchema, brandCatalogSchema, businessDetailSchema, disclosuresSchema, headquartersSchema, parseContent, translationFileSchema, websitesSchema } from "@/lib/content/schemas";
+import { announcementsSchema, brandCatalogSchema, businessDetailSchema, companyIdentifiersSchema, disclosuresSchema, headquartersSchema, parseContent, translationFileSchema, websitesSchema } from "@/lib/content/schemas";
 import { checkTranslation, hashText } from "@/lib/translation-check";
 import { FEATURE_TRANSLATION_FIELDS, translatableStrings } from "@/lib/translatable";
 import { toPlainText } from "@/lib/rich-text";
@@ -25,6 +26,7 @@ import type { Company, RelatedCompany } from "@/types/company";
 import { FileRevisionRepository } from "./file-revision-repository";
 import type {
   ArticleRepository,
+  CompanyIdentifierRepository,
   CompanyRepository,
   AnnouncementRepository,
   BrandCatalogRepository,
@@ -172,6 +174,17 @@ export const articleRepository: ArticleRepository = {
 };
 
 export const revisionRepository: RevisionRepository = new FileRevisionRepository(join(process.cwd(), "src", "data", "revisions"));
+
+const identifiers = parseContent(companyIdentifiersSchema, companyIdentifiersJson, "src/data/company-identifiers.json");
+
+export const companyIdentifierRepository: CompanyIdentifierRepository = {
+  async get(companyId) {
+    return identifiers.companies[companyId] ?? null;
+  },
+  async asOf() {
+    return { names: identifiers.names.asOf, lei: identifiers.lei.asOf };
+  },
+};
 
 const headquarters = parseContent(headquartersSchema, headquartersJson, "src/data/headquarters.json");
 const headquartersEntries = Object.entries(headquarters.companies);

@@ -113,3 +113,44 @@ export function segmentChange(company: Company): SegmentChange | null {
     sourceIds: seg.sourceIds,
   };
 }
+
+/** One bar of a bridge: a total standing on zero, or a step from the running sum to the next (JCE-360). */
+export type BridgeBar = { key: string; name: string; nameEn?: string; kind: "total" | "step"; from: number; to: number; value: number };
+
+/**
+ * The segment total of the prior year, each business's change, and the total of the newest year. The steps are the
+ * printed differences, so they close on the total without a remainder; businesses printed in one year only are one step.
+ */
+export function salesBridge(change: SegmentChange): BridgeBar[] {
+  const bars: BridgeBar[] = [total("previous", change.previousFiscalYear, change.previousTotal)];
+  let at = change.previousTotal;
+  const steps = change.rows.map((r) => ({ key: r.businessId, name: r.name, value: r.currentAmount - r.previousAmount }));
+  const rest = change.currentTotal - change.previousTotal - steps.reduce((a, s) => a + s.value, 0);
+  steps.sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+  for (const s of steps) bars.push(step(s.key, s.name, at, (at += s.value)));
+  if (change.oneSided > 0) bars.push(step("one-sided", "片方の年度だけにある事業", at, (at += rest), "Businesses in one year only"));
+  return [...bars, total("current", change.currentFiscalYear, change.currentTotal)];
+}
+
+/**
+ * The segment note's operating profit by business, and the consolidated income statement's own 営業利益 of the same year.
+ * What lies between is one computed step, never named as a cause: the note's adjustments are not registered. Null unless the
+ * note's measure is 営業利益 itself — a 経常利益 note does not add up to operating income.
+ */
+export function profitBridge(company: Company): BridgeBar[] | null {
+  const seg = company.segmentRevenue;
+  const profit = seg?.profit;
+  if (!seg || profit?.label !== "営業利益" || profit.items.length < 2) return null;
+  const consolidated = company.financialStatements?.find((y) => y.periodEnd === seg.periodEnd)?.incomeStatement.find((l) => l.role === "operating-income");
+  if (!consolidated) return null;
+  const names = new Map<string, string>();
+  const walk = (bs: Company["businesses"]) => bs.forEach((b) => { names.set(b.id, b.shortName ?? b.name); walk(b.children ?? []); });
+  walk(company.businesses);
+  let at = 0;
+  const bars = [...profit.items].sort((a, b) => b.profit - a.profit).map((i) => step(i.businessId, names.get(i.businessId) ?? i.businessId, at, (at += i.profit)));
+  if (consolidated.amount !== at) bars.push(step("difference", "事業の合計と連結の差", at, consolidated.amount, "Gap between businesses and group"));
+  return [...bars, total("consolidated", consolidated.amount < 0 ? "連結の営業損失" : "連結の営業利益", consolidated.amount, consolidated.amount < 0 ? "Consolidated operating loss" : "Consolidated operating income")];
+}
+
+const total = (key: string, name: string, value: number, nameEn?: string): BridgeBar => ({ key, name, nameEn, kind: "total", from: 0, to: value, value });
+const step = (key: string, name: string, from: number, to: number, nameEn?: string): BridgeBar => ({ key, name, nameEn, kind: "step", from, to, value: to - from });

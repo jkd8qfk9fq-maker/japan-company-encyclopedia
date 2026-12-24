@@ -1,6 +1,6 @@
 import { listIndustryPages } from "@/lib/industries";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
-import { companyRepository, featureRepository, industryRepository, termRepository } from "@/lib/repositories";
+import { companyIdentifierRepository, companyRepository, featureRepository, industryRepository, termRepository } from "@/lib/repositories";
 import { toPlainText } from "@/lib/rich-text";
 import { normalizeForSearch } from "./normalize";
 import type { SearchEntry } from "./search";
@@ -11,12 +11,13 @@ import type { SearchEntry } from "./search";
  * subtitles and match text are included, never whole entries.
  */
 export async function buildSearchIndex(): Promise<SearchEntry[]> {
-  const [companies, industryPages, industries, terms, features] = await Promise.all([
+  const [companies, industryPages, industries, terms, features, registered] = await Promise.all([
     companyRepository.list(),
     listIndustryPages(),
     industryRepository.list(),
     termRepository.list(),
     featureRepository.list(),
+    companyRepository.list().then(async (list) => new Map(await Promise.all(list.map(async (c) => [c.id, await companyIdentifierRepository.get(c.id)] as const)))),
   ]);
   const researched = new Map(industries.map((i) => [i.id, i]));
   // JCE-242: the industries and process/category names a company is placed in, for matching only — so
@@ -42,7 +43,7 @@ export async function buildSearchIndex(): Promise<SearchEntry[]> {
       meta: [c.code, INDUSTRY_LABELS[(c.industries.find((r) => r.primary) ?? c.industries[0])?.industryId]?.name].filter(Boolean).join("・"),
       href: `/companies/${c.id}`,
       sortKey: c.name,
-      keys: [c.name, c.officialName, c.nameEn ?? "", c.shortNameEn ?? "", c.code].filter(Boolean).map(normalizeForSearch),
+      keys: [c.name, c.officialName, c.nameEn ?? "", c.shortNameEn ?? "", c.code, registered.get(c.id)?.currentName ?? ""].filter(Boolean).map(normalizeForSearch),
       haystack: normalizeForSearch(
         [
           c.name,
@@ -53,6 +54,11 @@ export async function buildSearchIndex(): Promise<SearchEntry[]> {
           c.nameEnNote,
           c.shortNameEn,
           c.code,
+          // The name on the register today, and the numbers other registers know the company by (JCE-359).
+          registered.get(c.id)?.currentName,
+          registered.get(c.id)?.currentNameEn,
+          c.edinetCode,
+          c.corporateNumber,
           ...c.industries.map((r) => INDUSTRY_LABELS[r.industryId]?.name ?? ""),
           ...(placedIn.get(c.id) ?? []),
           ...c.businesses.flatMap(function names(b): string[] {
