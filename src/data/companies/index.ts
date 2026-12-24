@@ -266,6 +266,7 @@ import atsugi from "./atsugi.json";
 import aubex from "./aubex.json";
 import aucfan from "./aucfan.json";
 import aucnet from "./aucnet.json";
+import audiostock from "./audiostock.json";
 import aunConsulting from "./aun-consulting.json";
 import autoServer from "./auto-server.json";
 import autobacsSeven from "./autobacs-seven.json";
@@ -1095,6 +1096,7 @@ import greenlandResort from "./greenland-resort.json";
 import greens from "./greens.json";
 import grems from "./grems.json";
 import grid from "./grid.json";
+import growthVerse from "./growth-verse.json";
 import growthXpartners from "./growth-xpartners.json";
 import gsYuasa from "./gs-yuasa.json";
 import gsiCreos from "./gsi-creos.json";
@@ -1721,6 +1723,7 @@ import komedaHoldings from "./komeda-holdings.json";
 import komehyoHoldings from "./komehyo-holdings.json";
 import komeri from "./komeri.json";
 import komori from "./komori.json";
+import kompeito from "./kompeito.json";
 import konaka from "./konaka.json";
 import konamiGroup from "./konami-group.json";
 import kondotec from "./kondotec.json";
@@ -2223,6 +2226,7 @@ import ne from "./ne.json";
 import necCapitalSolutions from "./nec-capital-solutions.json";
 import nec from "./nec.json";
 import needsWell from "./needs-well.json";
+import neis from "./neis.json";
 import neoMarketing from "./neo-marketing.json";
 import neojapan from "./neojapan.json";
 import nepon from "./nepon.json";
@@ -2634,6 +2638,7 @@ import phil from "./phil.json";
 import phoenixbio from "./phoenixbio.json";
 import photosynth from "./photosynth.json";
 import phyzHoldings from "./phyz-holdings.json";
+import piPhotonics from "./pi-photonics.json";
 import pia from "./pia.json";
 import piala from "./piala.json";
 import picklesHoldings from "./pickles-holdings.json";
@@ -3083,6 +3088,7 @@ import skElectronics from "./sk-electronics.json";
 import skJapan from "./sk-japan.json";
 import skKaken from "./sk-kaken.json";
 import skyPerfectJsat from "./sky-perfect-jsat.json";
+import skyfall from "./skyfall.json";
 import skylarkHoldings from "./skylark-holdings.json";
 import skymarkAirlines from "./skymark-airlines.json";
 import sldEntertainment from "./sld-entertainment.json";
@@ -3479,6 +3485,7 @@ import thineElectronics from "./thine-electronics.json";
 import thk from "./thk.json";
 import threeF from "./three-f.json";
 import tiemco from "./tiemco.json";
+import tierIv from "./tier-iv.json";
 import tigersPolymer from "./tigers-polymer.json";
 import timee from "./timee.json";
 import tis from "./tis.json";
@@ -3683,6 +3690,7 @@ import tsuburayaFieldsHoldings from "./tsuburaya-fields-holdings.json";
 import tsuchiyaHoldings from "./tsuchiya-holdings.json";
 import tsudakoma from "./tsudakoma.json";
 import tsugami from "./tsugami.json";
+import tsujiHongoItConsulting from "./tsuji-hongo-it-consulting.json";
 import tsukadaGlobalHoldings from "./tsukada-global-holdings.json";
 import tsukamoto from "./tsukamoto.json";
 import tsukijiUoichiba from "./tsukiji-uoichiba.json";
@@ -7954,4 +7962,12 @@ export const companies: Company[] = Object.entries({
   visasq: visasq,
   watami: watami,
   world: world,
+  audiostock: audiostock,
+  "growth-verse": growthVerse,
+  kompeito: kompeito,
+  neis: neis,
+  "pi-photonics": piPhotonics,
+  skyfall: skyfall,
+  "tier-iv": tierIv,
+  "tsuji-hongo-it-consulting": tsujiHongoItConsulting,
 }).map(([file, data]) => parseContent(companySchema, data, `src/data/companies/${file}.json`));
