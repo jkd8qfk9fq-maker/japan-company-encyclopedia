@@ -1,0 +1,14 @@
+{
+  "id": "2026-12-25-company-lifull-issued-shares-corrected",
+  "targetType": "company",
+  "targetId": "lifull",
+  "changedAt": "2026-12-25",
+  "reason": "有報は「発行済株式総数（千株）134,380」と印字しているが、EDINETのデータの値に単位が反映されておらず、134,380株として取り込まれていた。PDF（S100X8TY、3ページ）で確かめた（JCE-382）。",
+  "summary": "発行済株式総数を134,380株から134,380,000株（有報の印字は134,380千株）に訂正",
+  "before": {
+    "shareFacts.issuedShares": 134380
+  },
+  "after": {
+    "shareFacts.issuedShares": 134380000
+  }
+}

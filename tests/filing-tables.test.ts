@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
 import { entryNamed, filingTables, filingTablesOf, legalNameKey, registeredTableCount } from "@/lib/filing-tables-data";
-import { readCustomers, readHoldings, readOrders, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { readCustomers, readHoldings, readOrders, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -92,5 +92,28 @@ describe("the registered tables", () => {
     // A correction's PDF may not print the table: the original filing is linked beside it.
     expect(filingTablesOf("vertex").own?.printedIn).toEqual({ original: "S100YGZE", correction: "S100YXM1" });
     expect(toyota.sellers.every((s) => s.company.id !== "toyota")).toBe(true);
+  });
+});
+
+describe("reading 目標と実績 (JCE-377)", () => {
+  const head = ["", "2025年度（実績）", "2027年度（目標）"];
+  const sales = ["売上高", "100億円", "120億円"];
+  const read = (rows: string[][], lead = "数値目標は以下のとおりです。") => readPlans([[text(lead), table(rows)]]);
+
+  it("keeps the company's table whole and as printed, once", () => {
+    const blocks = [text("数値目標は以下のとおりです。"), table([head, sales])];
+    expect(readPlans([blocks, blocks])).toEqual({ value: [{ lead: ["数値目標は以下のとおりです。"], rows: [head, sales] }] });
+  });
+
+  it("leaves out ROE, ROA and share-price rows, and says how many", () => {
+    expect(read([head, sales, ["ＲＯＥ", "8％", "10％"], ["ＰＢＲ", "0.9倍", "1.0倍"]])).toEqual({ value: [{ lead: ["数値目標は以下のとおりです。"], rows: [head, sales], omitted: 2 }] });
+    expect(read([head, ["自己資本利益率", "8％", "10％"]])).toHaveProperty("reason");
+  });
+
+  it("refuses a table whose columns or units cannot be read without its merged cells", () => {
+    expect(read([head, ["売上高", "100億円"]])).toHaveProperty("reason");
+    expect(read([["", "2025年度", "2027年度"], ["", "実績", "目標"], sales])).toHaveProperty("reason");
+    expect(read([head, ["売上高", "100", "120"]])).toHaveProperty("reason");
+    expect(read([head, ["売上高", "100", "120"]], "（単位：億円）")).toHaveProperty("value");
   });
 });

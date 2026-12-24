@@ -13,6 +13,8 @@ export type CompareRow = {
   name: string;
   industry: string | null;
   fiscalYear: string | null;
+  /** Months the latest year covers, only when not twelve (fiscal-period.ts). */
+  months?: number;
   revenue: number | null;
   revenueLabel: string | null;
   netIncome: number | null;

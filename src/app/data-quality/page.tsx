@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import coverageJson from "@/data/data-coverage.json";
 import accuracyJson from "@/data/data-accuracy.json";
+import tablesJson from "@/data/data-accuracy-tables.json";
 import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
 import { formatDateJa } from "@/lib/utils/format";
 import { F } from "@/components/i18n/figure";
+import { revisionRepository } from "@/lib/repositories";
+import { updateDelays } from "@/lib/update-delay";
 
 /*
  * What the site can show for its own figures (JCE-367): how many it has, why the others are missing, and how many
@@ -19,6 +22,12 @@ export const metadata: Metadata = {
 
 const coverage = coverageJson as { measuredAt: string; companies: number; metrics: { key: string; label: string; have: number; absent: number; na: number; gap: number }[] };
 const accuracy = accuracyJson as { measuredAt: string; population: number; companies: number; counts: { match: number; differs: number; unread: number }; misread: number };
+const tables = tablesJson as { measuredAt: string; companies: number; tables: Record<"shareholders" | "workforce" | "regional", { companies: number; match: number; differs: number; unread: number }> };
+const TABLE_NAMES = [
+  { key: "shareholders", label: { ja: "大株主（名前・株数・割合）", en: "Major shareholders (name, shares, percentage)" } },
+  { key: "workforce", label: { ja: "提出会社の従業員数・平均勤続年数・平均年間給与", en: "Filing company’s employees, average tenure and average salary" } },
+  { key: "regional", label: { ja: "地域別の売上", en: "Revenue by region" } },
+] as const;
 
 const n = (value: number) => value.toLocaleString("ja-JP");
 const percent = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—");
@@ -49,7 +58,8 @@ const SOURCES: { name: { ja: string; en: string }; use: { ja: string; en: string
   },
 ];
 
-export default function DataQualityPage() {
+export default async function DataQualityPage() {
+  const delays = updateDelays(await revisionRepository.list());
   const { counts } = accuracy;
   const read = counts.match + counts.differs;
   return (
@@ -86,6 +96,31 @@ export default function DataQualityPage() {
             en: `Share agreeing = agree ÷ (agree + differ). “Could not be read” are figures the program could not read because of the PDF’s table layout; they are not counted as agreeing.${accuracy.misread > 0 ? ` They include ${accuracy.misread} the program marked as different where the PDF, opened by hand, prints the published figure.` : ""}${counts.differs === 0 ? ` Zero differences do not prove there are no errors: treated as ${n(read)} independent checks, the error rate could still be up to about ${upperBound(read)} (95% confidence), and because figures of one company are not independent the true bound is higher.` : ""}`,
           }} />
           {" "}<T m={{ ja: "照合日：", en: "Checked on: " }} /><F s={formatDateJa(accuracy.measuredAt)} />
+        </p>
+
+        <h3 className="mt-8 font-semibold"><T m={{ ja: "財務の年表以外の表", en: "Tables other than the financial history" }} /></h3>
+        <p className="mt-2 text-sm leading-7">
+          <T m={{
+            ja: `同じ選び方の${n(tables.companies)}社で、株主・従業員・地域別の売上の表も同じように読み直しました。上の数値とは分けて数えています。`,
+            en: `For ${n(tables.companies)} companies drawn the same way, we also read back the tables of shareholders, employees and revenue by region. They are counted apart from the figures above.`,
+          }} />
+        </p>
+        <ul className="mt-4">
+          {TABLE_NAMES.map(({ key, label }) => (
+            <li key={key} className="border-t border-border py-3 text-sm">
+              <T m={label} />
+              <p className="figures mt-1 text-xs text-muted-foreground">
+                <T m={{ ja: `一致 ${n(tables.tables[key].match)}　不一致 ${n(tables.tables[key].differs)}　照合できず ${n(tables.tables[key].unread)}　（表のある${n(tables.tables[key].companies)}社）`, en: `Agree ${n(tables.tables[key].match)} · Differ ${n(tables.tables[key].differs)} · Could not be read ${n(tables.tables[key].unread)} (${n(tables.tables[key].companies)} companies with the table)` }} />
+              </p>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs leading-6 text-muted-foreground">
+          <T m={{
+            ja: "地域別は、その会社の全部の地域が合ったときだけ一致とし、ほかは「照合できず」に数えるので、この方法で不一致は出ません。最初の照合では、1社の大株主の株数がEDINETのデータの時点で1,000倍になっていました（7件）。掲載中の全社を発行済株式総数と突き合わせ、桁の単位で合わない4社の株数を載せないようにし、発行済株式総数の単位が落ちていた1社を直しました。上の数は、その後に数え直したものです。",
+            en: "Revenue by region agrees only when every region of a company agrees, and anything else counts as could not be read, so this method cannot report a difference there. The first run found one company whose shareholders’ share counts were 1,000 times too large in the EDINET data itself (7 figures). We then compared every published company with its number of issued shares, withheld the share counts of four companies that were off by whole orders of magnitude, and corrected one company whose number of issued shares had lost its unit. The counts above were taken after that.",
+          }} />
+          {" "}<T m={{ ja: "照合日：", en: "Checked on: " }} /><F s={formatDateJa(tables.measuredAt)} />
         </p>
       </section>
 
@@ -134,7 +169,30 @@ export default function DataQualityPage() {
       <section className="mt-12" aria-labelledby="updates-heading">
         <h2 id="updates-heading" className="font-serif text-xl font-semibold"><T m={{ ja: "更新と訂正", en: "Updates and corrections" }} /></h2>
         <p className="mt-2 text-sm leading-7">
-          <T m={{ ja: "新しい有価証券報告書・半期報告書と、その訂正を毎日確認しています。提出から掲載までの時間はまだ公表できる形で測っておらず、即時の反映は約束していません。", en: "We check daily for new annual and half-year reports and their amendments. We do not yet measure the time from filing to publication in a form we can publish, and we do not promise immediate updates." }} />
+          <T m={{ ja: "新しい有価証券報告書・半期報告書と、その訂正を毎日確認しています。下の表は、有価証券報告書が提出された日から、その数値を企業のデータに加えた日までの日数です。即時の反映は約束していません。", en: "We check daily for new annual and half-year reports and their amendments. The table shows the days from the filing of an annual securities report to the day its figures were added to the company’s data. We do not promise immediate updates." }} />
+        </p>
+        <table className="figures mt-4 w-full text-sm">
+          <thead className="text-xs text-muted-foreground">
+            <tr className="border-b border-foreground/40">
+              {[{ ja: "提出された月", en: "Month filed" }, { ja: "件数", en: "Reports" }, { ja: "中央値", en: "Median" }, { ja: "7日以内", en: "Within 7 days" }, { ja: "最長", en: "Longest" }].map((h, i) => (
+                <th key={h.en} scope="col" className={`py-2 font-normal ${i === 0 ? "text-left" : "pl-2 text-right"}`}><T m={h} /></th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {delays.map((d) => (
+              <tr key={d.month} className="border-b border-border">
+                <th scope="row" className="py-2.5 text-left font-normal"><T m={{ ja: `${d.month.slice(0, 4)}年${Number(d.month.slice(5))}月`, en: d.month }} /></th>
+                <td className="pl-2 text-right">{n(d.filings)}</td>
+                <td className="pl-2 text-right"><T m={{ ja: `${d.median}日`, en: `${d.median} d` }} /></td>
+                <td className="pl-2 text-right">{percent(d.withinWeek, d.filings)}</td>
+                <td className="pl-2 text-right"><T m={{ ja: `${d.longest}日`, en: `${d.longest} d` }} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs leading-6 text-muted-foreground">
+          <T m={{ ja: "改訂記録にある提出日と反映日から数えた計算値です。まだ反映していない書類は入っていないので、直近の月は実際より短く見えることがあります。データに加えてからページに出るまでの時間は含みません。", en: "Computed from the filing dates and update dates in the revision records. Reports not yet added are not counted, so the latest month can look shorter than it is. The time from adding the data to the page being live is not included." }} />
         </p>
         <p className="mt-3 text-sm leading-7">
           <Link href="/about" className="link-ink"><T m={{ ja: "訂正の進め方と実例", en: "How corrections are made, with examples" }} /></Link>

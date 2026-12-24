@@ -5,6 +5,13 @@ import { bucketOf, fold, pairs, readPair } from "@/lib/filing-text-format";
  * (scripts/filing-text/build.mjs) and no server sees the words: the browser asks only for numbered index files.
  */
 export type FilingSection = "business" | "issues" | "risks" | "analysis" | "research";
+export const FILING_SECTIONS: Record<FilingSection, { ja: string; en: string }> = {
+  business: { ja: "事業の内容", en: "Business" },
+  issues: { ja: "経営方針と課題", en: "Policy and issues" },
+  risks: { ja: "リスク", en: "Risks" },
+  analysis: { ja: "経営成績の分析", en: "Management analysis" },
+  research: { ja: "研究開発", en: "R&D" },
+};
 export type FilingMeta = {
   sections: FilingSection[];
   paragraphs: number;
@@ -87,6 +94,20 @@ const get = async (path: string) => {
 };
 export const loadMeta = async (): Promise<FilingMeta> => (await get("meta.json")).json() as Promise<FilingMeta>;
 export const loadText = async (id: string): Promise<FilingText> => (await get(`text/${id}.json`)).json() as Promise<FilingText>;
+
+/** Two years' filings set side by side (JCE-376, scripts/filing-text/changes.mjs). */
+export type FilingChanges = {
+  before: { pdf: string; periodEnd: string };
+  after: { pdf: string; periodEnd: string };
+  sections: Partial<Record<FilingSection, { same: number; added: string[]; removed: string[]; rewritten: { before: string; after: string }[] }>>;
+};
+/** Null when there is no earlier filing to compare with. */
+export async function loadChanges(id: string): Promise<FilingChanges | null> {
+  const response = await fetch(`${BASE}/changes/${id}.json`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`changes/${id}.json: ${response.status}`);
+  return response.json() as Promise<FilingChanges>;
+}
 
 /** The paragraphs that hold every pair of every word. */
 export async function lookUp(terms: string[]): Promise<number[]> {

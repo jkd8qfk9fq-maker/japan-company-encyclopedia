@@ -80,11 +80,15 @@ export interface CompanyShareholders {
     rows: MajorShareholder[];
     /** The 計 row as printed, when it is tagged. */
     total: { shares: string; ratio: PrintedRatio } | null;
+    /** The filed counts and 発行済株式総数 differ by a unit (JCE-382): kept as filed, never shown. */
+    sharesConflict?: true;
   } | null;
   /** One table per share class (OrdinaryShareMember …). */
   ownership: { instant: ShareholderInstant; shareClass: string; rows: OwnershipRow[] }[] | null;
   /** Only for companies whose same-filing inline XBRL was available; absent is not "no affiliates". */
   affiliates: Affiliate[] | null;
+  /** What the filing of the year before prints about the major shareholders (JCE-375); absent when it was not read. */
+  previous?: { docId: string; periodEnd: string; rows: { name: string; percent: string }[] };
 }
 
 export interface ShareholdersData {

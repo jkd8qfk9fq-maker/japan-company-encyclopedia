@@ -19,7 +19,7 @@ export type ArticleBlock =
   /** The mockup's stat band: big computed numbers over small captions. Counts are 計算値 and say so. */
   | { type: "stats"; stats: { value: string; caption: string }[] }
   /** A table whose rows code built from the data; `label` links when `href` is set. */
-  | { type: "table"; columns: string[]; rows: { label: string; href?: string; cells: string[] }[]; note?: string }
+  | { type: "table"; columns: string[]; rows: { label: string; href?: string; cells: string[] }[]; note?: string; /** Folded behind this line: a list to check the counts against, not to read through. */ folded?: string }
   | { type: "list"; items: { text: string; href?: string }[] }
   /**
    * A column chart (JCE-183): one bar per category, its segments stacked in array order. Every value is

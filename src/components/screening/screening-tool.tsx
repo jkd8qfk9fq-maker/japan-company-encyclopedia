@@ -29,6 +29,7 @@ import {
   type ScreeningRow,
   type SortDirection,
 } from "@/lib/screening";
+import { oddPeriodNote } from "@/lib/fiscal-period";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { savedScreeningsStore } from "@/lib/storage/stores";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
@@ -363,7 +364,7 @@ export function ScreeningTool() {
                       </span>
                     ))
                   : "—"}
-                ・{r.prefecture ? label(r.prefecture) : t("本社所在地なし", "No head office location")}{r.fiscalYear ? `・${fig(r.fiscalYear)}` : ""}
+                ・{r.prefecture ? label(r.prefecture) : t("本社所在地なし", "No head office location")}{r.fiscalYear ? `・${fig(r.fiscalYear)}` : ""}{r.months !== undefined && <span className="font-semibold text-foreground">{t(`（${oddPeriodNote(r.months).ja}）`, ` (${oddPeriodNote(r.months).en})`)}</span>}
               </p>
               <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs sm:grid-cols-5">
                 {visible.map((f) => (

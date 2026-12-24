@@ -1,0 +1,14 @@
+{
+  "id": "2026-12-25-company-sekisui-kasei-labels-corrected",
+  "targetType": "company",
+  "targetId": "sekisui-kasei",
+  "changedAt": "2026-12-25",
+  "reason": "財務の年度表の行名に、有報の表で上にある行（売上高営業利益率）の名前と数字が混じって取り込まれていた。行名だけを直し、数字は変えていない。取り込み側（evidence-pack の tidyLabel）も直した（JCE-346）。",
+  "summary": "経常利益の行名を「売上高営業利益率（％）1.20.61.00.52.2経常利益」などから「経常利益」に訂正（10期分、数字は変更なし）",
+  "before": {
+    "financials[].profitLabel": "売上高営業利益率（％）1.20.61.00.52.2経常利益"
+  },
+  "after": {
+    "financials[].profitLabel": "経常利益"
+  }
+}

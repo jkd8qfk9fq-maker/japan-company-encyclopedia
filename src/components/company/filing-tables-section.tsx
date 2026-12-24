@@ -4,13 +4,14 @@ import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
 import { entryNamed, type CompanyFilingTables } from "@/lib/filing-tables-data";
+import { foldNameEn } from "@/lib/names-en-index";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
 import type { FilingHolding } from "@/types/filing-tables";
 import { CompanySection } from "./company-section";
 import { RegistrationGate } from "./registration-gate";
 
 /*
- * What the newest 有報 prints in four of its tables (JCE-342, JCE-369, JCE-370): who buys, whose shares it holds, the
+ * What the newest 有報 prints in its tables (JCE-342, JCE-369, JCE-370, JCE-377): who buys, whose shares it holds, the
  * orders it took, and the year's highest and lowest share price. The filing's own words and amounts; nothing is estimated, and a table that is
  * not on file is not drawn, so its absence is never shown as zero. Server Components: the layer stays out of the client.
  */
@@ -38,10 +39,11 @@ function Source({ tables: { periodEnd, printedIn } }: { tables: Own }) {
   );
 }
 
-/** The printed name, linked when an entry of the site has exactly this legal name. */
+/** The printed name, linked when an entry of the site has exactly this legal name; in English, the entry's own English name. */
 function Name({ printed }: { printed: string }) {
   const entry = entryNamed(printed);
-  return entry ? <Link href={`/companies/${entry.id}`} className="link-ink"><L s={printed} /></Link> : <L s={printed} />;
+  if (!entry) return <L s={printed} />;
+  return <Link href={`/companies/${entry.id}`} className="link-ink">{entry.nameEn ? <T m={{ ja: printed, en: foldNameEn(entry.nameEn) }} /> : printed}</Link>;
 }
 
 function Rows({ caption, heads, rows, note }: { caption: ReactNode; heads: ReactNode[]; rows: { key: string; cells: ReactNode[] }[]; note?: ReactNode }) {
@@ -225,6 +227,58 @@ export function OrdersSection({ tables }: { tables: CompanyFilingTables }) {
             </>
           }
         />
+        <Source tables={own} />
+      </div>
+    </CompanySection>
+  );
+}
+
+/** 会社が掲げた目標と実績 (JCE-377): the company's own table, uninterpreted — no achievement rate is computed and none is judged. */
+export function PlansSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  if (!own?.plans) return null;
+  const table = ({ lead, rows: [head, ...rows], omitted }: NonNullable<Own["plans"]>[number], key: number) => (
+    <div key={key} className="mt-6 first:mt-0">
+      {lead.map((t, i) => <p key={i} lang="ja" className="text-sm leading-6 text-muted-foreground">{t}</p>)}
+      {head.length > 3 && <p className="mt-2 text-xs text-muted-foreground sm:hidden"><T m={{ ja: "表は横に動かせます。", en: "The table scrolls sideways." }} /></p>}
+      {/* As wide as the company printed it: on a phone the table scrolls, the page does not. */}
+      <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="有価証券報告書の目標と実績の表">
+        <table className="w-full text-sm" style={{ minWidth: `${8 + (head.length - 1) * 6}rem` }}>
+          <thead className="text-xs text-muted-foreground">
+            <tr className="border-b border-border">
+              {head.map((h, i) => <th key={i} scope="col" className={`py-2 align-bottom font-normal ${i === 0 ? "w-32 pr-3 text-left" : "pl-3 text-right"}`}><L s={h} /></th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, n) => (
+              <tr key={n} className="border-b border-border/60 align-top">
+                {r.map((c, i) => i === 0
+                  ? <th key={i} scope="row" className="py-2 pr-3 text-left font-normal"><L s={c} /></th>
+                  : <td key={i} className="figures py-2 pl-3 text-right"><F s={c} /></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {omitted && <p className="mt-2 text-xs leading-5 text-muted-foreground"><T m={{ ja: `ほかに${omitted}行あります（ROE・ROAや株価を使う指標など、この欄に載せない項目）。出典の有報で確かめられます。`, en: `The report prints ${omitted} more row(s): measures this section does not carry, such as ROE, ROA or share-price measures.` }} /></p>}
+    </div>
+  );
+  return (
+    <CompanySection
+      id="plans"
+      eyebrow="Targets and results"
+      title={<T m={{ ja: "会社が掲げた目標と実績", en: "The company’s own targets and results" }} />}
+      lead={<T m={{ ja: "有価証券報告書で、会社が目標や計画を実績と並べて示している表です。数値も書き方も有報のままで、達成したかどうかの判定はしていません。", en: "Tables in which the company sets its targets or plans beside its results. Figures and wording are as printed; this site does not judge whether a target was met." }} />}
+    >
+      <div className="max-w-3xl">
+        {own.plans.slice(0, 2).map(table)}
+        {own.plans.length > 2 && (
+          <details className="mt-4">
+            <summary className="min-h-11 cursor-pointer py-3 text-sm text-muted-foreground hover:text-foreground"><T m={{ ja: `残り${own.plans.length - 2}つの表を見る`, en: `Show the other ${own.plans.length - 2} tables` }} /></summary>
+            {own.plans.slice(2).map(table)}
+          </details>
+        )}
+        <p className="mt-3 text-xs leading-5 text-muted-foreground"><T m={{ ja: "目標や計画は会社が決めたもので、将来の結果を約束するものではありません。", en: "Targets and plans are the company’s own and do not promise future results." }} /></p>
         <Source tables={own} />
       </div>
     </CompanySection>

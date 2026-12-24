@@ -1,4 +1,5 @@
 import { companyMetrics} from "@/lib/company-metrics";
+import { oddPeriodMonths } from "@/lib/fiscal-period";
 import { revenueGrowth5y} from "@/lib/industry-figures";
 import { compareShardOf, type CompareIndex, type CompareLightIndex, type CompareRow, type CompareShard} from "@/lib/compare";
 import type { Company, StatementLine, StatementRole} from "@/types/company";
@@ -15,6 +16,7 @@ const years = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b
 const latest = years.at(-1)?? null;
 const metrics = companyMetrics(company);
 const growth = revenueGrowth5y(company);
+const months = oddPeriodMonths(company);
 const primary = company.industries.find((r) => r.primary)?? company.industries[0];
 const source = latest?.sourceIds.map((id) => company.sources.find((s) => s.id === id)).find((s) => s!== undefined)?? null;
 
@@ -51,6 +53,7 @@ id: company.id,
 name: company.name,
 industry: primary? industryName(primary.industryId): null,
 fiscalYear: latest?.fiscalYear?? null,
+...(months!== null? { months}: {}),
 revenue: latest?.revenue?? null,
 revenueLabel: latest?.revenueLabel?? null,
 netIncome: latest?.netIncome?? null,

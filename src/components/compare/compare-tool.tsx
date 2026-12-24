@@ -22,6 +22,7 @@ import {
   type CompareRow,
   type CompareShard,
 } from "@/lib/compare";
+import { oddPeriodNote } from "@/lib/fiscal-period";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { documentTitleEn } from "@/lib/figure-en";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
@@ -194,6 +195,7 @@ export function CompareTool() {
   // An id is settled once its shard is in: either the row is here, or the company is not in the index.
   const ready = (ids ?? []).every((id) => byId.has(id) || shards.has(compareShardOf(id)));
   const shown = chosen.slice(0, limit);
+  const odd = shown.some((r) => r.months !== undefined);
   const held = chosen.length - shown.length;
 
   const update = (next: string[]) => {
@@ -342,6 +344,7 @@ export function CompareTool() {
                   <span className="inline-block max-w-full truncate align-bottom">{r.industry ? label(r.industry) : "—"}</span>
                   ・
                   <span className="inline-block whitespace-nowrap">{r.fiscalYear ? f(r.fiscalYear) : t("決算期なし", "No fiscal year")}</span>
+                  {r.months !== undefined && <span className="block font-semibold text-foreground">{t(oddPeriodNote(r.months).ja, oddPeriodNote(r.months).en)}</span>}
                 </span>
               </div>
             ))}
@@ -426,8 +429,8 @@ export function CompareTool() {
           </ul>
           <p className="mt-2">
             {t(
-              `数値は各社の最新期の有価証券報告書に印字された値と、そこから計算した値です（${light.asOf} 時点の掲載データ）。決算期・会計基準・連結の範囲が会社ごとに異なることがあります。`,
-              `Figures are the values printed in each company's latest annual securities report and values computed from them (as listed on this site on ${light.asOf}). Fiscal year-ends, accounting standards and the scope of consolidation can differ between companies.`,
+              `数値は各社の最新期の有価証券報告書に印字された値と、そこから計算した値です（${light.asOf} 時点の掲載データ）。決算期・会計基準・連結の範囲が会社ごとに異なることがあります。${odd ? "「9か月の決算」のように書いた会社は、決算期の変更で期間が12か月ではありません。売上高や利益、その伸び、1人あたりの額をほかの会社とそのまま比べられません。" : ""}`,
+              `Figures are the values printed in each company's latest annual securities report and values computed from them (as listed on this site on ${light.asOf}). Fiscal year-ends, accounting standards and the scope of consolidation can differ between companies.${odd ? " A company marked with a number of months changed its fiscal year-end: its revenue, profit, growth and per-employee figures do not cover twelve months and cannot be compared as they are." : ""}`,
             )}
           </p>
         </section>

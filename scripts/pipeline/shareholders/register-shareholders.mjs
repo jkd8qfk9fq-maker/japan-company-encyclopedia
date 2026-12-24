@@ -3,6 +3,12 @@
  *
  *   node scripts/pipeline/shareholders/register-shareholders.mjs --input <dataset companies dir> [--generated-at YYYY-MM-DD] [--force]
  *
+ *   node scripts/pipeline/shareholders/register-shareholders.mjs --dump <dir> [--previous-dump <dir>] [--generated-at …] --force
+ *
+ * --dump (JCE-375) takes the same proposals from the filing dump (scripts/pipeline/filing-dump.mjs), read from the filing
+ * each entry cites; a company the dump could not read keeps what is registered. --previous-dump adds the names and
+ * ratios the filing of the year before prints, for the table's 「前年」 column.
+ *
  * The input is the full-pool extraction output (one `<company-id>.json` per company in the shape of
  * `shareholdersFileSchema`, ./schema.mjs). Nothing is recomputed or filled in: every value is copied as extracted,
  * and each company keeps its source (docId, period end, filed date, amendments) plus the source class
@@ -22,6 +28,7 @@
  */
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readDump } from "../filing-tables.mjs";
 import { shareholdersFileSchema } from "./schema.mjs";
 
 /** The source class every registered block carries: read from the 有価証券報告書 itself (EDINET), not company-published. */
@@ -63,17 +70,48 @@ export function packShards(entries, serialize, maxBytes = SHARD_MAX_BYTES) {
   const shards = [];
   /** @type {Record<string, unknown>} */
   let current = {};
+  const bytes = (/** @type {Record<string, unknown>} */ companies) => Buffer.byteLength(serialize(companies), "utf8");
+  // Each block is measured once, with the comma that joins it to the one before.
+  const empty = bytes({});
+  let size = empty;
   for (const [id, block] of entries) {
-    const candidate = { ...current, [id]: block };
-    if (Object.keys(current).length > 0 && Buffer.byteLength(serialize(candidate), "utf8") > maxBytes) {
+    const added = bytes({ [id]: block }) - empty + 1;
+    if (Object.keys(current).length > 0 && size + added > maxBytes) {
       shards.push(current);
-      current = { [id]: block };
-    } else {
-      current = candidate;
+      current = {};
+      size = empty;
     }
+    current[id] = block;
+    size += added;
   }
   if (Object.keys(current).length > 0) shards.push(current);
   return shards;
+}
+
+/** A rank the extractor could not read leaves a hole: the table would then show the second holder as the largest. @param {{ rank: number }[]} rows */
+export const ranksAreWhole = (rows) => rows.every((r, i) => r.rank === i + 1);
+
+/**
+ * What the filing of the year before prints about the major shareholders. Only names and ratios: share counts move with
+ * splits and would read as buying or selling. @param {any} file the previous filing's proposal
+ */
+export function previousMajor(file) {
+  const rows = file?.majorShareholders?.rows;
+  if (!rows || !ranksAreWhole(rows)) return undefined;
+  return { docId: file.source.docId, periodEnd: file.source.periodEnd, rows: rows.map((/** @type {any} */ r) => ({ name: r.name, percent: r.ratio.percent })) };
+}
+
+/**
+ * Whether the filed share counts and the company's 発行済株式総数 are of different orders (JCE-382): a few filings tag 千株
+ * as 株, or the reverse, beside a table that prints it right. The ratios say how many shares there must be; a gap this wide
+ * is a unit, not treasury shares, preferred shares or a split. The counts are then kept as filed and not shown.
+ * @param {{ shares: string, ratio: { percent: string } }[]} rows @param {number | null | undefined} issued
+ */
+export function sharesConflict(rows, issued) {
+  const implied = rows.filter((r) => Number(r.ratio.percent) >= 1).map((r) => (Number(r.shares) / Number(r.ratio.percent)) * 100).sort((a, b) => a - b);
+  if (!issued || implied.length === 0) return false;
+  const times = implied[Math.floor(implied.length / 2)] / issued;
+  return times < 0.15 || times > 7;
 }
 
 const isMain = process.argv[1]?.endsWith("register-shareholders.mjs");
@@ -83,7 +121,8 @@ if (isMain) {
   const inputDir = opt("--input");
   const generatedAt = opt("--generated-at") ?? new Date().toISOString().slice(0, 10);
   const force = args.includes("--force");
-  if (!inputDir || !/^\d{4}-\d{2}-\d{2}$/.test(generatedAt)) {
+  const dumpDir = opt("--dump");
+  if ((!inputDir && !dumpDir) || !/^\d{4}-\d{2}-\d{2}$/.test(generatedAt)) {
     console.error("usage: register-shareholders.mjs --input <dataset companies dir> [--generated-at YYYY-MM-DD] [--force]");
     process.exit(2);
   }
@@ -102,26 +141,50 @@ if (isMain) {
     figuresOnly: new Set(readJson(join(dataDir, "released-figures-only.json")).companies.map((/** @type {{ id: string }} */ c) => c.id)),
   };
 
-  const files = readdirSync(inputDir).filter((f) => f.endsWith(".json")).sort();
+  /** @type {{ id: string; proposal: unknown; previous?: unknown }[]} */
+  let proposals;
+  if (dumpDir) {
+    const previous = new Map(opt("--previous-dump") ? readDump(opt("--previous-dump")).map((/** @type {any} */ l) => [l.id, l.shareholders]) : []);
+    proposals = readDump(dumpDir).filter((/** @type {any} */ l) => l.shareholders).map((/** @type {any} */ l) => ({ id: l.id, proposal: l.shareholders, previous: previousMajor(previous.get(l.id)) }));
+  } else {
+    proposals = readdirSync(/** @type {string} */ (inputDir)).filter((f) => f.endsWith(".json")).sort().map((f) => ({ id: f.replace(/\.json$/, ""), proposal: readJson(join(/** @type {string} */ (inputDir), f)) }));
+  }
+  const kept = dumpDir ? Object.assign({}, ...existing.map((f) => readJson(join(dataDir, f)).companies)) : {};
   /** @type {[string, unknown][]} */
   const entries = [];
   /** @type {string[]} */
   const excludedUnreleased = [];
+  /** @type {string[]} */
+  const conflicts = [];
+  /** @type {string[]} */
+  const holed = [];
   const coverage = { majorShareholders: 0, majorTotal: 0, ownership: 0, affiliates: 0, filedAt: 0, amendments: 0 };
-  for (const file of files) {
-    const id = file.replace(/\.json$/, "");
-    const parsed = shareholdersFileSchema.parse(readJson(join(inputDir, file)));
+  for (const { id, proposal, previous } of proposals) {
+    const file = `${id}.json`;
+    const parsed = shareholdersFileSchema.parse(proposal);
     if (parsed.companyId !== id) throw new Error(`${file}: companyId ${parsed.companyId} がファイル名と一致しない`);
     for (const row of parsed.majorShareholders?.rows ?? []) {
       if ("address" in row) throw new Error(`${file}: 大株主の住所が含まれている（保持しない判断に反する）`);
     }
     const entryPath = join(dataDir, "companies", `${id}.json`);
     if (!existsSync(entryPath)) throw new Error(`${file}: 会社エントリ src/data/companies/${id}.json が無い（対象外社）`);
-    const state = readJson(entryPath).status.state;
+    const entry = readJson(entryPath);
+    const state = entry.status.state;
     if (!isReleasedId(id, state, lists)) { excludedUnreleased.push(`${id} (${state})`); continue; }
     const { source, ...parts } = parsed;
     delete parts.companyId;
-    entries.push([id, { source: { ...source, sourceClass: SOURCE_CLASS }, ...parts }]);
+    if (parts.majorShareholders && !ranksAreWhole(parts.majorShareholders.rows)) {
+      parts.majorShareholders = null;
+      holed.push(id);
+    }
+    if (parts.majorShareholders && sharesConflict(parts.majorShareholders.rows, entry.shareFacts?.issuedShares)) {
+      parts.majorShareholders = { ...parts.majorShareholders, sharesConflict: true };
+      conflicts.push(id);
+    }
+    // The filing's text is HTML: 「GOLDMAN, SACHS & CO.」 arrives as "&amp;", the only entity the tables carry.
+    const body = { source: { ...source, sourceClass: SOURCE_CLASS }, ...parts, ...(previous && { previous }) };
+    entries.push([id, JSON.parse(JSON.stringify(body).replaceAll("&amp;", "&"))]);
+    delete kept[id];
     if (parsed.majorShareholders) coverage.majorShareholders++;
     if (parsed.majorShareholders?.total) coverage.majorTotal++;
     if (parsed.ownership) coverage.ownership++;
@@ -129,10 +192,11 @@ if (isMain) {
     if (source.filedAt) coverage.filedAt++;
     if (source.amendsDocId !== undefined) coverage.amendments++;
   }
+  entries.push(...Object.entries(kept));
   entries.sort((a, b) => a[0].localeCompare(b[0]));
 
   const serialize = (/** @type {Record<string, unknown>} */ companies) =>
-    JSON.stringify({ source: SOURCE_NOTE, generatedAt, companies }, null, 1) + "\n";
+    JSON.stringify({ source: SOURCE_NOTE, generatedAt, companies }) + "\n";
   const shards = packShards(entries, serialize);
   const shardReport = shards.map((companies, i) => {
     const text = serialize(companies);
@@ -145,10 +209,13 @@ if (isMain) {
   }
 
   console.log(JSON.stringify({
-    input: files.length,
+    input: proposals.length,
+    keptAsRegistered: Object.keys(kept),
     registered: entries.length,
     excludedUnreleased: excludedUnreleased.length,
     excludedUnreleasedIds: excludedUnreleased,
+    sharesConflict: conflicts,
+    leftOutForMissingRank: holed,
     coverage,
     shards: shardReport,
     totalBytes: shardReport.reduce((sum, s) => sum + s.bytes, 0),

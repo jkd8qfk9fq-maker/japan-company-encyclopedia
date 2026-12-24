@@ -1,5 +1,6 @@
 import { companyMetrics } from "@/lib/company-metrics";
 import { filingTablesOf } from "@/lib/filing-tables-data";
+import { oddPeriodMonths } from "@/lib/fiscal-period";
 import { revenueGrowth5y } from "@/lib/industry-figures";
 import { valueOf, type FieldId, type ScreeningIndex, type ScreeningRow } from "@/lib/screening";
 import type { Company, FinancialRecord } from "@/types/company";
@@ -59,6 +60,7 @@ export function screeningRow(company: Company, prefecture: string | null): Scree
   // The latest year's own statements only; an older year's are never mixed into the row.
   const statement = company.financialStatements?.find((s) => s.periodEnd === latest?.periodEnd);
   const growth = revenueGrowth5y(company);
+  const months = oddPeriodMonths(company);
   const primary = company.industries.find((r) => r.primary)?.industryId;
   const industries = [...new Set([...(primary ? [primary] : []), ...company.industries.map((r) => r.industryId)])];
   const row: ScreeningRow = {
@@ -67,6 +69,7 @@ export function screeningRow(company: Company, prefecture: string | null): Scree
     industries,
     prefecture,
     fiscalYear: latest?.fiscalYear ?? null,
+    ...(months !== null ? { months } : {}),
     revenue: latest?.revenue ?? null,
     growth5y: growth === null ? null : Math.round(growth * 100) / 100,
     netMargin: metrics?.netProfitMargin?.percent ?? null,

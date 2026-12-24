@@ -601,6 +601,11 @@ export const filingTablesSchema = z.strictObject({
         })
         .nullable()
         .optional(),
+      plans: z
+        .array(z.strictObject({ lead: z.array(text), rows: z.array(z.array(z.string()).min(3).max(7)).min(2), omitted: z.number().int().positive().optional() }).refine((p) => p.rows.every((r) => r.length === p.rows[0].length), "行の列数が違う"))
+        .min(1)
+        .max(6)
+        .optional(),
     }),
   ),
 });
@@ -654,6 +659,8 @@ export const shareholdersSchema = z.strictObject({
               )
               .min(1),
             total: z.strictObject({ shares: filedNumber, ratio: printedRatio }).nullable(),
+            /** The filed counts and 発行済株式総数 differ by a unit (JCE-382): kept as filed, never shown. */
+            sharesConflict: z.literal(true).optional(),
           })
           .nullable(),
         ownership: z
@@ -698,6 +705,13 @@ export const shareholdersSchema = z.strictObject({
             }),
           )
           .nullable(),
+        previous: z
+          .strictObject({
+            docId: z.string().regex(/^S100[0-9A-Z]{4}$/, "EDINET書類管理番号ではない"),
+            periodEnd: isoDate,
+            rows: z.array(z.strictObject({ name: printedText, percent: z.string().regex(/^\d+(\.\d+)?$/) })).min(1),
+          })
+          .optional(),
       })
       .refine((f) => f.majorShareholders || f.ownership || f.affiliates, "何も抽出していない会社は登録しない"),
   ),

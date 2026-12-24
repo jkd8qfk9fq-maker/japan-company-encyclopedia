@@ -33,7 +33,7 @@ describe("articles (JCE-180)", () => {
     // JCE-299: last substantive revision (the JCE-183 charts), not the byline addition.
     // The digest is rebuilt with the indicators, so it is as new as they are.
     const latestIndicator = indicators.map((i) => i.updatedAt).sort().at(-1)!;
-    expect(articles.map((a) => a.updatedAt)).toEqual(["2026-12-03", latestIndicator > "2026-12-03" ? latestIndicator : "2026-12-03"]);
+    expect(articles.map((a) => a.updatedAt)).toEqual(["2026-12-25", latestIndicator > "2026-12-03" ? latestIndicator : "2026-12-03"]);
     for (const a of articles) {
       expect(a.updatedAt >= a.publishedAt, a.id).toBe(true);
     }
@@ -51,6 +51,9 @@ describe("articles (JCE-180)", () => {
     expect(byCaption.get("有価証券報告書（計算値）")).toBe(`${events.filter((e) => e.kind === "yuho").length}件`);
     expect(byCaption.get("半期報告書（計算値）")).toBe(`${events.filter((e) => e.kind === "hanki").length}件`);
     expect(weekly.title).toContain(`${events.length}件`);
+    // Every filing counted is listed, so the counts can be made again (JCE-374).
+    const all = tables(weekly.blocks).find((t) => t.folded)!;
+    expect(weekly.title).toContain(`開示${all.rows.length}件`);
     // The per-day table adds up to the same total.
     const dayTable = tables(weekly.blocks).find((t) => t.columns[0] === "日付");
     expect(dayTable).toBeDefined();

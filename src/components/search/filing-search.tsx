@@ -6,17 +6,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useEnglish } from "@/hooks/use-english";
-import { excerpt, hitsOf, loadMeta, loadText, lookUp, searchable, termsOf, type FilingHit, type FilingMeta, type FilingSection, type FilingText } from "@/lib/filing-search";
+import { FILING_SECTIONS, excerpt, hitsOf, loadMeta, loadText, lookUp, searchable, termsOf, type FilingHit, type FilingMeta, type FilingSection, type FilingText } from "@/lib/filing-search";
 import { formatDateJa } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
-const SECTIONS: { id: FilingSection; ja: string; en: string }[] = [
-  { id: "business", ja: "事業の内容", en: "Business" },
-  { id: "issues", ja: "経営方針と課題", en: "Policy and issues" },
-  { id: "risks", ja: "リスク", en: "Risks" },
-  { id: "analysis", ja: "経営成績の分析", en: "Management analysis" },
-  { id: "research", ja: "研究開発", en: "R&D" },
-];
+const SECTIONS = (Object.keys(FILING_SECTIONS) as FilingSection[]).map((id) => ({ id, ...FILING_SECTIONS[id] }));
 /** Words to start from; no company or stance in them. */
 const EXAMPLES = ["為替 原材料", "人手不足", "サイバー攻撃", "生成AI", "関税", "半導体", "金利上昇", "データセンター"];
 const PAGE = 10;

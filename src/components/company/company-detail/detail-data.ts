@@ -1,3 +1,4 @@
+import { tseDelistingOf } from "@/lib/tse-delistings";
 import { companyIdentifierRepository, companyRepository, disclosureRepository, headquartersRepository, industryRepository, translationRepository} from "@/lib/repositories";
 import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
 import { hasCompanyLogo} from "@/lib/company-logos";
@@ -41,6 +42,8 @@ identifiers: { label: string; labelEn: string; value: string }[];
 code: string;
 listingsLabel: string;
 listingsLabelEn: string;
+/** The Tokyo exchange's delisting date, when JPX's list names the company (JCE-381). */
+delisting: ReturnType<typeof tseDelistingOf>;
 industryName: string | null;
 industryNameEn: string | null;
 description: string | null;
@@ -595,6 +598,7 @@ code: company.code,
 listingsLabel: company.listings
 .map((l) => `${EXCHANGE_NAME[l.exchange]}${l.market?? ""}`)
 .join("・"),
+delisting: tseDelistingOf(company.id),
 listingsLabelEn: company.listings
 .map((l) => [EXCHANGE_NAME_EN[l.exchange], marketEn(l.market)].filter(Boolean).join(" "))
 .join(", "),
