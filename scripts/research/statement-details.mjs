@@ -26,7 +26,7 @@
  * prints one machine-readable result line (BULK-RESULT …) for the batch log.
  *
  * `--write --bulk --missing --fetch` (JCE-353): the same mode over every entry that holds no statements, reading the
- * filing each entry already cites when the cache lacks it. Started by hand from .github/workflows/statement-gaps.yml.
+ * filing each entry already cites when the cache lacks it. Started by hand with backfill_statements in refresh-financials.yml.
  *
  * History extension (JCE-223): `--extend-history` adds the older years of the five-year record
  * (the 3rd–5th latest) to entries that already hold statements, reading the older 有価証券報告書
