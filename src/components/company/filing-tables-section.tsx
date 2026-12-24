@@ -4,6 +4,7 @@ import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
 import { entryNamed, type CompanyFilingTables } from "@/lib/filing-tables-data";
+import { foldNameEn } from "@/lib/names-en-index";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
 import type { FilingHolding } from "@/types/filing-tables";
 import { CompanySection } from "./company-section";
@@ -38,10 +39,11 @@ function Source({ tables: { periodEnd, printedIn } }: { tables: Own }) {
   );
 }
 
-/** The printed name, linked when an entry of the site has exactly this legal name. */
+/** The printed name, linked when an entry of the site has exactly this legal name; in English, the entry's own English name. */
 function Name({ printed }: { printed: string }) {
   const entry = entryNamed(printed);
-  return entry ? <Link href={`/companies/${entry.id}`} className="link-ink"><L s={printed} /></Link> : <L s={printed} />;
+  if (!entry) return <L s={printed} />;
+  return <Link href={`/companies/${entry.id}`} className="link-ink">{entry.nameEn ? <T m={{ ja: printed, en: foldNameEn(entry.nameEn) }} /> : printed}</Link>;
 }
 
 function Rows({ caption, heads, rows, note }: { caption: ReactNode; heads: ReactNode[]; rows: { key: string; cells: ReactNode[] }[]; note?: ReactNode }) {

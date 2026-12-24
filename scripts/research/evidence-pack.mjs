@@ -392,6 +392,8 @@ export function tidyLabel(label) {
       // 「(－)(－)純資産額」. Two or more such cells end another row; what follows them is this row's heading.
       .replace(/^.*(?:[（(]?[－—―─‐‒–−-][）)]?[0-9０-９]{0,2}){2,}(?=[^－—―─‐‒–−\-0-9０-９（()）%％\s])(?!百万円|千円|円|名|人)/, "")
       .replace(/^[（(]?[－—―─‐‒–−-][）)]?/, "")
+      // A percentage row above: its figures are too short to stop the walk back (積水化成品の「売上高営業利益率（％）4.74.2…」).
+      .replace(/^.*[（(][％%][）)](?:△?[0-9]{1,3}\.[0-9]){2,}(?=[^0-9.])/, "")
       // The table's own 「(単位:百万円)」 in front of its first row (リクルート), and a short figure after the unit.
       .replace(/^[（(]単位[:：]?(?:百万円|千円)[）)]/, "")
       .replace(/([（(](?:百万円|千円)[）)])[0-9０-９]{1,2}$/, "$1")

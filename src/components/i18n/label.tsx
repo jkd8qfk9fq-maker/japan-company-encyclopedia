@@ -1,11 +1,11 @@
 import { T } from "@/components/i18n/t";
-import { figureEn } from "@/lib/figure-en";
+import { labelEn } from "@/lib/label-en";
 import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
 import { displayCompanyName } from "@/lib/company-name";
 
 /**
  * A label that reaches the page as a plain string — a metric's name, a filing's line label, a heading defined in
- * src/lib — with its English from the dictionary, or its exact English figure form (JCE-128). Unknown strings are
+ * src/lib — with its English from the dictionary, its exact English figure form, or known words put together (JCE-128, JCE-362). Unknown strings are
  * shown as written. Server Components only: the dictionary stays out of the browser bundles.
  */
 export function L({ s }: { s: string }) {
@@ -16,7 +16,7 @@ export function L({ s }: { s: string }) {
   // is the registration department's); until it lands, the token is stripped here — every data string on a
   // company page reaches the page through this component or through RichText, which renders via L too.
   const clean = s.includes("[object Object]") ? s.replaceAll("[object Object]", "") : s;
-  const en = UI_DICTIONARY_EN[clean] ?? (figureEn(clean) !== clean ? figureEn(clean) : undefined);
+  const en = labelEn(clean);
   return en ? <T m={{ ja: clean, en }} /> : <>{clean}</>;
 }
 
