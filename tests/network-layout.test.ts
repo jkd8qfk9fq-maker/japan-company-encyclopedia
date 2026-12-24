@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { buildConnections } from "@/lib/engagement-data";
+import { buildConnectionAmounts, buildConnections } from "@/lib/engagement-data";
 import { MAX_NODES, subgraphAround } from "@/lib/network-layout";
 import { companyRepository } from "@/lib/repositories";
 
 describe("3D company network (JCE-053)", () => {
   let data: ReturnType<typeof buildConnections>;
+  let companies: Awaited<ReturnType<typeof companyRepository.list>>;
   beforeAll(async () => {
-    data = buildConnections(await companyRepository.list());
+    companies = await companyRepository.list();
+    data = buildConnections(companies);
   });
 
   it("draws only relations the entries state, around the company asked for", () => {
@@ -32,6 +34,18 @@ describe("3D company network (JCE-053)", () => {
       expect(Math.hypot(n.x, n.y, n.z)).toBeLessThanOrEqual(1.0001);
     }
     expect(Math.hypot(a.nodes[0].x, a.nodes[0].y, a.nodes[0].z)).toBeLessThan(1e-9);
+  });
+
+  it("puts an amount only on a tie that is drawn, and draws every customer a filing names (JCE-373)", () => {
+    const tied = new Set(data.edges.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
+    const amounts = buildConnectionAmounts(companies, data.edges);
+    expect(amounts.sales.length).toBeGreaterThan(400);
+    expect(amounts.holdings.length).toBeGreaterThan(5000);
+    for (const [a, b, yen] of [...amounts.sales, ...amounts.holdings]) {
+      expect(tied.has(`${a}|${b}`), `${a} ${b}`).toBe(true);
+      expect(yen).toBeGreaterThan(0);
+    }
+    expect(amounts.sales.find(([a, b]) => a === "murakami" && b === "toyota")?.[2]).toBeGreaterThan(2e10);
   });
 
   it("answers null for a company with no entry in the graph", () => {
