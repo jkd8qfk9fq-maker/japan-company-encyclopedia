@@ -1,10 +1,8 @@
 import { nextFiling } from "@/lib/next-filing";
 import type { Disclosure } from "@/types/disclosure";
-import { formatDateJa } from "@/lib/utils/format";
+import { formatDateEn, formatDateJa } from "@/lib/utils/format";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
-
-const dateEn = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 
 /** The filing kind as EDINET names it, for the small label beside each date. */
 export const DOC_TYPE_LABEL: Record<string, { ja: string; en: string }> = {
@@ -49,9 +47,9 @@ export function DisclosureTimeline({
           <span data-l="en"> (to <F s={formatDateJa(next.periodEnd)} />)</span>
           <span className="block text-xs text-muted-foreground">
             {next.deadline && (
-              <T m={{ ja: `提出期限は${formatDateJa(next.deadline)}（計算値：事業年度の終わりから3か月。休日なら次の開庁日）。`, en: `Due by ${dateEn(next.deadline)} (computed: three months after the fiscal year; the next working day if a holiday). ` }} />
+              <T m={{ ja: `提出期限は${formatDateJa(next.deadline)}（計算値：事業年度の終わりから3か月。休日なら次の開庁日）。`, en: `Due by ${formatDateEn(next.deadline)} (computed: three months after the fiscal year; the next working day if a holiday). ` }} />
             )}
-            {next.lastYear && <T m={{ ja: `前年は${formatDateJa(next.lastYear)}に提出。`, en: `Last year's was filed on ${dateEn(next.lastYear)}.` }} />}
+            {next.lastYear && <T m={{ ja: `前年は${formatDateJa(next.lastYear)}に提出。`, en: `Last year's was filed on ${formatDateEn(next.lastYear)}.` }} />}
           </span>
         </p>
       )}

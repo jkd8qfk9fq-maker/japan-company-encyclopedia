@@ -7,6 +7,7 @@ export {
   articleRepository,
   brandCatalogRepository,
   businessDetailRepository,
+  companyIdentifierRepository,
   companyRepository,
   disclosureRepository,
   featureRepository,
