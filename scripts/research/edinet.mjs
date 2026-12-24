@@ -334,7 +334,7 @@ export function classifyIndexFailure(error) {
   return { kind: "other", detail: text, retryable: false };
 }
 
-function* eachDate(from, to) {
+export function* eachDate(from, to) {
   for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
     yield d.toISOString().slice(0, 10);
   }

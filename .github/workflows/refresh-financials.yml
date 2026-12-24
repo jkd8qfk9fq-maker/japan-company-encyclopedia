@@ -75,6 +75,11 @@ on:
         required: false
         type: boolean
         default: false
+      dump_previous:
+        description: "With dump_filings: read the filing of the year before instead (JCE-375; artifact filing-dump-previous)"
+        required: false
+        type: boolean
+        default: false
       probe:
         description: "Instead of detection: print the XBRL rows of these companies' filings that the value chain reads (comma-separated ids; writes nothing)"
         required: false
@@ -387,6 +392,7 @@ jobs:
       Q3: ${{ inputs.backfill_q3 && '1' || '' }}
       STMT: ${{ inputs.backfill_statements && '1' || '' }}
       DUMP: ${{ inputs.dump_filings && '1' || '' }}
+      DUMP_PREVIOUS: ${{ inputs.dump_previous && '1' || '' }}
       LIMIT: ${{ inputs.limit || '150' }}
       BASE: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -472,13 +478,13 @@ jobs:
       - name: Read the filings' sections and tables
         if: env.DUMP != ''
         run: |
-          node scripts/pipeline/filing-dump.mjs --out out
+          node scripts/pipeline/filing-dump.mjs --out out ${DUMP_PREVIOUS:+--previous}
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always() && env.DUMP != ''
         with:
-          name: filing-dump
+          name: ${{ inputs.dump_previous && 'filing-dump-previous' || 'filing-dump' }}
           path: out/
           retention-days: 30
 
