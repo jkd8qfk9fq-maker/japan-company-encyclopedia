@@ -13,3 +13,14 @@ export function displayCompanyName(name: string): string {
     .replace(/ {2,}/g, " ")
     .trim();
 }
+
+/**
+ * The former name in a cover note (JCE-350): 「（旧会社名　マルハニチロ株式会社）（注）…」 → マルハニチロ株式会社. A note that says
+ * anything else — another spelling, a change still to come — gives none.
+ */
+export function formerName(company: { officialNameNote?: string; nameEnNote?: string }): { ja: string; en: string } | null {
+  const ja = /^[（(](?:旧会社名|旧社名)[\s:：]*([^（）()]+)[）)]/.exec(company.officialNameNote ?? "")?.[1].trim();
+  if (!ja) return null;
+  const en = /^[（(]旧英[訳社]名[\s:：]*(.+?)\s*(?:[）)]|（注|\(注)/.exec(company.nameEnNote ?? "")?.[1].trim();
+  return { ja: displayCompanyName(ja), en: displayCompanyName(en ?? ja) };
+}
