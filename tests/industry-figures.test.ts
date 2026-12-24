@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { indicatorIndex } from "../src/lib/indicators";
 import { buildIndustryFigures, median, revenueGrowth5y, revenueIndexSeries } from "../src/lib/industry-figures";
 import type { Company, IndustryId } from "../src/types/company";
 
@@ -130,5 +131,24 @@ describe("revenueIndexSeries", () => {
     const { all } = revenueIndexSeries([c("a", "retail", years5([1, 2]).slice(0, 2))]);
     expect(all.companies).toBe(0);
     expect(all.values).toEqual([]);
+  });
+});
+
+describe("indicatorIndex (JCE-366)", () => {
+  const ends = ["2022-03-31", "2023-03-31", "2024-03-31", "2025-03-31", "2026-03-31"];
+  const series = { id: "retail" as const, name: "小売", companies: 3, labels: ["2022", "2023", "2024", "2025", "2026"], ends, values: [100, 100, 100, 100, 100] };
+  const monthly = (from: number, value: (i: number) => number) => Array.from({ length: 60 }, (_, i) => ({ date: `${from + Math.floor((i + 3) / 12)}-${String(((i + 3) % 12) + 1).padStart(2, "0")}-01`, value: value(i) }));
+  const indicator = (observations: { date: string; value: number }[], unit = "円") => ({ id: "x", name: "指標", source: { name: "出典", url: "https://example.jp" }, unit, frequency: "monthly" as const, observations, updatedAt: "2026-12-24" });
+
+  it("averages the twelve months ending with the closing month and sets the oldest year to 100", () => {
+    const got = indicatorIndex(indicator(monthly(2021, (i) => 100 + 10 * Math.floor(i / 12))), series);
+    expect(got?.values.map((v) => Math.round(v))).toEqual([100, 110, 120, 130, 140]);
+  });
+
+  it("draws nothing when a month is missing, or for a rate or a balance that can be negative", () => {
+    const full = monthly(2021, () => 100);
+    expect(indicatorIndex(indicator(full.slice(1)), series)).toBeNull();
+    expect(indicatorIndex(indicator(full, "％（季節調整済）"), series)).toBeNull();
+    expect(indicatorIndex(indicator([...full.slice(0, 59), { ...full[59]!, value: -1 }]), series)).toBeNull();
   });
 });

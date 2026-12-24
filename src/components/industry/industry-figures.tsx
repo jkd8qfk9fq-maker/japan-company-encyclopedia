@@ -3,6 +3,8 @@ import { ChartTabs } from "@/components/company/chart-tabs";
 import { countParts, deltaAgainst, Donut, FigureCard, IndexSparkline, MultiIndexChart, partsOf, PerformanceTable } from "@/components/industry/industry-charts";
 import type { IndexSeries, IndustryFigures, IndustryFiguresData, SizeRow } from "@/lib/industry-figures";
 import { formatYen } from "@/lib/utils/format";
+import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
+import type { Indicator } from "@/types/indicator";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
@@ -215,12 +217,12 @@ export function IndustryFiguresOverview({ data }: { data: IndustryFiguresData })
       <div className="mt-12">
         <h3 className="font-serif text-lg font-semibold"><T m={{ ja: "全業界の5期の推移（指数）", en: "5-year trend across all industries (index)" }} /></h3>
         <p className="mt-1 text-sm text-muted-foreground"><T m={{ ja: "5期前を100とした指数。項目ごとに、その項目が5期そろった会社だけを足し合わせています。", en: "Index with 5 fiscal years ago = 100. For each item, only companies with all 5 fiscal years of data for that item are summed." }} /></p>
-        <div className="mt-4 max-w-2xl">
+        <div className="mt-4 max-w-lg">
           <MultiIndexChart
             lines={[
-              { series: data.index.all, name: `売上高（${data.index.all.companies}社）`, style: "strong" },
-              { series: data.indexes.totalAssets.all, name: `総資産（${data.indexes.totalAssets.all.companies}社）`, style: "medium" },
-              { series: data.indexes.employees.all, name: `従業員数（${data.indexes.employees.all.companies}社）`, style: "dashed" },
+              { series: data.index.all, name: `売上高（${data.index.all.companies}社）`, nameEn: `Revenue (${data.index.all.companies})`, style: "strong" },
+              { series: data.indexes.totalAssets.all, name: `総資産（${data.indexes.totalAssets.all.companies}社）`, nameEn: `Total assets (${data.indexes.totalAssets.all.companies})`, style: "medium" },
+              { series: data.indexes.employees.all, name: `従業員数（${data.indexes.employees.all.companies}社）`, nameEn: `Employees (${data.indexes.employees.all.companies})`, style: "dashed" },
             ]}
           />
         </div>
@@ -373,6 +375,7 @@ export function IndustryFiguresBlock({
   all,
   assetsIndex,
   employeesIndex,
+  beside,
 }: {
   figures: IndustryFigures;
   reference: IndustryFiguresData["reference"];
@@ -380,6 +383,8 @@ export function IndustryFiguresBlock({
   all: IndexSeries;
   assetsIndex: IndexSeries | null;
   employeesIndex: IndexSeries | null;
+  /** The indicators this industry is set beside, already drawn as an index over its own five years (JCE-366). */
+  beside: { indicator: Indicator; note: string; series: IndexSeries }[];
 }) {
   const revenueParts = companyParts(figures.ranking.map((c) => ({ id: c.id, name: c.name, value: c.revenue })), figures.revenue.total, figures.revenue.companies);
   const employeeParts = companyParts(figures.rankingByEmployees, figures.employees.total, figures.employees.companies);
@@ -460,22 +465,46 @@ export function IndustryFiguresBlock({
         <div className="mt-10">
           <h3 className="font-serif text-lg font-semibold"><T m={{ ja: "5期の推移（指数）", en: "5-year trend (index)" }} /></h3>
           <p className="mt-1 text-sm text-muted-foreground"><span data-l="ja">5期前＝100。項目ごとに、その項目が5期そろった会社の合計。細い線は全業界の売上高（{all.companies}社）。</span><span data-l="en">5 fiscal years ago = 100. For each item, the total of companies with all 5 fiscal years of data for that item. The thin line is revenue for all industries ({all.companies} companies).</span></p>
-          <div className="mt-4 max-w-2xl">
+          <div className="mt-4 max-w-lg">
             <MultiIndexChart
               lines={[
-                { series: index, name: `売上高（${index.companies}社）`, style: "strong" },
-                ...(assetsIndex ? [{ series: assetsIndex, name: `総資産（${assetsIndex.companies}社）`, style: "medium" as const }] : []),
-                ...(employeesIndex ? [{ series: employeesIndex, name: `従業員数（${employeesIndex.companies}社）`, style: "dashed" as const }] : []),
-                { series: all, name: "全業界の売上高", style: "faint" },
+                { series: index, name: `売上高（${index.companies}社）`, nameEn: `Revenue (${index.companies})`, style: "strong" },
+                ...(assetsIndex ? [{ series: assetsIndex, name: `総資産（${assetsIndex.companies}社）`, nameEn: `Total assets (${assetsIndex.companies})`, style: "medium" as const }] : []),
+                ...(employeesIndex ? [{ series: employeesIndex, name: `従業員数（${employeesIndex.companies}社）`, nameEn: `Employees (${employeesIndex.companies})`, style: "dashed" as const }] : []),
+                { series: all, name: "全業界の売上高", nameEn: "All industries, revenue", style: "faint" },
               ]}
             />
           </div>
         </div>
       )}
 
+      {index && beside.length > 0 && (
+        <div className="mt-10">
+          <h3 className="font-serif text-lg font-semibold"><T m={{ ja: "経済指標と並べて見る（指数）", en: "Beside economic indicators (index)" }} /></h3>
+          <p className="mt-1 text-sm text-muted-foreground"><T m={{ ja: "5期前＝100。指標は、この業界でいちばん多い決算月までの12か月の平均（計算値）です。並べて示すだけで、指標が業績を動かしたという意味ではありません。", en: "5 fiscal years ago = 100. Each indicator is the average of the 12 months ending with this industry's most common closing month (computed). They are shown side by side only; this does not mean the indicator moved the results." }} /></p>
+          <div className="mt-4 max-w-lg">
+            <MultiIndexChart
+              lines={[
+                { series: index, name: `業界の売上高（${index.companies}社）`, nameEn: `Industry revenue (${index.companies})`, style: "strong" },
+                ...beside.map(({ indicator, series }, i) => ({ series, name: indicator.name, nameEn: UI_DICTIONARY_EN[indicator.name], style: (["medium", "dashed", "faint"] as const)[Math.min(i, 2)]! })),
+              ]}
+            />
+          </div>
+          <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">
+            {beside.map(({ indicator, note }) => (
+              <li key={indicator.id}>
+                <Link href={`/indicators/${indicator.id}`} className="underline underline-offset-4"><L s={indicator.name} /></Link>
+                {" "}<L s={note} />
+                {" "}<T m={{ ja: "出典：", en: "Source: " }} /><L s={indicator.source.name} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {figures.marginPoints.length >= 10 && (
         <div className="mt-10">
-          <h3 className="font-serif text-lg font-semibold"><T m={{ ja: `${figures.name} ${figures.marginPoints.length}社 — 純利益率の分布`, en: `${figures.name}: net-margin distribution (${figures.marginPoints.length} companies)` }} /></h3>
+          <h3 className="font-serif text-lg font-semibold"><T m={{ ja: `${figures.name} ${figures.marginPoints.length}社 — 純利益率の分布`, en: `${UI_DICTIONARY_EN[figures.name] ?? figures.name}: net-margin distribution (${figures.marginPoints.length} companies)` }} /></h3>
           <p className="mt-1 mb-4 text-sm text-muted-foreground"><T m={{ ja: "中央値だけでは分からない、業界の中でどれくらい散らばっているかを示します。", en: "How widely margins are spread across the industry, which the median alone does not show." }} /></p>
           <div className="max-w-3xl">
             <MarginDistribution points={figures.marginPoints} industryName={figures.name} />
@@ -485,7 +514,7 @@ export function IndustryFiguresBlock({
 
       {figures.marginPoints.length >= 10 && (
         <div className="mt-10">
-          <h3 className="font-serif text-lg font-semibold"><T m={{ ja: `${figures.name} ${figures.marginPoints.length}社 — 売上高の規模と純利益率`, en: `${figures.name}: revenue scale and net margin (${figures.marginPoints.length} companies)` }} /></h3>
+          <h3 className="font-serif text-lg font-semibold"><T m={{ ja: `${figures.name} ${figures.marginPoints.length}社 — 売上高の規模と純利益率`, en: `${UI_DICTIONARY_EN[figures.name] ?? figures.name}: revenue scale and net margin (${figures.marginPoints.length} companies)` }} /></h3>
           <p className="mt-1 mb-4 text-sm text-muted-foreground"><T m={{ ja: "規模の大きい会社と小さい会社で、利益率の散らばり方がどう違うかが見えます。", en: "How the spread of margins differs between larger and smaller companies." }} /></p>
           <div className="max-w-3xl">
             <RevenueMarginScatter points={figures.marginPoints} industryName={figures.name} />

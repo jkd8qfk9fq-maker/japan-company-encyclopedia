@@ -19,6 +19,7 @@ import { toIndustryCompanyItem } from "@/lib/industry-company-list";
 import { toCompanySummary } from "@/lib/company-summary";
 import { listIndustryPages } from "@/lib/industries";
 import { buildIndustryFigures } from "@/lib/industry-figures";
+import { indicatorIndex, indicatorsForIndustry } from "@/lib/indicators";
 import { buildIndustryMap } from "@/lib/industry-map";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { companyRepository, featureRepository, industryRepository } from "@/lib/repositories";
@@ -54,7 +55,13 @@ async function load(id: string) {
   const index = data.index.industries.find((i) => i.id === industryId) ?? null;
   const assetsIndex = data.indexes.totalAssets.industries.find((i) => i.id === industryId) ?? null;
   const employeesIndex = data.indexes.employees.industries.find((i) => i.id === industryId) ?? null;
-  return { listing, industry, companies, features, map: buildIndustryMap(all), figures, reference: data.reference, index, indexAll: data.index.all, assetsIndex, employeesIndex };
+  const beside = index
+    ? indicatorsForIndustry(industryId).flatMap(({ indicator, note }) => {
+        const series = indicatorIndex(indicator, index);
+        return series ? [{ indicator, note, series }] : [];
+      })
+    : [];
+  return { listing, industry, companies, features, map: buildIndustryMap(all), figures, reference: data.reference, index, indexAll: data.index.all, assetsIndex, employeesIndex, beside };
 }
 
 export async function generateMetadata({ params }: PageProps<"/industries/[industry-id]">): Promise<Metadata> {
@@ -75,7 +82,7 @@ export async function generateMetadata({ params }: PageProps<"/industries/[indus
 export default async function IndustryPage({ params }: PageProps<"/industries/[industry-id]">) {
   const data = await load((await params)["industry-id"]);
   if (!data) notFound();
-  const { listing, industry, companies, features, map, figures, reference, index, indexAll, assetsIndex, employeesIndex } = data;
+  const { listing, industry, companies, features, map, figures, reference, index, indexAll, assetsIndex, employeesIndex, beside } = data;
   const sells = map.flows.filter((f) => f.from === listing.id);
   const buys = map.flows.filter((f) => f.to === listing.id && f.from !== listing.id);
   const name = (id: string) => map.industries.find((i) => i.id === id)?.name ?? id;
@@ -211,7 +218,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
               returnAnchor="figures"
               teaser={`${figures.name}業界の掲載企業${figures.companies}社について、売上高・純利益・総資産・従業員数の合計と、純利益率・自己資本比率・1人あたり売上高などの全業界との比較、会社ごと・規模別・国内外の構成（円グラフ）、5期の推移（指数）、売上高・従業員数・総資産の大きい順を読めます。`}
             >
-              <IndustryFiguresBlock figures={figures} reference={reference} index={index} all={indexAll} assetsIndex={assetsIndex} employeesIndex={employeesIndex} />
+              <IndustryFiguresBlock figures={figures} reference={reference} index={index} all={indexAll} assetsIndex={assetsIndex} employeesIndex={employeesIndex} beside={beside} />
             </PremiumGate>
           </CompanySection>
         )}

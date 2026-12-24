@@ -3,6 +3,7 @@ import industryIndicatorsData from "@/data/industry-indicators.json";
 import { industryIndicatorsSchema, parseContent } from "@/lib/content/schemas";
 import type { Indicator, IndustryIndicatorLink } from "@/types/indicator";
 import type { IndustryId } from "@/types/company";
+import type { IndexSeries } from "@/lib/industry-figures";
 
 /**
  * Reading the indicator snapshots and the industry mapping (JCE-078 §4). The mapping is editorial
@@ -54,4 +55,24 @@ export function observationPeriodLabel(indicator: Indicator, date: string): stri
 export function formatIndicatorValue(indicator: Indicator, value: number): string {
   void indicator;
   return value.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
+}
+
+/**
+ * An indicator set beside an industry's five-year revenue index (JCE-366): the average of its observations over the
+ * twelve months ending with the closing month most of those companies share, set to 100 at the oldest year. A year
+ * without all its observations is not averaged, and then there is no line at all rather than a line with a guess in it.
+ * Rates and balances (％, a DI, a current account) are left out: 0.5％ → 1.0％ drawn as 100 → 200 would say nothing true.
+ */
+export function indicatorIndex(indicator: Indicator, series: IndexSeries): IndexSeries | null {
+  if (/％/.test(indicator.unit) || indicator.observations.some((o) => o.value <= 0)) return null;
+  const needed = indicator.frequency === "monthly" ? 12 : 4;
+  const averages = series.ends.map((end) => {
+    const month = end.slice(0, 7);
+    const after = `${Number(month.slice(0, 4)) - 1}${month.slice(4)}`;
+    const inside = indicator.observations.filter((o) => o.date.slice(0, 7) > after && o.date.slice(0, 7) <= month);
+    return inside.length === needed ? inside.reduce((sum, o) => sum + o.value, 0) / needed : null;
+  });
+  const base = averages[0];
+  if (averages.length !== 5 || base == null || averages.some((v) => v === null)) return null;
+  return { ...series, name: indicator.name, values: averages.map((v) => (v! / base) * 100) };
 }
