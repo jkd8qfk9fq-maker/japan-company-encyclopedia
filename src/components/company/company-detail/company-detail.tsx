@@ -13,6 +13,7 @@ import { StackedRows, shortFiscalYear} from "@/components/company/stacked-rows";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
 import { RegistrationGate} from "@/components/company/registration-gate";
 import { useRegistration} from "@/lib/plan";
+import { tabForPanel, visibleCompanyTabs, type CompanyTabId} from "@/lib/company-tabs";
 import { MarginDistribution, SegmentTreemap} from "@/components/charts/chart-types";
 import { formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
@@ -637,6 +638,7 @@ actions,
 reportCta,
 snapshot,
 extraSections,
+financialsSection,
 extraSectionDefs = [],
 extraAnnotations = [],
 }: {
@@ -649,6 +651,9 @@ reportCta?: ReactNode;
 snapshot?: ReactNode;
 /** Existing production sections integrated below the redesigned core (JCE-231), in reading order. */
 extraSections?: ReactNode;
+/** 財務の詳細 (panel "financials"): rendered between 財務推移 and 競合比較 so the
+    業績 tab reads in the JCE-338 panel order instead of after 競合比較. */
+financialsSection?: ReactNode;
 extraSectionDefs?: DetailSectionDef[];
 extraAnnotations?: AnnotationGroup[];
 }) {
@@ -668,24 +673,36 @@ const networkNote = data.network? networkObservation(data.network.items): null;
 const segmentNote = data.segments? segmentObservation(data.segments): null;
 const filingsNote = data.filings? filingsObservation(data.filings): null;
 
-// §2-2 + section jump nav, pinned under the site header (operator request
-// 2026-12-07: 選択肢は上の方で). Only sections that render get a chip.
-const coreSectionDefs = [
-hc && { id: "detail-human", label: B("給与・人的資本", "Pay & people"), lead: mode === "job"? 1: 3},
-data.segments && { id: "detail-segments", label: B("事業・収益構造", "Business & revenue"), lead: 2},
-fin && { id: "detail-financials", label: B("財務推移", "Financial trend"), lead: mode === "job"? 3: 1},
-data.peers && { id: "detail-peers", label: B("競合比較", "Peer comparison"), lead: 4},
-data.network && { id: "detail-network", label: B("つながり", "Connections"), lead: 5},
-data.filings && { id: "detail-filings", label: B("一次資料", "Primary sources"), lead: 6},
-].filter((x): x is { id: string; label: ReactElement; lead: number} => Boolean(x))
-.sort((a, b) => a.lead - b.lead);
-// JCE-294: the chips are tabs at every width. 概要 leads; the mode switch
-// only reorders the core chips, and the selected tab is kept across modes.
-const sectionDefs = [
-{ id: "overview", label: B("概要", "Overview")},
-...coreSectionDefs,
-...extraSectionDefs,
-];
+// Seven integrated tabs (operator approval 2026-12-22): the eighteen section
+// tabs and four bars collapse to 概要 / 事業 / 業績 / 給与・人的資本 /
+// つながり / 出典・一次資料 / 分析・学ぶ. Sections keep their own anchors,
+// source-class separation and section-level registration gate inside the
+// tab; src/lib/company-tabs.ts holds the panel-to-tab map. Only tabs with a
+// rendered panel get a chip, and the mode switch reorders the lead tabs.
+const TAB_LABELS: Record<CompanyTabId, ReactElement> = {
+overview: B("概要", "Overview"),
+business: B("事業", "Business"),
+financials: B("業績", "Results"),
+"detail-human": B("給与・人的資本", "Pay & people"),
+connections: B("つながり", "Connections"),
+sources: B("出典・一次資料", "Sources & primary filings"),
+report: B("分析・学ぶ", "Analysis & learn"),
+};
+const presentPanels = new Set<string>([
+"overview",
+"report",
+...(hc ? ["detail-human"] : []),
+...(data.segments ? ["detail-segments"] : []),
+...(fin ? ["detail-financials"] : []),
+...(data.peers ? ["detail-peers"] : []),
+...(data.network ? ["detail-network"] : []),
+...(data.filings ? ["detail-filings"] : []),
+...extraSectionDefs.map((x) => x.id),
+]);
+const sectionDefs = visibleCompanyTabs(presentPanels, mode).map((id) => ({
+id,
+label: TAB_LABELS[id],
+}));
 const [activeTab, setActiveTab] = useState<string>("overview");
 const sectionKey = sectionDefs.map((x) => x.id).join(",");
 const chipListRef = useRef<HTMLUListElement>(null);
@@ -700,7 +717,7 @@ if (!tabbed) return;
 const root = pageRef.current;
 if (!root) return;
 for (const panel of root.querySelectorAll<HTMLElement>("[data-tab-panel]")) {
-panel.hidden = panel.dataset.tabPanel !== activeTab;
+panel.hidden = tabForPanel(panel.dataset.tabPanel ?? "") !== activeTab;
 }
 }, [tabbed, activeTab]);
 // A hash pointing into a panel (#detail-human, #business, an element inside
@@ -712,7 +729,7 @@ const hash = window.location.hash.slice(1);
 if (!hash) return;
 const target = document.getElementById(decodeURIComponent(hash));
 const panel = target?.closest<HTMLElement>("[data-tab-panel]");
-const tabId = panel?.dataset.tabPanel ?? (hash === "report" ? "report" : hash === "detail-top" ? "overview" : undefined);
+const tabId = (panel ? tabForPanel(panel.dataset.tabPanel ?? "") : undefined) ?? (hash === "report" ? "report" : hash === "detail-top" ? "overview" : undefined);
 if (tabId && sectionDefs.some((x) => x.id === tabId)) {
 setActiveTab(tabId);
 if (target && panel && target !== panel) requestAnimationFrame(() => target.scrollIntoView());
@@ -729,19 +746,6 @@ setActiveTab(id);
 window.history.replaceState(null, "", `#${id === "overview" ? "detail-top" : id}`);
 if (scrollToBar) stickyBarRef.current?.scrollIntoView();
 };
-// Bottom tab bar (mock elements, operator approval 2026-12-07): phone-only jump
-// nav to the four major divisions. The top sticky bar keeps mode + fine section
-// choice; this bar is the coarse division jump, so the two do not duplicate.
-const bottomTabs = [
-{ id: "overview", label: B("概要", "Overview"), sections: ["overview"]},
-data.segments && {
-id: "detail-segments",
-label: B("事業", "Business"),
-sections: ["detail-segments", "business", "value-chain", "official-site"],
-},
-fin && { id: "detail-financials", label: B("業績", "Results"), sections: ["detail-financials", "detail-peers", "financials"]},
-data.network && { id: "detail-network", label: B("ネットワーク", "Network"), sections: ["detail-network", "detail-filings", "connections"]},
-].filter((x): x is { id: string; label: ReactElement; sections: string[]} => Boolean(x));
 useEffect(() => {
 const list = chipListRef.current;
 const chip = list?.querySelector<HTMLElement>(`[data-section="${activeTab}"]`);
@@ -939,13 +943,13 @@ const GATED_ANNOTATIONS = new Set([
 const readableAnnotations = registered ? annotationGroups : annotationGroups.filter((g) => !GATED_ANNOTATIONS.has(g.id));
 const visibleAnnotations = !tabbed || activeTab === "sources"
 ? readableAnnotations
-: readableAnnotations.filter((g) => annotationTab[g.id] === activeTab);
+: readableAnnotations.filter((g) => tabForPanel(annotationTab[g.id] ?? "") === activeTab);
 
 return (
 <div className={styles.page} ref={pageRef}>
 
 {/* §2-1 企業基本情報 */}
-<header id="detail-top" className={styles.header}>
+<header id="detail-top" className={`${styles.header} industry-hero`}>
 <nav className={styles.breadcrumb} aria-label="パンくずリスト">
 <Link href="/">{B("ホーム", "Home")}</Link>
 <span aria-hidden>›</span>
@@ -1054,10 +1058,6 @@ one thin line, so the company name leads the page (operator 2026-12-09). */}
     stays in 一次資料 below. Companies with no filing in the list show nothing. */}
 {/* §2-2 モード切替＋セクション選択（上部固定） */}
 <div className={styles.stickyBar} data-top-bar ref={stickyBarRef}>
-<div className={styles.modeTabs} role="tablist" aria-label="表示モード">
-<button type="button" role="tab" aria-selected={mode === "job"} className={styles.modeTab} onClick={() => setMode("job")}>{B("就活生向け", "For job seekers")}</button>
-<button type="button" role="tab" aria-selected={mode === "investor"} className={styles.modeTab} onClick={() => setMode("investor")}>{B("投資家向け", "For investors")}</button>
-</div>
 <nav aria-label="このページの項目" className={styles.chipNav}>
 <ul ref={chipListRef} className={styles.chipList} role="tablist" aria-label="このページの項目">
 {sectionDefs.map((section) => (
@@ -1072,6 +1072,11 @@ className={activeTab === section.id? `${styles.chip} ${styles.chipActive}`: styl
 ))}
 </ul>
 </nav>
+<div className={styles.modeTabs} role="tablist" aria-label="表示モード">
+<button type="button" role="tab" aria-selected={mode === "job"} className={styles.modeTab} onClick={() => setMode("job")}><span className={styles.modeFull}>{B("就活生向け", "For job seekers")}</span><span className={styles.modeShort}>{B("就活", "Jobs")}</span></button>
+<button type="button" role="tab" aria-selected={mode === "investor"} className={styles.modeTab} onClick={() => setMode("investor")}><span className={styles.modeFull}>{B("投資家向け", "For investors")}</span><span className={styles.modeShort}>{B("投資", "Invest")}</span></button>
+</div>
+
 </div>
 
 <div id="detail-overview" data-tab-panel="overview">
@@ -1537,6 +1542,8 @@ strong: i === fin.rows.length - 1,
 </section>
 )}
 
+{financialsSection && <div className={styles.orderFinancialsDetail}>{financialsSection}</div>}
+
 {/* §2-6 業界・競合比較 */}
 {data.peers && (
 <section id="detail-peers" data-tab-panel="detail-peers" className={`${styles.section} ${styles.orderPeers}`} aria-label="業界・競合比較">
@@ -1706,24 +1713,6 @@ className={styles.photoFill}
 </section>
 <PageAnnotations groups={visibleAnnotations} title={B("注釈・出典", "Notes and sources")} />
 
-{bottomTabs.length >= 2 && (
-<nav className={styles.bottomTabs} aria-label="主要区分">
-{bottomTabs.map((tab) => {
-const active = tab.sections.includes(activeTab);
-return (
-<button
-type="button"
-key={tab.id}
-aria-current={active? "true": undefined}
-onClick={() => selectTab(tab.id, true)}
-className={active? `${styles.bottomTab} ${styles.bottomTabActive}`: styles.bottomTab}
->
-{tab.label}
-</button>
-);
-})}
-</nav>
-)}
 </div>
 );
 }

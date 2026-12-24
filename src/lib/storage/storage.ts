@@ -156,3 +156,8 @@ export function subscribe(key: StorageKey, listener: Listener): () => void {
 }
 
 export const storage = { read, readRaw, write, remove, subscribe };
+
+/** The palettes a reader can choose (JCE-339, JCE-349): A 生成りの書架 (default), B 紺と朱, C HP直結, D 夜の書斎, E 新聞紙, F 産業色. */
+export const PALETTES = ["kinari", "konshu", "daidai", "yoru", "shimbun", "sangyo"] as const;
+/** D is a night palette by definition: it shows dark whatever the light/dark setting says. */
+export const NIGHT_PALETTE = "yoru";

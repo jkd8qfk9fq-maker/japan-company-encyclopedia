@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PALETTES } from "@/lib/storage/storage";
 import { THEME_SCRIPT } from "@/lib/storage/theme-script";
 
 /**
@@ -23,14 +24,14 @@ function runScript(stored: string | null, osDark: boolean) {
   const matchMedia = () => ({ matches: osDark });
   const document = { documentElement: root };
   new Function("localStorage", "matchMedia", "document", THEME_SCRIPT)(localStorage, matchMedia, document);
-  return { dark: classes.has("dark"), colorScheme: root.style.colorScheme };
+  return { dark: classes.has("dark"), colorScheme: root.style.colorScheme, palette: root.attrs["data-palette"] };
 }
 
 describe("the pre-paint theme script", () => {
   it("applies a stored ダーク on the first paint, whatever the OS setting", () => {
     const stored = JSON.stringify({ theme: "dark", language: "ja" });
-    expect(runScript(stored, false)).toEqual({ dark: true, colorScheme: "dark" });
-    expect(runScript(stored, true)).toEqual({ dark: true, colorScheme: "dark" });
+    expect(runScript(stored, false)).toEqual({ dark: true, colorScheme: "dark", palette: "kinari" });
+    expect(runScript(stored, true)).toEqual({ dark: true, colorScheme: "dark", palette: "kinari" });
   });
 
   it("applies a stored ライト, and resolves 端末の設定 from the OS", () => {
@@ -39,10 +40,28 @@ describe("the pre-paint theme script", () => {
     expect(runScript(JSON.stringify({ theme: "system", language: "ja" }), false).dark).toBe(false);
   });
 
-  it("falls back to the house theme (dark) with nothing stored or an unreadable value", () => {
-    expect(runScript(null, false).dark).toBe(true);
-    expect(runScript("not-json", false).dark).toBe(true);
-    expect(runScript(JSON.stringify({ theme: "neon" }), false).dark).toBe(true);
+  it("falls back to the house theme (palette A, light) with nothing stored or an unreadable value", () => {
+    expect(runScript(null, false)).toEqual({ dark: false, colorScheme: "light", palette: "kinari" });
+    expect(runScript("not-json", false).dark).toBe(false);
+    expect(runScript(JSON.stringify({ theme: "neon", palette: "neon" }), false)).toEqual({
+      dark: false,
+      colorScheme: "light",
+      palette: "kinari",
+    });
+  });
+
+  it("applies a stored palette B on the first paint, keeping the stored theme", () => {
+    const stored = JSON.stringify({ theme: "dark", palette: "konshu", language: "ja" });
+    expect(runScript(stored, false)).toEqual({ dark: true, colorScheme: "dark", palette: "konshu" });
+    // A record stored before palettes existed keeps its theme and reads as palette A.
+    expect(runScript(JSON.stringify({ theme: "dark", language: "ja" }), false).palette).toBe("kinari");
+  });
+
+  it("accepts every palette, and shows 夜の書斎 dark whatever the theme says (JCE-349)", () => {
+    for (const palette of PALETTES) {
+      const shown = runScript(JSON.stringify({ theme: "light", palette, language: "ja" }), false);
+      expect(shown).toEqual({ dark: palette === "yoru", colorScheme: palette === "yoru" ? "dark" : "light", palette });
+    }
   });
 
   it("is re-applied after hydration by a component the root layout mounts on every page", () => {
@@ -52,6 +71,7 @@ describe("the pre-paint theme script", () => {
     expect(setting).toContain("export function ThemeSync()");
     // The re-apply reads the same store the script reads, through the same apply function as the setting.
     expect(setting).toContain("useLocalStore(settingsStore)");
-    expect(setting).toContain("applyTheme(settings.theme)");
+    expect(setting).toContain("applyTheme(settings.theme, settings.palette)");
+    expect(setting).toContain("applyPalette(settings.palette)");
   });
 });

@@ -1,0 +1,14 @@
+{
+  "id": "2026-12-24-company-stemrim-labels-corrected",
+  "targetType": "company",
+  "targetId": "stemrim",
+  "changedAt": "2026-12-24",
+  "reason": "財務の年度表の行名に、有報の表で隣にある行の空欄（「－」）や数字、単位が混じって取り込まれていた。行名だけを直し、数字は変えていない。取り込み側（evidence-pack の tidyLabel）も直した（JCE-346）。",
+  "summary": "利益の行名を「－－－経常利益又は経常損失（△）」から「経常利益又は経常損失（△）」に訂正（数字は変更なし）",
+  "before": {
+    "financials[].profitLabel": "－－－経常利益又は経常損失（△）"
+  },
+  "after": {
+    "financials[].profitLabel": "経常利益又は経常損失（△）"
+  }
+}

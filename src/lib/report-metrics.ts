@@ -1,6 +1,7 @@
 import { changeBetween } from "@/lib/financial-summary";
 import { median, quantile, revenueGrowth5y } from "@/lib/industry-figures";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
+import { STATEMENT_METRICS, type StatementMetricGroup } from "@/lib/statement-metrics";
 import type { Company, FinancialRecord, IndustryId } from "@/types/company";
 
 /**
@@ -9,12 +10,15 @@ import type { Company, FinancialRecord, IndustryId } from "@/types/company";
  * percentile over every released company of that industry under the one definition this site uses.
  *
  * The family rule is the one JCE-038/043/044 already keep: a metric whose inputs are not all printed is left
- * out, never approximated; a position is a position, never a verdict (invariant 4 — no ROE, no ROA, nothing
- * from a market). The three ratios of JCE-038 live in prose; the wider set lives here, in a table. This layer
+ * out, never approximated; a position is a position, never a verdict (invariant 4 — nothing from a
+ * market). The metrics that need the full statements, ROE and ROA among them, come from `statement-metrics.ts` (JCE-347). The three ratios of JCE-038 live in prose; the wider set lives here, in a table. This layer
  * is built so /compare (JCE-061) can reuse the same metrics and positions rather than growing a second set.
  */
 
-export type MetricUnit = "percent" | "percent-change" | "times" | "yen-per-person";
+export type MetricUnit = "percent" | "percent-change" | "times" | "yen-per-person" | "yen" | "days";
+
+/** "basic" rests on the five-year summary alone; the others need the statements or the longer history. */
+export type MetricGroup = "basic" | StatementMetricGroup;
 
 /** Where one value sits in a list of values: the distribution the report prints beside a computed figure. */
 export type IndustryPosition = {
@@ -33,6 +37,7 @@ export type IndustryPosition = {
 
 export type ReportMetric = {
   key: string;
+  group: MetricGroup;
   title: string;
   formula: string;
   unit: MetricUnit;
@@ -45,6 +50,8 @@ export type ReportMetric = {
   industry: IndustryPosition | null;
   /** Why the distribution's set is narrower than the industry, when it is. */
   note?: string;
+  /** False for an amount whose size only says how large the company is: shown without a position, by design. */
+  positioned: boolean;
 };
 
 export type ReportMetrics = {
@@ -131,6 +138,8 @@ function overseasOf(c: Company): number | null {
 
 type Def = {
   key: string;
+  group?: MetricGroup;
+  positioned?: boolean;
   unit: MetricUnit;
   title: (c: Company) => string;
   formula: (c: Company) => string;
@@ -287,6 +296,26 @@ const DEFS: Def[] = [
       return [...new Set([...(records.at(-5)?.sourceIds ?? []), ...(records.at(-1)?.sourceIds ?? [])])];
     },
   },
+  ...STATEMENT_METRICS.map((m): Def => ({
+    key: m.key,
+    group: m.group,
+    positioned: m.positioned,
+    unit: m.unit,
+    title: () => m.title,
+    formula: () => m.formula,
+    read: (c) => m.read(c)?.value ?? null,
+    fiscalYear: (c) => m.read(c)?.fiscalYear ?? null,
+    sourceIds: (c) => m.read(c)?.sourceIds ?? [],
+    ...(m.sameStandard
+      ? {
+          narrow: (company: Company) => {
+            const standard = latestOf(company)?.accountingStandard;
+            return (c: Company) => latestOf(c)?.accountingStandard === standard;
+          },
+          note: () => "会計基準が同じ会社だけで比べています",
+        }
+      : {}),
+  })),
 ];
 
 /**
@@ -315,11 +344,14 @@ export function reportMetrics(company: Company, companies: Company[]): ReportMet
     if (value === null || fiscalYear === null) continue;
     const keep = def.narrow?.(company) ?? null;
     const peers = keep ? comparable.filter(keep) : comparable;
-    const values = peers.map((c) => def.read(c)).filter((v): v is number => v !== null);
-    const industry = industryPosition(value, values);
+    const positioned = def.positioned ?? true;
+    const values = positioned ? peers.map((c) => def.read(c)).filter((v): v is number => v !== null) : [];
+    const industry = positioned ? industryPosition(value, values) : null;
     const note = def.note?.(company) ?? null;
     metrics.push({
       key: def.key,
+      group: def.group ?? "basic",
+      positioned,
       title: def.title(company),
       formula: def.formula(company),
       unit: def.unit,

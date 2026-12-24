@@ -1,6 +1,9 @@
 /** Where accounts live (JCE-173): D1 in production, memory in tests. Tokens and sessions are hashes only. */
 
 import { sha256 } from "../sync/api";
+import type { PasskeyRecord } from "./webauthn";
+
+export type { PasskeyRecord };
 
 /** Wrong tries a mailed login code survives (JCE-177); the fifth kills the code, never the link in the same mail. */
 export const LOGIN_CODE_MAX_ATTEMPTS = 5;
@@ -172,6 +175,15 @@ export interface AccountStore {
   replaceConsent(email: string, consent: AccountConsent): Promise<void>;
   /** Adds one view to the day's count for a company and segment. No address, IP or session is kept. */
   recordView(day: string, companyId: string, segment: ViewSegment): Promise<void>;
+  /** Passkeys registered to this account (public keys only), oldest first. */
+  passkeysForEmail(email: string): Promise<PasskeyRecord[]>;
+  passkeyById(credentialId: string): Promise<PasskeyRecord | null>;
+  addPasskey(record: PasskeyRecord): Promise<void>;
+  deletePasskey(email: string, credentialId: string): Promise<void>;
+  touchPasskey(credentialId: string, signCount: number, now: string): Promise<void>;
+  createPasskeyChallenge(row: { challengeHash: string; purpose: "register" | "auth"; email: string | null; expiresAt: number; now: string }): Promise<void>;
+  /** Takes a challenge once: returns its row only when purpose (and email, when given) match and it is live. */
+  takePasskeyChallenge(challengeHash: string, purpose: "register" | "auth", email: string | null, nowMs: number): Promise<boolean>;
   /**
    * Housekeeping, run on login requests and on the schedule: drops expired login tokens and sessions,
    * and account rows never verified within 30 days of their creation (with their tokens). A verified
@@ -189,6 +201,23 @@ type D1Like = {
       all<T>(): Promise<{ results: T[] }>;
     };
   };
+};
+
+type PasskeyRow = { credential_id: string; email: string; public_key_jwk: string; alg: number; sign_count: number; transports: string | null; label: string; created_at: string; last_used_at: string | null };
+const rowToPasskey = (r: PasskeyRow): PasskeyRecord => ({ credentialId: r.credential_id, email: r.email, publicKeyJwk: r.public_key_jwk, alg: r.alg, signCount: r.sign_count, transports: r.transports, label: r.label, createdAt: r.created_at, lastUsedAt: r.last_used_at });
+
+/**
+ * Housekeeping must survive a Worker that ships before migration 0014 (or a rollback after it):
+ * prune runs on every mail sign-in and on the schedule, so a missing passkey table there would
+ * break the mail door itself, not just passkeys. Only "no such table" is forgiven; the passkey
+ * endpoints proper still fail loudly until the migration lands.
+ */
+const ignoreMissingTable = async (run: () => Promise<unknown>): Promise<void> => {
+  try {
+    await run();
+  } catch (error) {
+    if (!/no such table/i.test(String(error))) throw error;
+  }
 };
 
 export function d1AccountStore(db: D1Like): AccountStore {
@@ -231,6 +260,9 @@ export function d1AccountStore(db: D1Like): AccountStore {
       for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "account_profiles", "account_consents", "accounts"]) {
         await db.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email).run();
       }
+      // Last and forgiving: pre-0014 there is no passkey table, and its absence must not leave
+      // a half-deleted account behind.
+      await ignoreMissingTable(() => db.prepare("DELETE FROM account_passkeys WHERE email = ?").bind(email).run());
     },
     async createLoginToken(r) {
       await db.prepare("DELETE FROM login_tokens WHERE email = ? AND used_at IS NULL").bind(r.email).run();
@@ -420,7 +452,32 @@ export function d1AccountStore(db: D1Like): AccountStore {
         .bind(day, companyId, segment)
         .run();
     },
+    async passkeysForEmail(email) {
+      const { results } = await db.prepare("SELECT credential_id, email, public_key_jwk, alg, sign_count, transports, label, created_at, last_used_at FROM account_passkeys WHERE email = ? ORDER BY created_at ASC").bind(email).all<PasskeyRow>();
+      return results.map(rowToPasskey);
+    },
+    async passkeyById(credentialId) {
+      const row = await db.prepare("SELECT credential_id, email, public_key_jwk, alg, sign_count, transports, label, created_at, last_used_at FROM account_passkeys WHERE credential_id = ?").bind(credentialId).first<PasskeyRow>();
+      return row ? rowToPasskey(row) : null;
+    },
+    async addPasskey(r) {
+      await db.prepare("INSERT INTO account_passkeys (credential_id, email, public_key_jwk, alg, sign_count, transports, label, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(r.credentialId, r.email, r.publicKeyJwk, r.alg, r.signCount, r.transports, r.label, r.createdAt, r.lastUsedAt).run();
+    },
+    async deletePasskey(email, credentialId) {
+      await db.prepare("DELETE FROM account_passkeys WHERE email = ? AND credential_id = ?").bind(email, credentialId).run();
+    },
+    async touchPasskey(credentialId, signCount, now) {
+      await db.prepare("UPDATE account_passkeys SET sign_count = ?, last_used_at = ? WHERE credential_id = ?").bind(signCount, now, credentialId).run();
+    },
+    async createPasskeyChallenge(r) {
+      await db.prepare("INSERT INTO passkey_challenges (challenge_hash, purpose, email, expires_at, created_at) VALUES (?, ?, ?, ?, ?)").bind(r.challengeHash, r.purpose, r.email, r.expiresAt, r.now).run();
+    },
+    async takePasskeyChallenge(challengeHash, purpose, email, nowMs) {
+      const row = await db.prepare("DELETE FROM passkey_challenges WHERE challenge_hash = ? AND purpose = ? AND expires_at > ? AND (email IS NULL OR email = ?) RETURNING challenge_hash").bind(challengeHash, purpose, nowMs, email).first<{ challenge_hash: string }>();
+      return !!row;
+    },
     async prune(nowMs) {
+      await ignoreMissingTable(() => db.prepare("DELETE FROM passkey_challenges WHERE expires_at <= ?").bind(nowMs).run());
       await db.prepare("DELETE FROM login_tokens WHERE expires_at <= ?").bind(nowMs).run();
       await db.prepare("DELETE FROM account_sessions WHERE expires_at <= ?").bind(nowMs).run();
       // created_at is an ISO-8601 UTC string, so the string comparison is the time comparison.
@@ -448,9 +505,11 @@ export function memoryAccountStore() {
   const consents = new Map<string, AccountConsent>();
   /** Keyed `day|companyId|segment`, as the table's primary key. */
   const views = new Map<string, number>();
+  const passkeys = new Map<string, PasskeyRecord>();
+  const passkeyChallenges = new Map<string, { purpose: string; email: string | null; expiresAt: number }>();
   const store: AccountStore & {
     accounts: typeof accounts; tokens: typeof tokens; sessions: typeof sessions; codes: typeof codes; favorites: typeof favorites;
-    collections: typeof collections; learnings: typeof learnings; profiles: typeof profiles; consents: typeof consents; views: typeof views;
+    collections: typeof collections; learnings: typeof learnings; profiles: typeof profiles; consents: typeof consents; views: typeof views; passkeys: typeof passkeys;
   } = {
     accounts,
     tokens,
@@ -462,6 +521,7 @@ export function memoryAccountStore() {
     profiles,
     consents,
     views,
+    passkeys,
     async ensureAccount(email, now, intake) {
       const existing = accounts.get(email);
       if (!existing) {
@@ -500,6 +560,7 @@ export function memoryAccountStore() {
       learnings.delete(email);
       profiles.delete(email);
       for (const key of [...consents.keys()]) if (key.startsWith(`${email}|`)) consents.delete(key);
+      for (const [id, r] of passkeys) if (r.email === email) passkeys.delete(id);
     },
     async createLoginToken(r) {
       for (const [hash, t] of tokens) if (t.email === r.email && t.usedAt === null) tokens.delete(hash);
@@ -585,7 +646,20 @@ export function memoryAccountStore() {
       const key = `${day}|${companyId}|${segment}`;
       views.set(key, (views.get(key) ?? 0) + 1);
     },
+    async passkeysForEmail(email) { return [...passkeys.values()].filter((r) => r.email === email).map((r) => ({ ...r })); },
+    async passkeyById(credentialId) { const r = passkeys.get(credentialId); return r ? { ...r } : null; },
+    async addPasskey(record) { passkeys.set(record.credentialId, { ...record }); },
+    async deletePasskey(email, credentialId) { if (passkeys.get(credentialId)?.email === email) passkeys.delete(credentialId); },
+    async touchPasskey(credentialId, signCount, now) { const r = passkeys.get(credentialId); if (r) { r.signCount = signCount; r.lastUsedAt = now; } },
+    async createPasskeyChallenge(r) { passkeyChallenges.set(r.challengeHash, { purpose: r.purpose, email: r.email, expiresAt: r.expiresAt }); },
+    async takePasskeyChallenge(challengeHash, purpose, email, nowMs) {
+      const c = passkeyChallenges.get(challengeHash);
+      if (!c) return false;
+      passkeyChallenges.delete(challengeHash);
+      return c.purpose === purpose && c.expiresAt > nowMs && (c.email === null || c.email === email);
+    },
     async prune(nowMs) {
+      for (const [hash, c] of passkeyChallenges) if (c.expiresAt <= nowMs) passkeyChallenges.delete(hash);
       for (const [hash, t] of tokens) if (t.expiresAt <= nowMs) tokens.delete(hash);
       for (const [hash, s] of sessions) if (s.expiresAt <= nowMs) sessions.delete(hash);
       const cutoff = new Date(nowMs - UNVERIFIED_ACCOUNT_TTL_MS).toISOString();

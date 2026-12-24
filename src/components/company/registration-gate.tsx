@@ -27,8 +27,8 @@ export function RegistrationGate({
   if (registered) return <>{children}</>;
 
   return (
-    <div className="rounded-md border border-border bg-paper p-5 md:p-6">
-      <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground"><T m={{ ja: "無料登録", en: "FREE SIGN-UP" }} /></p>
+    <div className="gate-surface rounded-2xl p-5 md:p-6">
+      <p className="inline-block rounded-full border border-current bg-[var(--signup)] px-3 py-0.5 text-xs font-semibold tracking-[0.12em] text-[var(--signup-foreground)]"><T m={{ ja: "無料登録", en: "FREE SIGN-UP" }} /></p>
       <h3 className="mt-1 font-serif text-lg font-semibold"><T m={{ ja: "続きは無料登録で見られます", en: "Sign up free to see the rest" }} /></h3>
       <p className="mt-2 text-sm font-medium leading-6">{title}</p>
       {teaser && <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{teaser}</p>}

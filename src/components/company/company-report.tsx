@@ -3,7 +3,7 @@ import { ArrowLeft, BarChart3, Coins, Globe, ListOrdered, Users, Wallet, type Lu
 import { RichText } from "@/components/rich-text/rich-text";
 import { PredictionPanel } from "@/components/engagement/prediction-panel";
 import { predictionDataFor } from "@/lib/predictions";
-import { peerTable, reportMetrics, type ReportMetric } from "@/lib/report-metrics";
+import { peerTable, reportMetrics, type MetricGroup, type ReportMetric } from "@/lib/report-metrics";
 import { overseasCoverage, skillPerspectives, SKILL_PERSPECTIVE_NOTE } from "@/lib/skill-perspectives";
 import { segmentChange } from "@/lib/segment-change";
 import { periodComparisons } from "@/lib/period-change";
@@ -59,9 +59,22 @@ function formatValue(metric: Pick<ReportMetric, "unit">, value: number): string 
     case "times":
       return times(value);
     case "yen-per-person":
+    case "yen":
       return formatYen(value);
+    case "days":
+      return `${value.toFixed(1)}日`;
   }
 }
+
+/** The order and headings of the position chapter's lists. */
+const METRIC_GROUPS: { id: MetricGroup; title: { ja: string; en: string } }[] = [
+  { id: "basic", title: { ja: "5期の数字から", en: "From the five-year figures" } },
+  { id: "returns", title: { ja: "利益と資本", en: "Profit and capital" } },
+  { id: "cash", title: { ja: "お金の出入りと投資", en: "Cash flow and investment" } },
+  { id: "safety", title: { ja: "支払いと負債", en: "Obligations and liabilities" } },
+  { id: "turnover", title: { ja: "回転日数", en: "Turnover days" } },
+  { id: "growth", title: { ja: "売上高の年平均成長率", en: "Compound annual revenue growth" } },
+];
 
 type Line = { label: React.ReactNode; pick: (r: FinancialRecord) => number | null; format: (v: number) => string; shown: boolean; unit: "oku" | "people" };
 
@@ -646,7 +659,12 @@ export function CompanyReport({
                   id="position"
                   number={ch("position").number}
                   title={ch("position").title}
-                  lead={`印字値から計算した値（計算値）と、主たる産業が同じ掲載企業${layer.industryName ? `（${layer.industryName}）` : ""}の中での位置です。位置を示すもので、会社の良し悪しを判定するものではありません。`}
+                  lead={
+                    <>
+                      <span data-l="ja">{`印字値から計算した値（計算値）と、主たる産業が同じ掲載企業${layer.industryName ? `（${layer.industryName}）` : ""}の中での位置です。位置を示すもので、会社の良し悪しを判定するものではありません。`}</span>
+                      <span data-l="en">Values computed from printed figures, and their position among listed companies with the same primary industry{layer.industryName && <> (<L s={layer.industryName} />)</>}. A position only, not a judgment of whether the company is good or bad.</span>
+                    </>
+                  }
                 >
                   <ReportChapterGate>
                   {positioned.length > 0 && (
@@ -656,27 +674,40 @@ export function CompanyReport({
                       <span className="inline-flex items-center gap-1.5"><span data-l="ja"><span className="h-2.5 w-5 rounded-full bg-[var(--chart-revenue)]/35" />業界の中ほど半分（第1〜第3四分位）</span><span data-l="en"><span className="h-2.5 w-5 rounded-full bg-[var(--chart-revenue)]/35" />Middle half of the industry (1st to 3rd quartile)</span></span>
                     </p>
                   )}
+                  {METRIC_GROUPS.map((group) => ({ group, metrics: layer.metrics.filter((m) => m.group === group.id) }))
+                    .filter(({ metrics }) => metrics.length > 0)
+                    .map(({ group, metrics }) => (
+                      <section key={group.id} className="mt-5 first-of-type:mt-0">
+                  <h3 className="mb-2 text-sm font-semibold"><T m={group.title} /></h3>
                   <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-                    {layer.metrics.map((m) => (
+                    {metrics.map((m) => (
                       <li key={m.key} className="grid gap-2 px-4 py-3.5 sm:grid-cols-[minmax(0,13rem)_6.5rem_minmax(0,1fr)] sm:items-center sm:gap-4 md:px-5">
                         <div className="min-w-0">
                           <p className="text-sm font-medium"><L s={m.title} /></p>
                           <p className="text-xs text-muted-foreground"><span data-l="ja"><F s={m.fiscalYear} />・計算値</span><span data-l="en"><F s={m.fiscalYear} /> · computed</span></p>
                         </div>
-                        <p className="figures text-lg font-semibold sm:text-right">{formatValue(m, m.value)}</p>
+                        <p className="figures text-lg font-semibold sm:text-right"><F s={formatValue(m, m.value)} /></p>
                         {m.industry ? (
                           <div>
                             <PositionBar value={m.value} median={m.industry.median} q1={m.industry.q1} q3={m.industry.q3} />
                             <p className="figures mt-1 text-xs text-muted-foreground">
                               <span data-l="ja">中央値 {formatValue(m, m.industry.median)} ・ {m.industry.rank}位 / {m.industry.members}社
-                            </span><span data-l="en">Median {formatValue(m, m.industry.median)} · No. {m.industry.rank} of {m.industry.members} companies</span></p>
+                            </span><span data-l="en">Median <F s={formatValue(m, m.industry.median)} /> · No. {m.industry.rank} of {m.industry.members} companies</span></p>
                           </div>
                         ) : (
-                          <p className="text-xs text-muted-foreground"><T m={{ ja: "業界で比べられる会社が少ないため、分布は示していません。", en: "The distribution is not shown because few companies in the industry are comparable." }} /></p>
+                          <p className="text-xs text-muted-foreground">
+                            {m.positioned ? (
+                              <T m={{ ja: "業界で比べられる会社が少ないため、分布は示していません。", en: "The distribution is not shown because few companies in the industry are comparable." }} />
+                            ) : (
+                              <T m={{ ja: "金額は会社の規模で決まるため、業界での位置は示していません。", en: "The position within the industry is not shown because the amount depends on company size." }} />
+                            )}
+                          </p>
                         )}
                       </li>
                     ))}
                   </ul>
+                      </section>
+                    ))}
                   <Fold label={<T m={{ ja: "計算式と分布の表（中央値・四分位・順位・パーセンタイル）", en: "Formulas and distribution table (median, quartiles, rank, percentile)" }} />} defaultOpen={printView}>
                     <p className="max-w-3xl text-xs leading-5 text-muted-foreground">
                       <span data-l="ja">業界の分布は、主たる産業が同じ掲載企業
@@ -685,9 +716,8 @@ export function CompanyReport({
                         ? `${layer.industryMembers}社のうち、最新期がこの会社と1年以内に終わる${layer.comparableMembers}社の最新期から同じ計算をしたもので`
                         : <T m={{ ja: "の各社の最新期から同じ計算をしたもので", en: "computed the same way from each company's latest fiscal year in" }} />}
                       す。パーセンタイルは、その値より小さい会社の割合です。
-                    </span><span data-l="en">The industry distribution covers {layer.industryName && `（${layer.industryName}）`} listed companies with the same primary industry{layer.industryMembers > 0
-                        ? `${layer.industryMembers}社のうち、最新期がこの会社と1年以内に終わる${layer.comparableMembers}社の最新期から同じ計算をしたもので`
-                        : <T m={{ ja: "の各社の最新期から同じ計算をしたもので", en: "computed the same way from each company's latest fiscal year in" }} />}. The percentile is the share of companies with a smaller value.</span></p>
+                    </span><span data-l="en">The industry distribution covers listed companies with the same primary industry{layer.industryName && <> (<L s={layer.industryName} />)</>}
+                      {layer.industryMembers > 0 && `: of ${layer.industryMembers} companies, the ${layer.comparableMembers} whose latest fiscal year ends within a year of this company's`}, computed the same way from each company&apos;s latest fiscal year. The percentile is the share of companies with a smaller value.</span></p>
                     <StackedRows
                       className="mt-1"
                       rows={layer.metrics.map((m) => ({
@@ -704,14 +734,14 @@ export function CompanyReport({
                           </>
                         ),
                         cells: [
-                          { label: <T m={{ ja: "自社", en: "Company" }} />, value: formatValue(m, m.value), strong: true },
+                          { label: <T m={{ ja: "自社", en: "Company" }} />, value: <F s={formatValue(m, m.value)} />, strong: true },
                           {
                             label: <T m={{ ja: "業界の中央値", en: "Industry median" }} />,
-                            value: m.industry ? formatValue(m, m.industry.median) : "—",
+                            value: m.industry ? <F s={formatValue(m, m.industry.median)} /> : "—",
                           },
                           {
                             label: <T m={{ ja: "四分位（第1〜第3）", en: "Quartiles (1st–3rd)" }} />,
-                            value: m.industry ? `${formatValue(m, m.industry.q1)} 〜 ${formatValue(m, m.industry.q3)}` : "—",
+                            value: m.industry ? <><F s={formatValue(m, m.industry.q1)} /> 〜 <F s={formatValue(m, m.industry.q3)} /></> : "—",
                           },
                           {
                             label: <T m={{ ja: "順位", en: "Rank" }} />,
@@ -747,10 +777,10 @@ export function CompanyReport({
                                 </span>
                                 {m.note && <span className="block text-xs text-muted-foreground"><L s={m.note} /></span>}
                               </th>
-                              <td className="figures py-2 pr-3 font-medium whitespace-nowrap">{formatValue(m, m.value)}</td>
-                              <td className="figures py-2 pr-3 text-right whitespace-nowrap">{m.industry ? formatValue(m, m.industry.median) : "—"}</td>
+                              <td className="figures py-2 pr-3 font-medium whitespace-nowrap"><F s={formatValue(m, m.value)} /></td>
+                              <td className="figures py-2 pr-3 text-right whitespace-nowrap">{m.industry ? <F s={formatValue(m, m.industry.median)} /> : "—"}</td>
                               <td className="figures py-2 pr-3 text-right whitespace-nowrap">
-                                {m.industry ? `${formatValue(m, m.industry.q1)} 〜 ${formatValue(m, m.industry.q3)}` : "—"}
+                                {m.industry ? <><F s={formatValue(m, m.industry.q1)} /> 〜 <F s={formatValue(m, m.industry.q3)} /></> : "—"}
                               </td>
                               <td className="figures py-2 pr-3 text-right whitespace-nowrap">
                                 {m.industry ? `${m.industry.rank}位 / ${m.industry.members}社` : "—"}
@@ -762,7 +792,7 @@ export function CompanyReport({
                       </table>
                     </div>
                     <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      <T m={{ ja: "「—」は、その指標を計算できる会社が業界に少なく、分布を示していないものです（自社の値は印字値から計算できています）。前期比は、会計基準と売上の範囲が前期と同じ場合だけ計算しています。", en: "\"—\" means few companies in the industry allow this metric to be computed, so no distribution is shown (the company's own value can be computed from printed values). Year on year is computed only when the accounting standard and revenue scope match the prior fiscal year." }} />
+                      <T m={{ ja: "「—」は、その指標を計算できる会社が業界に少なく、分布を示していないものです（自社の値は印字値から計算できています）。フリー・キャッシュ・フローの金額は会社の規模で決まるため、分布を示していません。前期比は、会計基準と売上の範囲が前期と同じ場合だけ計算しています。財務諸表の行が足りず計算できない指標は載せていません。", en: "\"—\" means few companies in the industry allow this metric to be computed, or, for the free cash flow amount, that it depends on company size, so no distribution is shown (the company's own value can be computed from printed values). Year on year is computed only when the accounting standard and revenue scope match the prior fiscal year. Metrics that cannot be computed because a statement row is missing are not listed." }} />
                     </p>
                   </Fold>
                   {peers && (
@@ -802,7 +832,7 @@ export function CompanyReport({
                           ),
                           cells: peers.columns.map((col) => ({
                             label: <L s={col.title} />,
-                            value: formatValue(col, row.values[col.key]!),
+                            value: <F s={formatValue(col, row.values[col.key]!)} />,
                             strong: row.isSelf,
                           })),
                         }))}
@@ -858,7 +888,7 @@ export function CompanyReport({
                                 </td>
                                 {peers.columns.map((col) => (
                                   <td key={col.key} className="figures py-2 pr-3 text-right whitespace-nowrap last:pr-0">
-                                    {formatValue(col, row.values[col.key]!)}
+                                    <F s={formatValue(col, row.values[col.key]!)} />
                                   </td>
                                 ))}
                               </tr>

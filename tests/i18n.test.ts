@@ -65,7 +65,7 @@ describe("interface languages", () => {
   });
 
   it("keeps the language in settings and drops an unknown one", () => {
-    expect(settingsStore.fromRaw(JSON.stringify({ theme: "light", language: "en" }))).toEqual({ theme: "light", language: "en" });
+    expect(settingsStore.fromRaw(JSON.stringify({ theme: "light", language: "en" }))).toEqual({ theme: "light", palette: "kinari", language: "en" });
     expect(settingsStore.fromRaw(JSON.stringify({ theme: "light", language: "xx" })).language).toBe("ja");
     expect(settingsStore.fromRaw(JSON.stringify({ theme: "dark" })).language).toBe("ja");
     expect(isLocale("en")).toBe(true);

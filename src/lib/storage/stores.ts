@@ -1,4 +1,4 @@
-import { STORAGE_KEYS, parseRaw, read, write, remove, type StorageKey } from "./storage";
+import { STORAGE_KEYS, parseRaw, read, write, remove, type StorageKey, PALETTES } from "./storage";
 import { addPrediction, type Prediction } from "@/lib/predictions";
 import { scheduleReview, type ReviewState } from "@/lib/review-queue";
 import { applyConceptAnswer, conceptOfQuestion, type ConceptState } from "@/lib/review-concepts";
@@ -102,25 +102,38 @@ export function recordView(companyId: string): void {
 
 export type ThemePreference = "system" | "light" | "dark";
 
+/**
+ * The colour palette (JCE-339, operator 2026-12-22): "kinari" is scheme A 生成りの書架, the warm
+ * ivory/brown palette shared with the YUGENQ home page and the diagnosis site; "konshu" is scheme B
+ * 紺と朱の進化, the navy/vermilion palette the encyclopedia grew up with; C–F joined in JCE-349. The palette is its own axis,
+ * separate from light/dark: each palette defines both a light and a dark variant in globals.css, keyed
+ * by `data-palette` on <html>. A is the default.
+ */
+export type PalettePreference = (typeof PALETTES)[number];
+
 export type UserSettings = {
   theme: ThemePreference;
+  palette: PalettePreference;
   /** The interface language (JCE-123). Read before first paint by the same script as the theme. */
   language: Locale;
 };
 
 const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
 
-// Dark is the house theme (operator design, 2026-11-23): a reader who has not chosen sees the dark layout.
-export const defaultSettings: UserSettings = { theme: "dark", language: DEFAULT_LOCALE };
+// Scheme A 生成りの書架 in its light variant is the house theme (operator, 2026-12-22, superseding the
+// dark house theme of 2026-11-23): a reader who has not chosen sees A. A stored choice is never moved.
+export const defaultSettings: UserSettings = { theme: "light", palette: "kinari", language: DEFAULT_LOCALE };
 
 export const settingsStore = createStore<UserSettings>(
   STORAGE_KEYS.settings,
   defaultSettings,
   (value) => {
     if (typeof value !== "object" || value === null) return null;
-    const { theme, language } = value as { theme?: unknown; language?: unknown };
+    const { theme, palette, language } = value as { theme?: unknown; palette?: unknown; language?: unknown };
     return {
-      theme: THEMES.includes(theme as ThemePreference) ? (theme as ThemePreference) : "system",
+      theme: THEMES.includes(theme as ThemePreference) ? (theme as ThemePreference) : "light",
+      // A record stored before palettes existed has no palette: it reads as A, keeping its stored theme.
+      palette: PALETTES.includes(palette as PalettePreference) ? (palette as PalettePreference) : "kinari",
       language: isLocale(language) ? language : DEFAULT_LOCALE,
     };
   },
