@@ -91,7 +91,8 @@ describe("translation files", () => {
         expect(`${file.subject.id}.json`, name).toBe(name);
         expect(get.has(file.subject.id), `${name}: no such ${kind}`).toBe(true);
       }
-    });
+      // Thousands of files are read and parsed: on a busy runner that alone passed the default five seconds.
+    }, 60_000);
 
     it(`${folder}: every translation that matches a current text passes the checks`, () => {
       const failures: string[] = [];

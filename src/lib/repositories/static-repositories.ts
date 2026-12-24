@@ -18,6 +18,7 @@ import { buildArticles } from "@/lib/article-articles";
 import { withHumanCapital } from "@/lib/human-capital";
 import { loadCorrectionRevisions } from "@/lib/repositories/correction-revisions";
 import { isReleased } from "@/lib/release";
+import { nextFiling } from "@/lib/next-filing";
 import { recentDisclosures } from "@/lib/recent-disclosures";
 import type { Article } from "@/types/article";
 import type { Company, RelatedCompany } from "@/types/company";
@@ -209,6 +210,14 @@ export const disclosureRepository: DisclosureRepository = {
   },
   async recent(limit) {
     return recentDisclosures(disclosures.companies, limit);
+  },
+  async upcoming() {
+    return Object.entries(disclosures.companies)
+      .flatMap(([companyId, filings]) => {
+        const next = nextFiling(filings, disclosures.generatedAt);
+        return next ? [{ companyId, ...next }] : [];
+      })
+      .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd) || (a.lastYear ?? "9").slice(5).localeCompare((b.lastYear ?? "9").slice(5)) || a.companyId.localeCompare(b.companyId));
   },
 };
 

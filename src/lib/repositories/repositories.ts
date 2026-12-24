@@ -7,6 +7,7 @@ import type { Revision, RevisionTargetType } from "@/types/revision";
 import type { Term } from "@/types/term";
 import type { Website } from "@/types/website";
 import type { Disclosure } from "@/types/disclosure";
+import type { NextFiling } from "@/lib/next-filing";
 import type { RecentDisclosure } from "@/lib/recent-disclosures";
 import type { BrandCatalogItem } from "@/types/brand-catalog";
 import type { CompanyAnnouncements } from "@/types/announcement";
@@ -101,6 +102,8 @@ export interface DisclosureRepository {
   generatedAt(): Promise<string>;
   /** The newest filings across every company, for the 直近の開示 entrance (JCE-244). */
   recent(limit?: number): Promise<RecentDisclosure[]>;
+  /** The periodic report each company files next (JCE-358), earliest limit first; companies it cannot be read for are left out. */
+  upcoming(): Promise<(NextFiling & { companyId: string })[]>;
 }
 
 export interface BrandCatalogRepository {

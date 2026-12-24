@@ -52,10 +52,10 @@ export type ScreeningIndex = {
 };
 
 export const REVENUE_BANDS = [
-  { id: "1-cho", name: "1兆円以上", min: 1e12, max: Infinity },
-  { id: "1000-oku", name: "1,000億〜1兆円", min: 1e11, max: 1e12 },
-  { id: "100-oku", name: "100億〜1,000億円", min: 1e10, max: 1e11 },
-  { id: "under-100-oku", name: "100億円未満", min: -Infinity, max: 1e10 },
+  { id: "1-cho", name: "1兆円以上", nameEn: "¥1 trillion or more", min: 1e12, max: Infinity },
+  { id: "1000-oku", name: "1,000億〜1兆円", nameEn: "¥100 billion to ¥1 trillion", min: 1e11, max: 1e12 },
+  { id: "100-oku", name: "100億〜1,000億円", nameEn: "¥10 billion to ¥100 billion", min: 1e10, max: 1e11 },
+  { id: "under-100-oku", name: "100億円未満", nameEn: "Under ¥10 billion", min: -Infinity, max: 1e10 },
 ] as const;
 
 export type Conditions = {
@@ -88,7 +88,8 @@ export const EMPTY_CONDITIONS: Conditions = {
 /** The figures a reader can put a number on, sort by or show (JCE-344). `scale`: what one unit of the input is in the stored figure. */
 export const FIELD_IDS = ["revenue", "growth5y", "growthStreak", "netMargin", "operatingMargin", "equityRatio", "operatingCashFlow", "overseas", "employees", "salary"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
-export const FIELDS: Record<FieldId, { label: string; short: string; unit: string; scale: number; missing: string }> = {
+type FieldText = { label: string; short: string; unit: string; scale: number; missing: string };
+export const FIELDS: Record<FieldId, FieldText> = {
   revenue: { label: "売上高", short: "売上高", unit: "億円", scale: 1e8, missing: "売上高の行がない（銀行・保険などの経常収益・保険料等収入は売上高として扱わない）か、最新期の数値が未登録" },
   growth5y: { label: "5期の売上高の伸び", short: "5期の伸び", unit: "倍", scale: 1, missing: "5期分の数値がそろっていない" },
   growthStreak: { label: "連続増収", short: "連続増収", unit: "期", scale: 1, missing: "同じ基準で比べられる前の期がない" },
@@ -99,6 +100,20 @@ export const FIELDS: Record<FieldId, { label: string; short: string; unit: strin
   overseas: { label: "海外売上高比率", short: "海外", unit: "%", scale: 1, missing: "有価証券報告書が地域別の売上の記載を省略しているか、このサイトに未登録" },
   employees: { label: "従業員数（連結）", short: "従業員", unit: "人", scale: 1, missing: "最新期の従業員数が未登録" },
   salary: { label: "平均年間給与（提出会社）", short: "平均年間給与", unit: "万円", scale: 1e4, missing: "平均年間給与が未登録" },
+};
+
+/** The same in English (JCE-355), with the units an English reader types in; a rule stores the plain figure, so both read it alike. */
+export const FIELDS_EN: Record<FieldId, FieldText> = {
+  revenue: { label: "Revenue", short: "Revenue", unit: "¥ billion", scale: 1e9, missing: "The filing has no sales line (ordinary revenue of banks and insurers is not treated as sales), or the latest year's figure is not registered" },
+  growth5y: { label: "Five-year revenue growth", short: "5-year growth", unit: "×", scale: 1, missing: "Figures for all five years are not available" },
+  growthStreak: { label: "Consecutive years of revenue growth", short: "Growth streak", unit: "years", scale: 1, missing: "No earlier year on the same basis to compare with" },
+  netMargin: { label: "Net profit margin", short: "Net margin", unit: "%", scale: 1, missing: "The latest year's revenue or net income is not registered" },
+  operatingMargin: { label: "Operating margin", short: "Operating margin", unit: "%", scale: 1, missing: "The latest year's financial statements are not registered, or have no operating income line" },
+  equityRatio: { label: "Equity ratio (net assets ÷ total assets)", short: "Equity ratio", unit: "%", scale: 1, missing: "The latest year's net assets or total assets are not registered" },
+  operatingCashFlow: { label: "Operating cash flow", short: "Operating CF", unit: "¥ billion", scale: 1e9, missing: "The latest year's cash flow statement is not registered" },
+  overseas: { label: "Overseas sales ratio", short: "Overseas", unit: "%", scale: 1, missing: "The annual securities report omits revenue by region, or it is not registered on this site" },
+  employees: { label: "Employees (consolidated)", short: "Employees", unit: "people", scale: 1, missing: "The latest year's number of employees is not registered" },
+  salary: { label: "Average annual salary (filing company)", short: "Average salary", unit: "¥ million", scale: 1e6, missing: "The average annual salary is not registered" },
 };
 
 /** What a condition or the order may read: a top line that is not a 売上高 is no 売上高 figure. */

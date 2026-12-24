@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FavoriteButton } from "@/components/company/favorite-button";
 import { loadConnections } from "@/components/engagement/load";
+import { useEnglish } from "@/hooks/use-english";
 import type { ConnectionsData } from "@/lib/engagement-data";
 import { subgraphAround, type Subgraph } from "@/lib/network-layout";
 import { GROUP_LABEL, type RelationGroup } from "@/lib/relationship-labels";
@@ -23,7 +24,7 @@ const EDGE: Record<RelationGroup, { color: string; dash: number[] }> = {
   capital: { color: IVORY, dash: [] },
   peers: { color: "#8d8a83", dash: [3, 5] },
 };
-const SHORT: Record<RelationGroup, string> = { trade: "取引", capital: "資本", peers: "競合・同業" };
+const SHORT: Record<RelationGroup, [ja: string, en: string]> = { trade: ["取引", "Trade"], capital: ["資本", "Capital"], peers: ["競合・同業", "Competitors and peers"] };
 
 const subscribeNothing = () => () => {};
 
@@ -49,6 +50,7 @@ function project(p: { x: number; y: number; z: number }, v: View, w: number, h: 
  * the list under the stage says the same thing in words, for readers who cannot use the canvas.
  */
 export function NetworkStage() {
+  const { en, t, company, label } = useEnglish();
   const [data, setData] = useState<ConnectionsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [centerId, setCenterId] = useState<string | null>(null);
@@ -72,7 +74,12 @@ export function NetworkStage() {
     }, () => setFailed(true));
   }, []);
 
-  const graph: Subgraph | null = useMemo(() => (data && centerId ? subgraphAround(data, centerId) : null), [data, centerId]);
+  const found: Subgraph | null = useMemo(() => (data && centerId ? subgraphAround(data, centerId) : null), [data, centerId]);
+  // Names are swapped once, on the graph: the canvas, the list and the buttons then all print the same one.
+  const graph: Subgraph | null = useMemo(
+    () => (found && en ? { ...found, nodes: found.nodes.map((n) => ({ ...n, name: company(n.id, n.name) })) } : found),
+    [found, en, company],
+  );
 
   const recenter = useCallback((id: string, record = true) => {
     setCenterId(id);
@@ -160,7 +167,8 @@ export function NetworkStage() {
         const strong = i === selected || n.depth === 0;
         if (!strong && !linked.has(i) && n.depth === 2 && view.current.zoom < 1.4) continue;
         ctx.font = `${strong ? "600 14px" : "12px"} "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif`;
-        const label = n.name.length > 12 ? `${n.name.slice(0, 11)}…` : n.name;
+        const cut = en ? 22 : 12;
+        const label = n.name.length > cut ? `${n.name.slice(0, cut - 1)}…` : n.name;
         const half = ctx.measureText(label).width / 2 + 4;
         const top = p.y + radiusOf(i) + 5;
         const box = { x0: p.x - half, x1: p.x + half, y0: top - 2, y1: top + (strong ? 18 : 16) };
@@ -262,10 +270,10 @@ export function NetworkStage() {
       canvas.removeEventListener("pointercancel", up);
       canvas.removeEventListener("wheel", wheel);
     };
-  }, [graph, selected, spinning]);
+  }, [graph, selected, spinning, en]);
 
-  if (failed) return <p className="text-sm text-muted-foreground">つながりを読み込めませんでした。通信状態を確かめて、もう一度開いてください。</p>;
-  if (!data) return <p className="text-sm text-muted-foreground">つながりを集めています…</p>;
+  if (failed) return <p className="text-sm text-muted-foreground">{t("つながりを読み込めませんでした。通信状態を確かめて、もう一度開いてください。", "The connections could not be loaded. Check your connection and open the page again.")}</p>;
+  if (!data) return <p className="text-sm text-muted-foreground">{t("つながりを集めています…", "Loading connections…")}</p>;
 
   if (!graph) {
     const degree = new Map<string, number>();
@@ -274,31 +282,31 @@ export function NetworkStage() {
       degree.set(b, (degree.get(b) ?? 0) + 1);
     }
     const hubs = [...degree.entries()].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([id, n]) => ({ node: data.nodes.find((x) => x.id === id)!, n })).filter((h) => h.node);
-    const matches = query.trim() ? data.nodes.filter((n) => n.name.includes(query.trim())).slice(0, 12) : [];
+    const matches = query.trim() ? data.nodes.filter((n) => n.name.includes(query.trim()) || (en && company(n.id, "").toLowerCase().includes(query.trim().toLowerCase()))).slice(0, 12) : [];
     return (
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
         <label className="flex items-center gap-2 rounded-md border border-border bg-card px-3">
           <Search className="size-4 text-muted-foreground" aria-hidden />
-          <span className="sr-only">会社名で探す</span>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="会社名で探す（例：トヨタ）" className="min-h-11 w-full bg-transparent text-sm outline-none" />
+          <span className="sr-only">{t("会社名で探す", "Search by company name")}</span>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("会社名で探す（例：トヨタ）", "Search by company name (e.g. Toyota)")} className="min-h-11 w-full bg-transparent text-sm outline-none" />
         </label>
         {matches.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {matches.map((n) => (
               <li key={n.id}>
-                <button type="button" onClick={() => recenter(n.id)} className="rounded-full border border-border px-3 py-1.5 text-sm hover:border-foreground">{n.name}</button>
+                <button type="button" onClick={() => recenter(n.id)} className="rounded-full border border-border px-3 py-1.5 text-sm hover:border-foreground">{company(n.id, n.name)}</button>
               </li>
             ))}
           </ul>
         )}
         <div>
-          <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">つながりの多い会社から始める</p>
+          <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">{t("つながりの多い会社から始める", "Start from a company with many connections")}</p>
           <ul className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-3">
             {hubs.map(({ node, n }) => (
               <li key={node.id}>
                 <button type="button" onClick={() => recenter(node.id)} className="w-full rounded-md border border-border bg-card px-3 py-2.5 text-left hover:border-foreground">
-                  <span className="block truncate text-sm font-medium">{node.name}</span>
-                  <span className="block text-xs text-muted-foreground">{node.industryName} ・ {n}のつながり</span>
+                  <span className="block truncate text-sm font-medium">{company(node.id, node.name)}</span>
+                  <span className="block text-xs text-muted-foreground">{node.industryName && label(node.industryName)} ・ {t(`${n}のつながり`, `${n} connections`)}</span>
                 </button>
               </li>
             ))}
@@ -326,19 +334,22 @@ export function NetworkStage() {
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label={`${center.name}を中心にした企業ネットワーク。${graph.nodes.length}社、${graph.edges.length}本のつながり。内容は下の一覧と同じです。`}
+          aria-label={t(
+            `${center.name}を中心にした企業ネットワーク。${graph.nodes.length}社、${graph.edges.length}本のつながり。内容は下の一覧と同じです。`,
+            `Company network centered on ${center.name}: ${graph.nodes.length} companies, ${graph.edges.length} connections. The list below gives the same content.`,
+          )}
           className="block h-[62svh] max-h-[640px] min-h-[380px] w-full cursor-grab touch-none active:cursor-grabbing"
         />
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
           <div>
             <p className="font-display text-[0.6875rem] tracking-[0.28em] text-[#d2452d]">NETWORK</p>
             <p className="mt-1 font-serif text-lg leading-tight font-semibold">{center.name}</p>
-            <p className="figures mt-0.5 text-xs text-white/55">{graph.nodes.length}社 ・ {graph.edges.length}本のつながり</p>
+            <p className="figures mt-0.5 text-xs text-white/55">{t(`${graph.nodes.length}社 ・ ${graph.edges.length}本のつながり`, `${graph.nodes.length} companies ・ ${graph.edges.length} connections`)}</p>
           </div>
           <div className="pointer-events-auto flex flex-col gap-1.5">
-            <button type="button" onClick={() => zoomBy(1.3)} aria-label="拡大" className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10"><Plus className="size-4" aria-hidden /></button>
-            <button type="button" onClick={() => zoomBy(1 / 1.3)} aria-label="縮小" className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10"><Minus className="size-4" aria-hidden /></button>
-            <button type="button" onClick={() => setSpinChoice(!spinning)} aria-label={spinning ? "回転を止める" : "回転させる"} className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10">
+            <button type="button" onClick={() => zoomBy(1.3)} aria-label={t("拡大", "Zoom in")} className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10"><Plus className="size-4" aria-hidden /></button>
+            <button type="button" onClick={() => zoomBy(1 / 1.3)} aria-label={t("縮小", "Zoom out")} className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10"><Minus className="size-4" aria-hidden /></button>
+            <button type="button" onClick={() => setSpinChoice(!spinning)} aria-label={spinning ? t("回転を止める", "Stop rotating") : t("回転させる", "Rotate")} className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10">
               {spinning ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
             </button>
           </div>
@@ -347,29 +358,32 @@ export function NetworkStage() {
           {groups.map((g) => (
             <li key={g} className="flex items-center gap-1.5">
               <span aria-hidden className="inline-block w-5 border-t-2" style={{ borderColor: EDGE[g].color, borderTopStyle: g === "peers" ? "dashed" : "solid" }} />
-              {SHORT[g]}
+              {t(...SHORT[g])}
             </li>
           ))}
-          <li className="ml-auto text-white/45">ドラッグで回転・ピンチで拡大・タップで選ぶ</li>
+          <li className="ml-auto text-white/45">{t("ドラッグで回転・ピンチで拡大・タップで選ぶ", "Drag to rotate, pinch to zoom, tap to choose")}</li>
         </ul>
       </div>
 
       <section aria-live="polite" className="rounded-md border border-foreground/20 bg-card p-5">
         <p className="text-xs font-semibold text-seal">
-          {current.industryName}
-          {selected !== 0 && <span className="ml-2 font-normal text-muted-foreground">{toCenter.length > 0 ? `${center.name}の${[...new Set(toCenter)].join("・")}` : `${center.name}から2歩先`}</span>}
+          {current.industryName && label(current.industryName)}
+          {selected !== 0 && <span className="ml-2 font-normal text-muted-foreground">{toCenter.length > 0
+            ? t(`${center.name}の${[...new Set(toCenter)].join("・")}`, `${[...new Set(toCenter.map(label))].join(" / ")} (seen from ${center.name})`)
+            : t(`${center.name}から2歩先`, `Two steps from ${center.name}`)}</span>}
         </p>
         <h2 className="mt-1 font-serif text-2xl font-semibold">{current.name}</h2>
-        {current.description && <p className="mt-2 text-sm leading-6 text-muted-foreground">{current.description}</p>}
+        {/* The reference translation of the description lives on the company page, one tap away; it is not in this file. */}
+        {!en && current.description && <p className="mt-2 text-sm leading-6 text-muted-foreground">{current.description}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {selected !== 0 && (
             <button type="button" onClick={() => recenter(current.id)} className="inline-flex min-h-11 items-center rounded-full bg-seal px-4 text-sm font-medium text-white">
-              この会社を中心にする
+              {t("この会社を中心にする", "Put this company in the center")}
             </button>
           )}
-          <Link href={`/companies/${current.id}`} className="inline-flex min-h-11 items-center rounded-full bg-foreground px-4 text-sm font-medium text-background">企業ページ</Link>
+          <Link href={`/companies/${current.id}`} className="inline-flex min-h-11 items-center rounded-full bg-foreground px-4 text-sm font-medium text-background">{t("企業ページ", "Company page")}</Link>
           <FavoriteButton companyId={current.id} companyName={current.name} />
-          <Link href={`/discover/#companies=${current.id}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm hover:border-foreground">発見で読む</Link>
+          <Link href={`/discover/#companies=${current.id}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm hover:border-foreground">{t("発見で読む", "Read in Discover")}</Link>
         </div>
 
         {groups.map((g) => {
@@ -377,12 +391,12 @@ export function NetworkStage() {
           if (items.length === 0) return null;
           return (
             <div key={g} className="mt-6">
-              <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">{GROUP_LABEL[g]}</h3>
+              <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">{label(GROUP_LABEL[g])}</h3>
               <ul className="mt-2 flex flex-wrap gap-2">
                 {items.map((r) => (
                   <li key={`${r.other}-${r.label}`}>
                     <button type="button" onClick={() => setSelected(r.other)} className="rounded-full border border-border px-3 py-1.5 text-sm hover:border-foreground">
-                      <span className="mr-1.5 text-[0.6875rem] font-semibold text-seal">{r.label}</span>
+                      <span className="mr-1.5 text-[0.6875rem] font-semibold text-seal">{label(r.label)}</span>
                       {graph.nodes[r.other].name}
                     </button>
                   </li>
@@ -391,12 +405,15 @@ export function NetworkStage() {
             </div>
           );
         })}
-        {relations.length === 0 && <p className="mt-4 text-sm text-muted-foreground">この会社について、百科事典に記載されたつながりはまだありません。</p>}
+        {relations.length === 0 && <p className="mt-4 text-sm text-muted-foreground">{t("この会社について、百科事典に記載されたつながりはまだありません。", "This encyclopedia has no connections recorded for this company yet.")}</p>}
       </section>
 
       <p className="text-xs leading-5 text-muted-foreground">
-        線はどれも、各社の有価証券報告書などの出典にもとづく記載です。文と出典は各社のページの「つながり」にあります。図に出すのは中心の会社から2歩先まで、最大{graph.nodes.length >= 56 ? "56" : graph.nodes.length}社です。
-        <button type="button" onClick={() => { setCenterId(null); window.history.replaceState(null, "", window.location.pathname); }} className="ml-2 underline underline-offset-2 hover:text-foreground">別の会社から始める</button>
+        {t(
+          `線はどれも、各社の有価証券報告書などの出典にもとづく記載です。文と出典は各社のページの「つながり」にあります。図に出すのは中心の会社から2歩先まで、最大${Math.min(graph.nodes.length, 56)}社です。`,
+          `Every line is based on a source such as a company's annual securities report. The text and sources are under “Connections” on each company's page. The map shows companies up to two steps from the center, ${Math.min(graph.nodes.length, 56)} at most.`,
+        )}
+        <button type="button" onClick={() => { setCenterId(null); window.history.replaceState(null, "", window.location.pathname); }} className="ml-2 underline underline-offset-2 hover:text-foreground">{t("別の会社から始める", "Start from another company")}</button>
       </p>
     </div>
   );

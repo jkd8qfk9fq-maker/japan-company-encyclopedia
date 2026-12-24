@@ -88,6 +88,55 @@ export function quarterlyView(company: Company): QuarterlyView | null {
 }
 
 /**
+ * 直近12か月 (JCE-357): last full year − last year's cumulative total + this year's cumulative total at the same point,
+ * from figures as filed. Nothing is annualised. It is left out, not adjusted, whenever the three figures do not measure
+ * the same thing: another accounting standard, another revenue line, consolidated against non-consolidated, a full year
+ * whose scope the entry had to qualify, a last year that was not twelve months long, or a cumulative total above the full
+ * year it belongs to.
+ */
+export type TrailingYear = {
+  point: "q1" | "h1" | "q3";
+  /** YYYY-MM-DD, the last day of the twelve months. */
+  end: string;
+  revenue: number;
+  netIncome: number | null;
+  revenueLabel: string;
+};
+
+const NON_CONSOLIDATED = "提出会社単体";
+
+export function trailingYear(company: Company): TrailingYear | null {
+  const view = quarterlyView(company);
+  if (!view) return null;
+  const year = company.financials.find((r) => fiscalLabel(monthIndex(r.periodEnd)) === view.priorFiscalYear);
+  if (!year || year.revenue === null) return null;
+  const end = monthIndex(year.periodEnd);
+  if (!company.financials.some((r) => monthIndex(r.periodEnd) === end - 12)) return null;
+  const alone = year.revenueBasis?.startsWith(NON_CONSOLIDATED) ?? year.consolidated === false;
+  if (year.revenueBasis && !alone) return null;
+
+  const latest = view.points.filter((p) => p.key !== "fy" && p.revenue !== null).at(-1);
+  if (!latest || latest.key === "fy" || latest.revenue === null || latest.priorRevenue === null || latest.priorRevenue > year.revenue) return null;
+  if (latest.key === "h1") {
+    const halves = (company.interimFinancials ?? []).filter((r) => [end + 6, end - 6].includes(monthIndex(r.periodEnd)));
+    if (!halves.every((r) => r.accountingStandard === year.accountingStandard && r.revenueLabel === year.revenueLabel && Boolean(r.note?.startsWith(NON_CONSOLIDATED)) === alone)) return null;
+  } else {
+    const quarter = latest.key === "q1" ? 1 : 3;
+    const pair = (company.quarterlyEarnings ?? []).filter((r) => r.quarter === quarter && [end + 12, end].includes(monthIndex(r.fiscalYearEnd)));
+    if (!pair.every((r) => r.consolidated === !alone && r.accountingStandard === year.accountingStandard)) return null;
+  }
+  const months = { q1: 3, h1: 6, q3: 9 }[latest.key];
+  const net = [year.netIncome, latest.priorNetIncome, latest.netIncome];
+  return {
+    point: latest.key,
+    end: monthEndIso(end + months),
+    revenue: year.revenue - latest.priorRevenue + latest.revenue,
+    netIncome: net.some((v) => v === null) ? null : net[0]! - net[1]! + net[2]!,
+    revenueLabel: year.revenueLabel,
+  };
+}
+
+/**
  * 四半期ごとの推移 (JCE-184): standalone quarters for the snapshot chart, differenced from the cumulative printed
  * figures — Q1 is its cumulative total as printed, Q2 is the half minus Q1, Q3 is the Q3 cumulative minus the
  * half, Q4 is the full year minus the Q3 cumulative. Every value is therefore a computed value (計算値), labelled

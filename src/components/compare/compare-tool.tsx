@@ -7,6 +7,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PremiumGate } from "@/components/company/premium-gate";
+import { useEnglish } from "@/hooks/use-english";
 import { trackEvent } from "@/lib/analytics/runtime";
 import {
   barShares,
@@ -22,34 +23,43 @@ import {
   type CompareShard,
 } from "@/lib/compare";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
+import { documentTitleEn } from "@/lib/figure-en";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
+import { compareTable, saveTable } from "@/lib/tool-csv";
 import { formatYen } from "@/lib/utils/format";
 import { displayCompanyName } from "@/lib/company-name";
 
 type Metric = {
   label: string;
-  /** Shown beside the label: the filing's own line, or that the figure is computed (formula below). */
-  note: (rows: CompareRow[]) => string;
+  en: string;
+  /** Shown beside the label: the filing's own lines, or that the figure is computed (formula below). */
+  note: (rows: CompareRow[]) => string[];
   format: (v: number, row: CompareRow) => string;
 };
 
-const distinct = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => v !== null))].join("／");
-const printed = () => "印字どおり";
-const computed = () => "計算値";
+const PRINTED = "印字どおり";
+const COMPUTED = "計算値";
+const distinct = (values: (string | null)[]) => {
+  const labels = [...new Set(values.filter((v): v is string => v !== null))];
+  return labels.length > 0 ? labels : [PRINTED];
+};
+const printed = () => [PRINTED];
+const computed = () => [COMPUTED];
 const people = (v: number) => `${v.toLocaleString("ja-JP")}人`;
 const percent = (v: number) => `${v}%`;
 
 /** Every figure a mode can show (JCE-260); which rows appear, in which order, is visibleCompareMetrics. */
 const METRICS: Record<CompareMetricKey, Metric> = {
-  revenue: { label: "売上高", note: (rows) => distinct(rows.map((r) => r.revenueLabel)) || "印字どおり", format: formatYen },
-  netIncome: { label: "純利益", note: (rows) => distinct(rows.map((r) => r.netIncomeLabel)) || "印字どおり", format: formatYen },
-  netMargin: { label: "純利益率", note: computed, format: percent },
-  growth5y: { label: "5期の売上高の伸び", note: computed, format: (v) => `${v.toFixed(2)}倍` },
-  employees: { label: "従業員数（連結）", note: printed, format: people },
-  overseas: { label: "海外売上高比率", note: computed, format: percent },
-  salary: { label: "平均年間給与（提出会社）", note: printed, format: (v) => `${Math.round(v / 10_000).toLocaleString("ja-JP")}万円` },
+  revenue: { label: "売上高", en: "Revenue", note: (rows) => distinct(rows.map((r) => r.revenueLabel)), format: formatYen },
+  netIncome: { label: "純利益", en: "Net income", note: (rows) => distinct(rows.map((r) => r.netIncomeLabel)), format: formatYen },
+  netMargin: { label: "純利益率", en: "Net profit margin", note: computed, format: percent },
+  growth5y: { label: "5期の売上高の伸び", en: "Five-year revenue growth", note: computed, format: (v) => `${v.toFixed(2)}倍` },
+  employees: { label: "従業員数（連結）", en: "Employees (consolidated)", note: printed, format: people },
+  overseas: { label: "海外売上高比率", en: "Overseas sales ratio", note: computed, format: percent },
+  salary: { label: "平均年間給与（提出会社）", en: "Average annual salary (filing company)", note: printed, format: (v) => `${Math.round(v / 10_000).toLocaleString("ja-JP")}万円` },
   tenure: {
     label: "平均勤続年数（提出会社）",
+    en: "Average years of service (filing company)",
     note: printed,
     // The filing's own writing: 「15年3ヶ月」 stays years and months, 「15.3年」 stays decimal.
     format: (_v, row) =>
@@ -59,30 +69,42 @@ const METRICS: Record<CompareMetricKey, Metric> = {
   },
   age: {
     label: "平均年齢（提出会社）",
+    en: "Average age (filing company)",
     note: printed,
     format: (_v, row) =>
       row.ageMonths !== null && row.ageYears !== null ? `${row.ageYears}歳${row.ageMonths}ヶ月` : `${row.ageYears ?? _v}歳`,
   },
-  femaleManagerRatio: { label: "管理職に占める女性労働者の割合（提出会社）", note: printed, format: percent },
-  maleChildcareLeaveRatio: { label: "男性労働者の育児休業取得率（提出会社）", note: printed, format: percent },
-  genderWageGapRatio: { label: "労働者の男女の賃金の差異（提出会社・全労働者）", note: printed, format: percent },
-  parentEmployees: { label: "従業員数（提出会社）", note: printed, format: people },
-  parentRatio: { label: "提出会社の従業員の割合", note: computed, format: percent },
-  revenuePerEmployee: { label: "従業員1人あたり売上高", note: computed, format: formatYen },
-  netIncomePerEmployee: { label: "従業員1人あたり純利益", note: computed, format: formatYen },
-  operatingIncome: { label: "営業利益", note: (rows) => distinct(rows.map((r) => r.operatingIncomeLabel)) || "印字どおり", format: formatYen },
-  operatingMargin: { label: "営業利益率", note: computed, format: percent },
-  operatingCashFlow: { label: "営業キャッシュフロー", note: printed, format: formatYen },
-  freeCashFlow: { label: "フリーキャッシュフロー", note: computed, format: formatYen },
-  equityRatio: { label: "自己資本比率", note: computed, format: percent },
-  dividendPerShare: { label: "1株当たり配当額（提出会社）", note: printed, format: (v) => `${v.toLocaleString("ja-JP")}円` },
-  rdRatio: { label: "研究開発費率", note: computed, format: percent },
+  femaleManagerRatio: { label: "管理職に占める女性労働者の割合（提出会社）", en: "Women in management (filing company)", note: printed, format: percent },
+  maleChildcareLeaveRatio: { label: "男性労働者の育児休業取得率（提出会社）", en: "Men taking childcare leave (filing company)", note: printed, format: percent },
+  genderWageGapRatio: { label: "労働者の男女の賃金の差異（提出会社・全労働者）", en: "Women's pay as a share of men's (filing company, all workers)", note: printed, format: percent },
+  parentEmployees: { label: "従業員数（提出会社）", en: "Employees (filing company)", note: printed, format: people },
+  parentRatio: { label: "提出会社の従業員の割合", en: "Filing company's share of employees", note: computed, format: percent },
+  revenuePerEmployee: { label: "従業員1人あたり売上高", en: "Revenue per employee", note: computed, format: formatYen },
+  netIncomePerEmployee: { label: "従業員1人あたり純利益", en: "Net income per employee", note: computed, format: formatYen },
+  operatingIncome: { label: "営業利益", en: "Operating income", note: (rows) => distinct(rows.map((r) => r.operatingIncomeLabel)), format: formatYen },
+  operatingMargin: { label: "営業利益率", en: "Operating margin", note: computed, format: percent },
+  operatingCashFlow: { label: "営業キャッシュフロー", en: "Operating cash flow", note: printed, format: formatYen },
+  freeCashFlow: { label: "フリーキャッシュフロー", en: "Free cash flow", note: computed, format: formatYen },
+  equityRatio: { label: "自己資本比率", en: "Equity ratio", note: computed, format: percent },
+  dividendPerShare: { label: "1株当たり配当額（提出会社）", en: "Dividend per share (filing company)", note: printed, format: (v) => `${v.toLocaleString("ja-JP")}円` },
+  rdRatio: { label: "研究開発費率", en: "R&D ratio", note: computed, format: percent },
 };
 
-const MODES: { mode: CompareMode; label: string }[] = [
-  { mode: "general", label: "総合" },
-  { mode: "job", label: "就活生モード" },
-  { mode: "investor", label: "投資家モード" },
+/** What one unit is in the file, where the label alone does not say it. */
+const YEN: [string, string] = ["円", "yen"];
+const PERCENT: [string, string] = ["%", "%"];
+const CSV_UNIT: Record<CompareMetricKey, [ja: string, en: string]> = {
+  revenue: YEN, netIncome: YEN, operatingIncome: YEN, operatingCashFlow: YEN, freeCashFlow: YEN, salary: YEN, dividendPerShare: YEN,
+  revenuePerEmployee: YEN, netIncomePerEmployee: YEN,
+  netMargin: PERCENT, overseas: PERCENT, operatingMargin: PERCENT, equityRatio: PERCENT, rdRatio: PERCENT, parentRatio: PERCENT,
+  femaleManagerRatio: PERCENT, maleChildcareLeaveRatio: PERCENT, genderWageGapRatio: PERCENT,
+  growth5y: ["倍", "×"], tenure: ["年", "years"], age: ["歳", "years old"], employees: ["人", "people"], parentEmployees: ["人", "people"],
+};
+
+const MODES: { mode: CompareMode; label: string; en: string }[] = [
+  { mode: "general", label: "総合", en: "Overview" },
+  { mode: "job", label: "就活生モード", en: "Job seeker" },
+  { mode: "investor", label: "投資家モード", en: "Investor" },
 ];
 
 /**
@@ -113,7 +135,18 @@ const METRIC_DEFINITIONS: Record<CompareMode, string> = {
     "営業利益・営業キャッシュフローは、財務諸表の詳細を登録した会社についてのみ、並べた全社にそろうときに表示します。計算値の定義：営業利益率＝営業利益 ÷ 売上高（同じ期）。純利益率＝純利益 ÷ 売上高（同じ期）。フリーキャッシュフロー＝営業キャッシュフロー ＋ 投資キャッシュフロー。自己資本比率＝純資産 ÷ 総資産（同じ期。純資産の内訳は会社により異なります）。1株当たり配当額は提出会社の印字値です。バーは並べた会社の中の最大値を基準にした長さで、優劣の判定ではありません。",
 };
 
+const METRIC_DEFINITIONS_EN: Record<CompareMode, string> = {
+  general:
+    "How the computed figures are defined: net profit margin = net income ÷ revenue (same year). Five-year revenue growth = latest year's revenue ÷ revenue at the start of the five years. Overseas sales ratio = revenue from regions other than Japan ÷ total revenue by region. Each bar's length is relative to the largest value among the companies shown; it is not a judgment of better or worse.",
+  job: "Average annual salary, average age, average years of service, employees (filing company), women in management, men taking childcare leave and women's pay as a share of men's (all workers) are the values printed for the filing company alone (non-consolidated) under “Employees” in its annual securities report. Women's pay as a share of men's sets men's average pay at 100. How the men's childcare leave rate is calculated differs by company (Article 71-6, item 1 or 2 of the Enforcement Regulations of the Child Care and Family Care Leave Act, or the calculation under the Act on Promotion of Women's Participation). Average age and the human-capital ratios appear only when every company shown prints them. How the computed figures are defined: filing company's share of employees = employees (filing company) ÷ employees (consolidated). Revenue per employee = revenue ÷ employees (consolidated); net income per employee = net income ÷ employees (consolidated). Net profit margin = net income ÷ revenue (same year). R&D ratio = R&D expenses ÷ revenue (same year), shown only when every company prints it (a hint for exploring by qualification or language, not a hiring requirement or a prediction of selection results). Each bar's length is relative to the largest value among the companies shown; it is not a judgment of better or worse.",
+  investor:
+    "Operating income and operating cash flow appear only for companies whose detailed financial statements are registered, and only when every company shown has them. How the computed figures are defined: operating margin = operating income ÷ revenue (same year). Net profit margin = net income ÷ revenue (same year). Free cash flow = operating cash flow + investing cash flow. Equity ratio = net assets ÷ total assets (same year; what net assets include differs by company). Dividend per share is the value printed for the filing company. Each bar's length is relative to the largest value among the companies shown; it is not a judgment of better or worse.",
+};
+
 export function CompareTool() {
+  const l = useEnglish();
+  const { en, t, f, company, label } = l;
+  const nameOf = (r: { id: string; name: string }) => company(r.id, displayCompanyName(r.name));
   const [light, setLight] = useState<CompareLightIndex | null>(null);
   const [shards, setShards] = useState<Map<number, CompareRow[]>>(new Map());
   const loadingShards = useRef(new Set<number>());
@@ -172,8 +205,10 @@ export function CompareTool() {
   const matches = useMemo(() => {
     const q = query.trim();
     if (!light || q === "") return [];
-    return light.rows.filter((r) => !(ids ?? []).includes(r.id) && r.name.includes(q)).slice(0, 8);
-  }, [light, query, ids]);
+    return light.rows
+      .filter((r) => !(ids ?? []).includes(r.id) && (r.name.includes(q) || (en && company(r.id, "").toLowerCase().includes(q.toLowerCase()))))
+      .slice(0, 8);
+  }, [light, query, ids, en, company]);
 
   // Same-industry companies of the first pick, largest revenue first: a starting point, not a recommendation.
   const peers = useMemo(() => {
@@ -185,8 +220,15 @@ export function CompareTool() {
       .slice(0, 4);
   }, [light, chosen]);
 
-  if (failed) return <p className="text-sm text-muted-foreground">データを読み込めませんでした。通信状態を確かめて、もう一度開いてください。</p>;
-  if (!light || ids === null) return <p className="text-sm text-muted-foreground">読み込んでいます…</p>;
+  // Two printed labels can share one English name, so the list is made distinct after translating.
+  const noteOf = (m: Metric) => [...new Set(m.note(shown).map((n) => (n === PRINTED ? t(n, "as printed") : n === COMPUTED ? t(n, "computed") : label(n))))].join(t("／", " / "));
+  const download = (format: "csv" | "json", asOf: string) => {
+    const rows = visibleCompareMetrics(mode, shown).map((key) => ({ label: `${t(METRICS[key].label, METRICS[key].en)}${t(`（${CSV_UNIT[key][0]}）`, ` (${CSV_UNIT[key][1]})`)}`, note: noteOf(METRICS[key]), values: shown.map((r) => r[key]) }));
+    saveTable(`compare-${shown.map((r) => r.id).join("-")}`, format, compareTable(shown, rows, asOf, { ...l, company: (id, name) => company(id, displayCompanyName(name)) }));
+  };
+
+  if (failed) return <p className="text-sm text-muted-foreground">{t("データを読み込めませんでした。通信状態を確かめて、もう一度開いてください。", "The data could not be loaded. Check your connection and open the page again.")}</p>;
+  if (!light || ids === null) return <p className="text-sm text-muted-foreground">{t("読み込んでいます…", "Loading…")}</p>;
 
   // The chips name every picked company from the light index at once — a pick never waits on its shard.
   const lightById = new Map(light.rows.map((r) => [r.id, r]));
@@ -195,12 +237,12 @@ export function CompareTool() {
 
   return (
     <div className="space-y-8">
-      <section aria-label="見比べる企業" className="space-y-3">
+      <section aria-label={t("見比べる企業", "Companies to compare")} className="space-y-3">
         <ul className="flex flex-wrap gap-2">
           {picks.map((r) => (
             <li key={r.id} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border pl-4 pr-1 text-sm">
-              {displayCompanyName(r.name)}
-              <button type="button" onClick={() => update(picks.filter((c) => c.id !== r.id).map((c) => c.id))} className="inline-flex size-9 items-center justify-center rounded-full hover:bg-muted" aria-label={`${displayCompanyName(r.name)}を外す`}>
+              {nameOf(r)}
+              <button type="button" onClick={() => update(picks.filter((c) => c.id !== r.id).map((c) => c.id))} className="inline-flex size-9 items-center justify-center rounded-full hover:bg-muted" aria-label={t(`${displayCompanyName(r.name)}を外す`, `Remove ${nameOf(r)}`)}>
                 <X className="size-4" aria-hidden />
               </button>
             </li>
@@ -209,11 +251,11 @@ export function CompareTool() {
         {canAdd && (
           <div className="max-w-md">
             <label className="block text-sm">
-              <span className="font-medium">企業を追加（{picks.length}/{COMPARE_LIMITS.premium}社）</span>
+              <span className="font-medium">{t(`企業を追加（${picks.length}/${COMPARE_LIMITS.premium}社）`, `Add a company (${picks.length}/${COMPARE_LIMITS.premium})`)}</span>
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="企業名で探す"
+                placeholder={t("企業名で探す", "Search by company name")}
                 className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm"
               />
             </label>
@@ -222,8 +264,8 @@ export function CompareTool() {
                 {matches.map((r) => (
                   <li key={r.id}>
                     <button type="button" onClick={() => update([...picks.map((c) => c.id), r.id])} className="flex min-h-11 w-full items-center justify-between px-3 text-left text-sm hover:bg-muted">
-                      {displayCompanyName(r.name)}
-                      <span className="text-xs text-muted-foreground">{r.industry ?? ""}</span>
+                      {nameOf(r)}
+                      <span className="text-xs text-muted-foreground">{label(r.industry ?? "")}</span>
                     </button>
                   </li>
                 ))}
@@ -231,10 +273,10 @@ export function CompareTool() {
             )}
             {peers.length > 0 && (
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-xs text-muted-foreground">同じ業界（{chosen[0]!.industry}）から：</span>
+                <span className="text-xs text-muted-foreground">{t(`同じ業界（${chosen[0]!.industry}）から：`, `Same industry (${label(chosen[0]!.industry!)}):`)}</span>
                 {peers.map((r) => (
                   <button key={r.id} type="button" onClick={() => update([...picks.map((c) => c.id), r.id])} className="min-h-9 rounded-full border border-border px-3 text-xs hover:border-foreground">
-                    ＋ {displayCompanyName(r.name)}
+                    ＋ {nameOf(r)}
                   </button>
                 ))}
               </p>
@@ -244,18 +286,20 @@ export function CompareTool() {
       </section>
 
       {!ready ? (
-        <p className="text-sm text-muted-foreground">読み込んでいます…</p>
+        <p className="text-sm text-muted-foreground">{t("読み込んでいます…", "Loading…")}</p>
       ) : shown.length < 2 ? (
         <p className="text-sm leading-7 text-muted-foreground">
-          {shown.length === 0 ? "見比べる企業を2社以上選んでください。" : "もう1社選ぶと、横に並べて見比べられます。"}
-          企業のページの「見比べる」からも追加できます。
+          {shown.length === 0
+            ? t("見比べる企業を2社以上選んでください。", "Choose two or more companies to compare.")
+            : t("もう1社選ぶと、横に並べて見比べられます。", "Choose one more company to see them side by side.")}
+          {t("企業のページの「見比べる」からも追加できます。", " You can also add a company from “Compare” on its page.")}
         </p>
       ) : (
-        <section aria-label="見比べ" className="rounded-2xl border border-border bg-card px-4 py-2 md:px-8">
+        <section aria-label={t("見比べ", "Comparison")} className="rounded-2xl border border-border bg-card px-4 py-2 md:px-8">
           {/* Mode switch (JCE-260): the same companies and columns, the figures re-ordered by purpose.
               Display only — no new destination; one event counts the switch. */}
-          <div role="tablist" aria-label="見比べのモード" className="mt-3 grid grid-cols-3 overflow-hidden rounded-full border border-foreground">
-            {MODES.map(({ mode: m, label }) => (
+          <div role="tablist" aria-label={t("見比べのモード", "Comparison mode")} className="mt-3 grid grid-cols-3 overflow-hidden rounded-full border border-foreground">
+            {MODES.map(({ mode: m, label: ja, en: english }) => (
               <button
                 key={m}
                 type="button"
@@ -271,7 +315,7 @@ export function CompareTool() {
                     : "min-h-11 px-2 text-sm text-muted-foreground hover:text-foreground"
                 }
               >
-                {label}
+                {t(ja, english)}
               </button>
             ))}
           </div>
@@ -289,15 +333,15 @@ export function CompareTool() {
           >
             {shown.map((r) => (
               <div key={r.id} className="min-w-0 text-center">
-                <Link href={`/companies/${r.id}`} className="text-base font-bold underline-offset-2 hover:underline md:text-lg">
-                  {displayCompanyName(r.name)}
+                <Link href={`/companies/${r.id}`} className={en ? "text-sm font-bold break-words underline-offset-2 hover:underline md:text-lg" : "text-base font-bold underline-offset-2 hover:underline md:text-lg"}>
+                  {nameOf(r)}
                 </Link>
                 {/* One line where it fits (JCE-308); a long industry wraps whole before the period rather than
                     widening the page, and only an industry wider than the column is cut with an ellipsis. */}
                 <span className="mt-0.5 block text-[11px] leading-tight tracking-tight text-muted-foreground sm:text-xs sm:tracking-normal">
-                  <span className="inline-block max-w-full truncate align-bottom">{r.industry ?? "—"}</span>
+                  <span className="inline-block max-w-full truncate align-bottom">{r.industry ? label(r.industry) : "—"}</span>
                   ・
-                  <span className="inline-block whitespace-nowrap">{r.fiscalYear ?? "決算期なし"}</span>
+                  <span className="inline-block whitespace-nowrap">{r.fiscalYear ? f(r.fiscalYear) : t("決算期なし", "No fiscal year")}</span>
                 </span>
               </div>
             ))}
@@ -309,20 +353,24 @@ export function CompareTool() {
             return (
               <div key={key} className="border-b border-border py-5 last:border-b-0">
                 <p className="text-center text-xs font-bold text-muted-foreground">
-                  {m.label}
-                  <span className="ml-2 font-normal">{m.note(shown)}</span>
+                  {t(m.label, m.en)}
+                  <span className="ml-2 font-normal">
+                    {noteOf(m)}
+                  </span>
                 </p>
                 <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
                   {values.map((v, i) => (
                     <div key={shown[i]!.id} className="grid content-start gap-1.5 text-center">
                       {v === null ? (
-                        <span className="text-sm text-muted-foreground">{(key === "overseas" && shown[i]!.overseasAbsence && REGIONAL_ABSENCE[shown[i]!.overseasAbsence!].short) || "データなし"}</span>
+                        <span className="text-sm text-muted-foreground">{key === "overseas" && shown[i]!.overseasAbsence
+                            ? t(REGIONAL_ABSENCE[shown[i]!.overseasAbsence!].short, REGIONAL_ABSENCE[shown[i]!.overseasAbsence!].shortEn)
+                            : t("データなし", "No data")}</span>
                       ) : (
                         <>
-                          <span className="figures text-lg leading-snug font-bold break-keep sm:text-xl md:text-2xl">
-                            <FigureText text={m.format(v, shown[i]!)} />
+                          <span className={en ? "figures text-base leading-snug font-bold sm:text-xl md:text-2xl" : "figures text-lg leading-snug font-bold break-keep sm:text-xl md:text-2xl"}>
+                            <FigureText text={f(m.format(v, shown[i]!))} />
                           </span>
-                          {key === "growth5y" && shown[i]!.growthFrom && <span className="text-xs text-muted-foreground">{shown[i]!.growthFrom}から</span>}
+                          {key === "growth5y" && shown[i]!.growthFrom && <span className="text-xs text-muted-foreground">{t(`${shown[i]!.growthFrom}から`, `since ${f(shown[i]!.growthFrom!)}`)}</span>}
                           <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
                             <span className={v < 0 ? "block h-full rounded-full bg-destructive" : "block h-full rounded-full bg-ink"} style={{ width: `${Math.max(2, shares[i]! * 100)}%` }} />
                           </span>
@@ -334,14 +382,24 @@ export function CompareTool() {
               </div>
             );
           })}
-          <p className="py-4 text-xs leading-6 text-muted-foreground">{METRIC_DEFINITIONS[mode]}</p>
+          <p className="flex flex-wrap gap-2 pt-4">
+            {(["csv", "json"] as const).map((format) => (
+              <button key={format} type="button" onClick={() => download(format, light.asOf)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-xs hover:border-foreground">
+                {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
+              </button>
+            ))}
+          </p>
+          <p className="py-4 text-xs leading-6 text-muted-foreground">{t(METRIC_DEFINITIONS[mode], METRIC_DEFINITIONS_EN[mode])}</p>
         </section>
       )}
 
       {held > 0 && (
         <PremiumGate
-          title={`${COMPARE_LIMITS.premium}社目の見比べ`}
-          teaser={`無料では${COMPARE_LIMITS.free}社まで並べられます。プレミアムプランでは${COMPARE_LIMITS.premium}社を一度に並べられます（いま選んでいる${chosen.length}社目：${chosen.slice(limit).map((r) => displayCompanyName(r.name)).join("・")}）。`}
+          title={t(`${COMPARE_LIMITS.premium}社目の見比べ`, "Comparing a third company")}
+          teaser={t(
+            `無料では${COMPARE_LIMITS.free}社まで並べられます。プレミアムプランでは${COMPARE_LIMITS.premium}社を一度に並べられます（いま選んでいる${chosen.length}社目：${chosen.slice(limit).map((r) => displayCompanyName(r.name)).join("・")}）。`,
+            `You can line up ${COMPARE_LIMITS.free} companies for free, and ${COMPARE_LIMITS.premium} at once with the Premium plan (also chosen now: ${chosen.slice(limit).map(nameOf).join(", ")}).`,
+          )}
           returnAnchor="compare"
         >
           {null}
@@ -349,25 +407,28 @@ export function CompareTool() {
       )}
 
       {shown.length > 0 && (
-        <section aria-label="出典" className="text-xs leading-6 text-muted-foreground">
-          <p className="font-medium text-foreground">出典（決算期）</p>
+        <section aria-label={t("出典", "Sources")} className="text-xs leading-6 text-muted-foreground">
+          <p className="font-medium text-foreground">{t("出典（決算期）", "Sources (fiscal year)")}</p>
           <ul className="mt-1">
             {shown.map((r) => (
               <li key={r.id}>
-                {displayCompanyName(r.name)}：
+                {nameOf(r)}{t("：", ": ")}
                 {r.source ? (
                   <a href={r.source.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
-                    {r.source.title}
+                    {en ? documentTitleEn(r.source.title) : r.source.title}
                   </a>
                 ) : (
-                  "出典なし"
+                  t("出典なし", "No source")
                 )}
-                {r.fiscalYear ? `（${r.fiscalYear}）` : ""}
+                {r.fiscalYear ? t(`（${r.fiscalYear}）`, ` (${f(r.fiscalYear)})`) : ""}
               </li>
             ))}
           </ul>
           <p className="mt-2">
-            数値は各社の最新期の有価証券報告書に印字された値と、そこから計算した値です（{light.asOf} 時点の掲載データ）。決算期・会計基準・連結の範囲が会社ごとに異なることがあります。
+            {t(
+              `数値は各社の最新期の有価証券報告書に印字された値と、そこから計算した値です（${light.asOf} 時点の掲載データ）。決算期・会計基準・連結の範囲が会社ごとに異なることがあります。`,
+              `Figures are the values printed in each company's latest annual securities report and values computed from them (as listed on this site on ${light.asOf}). Fiscal year-ends, accounting standards and the scope of consolidation can differ between companies.`,
+            )}
           </p>
         </section>
       )}
