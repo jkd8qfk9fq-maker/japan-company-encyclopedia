@@ -5,7 +5,7 @@ import { parseContent, shareholdersSchema } from "@/lib/content/schemas";
 import { isReleased } from "@/lib/release";
 import { shareholdersData, shareholdersOf, shareholdersShardCount } from "@/lib/shareholders-data";
 import { percentOf } from "../scripts/pipeline/shareholders/extract-shareholders.mjs";
-import { isReleasedId, packShards } from "../scripts/pipeline/shareholders/register-shareholders.mjs";
+import { isReleasedId, packShards, sharesConflict } from "../scripts/pipeline/shareholders/register-shareholders.mjs";
 
 /**
  * 株主・グループ会社データの登録層（JCE-326、登録準備）。値は有価証券報告書の印字値のみで、
@@ -45,6 +45,21 @@ describe("shareholders registered layer (JCE-326)", () => {
       expect(isReleased(entry), `${id} (${entry.status.state})`).toBe(true);
     }
     // Reads every registered company's entry file; the 5s default flakes under parallel load.
+  }, 30_000);
+
+  it("marks share counts that are a unit away from the company's own number of issued shares, and only those (JCE-382)", () => {
+    const row = (shares: string, percent: string) => ({ shares, ratio: { percent } });
+    // メドレー: 6,002,200株・19.42% filed as 6,002,200,000; preferred shares and a 3-for-1 split stay below the line.
+    expect(sharesConflict([row("6002200000", "19.42")], 32738600)).toBe(true);
+    expect(sharesConflict([row("4742", "13.04")], 36353600)).toBe(true);
+    expect(sharesConflict([row("46000000", "63.2")], 26840000)).toBe(false);
+    expect(sharesConflict([row("838000", "9.93")], 25335915)).toBe(false);
+    expect(sharesConflict([row("4742", "13.04")], null)).toBe(false);
+    for (const [id, block] of Object.entries(shareholdersData.companies)) {
+      if (!block.majorShareholders) continue;
+      const entry = JSON.parse(readFileSync(join(dataDir, "companies", `${id}.json`), "utf8"));
+      expect(block.majorShareholders.sharesConflict ?? false, id).toBe(sharesConflict(block.majorShareholders.rows, entry.shareFacts?.issuedShares));
+    }
   }, 30_000);
 
   it("keeps the source (docId, filed date, source class) on every company", () => {

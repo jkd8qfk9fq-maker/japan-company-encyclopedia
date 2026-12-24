@@ -659,6 +659,8 @@ export const shareholdersSchema = z.strictObject({
               )
               .min(1),
             total: z.strictObject({ shares: filedNumber, ratio: printedRatio }).nullable(),
+            /** The filed counts and 発行済株式総数 differ by a unit (JCE-382): kept as filed, never shown. */
+            sharesConflict: z.literal(true).optional(),
           })
           .nullable(),
         ownership: z

@@ -88,14 +88,30 @@ export function packShards(entries, serialize, maxBytes = SHARD_MAX_BYTES) {
   return shards;
 }
 
+/** A rank the extractor could not read leaves a hole: the table would then show the second holder as the largest. @param {{ rank: number }[]} rows */
+export const ranksAreWhole = (rows) => rows.every((r, i) => r.rank === i + 1);
+
 /**
  * What the filing of the year before prints about the major shareholders. Only names and ratios: share counts move with
  * splits and would read as buying or selling. @param {any} file the previous filing's proposal
  */
 export function previousMajor(file) {
   const rows = file?.majorShareholders?.rows;
-  if (!rows) return undefined;
+  if (!rows || !ranksAreWhole(rows)) return undefined;
   return { docId: file.source.docId, periodEnd: file.source.periodEnd, rows: rows.map((/** @type {any} */ r) => ({ name: r.name, percent: r.ratio.percent })) };
+}
+
+/**
+ * Whether the filed share counts and the company's 発行済株式総数 are of different orders (JCE-382): a few filings tag 千株
+ * as 株, or the reverse, beside a table that prints it right. The ratios say how many shares there must be; a gap this wide
+ * is a unit, not treasury shares, preferred shares or a split. The counts are then kept as filed and not shown.
+ * @param {{ shares: string, ratio: { percent: string } }[]} rows @param {number | null | undefined} issued
+ */
+export function sharesConflict(rows, issued) {
+  const implied = rows.filter((r) => Number(r.ratio.percent) >= 1).map((r) => (Number(r.shares) / Number(r.ratio.percent)) * 100).sort((a, b) => a - b);
+  if (!issued || implied.length === 0) return false;
+  const times = implied[Math.floor(implied.length / 2)] / issued;
+  return times < 0.15 || times > 7;
 }
 
 const isMain = process.argv[1]?.endsWith("register-shareholders.mjs");
@@ -138,6 +154,10 @@ if (isMain) {
   const entries = [];
   /** @type {string[]} */
   const excludedUnreleased = [];
+  /** @type {string[]} */
+  const conflicts = [];
+  /** @type {string[]} */
+  const holed = [];
   const coverage = { majorShareholders: 0, majorTotal: 0, ownership: 0, affiliates: 0, filedAt: 0, amendments: 0 };
   for (const { id, proposal, previous } of proposals) {
     const file = `${id}.json`;
@@ -148,11 +168,22 @@ if (isMain) {
     }
     const entryPath = join(dataDir, "companies", `${id}.json`);
     if (!existsSync(entryPath)) throw new Error(`${file}: 会社エントリ src/data/companies/${id}.json が無い（対象外社）`);
-    const state = readJson(entryPath).status.state;
+    const entry = readJson(entryPath);
+    const state = entry.status.state;
     if (!isReleasedId(id, state, lists)) { excludedUnreleased.push(`${id} (${state})`); continue; }
     const { source, ...parts } = parsed;
     delete parts.companyId;
-    entries.push([id, { source: { ...source, sourceClass: SOURCE_CLASS }, ...parts, ...(previous && { previous }) }]);
+    if (parts.majorShareholders && !ranksAreWhole(parts.majorShareholders.rows)) {
+      parts.majorShareholders = null;
+      holed.push(id);
+    }
+    if (parts.majorShareholders && sharesConflict(parts.majorShareholders.rows, entry.shareFacts?.issuedShares)) {
+      parts.majorShareholders = { ...parts.majorShareholders, sharesConflict: true };
+      conflicts.push(id);
+    }
+    // The filing's text is HTML: 「GOLDMAN, SACHS & CO.」 arrives as "&amp;", the only entity the tables carry.
+    const body = { source: { ...source, sourceClass: SOURCE_CLASS }, ...parts, ...(previous && { previous }) };
+    entries.push([id, JSON.parse(JSON.stringify(body).replaceAll("&amp;", "&"))]);
     delete kept[id];
     if (parsed.majorShareholders) coverage.majorShareholders++;
     if (parsed.majorShareholders?.total) coverage.majorTotal++;
@@ -183,6 +214,8 @@ if (isMain) {
     registered: entries.length,
     excludedUnreleased: excludedUnreleased.length,
     excludedUnreleasedIds: excludedUnreleased,
+    sharesConflict: conflicts,
+    leftOutForMissingRank: holed,
     coverage,
     shards: shardReport,
     totalBytes: shardReport.reduce((sum, s) => sum + s.bytes, 0),

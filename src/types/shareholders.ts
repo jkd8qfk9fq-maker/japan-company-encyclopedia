@@ -80,6 +80,8 @@ export interface CompanyShareholders {
     rows: MajorShareholder[];
     /** The 計 row as printed, when it is tagged. */
     total: { shares: string; ratio: PrintedRatio } | null;
+    /** The filed counts and 発行済株式総数 differ by a unit (JCE-382): kept as filed, never shown. */
+    sharesConflict?: true;
   } | null;
   /** One table per share class (OrdinaryShareMember …). */
   ownership: { instant: ShareholderInstant; shareClass: string; rows: OwnershipRow[] }[] | null;
