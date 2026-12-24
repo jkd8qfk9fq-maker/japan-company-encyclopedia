@@ -8,6 +8,7 @@ import {
   isBusinessDetailUrl,
   normalizeBusinessDetail,
   planOfficialSiteUpdate,
+  addMissingBusinessDetail,
   selectMissingBusinessDetailEntries,
   shouldPreserveCache,
   usableDescriptionParagraph,
@@ -312,6 +313,31 @@ describe("missing-business-detail acquisition selection (Actions)", () => {
       shard: { i: 1, n: 2 },
     });
     expect(shard.map((e) => e.id)).toEqual(["b", "d"]);
+  });
+
+  it("adds only what is missing, and a candidate address only when its pages name the company", () => {
+    const body = "精密部品の設計から量産までを国内の工場で一貫して行い、自動車と医療機器の会社に納めています。".repeat(4);
+    const page = (title: string) => [{ url: "https://x.example/business/", title, headings: [title], paragraphs: [body] }];
+    const previous = { a: { fetchedAt: "2026-12-01", pages: page("前からある") } };
+    const result = addMissingBusinessDetail(
+      previous,
+      [
+        { id: "a", fetchedAt: "2026-12-25", businessDetail: page("別の内容") },
+        { id: "b", fetchedAt: "2026-12-25", businessDetail: page("事業紹介") },
+        { id: "c", fetchedAt: "2026-12-25", businessDetail: page("事業紹介｜(株)シー精工") },
+        { id: "d", fetchedAt: "2026-12-25", businessDetail: page("事業紹介｜別の会社") },
+        { id: "e", fetchedAt: "2026-12-25", businessDetail: [], note: "blocked" },
+        { id: "gone", fetchedAt: "2026-12-25", businessDetail: page("事業紹介") },
+      ],
+      {
+        companyNames: new Map([["a", ["エー"]], ["b", ["ビー"]], ["c", ["シー精工", "株式会社シー精工"]], ["d", ["ディー精工"]], ["e", ["イー"]]]),
+        candidateIds: new Set(["c", "d"]),
+      },
+    );
+    expect(result.added).toEqual(["b", "c"]);
+    expect(result.unconfirmed).toEqual(["d"]);
+    expect(result.blocked).toEqual(["e"]);
+    expect(result.companies.a).toBe(previous.a);
   });
 
   it("accepts a Japanese og:description as fallback paragraph, rejects boilerplate", () => {
