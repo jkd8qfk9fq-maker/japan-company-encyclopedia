@@ -690,6 +690,8 @@ export const UI_DICTIONARY_EN: Record<string, string> = {
   "営業利益や特別損益の内訳まで読みたいとき、開くべき場所はどれでしょう？": "To read the breakdown of operating income or extraordinary gains and losses, where should you open?",
   "営業利益・税引前利益・法人税等・純資産・現金及び預金の明細が両期そろっていません": "Breakdowns of operating income, income before income taxes, income taxes, net assets, and cash and deposits are not available for both fiscal years",
   "営業利益・経常利益": "Operating income / ordinary income",
+  "経常利益率": "Ordinary income margin",
+  "税引前利益率": "Pre-tax income margin",
   "営業利益率": "Operating margin",
   "営業利益（△は損失）": "Operating income (loss shown as negative)",
   "営業収入": "Operating revenue",

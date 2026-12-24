@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { reportMetrics } from "../src/lib/report-metrics";
 import { STATEMENT_METRICS } from "../src/lib/statement-metrics";
+import { figureEn } from "../src/lib/figure-en";
 import { UI_DICTIONARY_EN } from "../src/lib/ui-dictionary-en";
 import type { Company, FinancialRecord, FinancialStatements } from "../src/types/company";
 import nintendo from "../src/data/companies/nintendo.json";
@@ -86,6 +87,12 @@ describe("statement metrics", () => {
     const fcf = metrics.find((m) => m.key === "fcf")!;
     expect(fcf.industry).toBeNull();
     expect(fcf.positioned).toBe(false);
+  });
+
+  it("writes multiples and day counts in English, and leaves a day of the month alone", () => {
+    expect(figureEn("0.61倍")).toBe("0.61×");
+    expect(figureEn("197.8日")).toBe("197.8 days");
+    expect(figureEn("31日")).toBe("31日");
   });
 
   it("has an English name and formula for every metric", () => {
