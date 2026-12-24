@@ -80,6 +80,7 @@ function readZip(zip) {
 
 export function sectionsOf(htmls) {
   const blocks = htmls.flatMap(textBlocks);
+  /** @type {Record<string, unknown[]>} */
   const sections = {};
   for (const element of SECTIONS) {
     const found = sectionHtml(blocks, element);

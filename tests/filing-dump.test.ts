@@ -12,7 +12,7 @@ describe("filing dump", () => {
       <ix:continuation id="c1"><p>後半。</p></ix:continuation>
       <ix:nonNumeric name="jpcrp_cor:InformationForEachOfMainCustomersTextBlock"><p>前期</p></ix:nonNumeric>
       <ix:nonNumeric name="jpcrp_cor:InformationForEachOfMainCustomersTextBlock"><p>当期</p></ix:nonNumeric>`;
-    const s = sectionsOf([html]) as Record<string, unknown[]>;
+    const s = sectionsOf([html]);
     expect(s.BusinessRisksTextBlock).toEqual([[{ type: "paragraph", text: "前半。入れ子" }, { type: "paragraph", text: "後半。" }]]);
     expect(s.InformationForEachOfMainCustomersTextBlock).toEqual([[{ type: "paragraph", text: "前期" }], [{ type: "paragraph", text: "当期" }]]);
     expect(s.sharePriceTable).toEqual([[{ type: "table", rows: [["最高株価（円）", "1,234", "560"]] }]]);
