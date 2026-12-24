@@ -1,3 +1,4 @@
+import { filingTablesOf } from "@/lib/filing-tables-data";
 import { runDecompModule } from "@/lib/analysis-decomposition";
 import { buildIndustryFigures } from "@/lib/industry-figures";
 import { companyMetrics } from "@/lib/company-metrics";
@@ -48,6 +49,15 @@ export function buildConnections(companies: Company[]): ConnectionsData {
       edges.push([c.id, r.companyId, r.relationship]);
     }
   }
+  // A main customer the 有報 names with an amount (JCE-369) is a stated relation as well, whether or not the entry's
+  // relation text has it (JCE-373).
+  const traded = new Set(edges.filter(([, , k]) => k === "supplier" || k === "customer").flatMap(([a, b]) => [`${a}>${b}`, `${b}>${a}`]));
+  for (const c of companies) {
+    for (const { company: seller } of filingTablesOf(c.id).sellers) {
+      if (!released.has(seller.id) || traded.has(`${seller.id}>${c.id}`)) continue;
+      edges.push([seller.id, c.id, "customer"]);
+    }
+  }
   const linked = new Set(edges.flatMap(([a, b]) => [a, b]));
   return {
     nodes: companies
@@ -59,6 +69,26 @@ export function buildConnections(companies: Company[]): ConnectionsData {
     edges,
     industryFlows: buildIndustryFigures(companies).flows.map((f) => ({ ...f, fromName: INDUSTRY_LABELS[f.from].name, toName: INDUSTRY_LABELS[f.to].name })),
   };
+}
+
+export type ConnectionAmounts = {
+  /** [seller, buyer, yen, the seller's year-end]: revenue from a main customer, as the seller's 有報 states it. */
+  sales: [string, string, number, string][];
+  /** [holder, issuer, yen, the holder's year-end]: 特定投資株式 as the holder's 有報 states it. */
+  holdings: [string, string, number, string][];
+};
+
+/** What the filings state for the ties of the graph. A tie without an amount is simply not here: unknown, never zero. */
+export function buildConnectionAmounts(companies: Company[], edges: ConnectionsData["edges"]): ConnectionAmounts {
+  const tied = new Set(edges.flatMap(([a, b]) => [`${a}>${b}`, `${b}>${a}`]));
+  const released = new Set(companies.map((c) => c.id));
+  const out: ConnectionAmounts = { sales: [], holdings: [] };
+  for (const c of companies) {
+    const { sellers, holders } = filingTablesOf(c.id);
+    for (const s of sellers) if (released.has(s.company.id)) out.sales.push([s.company.id, c.id, s.amount, s.periodEnd]);
+    for (const h of holders) if (tied.has(`${h.company.id}>${c.id}`) && h.holding.amount) out.holdings.push([h.company.id, c.id, h.holding.amount, h.periodEnd]);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

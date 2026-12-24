@@ -1,0 +1,9 @@
+{
+  // The searchable text of the annual securities reports (JCE-372): static files only, no code, so a request costs no
+  // Worker invocation. Built by build.mjs into .filing-text/ and deployed by .github/workflows/filing-text.yml.
+  "name": "kigyo-filing-text",
+  "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "kigyo-hyakka.com/filing-text/*", "zone_name": "kigyo-hyakka.com" }],
+  "workers_dev": false,
+  "assets": { "directory": "../../.filing-text", "not_found_handling": "none" }
+}
