@@ -22,6 +22,7 @@ import {
   type CompareShard,
 } from "@/lib/compare";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
+import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
 import { formatYen } from "@/lib/utils/format";
 import { displayCompanyName } from "@/lib/company-name";
 
@@ -315,7 +316,7 @@ export function CompareTool() {
                   {values.map((v, i) => (
                     <div key={shown[i]!.id} className="grid content-start gap-1.5 text-center">
                       {v === null ? (
-                        <span className="text-sm text-muted-foreground">データなし</span>
+                        <span className="text-sm text-muted-foreground">{(key === "overseas" && shown[i]!.overseasAbsence && REGIONAL_ABSENCE[shown[i]!.overseasAbsence!].short) || "データなし"}</span>
                       ) : (
                         <>
                           <span className="figures text-lg leading-snug font-bold break-keep sm:text-xl md:text-2xl">

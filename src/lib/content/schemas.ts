@@ -276,6 +276,9 @@ export const companySchema = z.strictObject({
       ...sourced,
     })
     .optional(),
+  regionalRevenueAbsence: z
+    .strictObject({ fiscalYear: text, periodEnd: isoDate, reason: z.enum(["mostly-home", "home-only", "other-note"]), ...sourced })
+    .optional(),
   workforce: z
     .strictObject({
       fiscalYear: text,

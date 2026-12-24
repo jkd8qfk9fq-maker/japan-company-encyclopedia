@@ -254,6 +254,7 @@ export function mergeEntry(companyId) {
   // matched here to the businesses the agent just wrote, by the filing's own segment names.
   const newest = [...entry.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
   if (draft.regionalRevenue) entry.regionalRevenue = draft.regionalRevenue;
+  else if (draft.regionalRevenueAbsence) entry.regionalRevenueAbsence = draft.regionalRevenueAbsence;
   const segments = newest && segmentRevenueBlock(draft.segmentFacts, entry.businesses, newest, newest.sourceIds[0]);
   if (segments) {
     // JCE-097: the prior column of the same filing rides on the block, when the year before the newest
@@ -271,9 +272,11 @@ export function mergeEntry(companyId) {
     const registered = JSON.parse(readFileSync(registeredPath, "utf8"));
     const years = new Set(entry.financials.map((f) => f.fiscalYear));
     const ids = new Set(entry.businesses.map((b) => b.id));
-    for (const key of ["workforce", "shareFacts", "segmentRevenue", "regionalRevenue"]) {
+    for (const key of ["workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence"]) {
       const kept = registered[key];
       if (entry[key] || !kept || !years.has(kept.fiscalYear)) continue;
+      if (key === "regionalRevenue" && entry.regionalRevenueAbsence) continue; // the newer filing prints no table
+      if (key === "regionalRevenueAbsence" && entry.regionalRevenue) continue;
       if (key === "segmentRevenue" && !kept.items.every((i) => ids.has(i.businessId))) continue;
       if (key === "segmentRevenue" && kept.previous && (!years.has(kept.previous.fiscalYear) || !kept.previous.items.every((i) => ids.has(i.businessId)))) continue;
       entry[key] = kept;

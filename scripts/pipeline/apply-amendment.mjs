@@ -200,12 +200,13 @@ if (update) {
     sourceId,
     segmentRevenue: segment,
     regionalRevenue: draft.regionalRevenue ?? null,
+    regionalRevenueAbsence: draft.regionalRevenueAbsence ?? null,
     researchAndDevelopment,
     statementBlocks: built,
     statementReasons: reasons,
   });
 }
-const FACTS_FIELDS = ["financials", "financialStatements", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "researchAndDevelopment"];
+const FACTS_FIELDS = ["financials", "financialStatements", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence", "researchAndDevelopment"];
 const next = {
   ...entry,
   ...(update
