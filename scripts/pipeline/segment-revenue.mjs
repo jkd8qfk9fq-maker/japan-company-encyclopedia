@@ -284,7 +284,7 @@ const UNIT = { 百万円: 1_000_000, 千円: 1_000, 円: 1 };
  * @param {number | null} revenueYen
  */
 export function regionalRevenueFromText(text, revenueYen) {
-  return regionalTableClosedBy合計(text, revenueYen) ?? regionalTableClosedByRevenue(text, revenueYen);
+  return regionalTableClosedBy合計(text, revenueYen) ?? regionalTableClosedByRevenue(text, revenueYen) ?? regionalTableAcross(text, revenueYen);
 }
 
 /** What a 地域 table calls the measure or its total; printed in front of the first region or as the total row's name. */
@@ -330,6 +330,69 @@ function regionalTableClosedByRevenue(text, revenueYen) {
     if (total.some((sum, col) => Math.abs(regions.reduce((acc, row) => acc + row.values[col], 0) - sum) > regions.length)) continue;
     if (regions.filter((row) => DOMESTIC.has(row.region)).length !== 1) continue;
     return { items: regions.map((row) => ({ region: row.region, domestic: DOMESTIC.has(row.region), amount: /** @type {number} */ (row.values.at(-1)) * unit })) };
+  }
+  return null;
+}
+
+/**
+ * Region names a horizontal table's column heads are split by. The note runs them together (日本製鉄: 「日本海外合計北米アジア
+ * その他」), so only heads that this list consumes completely are read; an unknown name means no table, not a guess.
+ */
+const COLUMN_HEADS = [
+  "日本", "本邦", "国内", "海外", "合計", "総計", "計", "その他の地域", "その他地域", "その他アジア", "その他", "北米", "中南米", "南米", "中米", "米州", "米国", "アメリカ",
+  "カナダ", "メキシコ", "ブラジル", "欧州", "ヨーロッパ", "英国", "ドイツ", "フランス", "アジア・オセアニア", "アジア・パシフィック", "アジア", "東南アジア", "東アジア", "中国", "台湾", "韓国", "香港",
+  "タイ", "ベトナム", "インドネシア", "インド", "シンガポール", "マレーシア", "フィリピン", "オセアニア", "オーストラリア", "豪州", "中東", "アフリカ",
+].sort((a, b) => b.length - a.length);
+const COLUMN_TOTAL = new Set(["合計", "総計", "計"]);
+
+/** The heads in order, or null when any part of the text is not a listed name. */
+function splitColumnHeads(/** @type {string} */ text) {
+  const heads = [];
+  for (let rest = text; rest !== ""; ) {
+    const head = COLUMN_HEADS.find((h) => rest.startsWith(h));
+    if (!head) return null;
+    heads.push(head);
+    rest = rest.slice(head.length);
+  }
+  return heads;
+}
+
+/**
+ * The table laid out across, one year each (JCE-345): regions as columns and one row of figures ending in the total
+ * (ホンダ), or 日本 and 海外 with 海外 broken down again (日本製鉄: 日本, 海外, its regions, 合計). Read only when the heads
+ * split completely, there is one figure per head, the last figure is the consolidated revenue, and the columns add up —
+ * for the two-level form both 日本＋海外＝合計 and 海外＝its regions.
+ * @param {string} text
+ * @param {number | null} revenueYen
+ */
+function regionalTableAcross(text, revenueYen) {
+  if (!text || !revenueYen) return null;
+  const flat = text.replace(/[①-⑳]/g, "。").normalize("NFKC").replace(/\s+/g, "");
+  for (const m of flat.matchAll(/[(:](百万円|千円|円)\)([^\d,()。]+)((?:\d{1,3}(?:,\d{3})+|\d{1,3}(?!\d))+)/g)) {
+    const unit = UNIT[/** @type {keyof typeof UNIT} */ (m[1])];
+    const heads = splitColumnHeads(m[2].replace(new RegExp(`${MEASURE}$`), ""));
+    const values = [...m[3].matchAll(/\d{1,3}(?:,\d{3})*/g)].map((n) => Number(n[0].replace(/,/g, "")));
+    if (!heads || heads.length !== values.length || heads.filter((h) => COLUMN_TOTAL.has(h)).length !== 1) continue;
+    const total = /** @type {number} */ (values.at(-1));
+    if (Math.abs(total * unit - revenueYen) > unit) continue;
+    const names = heads.filter((h) => !COLUMN_TOTAL.has(h));
+    let regions = names.map((region, i) => ({ region, amount: values[i] }));
+    const sum = (/** @type {{ amount: number }[]} */ list) => list.reduce((acc, r) => acc + r.amount, 0);
+    if (names.includes("海外")) {
+      // Its place in the figures is known only when it stands right after the domestic column.
+      if (names[1] !== "海外") continue;
+      const overseas = regions[1].amount;
+      const parts = regions.slice(2);
+      if (Math.abs(regions[0].amount + overseas - total) > 2) continue;
+      if (parts.length > 0) {
+        if (Math.abs(sum(parts) - overseas) > parts.length) continue;
+        regions = [regions[0], ...parts];
+      }
+    } else if (!COLUMN_TOTAL.has(/** @type {string} */ (heads.at(-1)))) continue;
+    if (regions.length < 2 || new Set(regions.map((r) => r.region)).size !== regions.length) continue;
+    if (Math.abs(sum(regions) - total) > regions.length) continue;
+    if (regions.filter((r) => DOMESTIC.has(r.region)).length !== 1) continue;
+    return { items: regions.map((r) => ({ region: r.region, domestic: DOMESTIC.has(r.region), amount: r.amount * unit })) };
   }
   return null;
 }

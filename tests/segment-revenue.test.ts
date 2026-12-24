@@ -247,6 +247,28 @@ describe("regionalRevenueFromText", () => {
   });
 });
 
+describe("regionalRevenueFromText — regions laid out across (JCE-345)", () => {
+  // As filed (probe of 2026-12-24).
+  const honda = "(単位：百万円) 日本 米国 その他 計 売上収益2,845,609 11,388,564 7,454,594 21,688,767 非流動資産 (金融商品を除く)3,329,692 5,441,006 1,699,183 10,469,881  当連結会計年度(自 2025年４月１日　至 2026年３月31日)(単位：百万円) 日本 米国 その他 計 売上収益2,882,484 11,160,904 7,753,222 21,796,610 非流動資産 (金融商品を除く)3,212,461 5,834,391 1,722,783 10,769,635";
+  const nipponSteel = "前連結会計年度(自  2024年４月１日  至  2025年３月31日) (単位：百万円)日本海外   合計北米アジアその他5,109,7713,585,755498,7542,076,5581,010,4428,695,526  当連結会計年度(自  2025年４月１日  至  2026年３月31日)(単位：百万円)日本海外   合計北米アジアその他4,860,1475,203,0692,005,4761,848,7731,348,81810,063,216  （表示方法の変更）";
+  const read = (text: string, millions: number) => regionalRevenueFromText(text, millions * 1_000_000)?.items.map((i) => [i.region, i.amount / 1_000_000]) ?? null;
+
+  it("reads the current year's row, one figure per head", () => {
+    expect(read(honda, 21_796_610)).toEqual([["日本", 2_882_484], ["米国", 11_160_904], ["その他", 7_753_222]]);
+  });
+
+  it("reads 海外 broken down again, and lists its regions instead of 海外", () => {
+    expect(read(nipponSteel, 10_063_216)).toEqual([["日本", 4_860_147], ["北米", 2_005_476], ["アジア", 1_848_773], ["その他", 1_348_818]]);
+  });
+
+  it("refuses a head it does not know, a figure that breaks a sum, and another revenue", () => {
+    expect(read(honda.replaceAll("米国", "新地域"), 21_796_610)).toBeNull();
+    expect(read(honda.replace("11,160,904", "11,170,904"), 21_796_610)).toBeNull();
+    expect(read(nipponSteel.replace("2,005,476", "2,015,476"), 10_063_216)).toBeNull();
+    expect(read(honda, 21_000_000)).toBeNull();
+  });
+});
+
 describe("segmentRevenueFacts — その他 inside the reportable segments (愛知製鋼)", () => {
   const A = "jpcrp030000-asr_E01234-000";
   const r = (member: string, value: string) => ({ 要素ID: "jpigp_cor:RevenueFromExternalCustomersIFRS", 項目名: "外部顧客への売上収益（IFRS）", コンテキストID: `CurrentYearDuration_${member}`, 単位: "円", 値: value });
