@@ -5,6 +5,7 @@ import Link from "next/link";
 import { bindCodeToAccount, deleteAccount, isValidCode, logoutAccount, refreshAccount, requestLoginLink, useAccount, verifyLoginCode, verifyLoginToken } from "@/lib/plan";
 import { isInstalled } from "@/lib/push";
 import { T } from "@/components/i18n/t";
+import { PasskeyLoginButton, PasskeySection } from "./passkey-section";
 
 /**
  * The account panel (JCE-173): sign in by a mailed one-time link (no password), see what the
@@ -168,6 +169,7 @@ export function AccountPanel() {
             <T m={{ ja: `無料登録：${new Date(account.registeredAt).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric" })}`, en: `Free registration: ${new Date(account.registeredAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}` }} />
           </p>
         )}
+        <PasskeySection />
         <p className="mt-10">
           <button
             type="button"
@@ -226,6 +228,7 @@ export function AccountPanel() {
       <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
         <T m={{ ja: "メールアドレスに、ログインリンクと6桁のログインコードを送ります。パスワードはありません。ブラウザではリンクを押すだけ、ホーム画面のアプリでは届いたコードをこの画面に入力するとログインできます。プレミアムに申し込んだ方は、申し込み時のメールアドレスでログインすると、購入コードを入力しなくても企業レポートが開きます。登録は無料です。今後、一部の機能は無料登録した方だけが使える形にしていきます。", en: "We mail you a sign-in link and a six-digit sign-in code — there is no password. In a browser, follow the link; in the home-screen app, enter the code on this screen to sign in. If you subscribed to Premium, sign in with the address you subscribed with and company reports open with no purchase code to enter. Registration is free. Some features will become available only to registered readers." }} />
       </p>
+      <PasskeyLoginButton />
       {loginStatus === "sent" ? (
         <div className="mt-5">
           <p role="status" className="text-sm leading-7">

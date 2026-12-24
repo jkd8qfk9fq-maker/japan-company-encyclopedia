@@ -303,6 +303,81 @@ export async function verifyLoginCode(email: string, code: string): Promise<Acco
   return state;
 }
 
+
+/** Passkeys: Face ID / fingerprint sign-in on a device the signed-in reader registered. */
+export type PasskeyInfo = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
+export const passkeySupported = (): boolean =>
+  typeof window !== "undefined" && "PublicKeyCredential" in window && !!navigator.credentials;
+
+const b64urlToBytes = (value: string): Uint8Array => {
+  const bin = atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "="));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+};
+const bytesToB64url = (buffer: ArrayBuffer): string => {
+  let bin = "";
+  for (const b of new Uint8Array(buffer)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+export async function listPasskeys(): Promise<PasskeyInfo[]> {
+  const response = await fetch(`${ACCOUNT_ENDPOINT}/passkeys`, { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error(`passkeys: ${response.status}`);
+  return ((await response.json()) as { passkeys: PasskeyInfo[] }).passkeys;
+}
+
+export async function registerPasskey(label: string): Promise<void> {
+  const options = (await postAccount(`${ACCOUNT_ENDPOINT}/passkeys/register/options`, {})) as unknown as {
+    challenge: string; rp: { id: string; name: string };
+    user: { id: string; name: string; displayName: string };
+    pubKeyCredParams: { type: "public-key"; alg: number }[];
+    authenticatorSelection: AuthenticatorSelectionCriteria; attestation: AttestationConveyancePreference;
+    excludeCredentials: { type: "public-key"; id: string }[]; timeout: number;
+  };
+  const credential = (await navigator.credentials.create({
+    publicKey: {
+      ...options,
+      challenge: b64urlToBytes(options.challenge) as BufferSource,
+      user: { ...options.user, id: b64urlToBytes(options.user.id) as BufferSource },
+      excludeCredentials: options.excludeCredentials.map((c) => ({ ...c, id: b64urlToBytes(c.id) as BufferSource })),
+    },
+  })) as PublicKeyCredential | null;
+  if (!credential) throw new Error("passkey cancelled");
+  const response = credential.response as AuthenticatorAttestationResponse;
+  await postAccount(`${ACCOUNT_ENDPOINT}/passkeys/register/verify`, {
+    challenge: options.challenge,
+    label,
+    transports: response.getTransports?.() ?? [],
+    attestationObject: bytesToB64url(response.attestationObject),
+    clientDataJSON: bytesToB64url(response.clientDataJSON),
+  });
+}
+
+export async function deletePasskey(id: string): Promise<void> {
+  await postAccount(`${ACCOUNT_ENDPOINT}/passkeys/delete`, { id });
+}
+
+/** Signs in with this device's passkey; the Worker sets the same session cookie as the mail doors. */
+export async function loginWithPasskey(): Promise<AccountState> {
+  const options = (await postAccount(`${ACCOUNT_ENDPOINT}/passkeys/auth/options`, {})) as unknown as {
+    challenge: string; rpId: string; userVerification: UserVerificationRequirement; timeout: number;
+  };
+  const credential = (await navigator.credentials.get({
+    publicKey: { challenge: b64urlToBytes(options.challenge) as BufferSource, rpId: options.rpId, userVerification: options.userVerification, timeout: options.timeout },
+  })) as PublicKeyCredential | null;
+  if (!credential) throw new Error("passkey cancelled");
+  const response = credential.response as AuthenticatorAssertionResponse;
+  const state = accountStateFromAnswer(await postAccount(`${ACCOUNT_ENDPOINT}/passkeys/auth/verify`, {
+    id: credential.id,
+    challenge: options.challenge,
+    authenticatorData: bytesToB64url(response.authenticatorData),
+    clientDataJSON: bytesToB64url(response.clientDataJSON),
+    signature: bytesToB64url(response.signature),
+  }));
+  accountStore.set(state);
+  setAccountPending(false);
+  return state;
+}
+
 /** Binds a purchase code to the signed-in account (JCE-173 stage 2), and stores the fresh answer. */
 export async function bindCodeToAccount(code: string): Promise<AccountState> {
   const state = accountStateFromAnswer(await postAccount(`${ACCOUNT_ENDPOINT}/bind`, { code }));
