@@ -1,9 +1,10 @@
-import { companyRepository, disclosureRepository, headquartersRepository, industryRepository, translationRepository} from "@/lib/repositories";
+import { companyIdentifierRepository, companyRepository, disclosureRepository, headquartersRepository, industryRepository, translationRepository} from "@/lib/repositories";
 import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
 import { hasCompanyLogo} from "@/lib/company-logos";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
-import { formerName} from "@/lib/company-name";
+import { displayCompanyName, formerName} from "@/lib/company-name";
+import { profitBridge, salesBridge, segmentChange, type BridgeBar} from "@/lib/segment-change";
 import { INDUSTRY_LABELS} from "@/lib/industry-labels";
 import { median} from "@/lib/industry-figures";
 import { RELATIONSHIP_LABEL} from "@/components/company/related-companies";
@@ -33,6 +34,10 @@ hasLogo: boolean;
 officialName: string;
 /** The former name the cover prints after the name (JCE-350); null when it prints none, or something else. */
 formerName: { ja: string; en: string } | null;
+/** JCE-359: the name EDINET lists now, where the company took another after the filing this entry is made from. */
+currentName: { ja: string; en: string; asOf: string } | null;
+/** The numbers public registers know the company by, as they print them. */
+identifiers: { label: string; labelEn: string; value: string }[];
 code: string;
 listingsLabel: string;
 listingsLabelEn: string;
@@ -88,12 +93,19 @@ profitLabel: string | null;
 profitLabelEn: string | null;
 items: {
 name: string;
+nameEn?: string | null;
 amount: number;
 sharePercent: number;
 previousAmount: number | null;
 profit: number | null;
 profitMarginPercent: number | null;
+capex: number | null;
 }[];
+/** The segment note's own name for the investment figure; null when the note prints none. */
+capexLabel: string | null;
+/** JCE-360: how the segment total moved, and how the businesses' profit meets the group's. */
+salesBridge: BridgeBar[] | null;
+profitBridge: BridgeBar[] | null;
 total: number;
 sourceNote: Message;
 } | null;
@@ -313,7 +325,11 @@ const seg = company.segmentRevenue;
 const total = seg.items.reduce((acc, i) => acc + i.amount, 0);
 const nameOf = (businessId: string) =>
 company.businesses.find((b) => b.id === businessId)?.name?? businessId;
+const change = segmentChange(company);
 segments = {
+capexLabel: seg.capex?.label?? null,
+salesBridge: change? salesBridge(change): null,
+profitBridge: profitBridge(company),
 fiscalYear: seg.fiscalYear,
 previousFiscalYear: seg.previous?.fiscalYear?? null,
 label: seg.label,
@@ -330,6 +346,7 @@ sharePercent: total > 0? (item.amount / total) * 100: 0,
 previousAmount: seg.previous?.items.find((p) => p.businessId === item.businessId)?.amount?? null,
 profit: profitItem?.profit?? null,
 profitMarginPercent: profitItem? ratioPercent(profitItem.profit, profitItem.sales): null,
+capex: seg.capex?.items.find((p) => p.businessId === item.businessId)?.amount?? null,
 };
 }),
 sourceNote: sourceNote(company, seg.sourceIds),
@@ -459,6 +476,9 @@ sourceNote: { ja: "出典：有価証券報告書（EDINET）に書かれた関�
 }
 : null;
 
+const registered = await companyIdentifierRepository.get(company.id);
+const registerDates = await companyIdentifierRepository.asOf();
+
 // --- 一次資料 (spec §8): recent EDINET filings (JCE-225) and the entry's sources.
 const disclosures = await disclosureRepository.list(company.id);
 const filings: CompanyDetailData["filings"] =
@@ -537,6 +557,10 @@ en: "Source: founding from the entry's history, head office from the EDINET code
 
 // English reference translations (JCE-128) for entry prose shown here; absent
 // translation leaves the Japanese in both languages, as elsewhere on the page.
+for (const bar of [...(segments?.salesBridge?? []), ...(segments?.profitBridge?? [])]) {
+if (bar.kind === "step") bar.nameEn??= (await translationRepository.find("en", bar.name))?? undefined;
+}
+for (const item of segments?.items?? []) item.nameEn = await translationRepository.find("en", item.name);
 const descriptionEn = company.description
 ? await translationRepository.find("en", company.description)
 : null;
@@ -558,6 +582,15 @@ shortNameEn: company.shortNameEn?? null,
 hasLogo: hasCompanyLogo(company.id),
 officialName: company.officialName,
 formerName: formerName(company),
+currentName: registered?.currentName
+? { ja: displayCompanyName(registered.currentName), en: displayCompanyName(registered.currentNameEn ?? registered.currentName), asOf: registerDates.names }
+: null,
+identifiers: [
+{ label: "証券コード", labelEn: "Securities code", value: company.code },
+...(company.edinetCode ? [{ label: "EDINETコード", labelEn: "EDINET code", value: company.edinetCode }] : []),
+...(company.corporateNumber ? [{ label: "法人番号", labelEn: "Corporate number", value: company.corporateNumber }] : []),
+...(registered?.lei ? [{ label: "LEI", labelEn: "LEI", value: registered.lei }] : []),
+],
 code: company.code,
 listingsLabel: company.listings
 .map((l) => `${EXCHANGE_NAME[l.exchange]}${l.market?? ""}`)

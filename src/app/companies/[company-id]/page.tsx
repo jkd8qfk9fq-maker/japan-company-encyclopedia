@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { CompanyView } from "@/components/company/company-view";
 import { RecordView } from "@/components/company/record-view";
 import { isFiguresOnlyReleased } from "@/lib/release";
-import { companyRepository, revisionRepository } from "@/lib/repositories";
+import { companyIdentifierRepository, companyRepository, revisionRepository } from "@/lib/repositories";
 import { toPlainText } from "@/lib/rich-text";
 import { OG_IMAGES, SITE_NAME, siteUrl } from "@/lib/site";
 
@@ -59,13 +59,15 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[com
   // report page makes (listCorrectionsForTarget), never the full revision list.
   const corrections = await revisionRepository.listCorrectionsForTarget("company", company.id);
 
+  const identifiers = await companyIdentifierRepository.get(company.id);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Corporation",
     name: company.officialName,
-    alternateName: [company.name, company.nameEn].filter(Boolean),
+    alternateName: [company.name, company.nameEn, identifiers?.currentName, identifiers?.currentNameEn].filter(Boolean),
     description: company.description ? toPlainText(company.description) : metaFallback(company),
     tickerSymbol: company.code,
+    ...(identifiers?.lei ? { leiCode: identifiers.lei } : {}),
     url: siteUrl(`/companies/${company.id}`),
   };
 

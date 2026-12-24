@@ -14,8 +14,9 @@ import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
 import { RegistrationGate} from "@/components/company/registration-gate";
 import { useRegistration} from "@/lib/plan";
 import { tabForPanel, visibleCompanyTabs, type CompanyTabId} from "@/lib/company-tabs";
+import { SegmentBridge} from "@/components/company/segment-bridge";
 import { MarginDistribution, SegmentTreemap} from "@/components/charts/chart-types";
-import { formatDateJa, formatYen} from "@/lib/utils/format";
+import { formatDateEn, formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
 import { displayCompanyName } from "@/lib/company-name";
 import type { CompanyDetailData} from "./detail-data";
@@ -308,7 +309,7 @@ return { ja: ja.join(""), en: en.join(" ")};
 }
 
 /** Segment observation: top share (JCE-303) plus prior-period total, segment-profit counts and non-positive amounts, all from printed segment figures. */
-export function segmentObservation(segments: NonNullable<CompanyDetailData["segments"]>): JaEn | null {
+export function segmentObservation(segments: Pick<NonNullable<CompanyDetailData["segments"]>, "fiscalYear" | "previousFiscalYear" | "label" | "labelEn" | "profitLabel" | "profitLabelEn" | "total" | "sourceNote"> & { items: Omit<NonNullable<CompanyDetailData["segments"]>["items"][number], "capex">[] }): JaEn | null {
 const positive = segments.items.filter((i) => i.amount > 0);
 if (positive.length < 2) return null;
 const top = [...positive].sort((a, b) => b.amount - a.amount)[0]!;
@@ -995,6 +996,7 @@ pre-sized WebP in the static export, with no optimizer server to run on. */}
 {data.shortNameEn && <p className={styles.shortNameEn} aria-hidden>{data.shortNameEn}</p>}
 <h1 id="company-name" className={styles.companyName}>{B(displayCompanyName(data.officialName), data.nameEn ?? data.officialName)}</h1>
 {data.formerName && <p className={styles.formerName}>{B(`旧会社名 ${data.formerName.ja}`, `Formerly ${data.formerName.en}`)}</p>}
+{data.currentName && <p className={styles.formerName}>{B(`EDINETの登録名 ${data.currentName.ja}（${formatDateJa(data.currentName.asOf)}時点）`, `Registered on EDINET as ${data.currentName.en} (${formatDateEn(data.currentName.asOf)})`)}</p>}
 </div>
 </div>
 <p className={styles.metaLine}>
@@ -1313,7 +1315,7 @@ className="mt-4"
 rows={[
 ...data.segments.items.map((item) => ({
 key: item.name,
-title: item.name,
+title: B(item.name, item.nameEn?? item.name),
 cells: [
 {
 label: B(`${data.segments!.fiscalYear}（億円）`, `${data.segments!.fiscalYear} (¥100M)`),
@@ -1339,6 +1341,9 @@ label: B("利益率（計算値）", "Margin (computed)"),
 value: percent(item.profitMarginPercent),
 },
 ]
+: []),
+...(data.segments!.capexLabel
+? [{ label: B("設備投資（億円）", "Capital expenditure (¥100M)"), value: oku(item.capex)}]
 : []),
 ],
 })),
@@ -1382,17 +1387,19 @@ value: oku(data.segments.items.reduce((acc, i) => acc + (i.profit ?? 0), 0)),
 {data.segments.previousFiscalYear && <th scope="col">{data.segments.previousFiscalYear}</th>}
 {data.segments.profitLabel && <th scope="col">{B(data.segments.profitLabel, data.segments.profitLabelEn?? data.segments.profitLabel)}</th>}
 {data.segments.profitLabel && <th scope="col">{B("利益率（計算値）", "Margin (computed)")}</th>}
+{data.segments.capexLabel && <th scope="col">{B("設備投資", "Capital expenditure")}</th>}
 </tr>
 </thead>
 <tbody>
 {data.segments.items.map((item) => (
 <tr key={item.name}>
-<td>{item.name}</td>
+<td>{B(item.name, item.nameEn?? item.name)}</td>
 <td>{oku(item.amount)}</td>
 <td>{percent(item.sharePercent)}</td>
 {data.segments!.previousFiscalYear && <td>{oku(item.previousAmount)}</td>}
 {data.segments!.profitLabel && <td>{oku(item.profit)}</td>}
 {data.segments!.profitLabel && <td>{percent(item.profitMarginPercent)}</td>}
+{data.segments!.capexLabel && <td>{oku(item.capex)}</td>}
 </tr>
 ))}
 <tr>
@@ -1413,10 +1420,29 @@ data.segments.items.reduce(
 <td>{oku(data.segments.items.reduce((acc, i) => acc + (i.profit?? 0), 0))}</td>
 )}
 {data.segments.profitLabel && <td>—</td>}
+{data.segments.capexLabel && <td>{oku(data.segments.items.reduce((acc, i) => acc + (i.capex?? 0), 0))}</td>}
 </tr>
 </tbody>
 </table>
 </div>
+{data.segments.salesBridge && (
+<SegmentBridge
+bars={data.segments.salesBridge}
+title={`${data.segments.label}の増減（事業ごと、計算値）`}
+titleEn={`Change in ${data.segments.labelEn.toLowerCase()} by business (computed)`}
+note="前期の合計から当期の合計まで、事業ごとの増減（当期 − 前期）を大きい順に並べています。"
+noteEn="From last year's total to this year's: each business's change (this year − last year), largest first."
+/>
+)}
+{data.segments.profitBridge && (
+<SegmentBridge
+bars={data.segments.profitBridge}
+title="事業の利益と連結の営業利益（計算値）"
+titleEn="Business profit and consolidated operating income (computed)"
+note="事業ごとの利益を足し、連結損益計算書の営業利益までの差を1本で示しています。差の内訳は登録していません。"
+noteEn="Each business's profit added up, then one step to the operating income of the consolidated income statement. The breakdown of that step is not registered."
+/>
+)}
 <DetailDisclosure id="detail-segments-detail" label={B("セグメントの見方を詳しく見る", "How to read the segments")} labelText="セグメントの見方を詳しく見る">
 <p>{B(
 `区分は会社ごとに決めるため他社とそのまま比べられず、${data.segments.label}には内部取引が含まれる場合があるため合計が連結売上高と一致しないことがあります。`,
@@ -1692,6 +1718,14 @@ className={styles.photoFill}
 ))}
 </div>
 )}
+<dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+{data.identifiers.map((item) => (
+<div key={item.label} className="min-w-0">
+<dt className="text-xs text-muted-foreground">{B(item.label, item.labelEn)}</dt>
+<dd className="figures break-all">{item.value}</dd>
+</div>
+))}
+</dl>
 <DetailDisclosure id="detail-filings-detail" label={B("出典・対象期の詳細を見る", "Sources and periods in detail")} labelText="出典・対象期の詳細を見る">
 {data.filings.sources.length > 0 && (
 <p>{B(

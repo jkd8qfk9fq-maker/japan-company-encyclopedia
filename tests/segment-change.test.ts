@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { segmentChange } from "../src/lib/segment-change";
+import { profitBridge, salesBridge, segmentChange } from "../src/lib/segment-change";
 import { companies } from "../src/data/companies";
 import { isReleased } from "../src/lib/release";
 import type { Company, FinancialRecord } from "../src/types/company";
@@ -143,5 +143,31 @@ describe("segmentChange", () => {
     expect(shown.length).toBeGreaterThanOrEqual(1000);
     expect(withMargin.length).toBeGreaterThanOrEqual(850);
     expect(shown.length).toBeLessThanOrEqual(released.length);
+  });
+});
+
+describe("bridges (JCE-360)", () => {
+  it("closes on the printed totals for every company that has one", () => {
+    let sales = 0;
+    let profit = 0;
+    for (const company of companies) {
+      const change = company.segmentRevenue ? segmentChange(company) : null;
+      const bars = [change ? salesBridge(change) : null, company.segmentRevenue ? profitBridge(company) : null];
+      if (bars[0]) sales += 1;
+      if (bars[1]) profit += 1;
+      for (const b of bars) {
+        if (!b) continue;
+        for (const [i, bar] of b.entries()) if (bar.kind === "step") expect(bar.from, company.id).toBe(b[i - 1]?.to ?? 0);
+        expect(b.at(-2)!.to, company.id).toBe(b.at(-1)!.value);
+      }
+    }
+    expect(sales).toBeGreaterThan(1400);
+    expect(profit).toBeGreaterThan(900);
+  }, 60_000);
+
+  it("draws no profit bridge from a 経常利益 note", () => {
+    const company = companies.find((c) => c.id === "adeka")!;
+    const seg = company.segmentRevenue!;
+    expect(profitBridge({ ...company, segmentRevenue: { ...seg, profit: { ...seg.profit!, label: "経常利益" } } })).toBeNull();
   });
 });
