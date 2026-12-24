@@ -37,7 +37,7 @@ import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-secti
 import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { ShareholdersSection } from "./shareholders-section";
-import { HoldingsSection, MarketSection, OrdersSection, TradingSection } from "./filing-tables-section";
+import { HoldingsSection, MarketSection, OrdersSection, PlansSection, TradingSection } from "./filing-tables-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
@@ -148,6 +148,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(company.history.length > 0 ? [{ id: "history", label: <T m={{ ja: "歴史", en: "History" }} /> }] : []),
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
     ...(tables.own?.orders ? [{ id: "orders", label: <T m={{ ja: "受注", en: "Orders" }} /> }] : []),
+    ...(tables.own?.plans ? [{ id: "plans", label: <T m={{ ja: "目標と実績", en: "Targets" }} /> }] : []),
     ...(tables.own?.price ? [{ id: "market", label: <T m={{ ja: "市場", en: "Market" }} /> }] : []),
     ...(company.sources.length > 0 ? [{ id: "sources", label: <T m={{ ja: "出典", en: "Sources" }} /> }] : []),
     ...(hasOfficialSite ? [{ id: "official-site", label: <T m={{ ja: "公式サイト", en: "Official site" }} /> }] : []),
@@ -559,6 +560,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       )}
 
       <OrdersSection tables={tables} />
+      <PlansSection tables={tables} />
       <MarketSection tables={tables} />
 
       {company.sources.length > 0 && (

@@ -240,6 +240,58 @@ export function readOrders(blocks, revenue) {
   return { value: { segments, total: total && { orders: total.orders, backlog: total.backlog } } };
 }
 
+/** As printed, with only the line breaks and padding of the page taken out. */
+const clean = (/** @type {unknown} */ s) => String(s ?? "").replace(/[\s　]+/g, " ").trim();
+const PLAN = /目標|計画/, ACTUAL = /実績/;
+/** Rows CLAUDE.md 不変条件4 keeps off this section — what needs a share price, ROE and ROA — also when the company prints them as a target. */
+const NOT_SHOWN = /PBR|\bPER\b|株価|時価総額|TSR|株主総利回り|配当利回り|EV\/EBITDA|ROE|ROA|(自己|株主)資本(当期)?(純)?利益率|持分.*利益率|総資産.*利益率/i;
+const ANY_UNIT = /[円%倍名人件社店台棟戸床本t㎡℃]|pt|ポイント|MW|GWh|kW|ドル/i;
+
+/**
+ * 目標・計画と実績 as the company itself sets them side by side (JCE-377), whole tables as printed. Which column is the
+ * target of which year is not interpreted, so only a table that reads the same without its merged cells is taken: every
+ * row as wide as the first, with 目標／計画 and 実績 both in the first row. A table with a row whose unit is printed
+ * nowhere near is left out: a number nobody can read.
+ * @param {any[][]} sections the blocks of the sections that may hold one
+ */
+export function readPlans(sections) {
+  /** @type {{ lead: string[]; rows: string[][]; omitted?: number }[]} */
+  const found = [];
+  const seen = new Set();
+  let refused = false;
+  for (const blocks of sections) {
+    /** @type {string[]} */
+    let before = [];
+    for (const b of blocks) {
+      if (b.type !== "table") { before = [...before, clean(b.text)].slice(-2); continue; }
+      /** @type {string[][]} */
+      const raw = b.rows.map((/** @type {string[]} */ r) => r.map(clean)).filter((/** @type {string[]} */ r) => r.some(Boolean));
+      const top = raw.slice(0, 3).flat().join(" ");
+      if (raw.length < 2 || !PLAN.test(top) || !ACTUAL.test(top)) continue;
+      const width = raw[0].length;
+      const lead = before.filter((t) => t && t.length <= 160);
+      const table = raw.map((r) => r.filter((_, i) => raw.some((x) => x[i])));
+      const [head, ...body] = table;
+      const rows = body.filter((r) => !NOT_SHOWN.test(r.join(" ").normalize("NFKC").replace(/\s/g, "")));
+      const cells = rows.flatMap((r) => r.slice(1));
+      const near = [...lead, ...head].join(" ").normalize("NFKC");
+      const readable =
+        raw.every((r) => r.length === width) && head.length >= 3 && head.length <= 7 && rows.length >= 1 && rows.length <= 24 &&
+        PLAN.test(head.join(" ")) && ACTUAL.test(head.join(" ")) &&
+        // A second heading row under the first: its columns are the real ones.
+        !rows[0].slice(1).some((c) => PLAN.test(c) || ACTUAL.test(c)) &&
+        // A figure under a column with no name.
+        !head.some((h, i) => i > 0 && !h && rows.some((r) => /\d/.test(r[i].normalize("NFKC")))) &&
+        cells.filter((c) => /\d/.test(c.normalize("NFKC"))).length >= cells.length / 2 &&
+        rows.every((r) => ANY_UNIT.test(near.replace(/目標|実績|計画/g, "")) || ANY_UNIT.test(r.join(" ").normalize("NFKC")));
+      if (!readable) { refused = true; continue; }
+      const key = JSON.stringify(rows);
+      if (!seen.has(key)) { seen.add(key); found.push({ lead: lead.filter((t) => !NOT_SHOWN.test(t.normalize("NFKC"))), rows: [head, ...rows], ...(rows.length < body.length && { omitted: body.length - rows.length }) }); }
+    }
+  }
+  return found.length > 0 ? { value: found.slice(0, 6) } : { reason: refused ? "表の形を読めない" : "記載なし" };
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -251,7 +303,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const year = entry.financials.find((/** @type {any} */ r) => r.periodEnd === line.periodEnd);
@@ -263,6 +315,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       customers: readCustomers(line.sections.InformationForEachOfMainCustomersTextBlock, year.revenue),
       holdings: readHoldings(line.facts),
       orders: readOrders(line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat(), year.revenue),
+      plans: readPlans(["BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock", "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock"].map((k) => (line.sections[k] ?? []).flat())),
     };
     const kept = Object.fromEntries(Object.entries(read).flatMap(([k, r]) => ("value" in r ? [[k, r.value]] : [])));
     for (const [k, r] of Object.entries(read)) {

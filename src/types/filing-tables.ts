@@ -1,5 +1,5 @@
 /**
- * Four tables of the newest 有価証券報告書, as printed (JCE-342, JCE-369, JCE-370), written by scripts/pipeline/filing-tables.mjs
+ * Tables of the newest 有価証券報告書, as printed (JCE-342, JCE-369, JCE-370, JCE-377), written by scripts/pipeline/filing-tables.mjs
  * into src/data/filing-tables-<n>.json. A table the script could not read whole is absent, never partly filled.
  */
 export interface FilingTables {
@@ -18,6 +18,11 @@ export interface FilingTables {
    * Null when the report was read and speaks of no orders on hand; absent when it does and could not be read.
    */
   orders?: { segments: FilingOrders[]; total: Omit<FilingOrders, "name"> | null } | null;
+  /**
+   * 目標・計画 beside 実績, whole tables as the company prints them (JCE-377): `lead` is the text above, the first row the
+   * heading. `omitted` counts the rows left out because 不変条件4 keeps their measure off this section.
+   */
+  plans?: { lead: string[]; rows: string[][]; omitted?: number }[];
 }
 
 export interface FilingOrders {

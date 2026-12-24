@@ -601,6 +601,11 @@ export const filingTablesSchema = z.strictObject({
         })
         .nullable()
         .optional(),
+      plans: z
+        .array(z.strictObject({ lead: z.array(text), rows: z.array(z.array(z.string()).min(3).max(7)).min(2), omitted: z.number().int().positive().optional() }).refine((p) => p.rows.every((r) => r.length === p.rows[0].length), "行の列数が違う"))
+        .min(1)
+        .max(6)
+        .optional(),
     }),
   ),
 });
