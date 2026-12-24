@@ -14,9 +14,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      build_only:
+        description: "Build and split the export, and deploy nothing (JCE-380: to try a change to this workflow)"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
-  group: deploy-static
+  group: ${{ inputs.build_only && 'deploy-static-build-only' || 'deploy-static' }}
   cancel-in-progress: false
 
 permissions:
@@ -25,12 +31,27 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       # JCE-128: every page carries its English beside the Japanese, and the build's .next plus ./out passed 20 GB.
       # The runner image's preinstalled SDKs this job never uses are removed first, to leave room for both.
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost && df -h /
+      # JCE-380: next build writes every page twice (.next, then ./out). On 2026-12-24 the two passed the runner's 113 GB
+      # and the build died. Both are text that repeats itself, so the checkout and the build's temp folder live on one
+      # compressed file system; the copies between them then share their blocks as well.
+      - name: Put the build on a compressed file system
+        run: |
+          set -euo pipefail
+          sudo truncate -s 300G /build.img
+          sudo mkfs.btrfs -q /build.img
+          sudo mkdir -p /build
+          sudo mount -o loop,compress=zstd:1,noatime /build.img /build
+          sudo mkdir -p /build/workspace /build/tmp
+          sudo chown "$(id -u):$(id -g)" /build/workspace /build/tmp
+          sudo mount --bind /build/workspace "$GITHUB_WORKSPACE"
+          echo "TMPDIR=/build/tmp" >> "$GITHUB_ENV"
+          df -h / "$GITHUB_WORKSPACE"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -43,6 +64,8 @@ jobs:
           SITE_URL: https://kigyo-hyakka.com
       - name: Split the export into Worker slices
         run: node scripts/partition-static.mjs
+      - name: Report the disk space left on the runner
+        run: df -h / /build
       # The previous build's script chunks stay served alongside the new ones (2026-11-23). The slices are deployed
       # one Worker at a time, about seven minutes in all; during that window a page from one build asked for
       # /_next/static chunks that only the other build had, and company pages (トヨタ, 本田技研工業) failed to open
@@ -60,12 +83,14 @@ jobs:
           rm -rf .prev-static && cp -r out/_next/static .prev-static
           echo "main slice: $(find out-main -type f | wc -l) files"
       - uses: actions/cache/save@v4
+        if: ${{ !inputs.build_only }}
         with:
           path: .prev-static
           key: next-static-${{ github.run_id }}
       # JCE-287/301/302/306: main first, then every shard's routes freed and the shards deployed in parallel, each
       # wrangler failure replayed as an annotation (the job log is unreadable without admin rights).
       - name: Deploy every slice (main first, then the shards in parallel)
+        if: ${{ !inputs.build_only }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
