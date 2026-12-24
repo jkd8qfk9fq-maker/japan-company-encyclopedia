@@ -466,7 +466,7 @@ jobs:
         if: always() && env.STMT != ''
         with:
           name: statement-gaps-log
-          path: out
+          path: out/
           retention-days: 30
 
       - name: Check the result
