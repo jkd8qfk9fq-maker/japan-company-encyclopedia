@@ -484,7 +484,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && env.DUMP != ''
         with:
-          name: ${{ inputs.dump_previous && 'filing-dump-previous' || 'filing-dump' }}
+          name: ${{ env.DUMP_PREVIOUS != '' && 'filing-dump-previous' || 'filing-dump' }}
           path: out/
           retention-days: 30
 
