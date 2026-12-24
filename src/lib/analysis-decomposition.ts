@@ -583,7 +583,7 @@ function stmtPairOf(c: Company): StmtPair | null {
   const pr = records.at(-2);
   if (!lr || !pr) return null;
   if (latest.periodEnd !== lr.periodEnd || prev.periodEnd !== pr.periodEnd) return null;
-  if (latest.accountingStandard !== prev.accountingStandard) return null;
+  if (latest.accountingStandard !== prev.accountingStandard || latest.consolidated !== prev.consolidated) return null;
   if (prev.docId && latest.docId && prev.docId !== latest.docId) return null;
   if (shortGap(pr, lr)) return null;
   return { prev, latest };

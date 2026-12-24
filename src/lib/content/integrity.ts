@@ -237,6 +237,7 @@ export function checkCompany(company: Company, context: ContentContext): string[
         continue;
       }
       if (s.periodEnd !== rec.periodEnd) e.push(`${where}: 決算日が財務と一致しません`);
+      if ((s.consolidated === false) !== /^提出会社単体/.test(rec.revenueBasis ?? "")) e.push(`${where}: 連結・単体の別が財務と一致しません`);
       // JCE-098: a block that names the filing it was read from (asFiledIn) must name one of the
       // entry's own sources — the same resolution rule sourceIds follow, applied to the document id.
       const docId = s.docId;

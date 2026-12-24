@@ -432,6 +432,8 @@ export const STATEMENT_ROLES = [
   "total-intangible-assets",
   "total-investments-and-other-assets",
   "total-non-current-assets",
+  /** 繰延資産: the third part of J-GAAP 総資産, where a filer prints one (JCE-364). */
+  "deferred-assets",
   "total-assets",
   // The balance sheet: liabilities.
   "accounts-payable",
@@ -504,6 +506,8 @@ export type FinancialStatements = Sourced & {
    * cannot prove the one-filing property.
    */
   docId?: string;
+  /** False where these are the filer's own 単体 statements, because it prepares no consolidated ones (JCE-364). Absent = consolidated. */
+  consolidated?: false;
   incomeStatement: StatementLine[];
   balanceSheet: StatementLine[];
   /**

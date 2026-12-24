@@ -179,6 +179,7 @@ export const companySchema = z.strictObject({
           .string()
           .regex(/^S[0-9A-Z]{7}$/, "EDINET の書類 ID（S100XXXX）である必要があります")
           .optional(),
+        consolidated: z.literal(false).optional(),
         incomeStatement: z
           .array(z.strictObject({ role: z.enum(STATEMENT_ROLES), label: text, amount: z.number().int() }))
           .min(1),

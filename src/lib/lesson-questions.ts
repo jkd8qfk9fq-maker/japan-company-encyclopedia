@@ -535,7 +535,8 @@ export function buildLessonQuestions(companies: Company[]): LessonQuestion[] {
     // borrowing is split across, how a book value is built — never a value to memorise. A company
     // whose statement lacks the section a question needs gets no question of that kind.
     {
-      const stmt = [...(c.financialStatements ?? [])].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
+      // The questions and their tables say 連結: a company with 単体 statements only is not asked about (JCE-364).
+      const stmt = (c.financialStatements ?? []).filter((s) => s.consolidated !== false).sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
       const stmtSource = stmt ? (c.sources.find((s) => stmt.sourceIds.includes(s.id)) ?? c.sources.find((s) => s.id === stmt.sourceIds[0])) : undefined;
       if (stmt && stmtSource) {
         const sbase = { companyId: c.id, companyName: c.name, industry: primaryIndustry(c), sourceIds: stmt.sourceIds, sourceTitle: stmtSource.title };
@@ -748,7 +749,7 @@ export function buildLessonQuestions(companies: Company[]): LessonQuestion[] {
     // one stage's change is unambiguous: half again the runner-up's, in the last line's direction,
     // and at least half the last line's own change.
     {
-      const stmts = [...(c.financialStatements ?? [])].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+      const stmts = (c.financialStatements ?? []).filter((s) => s.consolidated !== false).sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
       const [prevStmt, curStmt] = stmts.length >= 2 ? (stmts.slice(-2) as [FinancialStatements, FinancialStatements]) : [undefined, undefined];
       if (prevStmt && curStmt && prevStmt.fiscalYear !== curStmt.fiscalYear) {
         const STAGE_ROLES: StatementRole[] = ["gross-profit", "operating-income", "ordinary-income", "income-before-income-taxes"];
