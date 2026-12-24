@@ -28,6 +28,8 @@ import type { Revision } from "@/types/revision";
  * 2026-12-03 (JCE-183). Adding the byline does not move it.
  */
 const UPDATED_AT_JCE183 = "2026-12-03";
+/** The weekly article gained the list of every filing it counts (JCE-374). */
+const UPDATED_AT_JCE374 = "2026-12-25";
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}月${Number(iso.slice(8, 10))}日`;
 const KIND_JA: Record<UpdateKind, string> = { yuho: "有価証券報告書", hanki: "半期報告書", tanshin: "決算短信", correction: "訂正" };
@@ -207,6 +209,22 @@ function buildWeeklyEarnings(companies: Company[], revisions: Revision[], week: 
     if (losses.length > 10) blocks.push({ type: "paragraph", text: `ほか${losses.length - 10}社にも、純利益がマイナスの印字があります。` });
   }
 
+  // Every filing the counts above were made from, so a reader can count them again (JCE-374).
+  const figuresOf = new Map(withFigures.map((x) => [x.event, x.figures]));
+  blocks.push({ type: "heading", en: "ALL FILINGS", jp: "数えた開示の一覧" });
+  blocks.push({
+    type: "table",
+    folded: `${total}件すべてを見る`,
+    columns: ["会社", "開示", "数字（印字値）"],
+    rows: [...events]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.companyName.localeCompare(b.companyName, "ja"))
+      .map((event) => {
+        const figures = figuresOf.get(event);
+        return { label: event.companyName, href: `/companies/${event.companyId}`, cells: [`${md(event.date)} ・ ${KIND_JA[event.kind]}${figures ? `（${figures.period}）` : ""}`, (figures && figuresText(figures)) || "—"] };
+      }),
+    note: "この記事の件数は、すべてこの一覧から数えています。「—」は、このサイトが数字を持っていない開示です。",
+  });
+
   const kindText = [
     yuho > 0 ? `有価証券報告書${yuho}件` : null,
     hanki > 0 ? `半期報告書${hanki}件` : null,
@@ -224,7 +242,7 @@ function buildWeeklyEarnings(companies: Company[], revisions: Revision[], week: 
     title: `今週の決算情報｜${md(week.start)}〜${md(week.end)}の開示${total}件を読む`,
     lead: `この週に決算定期便へ掲載された開示は${total}件（${kindText}）でした。件数と、各社の開示に印字された数字だけで並べ直します。評価や予測は入れません。`,
     publishedAt: week.publishedAt,
-    updatedAt: UPDATED_AT_JCE183,
+    updatedAt: UPDATED_AT_JCE374,
     blocks,
     sourceNote: `本記事の数字は、日本企業百科事典「決算定期便」に掲載された各社の開示（有価証券報告書・半期報告書・決算短信）の印字値です。各社の企業ページにも同じ数字を掲載しています。件数の集計（${total}件など）は同ページの掲載内容から数えた計算値です。対象期間は${md(week.start)}〜${md(week.end)}の開示分。予測・推奨は含みません。`,
     readNext: [

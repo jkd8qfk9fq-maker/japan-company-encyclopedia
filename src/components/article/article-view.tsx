@@ -40,9 +40,9 @@ function Block({ block }: { block: ArticleBlock }) {
           <MagazineStatBand stats={block.stats} />
         </div>
       );
-    case "table":
-      return (
-        <div className="mt-8">
+    case "table": {
+      const table = (
+        <div className={block.folded ? "mt-2" : "mt-8"}>
           <table className="w-full border-collapse text-[15px] max-md:text-[13.5px]">
             <thead>
               <tr>
@@ -55,7 +55,7 @@ function Block({ block }: { block: ArticleBlock }) {
             </thead>
             <tbody>
               {block.rows.map((row) => (
-                <tr key={row.label}>
+                <tr key={`${row.label} ${row.cells.join(" ")}`}>
                   <td className={`border-b px-2 py-4 align-top ${LINE} max-md:px-1.5`}>
                     {row.href ? (
                       <Link href={row.href} className={`font-medium ${INK} hover:underline underline-offset-4`}>
@@ -77,6 +77,14 @@ function Block({ block }: { block: ArticleBlock }) {
           {block.note && <p className={`mt-3 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
         </div>
       );
+      if (!block.folded) return table;
+      return (
+        <details className="mt-8">
+          <summary className={`min-h-11 cursor-pointer border-y py-3 text-[14.5px] font-medium ${LINE} ${INK}`}>{block.folded}</summary>
+          {table}
+        </details>
+      );
+    }
     case "list":
       return (
         <ul className="mt-6">

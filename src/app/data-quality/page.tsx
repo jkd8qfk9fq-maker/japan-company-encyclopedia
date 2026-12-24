@@ -6,6 +6,8 @@ import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
 import { formatDateJa } from "@/lib/utils/format";
 import { F } from "@/components/i18n/figure";
+import { revisionRepository } from "@/lib/repositories";
+import { updateDelays } from "@/lib/update-delay";
 
 /*
  * What the site can show for its own figures (JCE-367): how many it has, why the others are missing, and how many
@@ -49,7 +51,8 @@ const SOURCES: { name: { ja: string; en: string }; use: { ja: string; en: string
   },
 ];
 
-export default function DataQualityPage() {
+export default async function DataQualityPage() {
+  const delays = updateDelays(await revisionRepository.list());
   const { counts } = accuracy;
   const read = counts.match + counts.differs;
   return (
@@ -134,7 +137,30 @@ export default function DataQualityPage() {
       <section className="mt-12" aria-labelledby="updates-heading">
         <h2 id="updates-heading" className="font-serif text-xl font-semibold"><T m={{ ja: "更新と訂正", en: "Updates and corrections" }} /></h2>
         <p className="mt-2 text-sm leading-7">
-          <T m={{ ja: "新しい有価証券報告書・半期報告書と、その訂正を毎日確認しています。提出から掲載までの時間はまだ公表できる形で測っておらず、即時の反映は約束していません。", en: "We check daily for new annual and half-year reports and their amendments. We do not yet measure the time from filing to publication in a form we can publish, and we do not promise immediate updates." }} />
+          <T m={{ ja: "新しい有価証券報告書・半期報告書と、その訂正を毎日確認しています。下の表は、有価証券報告書が提出された日から、その数値を企業のデータに加えた日までの日数です。即時の反映は約束していません。", en: "We check daily for new annual and half-year reports and their amendments. The table shows the days from the filing of an annual securities report to the day its figures were added to the company’s data. We do not promise immediate updates." }} />
+        </p>
+        <table className="figures mt-4 w-full text-sm">
+          <thead className="text-xs text-muted-foreground">
+            <tr className="border-b border-foreground/40">
+              {[{ ja: "提出された月", en: "Month filed" }, { ja: "件数", en: "Reports" }, { ja: "中央値", en: "Median" }, { ja: "7日以内", en: "Within 7 days" }, { ja: "最長", en: "Longest" }].map((h, i) => (
+                <th key={h.en} scope="col" className={`py-2 font-normal ${i === 0 ? "text-left" : "pl-2 text-right"}`}><T m={h} /></th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {delays.map((d) => (
+              <tr key={d.month} className="border-b border-border">
+                <th scope="row" className="py-2.5 text-left font-normal"><T m={{ ja: `${d.month.slice(0, 4)}年${Number(d.month.slice(5))}月`, en: d.month }} /></th>
+                <td className="pl-2 text-right">{n(d.filings)}</td>
+                <td className="pl-2 text-right"><T m={{ ja: `${d.median}日`, en: `${d.median} d` }} /></td>
+                <td className="pl-2 text-right">{percent(d.withinWeek, d.filings)}</td>
+                <td className="pl-2 text-right"><T m={{ ja: `${d.longest}日`, en: `${d.longest} d` }} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs leading-6 text-muted-foreground">
+          <T m={{ ja: "改訂記録にある提出日と反映日から数えた計算値です。まだ反映していない書類は入っていないので、直近の月は実際より短く見えることがあります。データに加えてからページに出るまでの時間は含みません。", en: "Computed from the filing dates and update dates in the revision records. Reports not yet added are not counted, so the latest month can look shorter than it is. The time from adding the data to the page being live is not included." }} />
         </p>
         <p className="mt-3 text-sm leading-7">
           <Link href="/about" className="link-ink"><T m={{ ja: "訂正の進め方と実例", en: "How corrections are made, with examples" }} /></Link>
