@@ -5,6 +5,7 @@ import { T } from "@/components/i18n/t";
 import { useLocalStore } from "@/hooks/use-local-store";
 import type { Message } from "@/lib/i18n";
 import { settingsStore, type PalettePreference, type ThemePreference } from "@/lib/storage/stores";
+import { NIGHT_PALETTE } from "@/lib/storage/storage";
 import { cn } from "@/lib/utils";
 
 const OPTIONS: { value: ThemePreference; label: Message }[] = [
@@ -13,8 +14,8 @@ const OPTIONS: { value: ThemePreference; label: Message }[] = [
   { value: "dark", label: { ja: "ダーク", en: "Dark" } },
 ];
 
-function applyTheme(theme: ThemePreference) {
-  const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+function applyTheme(theme: ThemePreference, palette: PalettePreference) {
+  const dark = palette === NIGHT_PALETTE || theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
 }
@@ -38,7 +39,7 @@ function applyPalette(palette: PalettePreference) {
 export function ThemeSync() {
   const settings = useLocalStore(settingsStore);
   useLayoutEffect(() => {
-    applyTheme(settings.theme);
+    applyTheme(settings.theme, settings.palette);
     applyPalette(settings.palette);
   }, [settings.theme, settings.palette]);
   return null;
@@ -69,9 +70,9 @@ export function ThemeSetting() {
                 checked={checked}
                 onChange={() => {
                   settingsStore.set({ ...settings, theme: option.value });
-                  applyTheme(option.value);
+                  applyTheme(option.value, settings.palette);
                 }}
-                className="size-4 accent-foreground"
+                className="size-4 shrink-0 accent-foreground"
               />
               <T m={option.label} />
             </label>
@@ -83,16 +84,12 @@ export function ThemeSetting() {
 }
 
 const PALETTE_OPTIONS: { value: PalettePreference; label: Message; swatches: string[] }[] = [
-  {
-    value: "kinari",
-    label: { ja: "生成りの書架", en: "Kinari shelf" },
-    swatches: ["#fbf6ec", "#e37d25", "#311f05"],
-  },
-  {
-    value: "konshu",
-    label: { ja: "紺と朱", en: "Navy and vermilion" },
-    swatches: ["#fdfdfb", "#2e5297", "#b03a2e"],
-  },
+  { value: "kinari", label: { ja: "生成りの書架", en: "Kinari shelf" }, swatches: ["#fbf6ec", "#e37d25", "#311f05"] },
+  { value: "konshu", label: { ja: "紺と朱", en: "Navy and vermilion" }, swatches: ["#fdfdfb", "#1e3357", "#b03a2e"] },
+  { value: "daidai", label: { ja: "橙（ホームページと同じ）", en: "Orange, as on our home page" }, swatches: ["#f7ebdc", "#e37d25", "#01c9a3"] },
+  { value: "yoru", label: { ja: "夜の書斎（いつも暗い）", en: "Night study (always dark)" }, swatches: ["#1e1608", "#e8a15c", "#01c9a3"] },
+  { value: "shimbun", label: { ja: "新聞紙", en: "Newsprint" }, swatches: ["#f4f1ea", "#8a8578", "#a93226"] },
+  { value: "sangyo", label: { ja: "産業色（会社の業界で変わる）", en: "Industry colours (change with the company)" }, swatches: ["#f7f5ef", "#7fa8c4", "#2e5a7b"] },
 ];
 
 /** Writes the same `user-settings` key the pre-paint script in layout.tsx reads. */
@@ -120,9 +117,10 @@ export function PaletteSetting() {
                 checked={checked}
                 onChange={() => {
                   settingsStore.set({ ...settings, palette: option.value });
+                  applyTheme(settings.theme, option.value);
                   applyPalette(option.value);
                 }}
-                className="size-4 accent-foreground"
+                className="size-4 shrink-0 accent-foreground"
               />
               <span className="flex overflow-hidden rounded-full border border-border" aria-hidden>
                 {option.swatches.map((colour) => (

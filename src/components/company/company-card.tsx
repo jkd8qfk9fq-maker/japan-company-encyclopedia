@@ -31,7 +31,7 @@ export function CompanyCard({ company }: { company: CompanySummary }) {
             Null on a figures-only summary, which the release line keeps out of this page anyway. */}
         {company.description && <span className="mt-1 line-clamp-2 block text-xs leading-5 text-muted-foreground">{company.descriptionEn ? <T m={{ ja: company.description, en: company.descriptionEn }} /> : company.description}</span>}
         {company.businesses.length > 0 && (
-          <span className="mt-1 block truncate text-[0.6875rem] text-muted-foreground/80">
+          <span className="mt-1 block truncate text-[0.6875rem] text-muted-foreground">
             <span className="sr-only"><T m={{ ja: "主な事業：", en: "Main businesses:" }} /></span>
             {company.businesses.slice(0, 4).join("・")}
           </span>

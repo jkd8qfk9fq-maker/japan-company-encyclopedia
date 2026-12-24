@@ -184,7 +184,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
           })}
         </ul>
 
-        <ul key={parent.id} className="mt-3 grid animate-in gap-2 fade-in duration-300 sm:grid-cols-2 lg:grid-cols-3">
+        <ul key={parent.id} className="mt-3 grid animate-in grid-cols-1 gap-2 fade-in duration-300 sm:grid-cols-2 lg:grid-cols-3">
           {parent.industries.map((id) => byId.get(id)).filter((i): i is HomeIndustry => i !== undefined).map((industry) => {
             const selected = compareIds[0] === industry.id;
             return (
@@ -337,7 +337,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             と
           </span>
         </div>
-        <div key={mode} className="mt-3 grid animate-in gap-2.5 fade-in duration-300">
+        <div key={mode} className="mt-3 grid animate-in grid-cols-1 gap-2.5 fade-in duration-300">
           {metrics.map((metric) => {
             const pair = vsIds.map((id) => byId.get(id)).filter((i): i is HomeIndustry => i !== undefined);
             const values = pair.map((i) => metric.value(i));

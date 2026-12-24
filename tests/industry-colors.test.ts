@@ -41,14 +41,17 @@ describe("F 産業色 (industry accent colours)", () => {
       const dark = accent('\\.dark:not\\(\\[data-palette="konshu"\\]\\)', id);
       expect(contrast(light, "#fbf6ec"), `${id} light`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(dark, "#241a08"), `${id} dark`).toBeGreaterThanOrEqual(4.5);
+      // Palette F (JCE-349) uses the same accents, as links too, on its own cooler ground.
+      expect(contrast(light, "#f7f5ef"), `${id} on palette F`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("scopes every industry rule away from palette B", () => {
+  it("scopes every industry rule to the palettes that carry industry colours", () => {
     const rules = css.match(/^[^\n]*\[data-industry[^\n]*\{[^\n]*$/gm) ?? [];
     expect(rules.length).toBeGreaterThan(0);
     for (const rule of rules) {
-      expect(rule, rule).toContain(':not([data-palette="konshu"])');
+      // The accents are only defined under the first form; what applies them names A and F, or F alone (JCE-349).
+      expect(rule, rule).toMatch(/:not\(\[data-palette="konshu"\]\)|:is\(\[data-palette="kinari"\], \[data-palette="sangyo"\]\)|^:root\[data-palette="sangyo"\]|^\.dark\[data-palette="sangyo"\]/);
     }
   });
 

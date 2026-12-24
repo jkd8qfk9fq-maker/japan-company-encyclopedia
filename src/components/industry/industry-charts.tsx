@@ -157,7 +157,7 @@ export function FigureCard({ label, value, delta, context }: { label: React.Reac
       <p className="text-[0.625rem] leading-4 text-muted-foreground sm:text-xs sm:leading-5">{label}</p>
       <p className="figures mt-1 font-serif text-[1.375rem] leading-tight font-semibold sm:text-[1.75rem]"><F s={value} /></p>
       {delta && (
-        <p className="figures mt-1 text-xs" style={delta.up === null ? undefined : { color: delta.up ? "oklch(0.45 0.12 150)" : "oklch(0.5 0.17 25)" }}>
+        <p className="figures mt-1 text-xs">
           {delta.up === null ? "" : delta.up ? "▲ " : "▼ "}
           <L s={delta.text} />
         </p>
@@ -181,7 +181,6 @@ export function PerformanceTable({ industries, reference }: { industries: Indust
     const diff = value - ref;
     return { text: Math.abs(diff) < 1e-9 ? "＝" : diff > 0 ? "▲" : "▼", up: Math.abs(diff) < 1e-9 ? null : diff > 0 };
   };
-  const tone = (up: boolean | null) => (up === null ? undefined : { color: up ? "oklch(0.45 0.12 150)" : "oklch(0.5 0.17 25)" });
   return (
     <div>
       <StackedRows
@@ -203,7 +202,7 @@ export function PerformanceTable({ industries, reference }: { industries: Indust
                 value: (
                   <>
                     {i.netProfitMargin ? percent(i.netProfitMargin.value) : "—"}{" "}
-                    <span style={tone(m.up)}>
+                    <span>
                       <L s={m.text} />
                     </span>
                   </>
@@ -214,7 +213,7 @@ export function PerformanceTable({ industries, reference }: { industries: Indust
                 value: (
                   <>
                     {i.revenueGrowth5y ? `${i.revenueGrowth5y.value.toFixed(2)}倍` : "—"}{" "}
-                    <span style={tone(g.up)}>
+                    <span>
                       <L s={g.text} />
                     </span>
                   </>
@@ -253,9 +252,9 @@ export function PerformanceTable({ industries, reference }: { industries: Indust
                 <td className="py-2 pr-3 text-right">{i.companies}</td>
                 <td className="py-2 pr-3 text-right"><F s={formatYen(i.revenue.total)} /></td>
                 <td className="py-2 pr-3 text-right">{i.netProfitMargin ? percent(i.netProfitMargin.value) : "—"}</td>
-                <td className="py-2 pr-1 text-right" style={tone(m.up)}><L s={m.text} /></td>
+                <td className="py-2 pr-1 text-right"><L s={m.text} /></td>
                 <td className="py-2 pr-3 text-right">{i.revenueGrowth5y ? `${i.revenueGrowth5y.value.toFixed(2)}倍` : "—"}</td>
-                <td className="py-2 pr-1 text-right" style={tone(g.up)}><L s={g.text} /></td>
+                <td className="py-2 pr-1 text-right"><L s={g.text} /></td>
                 <td className="py-2 text-right">{i.top3Share ? percent(i.top3Share.value) : "—"}</td>
               </tr>
             );

@@ -8,8 +8,8 @@
  * ("system" resolves to the OS preference in that same script, so CSS only
  * ever sees .dark or not) and data-palette for the colour scheme (JCE-339).
  * Palette A 生成りの書架 ("kinari", the default) is what :root and .dark define;
- * palette B 紺と朱の進化 ("konshu") overrides the colour tokens only, in both
- * variants, further down. Layout tokens (radius, spacing, targets) are shared.
+ * the others (B "konshu", C "daidai", D "yoru", E "shimbun", F "sangyo", JCE-349)
+ * override the colour tokens only, further down. Layout tokens (radius, spacing, targets) are shared.
  */
 @custom-variant dark (&:is(.dark *));
 
@@ -20,6 +20,8 @@
   --color-ink: var(--ink);
   --color-rule: var(--rule);
   --color-seal: var(--seal);
+  /* Text in the accent takes a darker value where the accent itself is too light to read (A's and C's orange). */
+  --text-color-seal: var(--seal-text);
   --color-navy: var(--navy);
   --color-growth: var(--growth);
   --color-illustration: var(--illustration);
@@ -115,6 +117,7 @@
    * A marker only — never a state, never a gain/loss signal, never text or a fill behind text.
    */
   --seal: #e37d25;
+  --seal-text: #9a4e0f;
   /*
    * 戦略と強み (JCE-055): navy, white and gray carry the section; the growth colour marks only what the company says
    * it will grow (its target figures and the businesses its strategy names for growth) — nowhere else.
@@ -146,6 +149,7 @@
   --secondary: #f1e5cf;
   --secondary-foreground: #311f05;
   --muted: #f1e5cf;
+  --popover-muted: var(--muted-foreground);
   /* Small warm-gray labels stay above 4.5:1 on both the ground and paper. */
   --muted-foreground: #6e5b40;
   --accent: #f1e5cf;
@@ -165,7 +169,7 @@
    * legend, a direct label and a table view as relief.
    */
   --chart-revenue: #e8a15c;
-  --chart-net-income: #7a3e0e;
+  --chart-net-income: #311f05;
   /*
    * Business markers: one per top-level business, the same mark in the structure diagram and in the list below it,
    * so the two read as one object. Always shown with the business's number, never colour alone, and spaced in
@@ -177,6 +181,23 @@
   --segment-4: #c9b48a;
   --segment-5: #8a6d3b;
   --segment-6: #9a8a72;
+
+  /*
+   * Named surfaces (JCE-349), so a palette can colour them apart from the page: the site header (--bar), table heads
+   * (--thead), the free-registration card (--gate) and its badge (--signup), each with its own text colours.
+   * tests/palettes.test.ts holds every pair to 4.5:1.
+   */
+  --bar: #f7ebdc;
+  --bar-foreground: #311f05;
+  --bar-muted: #6e5b40;
+  --thead: #f7ebdc;
+  --thead-foreground: #311f05;
+  --thead-muted: #6e5b40;
+  --gate: #01fbc6;
+  --gate-foreground: #311f05;
+  --gate-muted: #3f3218;
+  --signup: #effb41;
+  --signup-foreground: #311f05;
   --radius: 0.5rem;
 
   /* Shadow values (see the scale in @theme): Tailwind geometry, navy-black colour. */
@@ -216,6 +237,7 @@
   --ink: oklch(0.43 0.09 258);
   --rule: oklch(0.18 0 0);
   --seal: oklch(0.55 0.19 27);
+  --seal-text: oklch(0.55 0.19 27);
   --navy: oklch(0.29 0.07 258);
   --growth: oklch(0.6 0.13 165);
   --brand: #0056a3;
@@ -241,6 +263,155 @@
   --segment-4: #c9b48a;
   --segment-5: #4f7a6a;
   --segment-6: #9aa0a6;
+  --bar: #1e3357;
+  --bar-foreground: #ffffff;
+  --bar-muted: #d5dcea;
+  --thead: #1e3357;
+  --thead-foreground: #ffffff;
+  --thead-muted: #d5dcea;
+  --gate: #33507e;
+  --gate-foreground: #ffffff;
+  --gate-muted: #e2e8f3;
+  --signup: #f5e9c8;
+  --signup-foreground: #1c1c1c;
+}
+
+/* Palette C HP直結: the home page brought over whole — an orange bar, a deeper ivory ground and brown rules. Orange stays a surface: the text on it is the brown. */
+:root[data-palette="daidai"]:not(.dark) {
+  --background: #f7ebdc;
+  --foreground: #311f05;
+  --paper: #fbf6ec;
+  --ink: #0b6b57;
+  --rule: #311f05;
+  --seal: #e37d25;
+  --seal-text: #9a4e0f;
+  --navy: #4a3418;
+  --growth: #0b6b57;
+  --brand: #9a4e0f;
+  --card: #fffdf6;
+  --popover: #fffdf6;
+  --primary: #311f05;
+  --primary-foreground: #f7ebdc;
+  --secondary: #efddc5;
+  --muted: #efddc5;
+  --accent: #efddc5;
+  --secondary-foreground: #311f05;
+  --accent-foreground: #311f05;
+  --muted-foreground: #66533a;
+  --border: #311f05;
+  --input: #7d6946;
+  --chart-1: #e8dcc8;
+  --chart-revenue: #e37d25;
+  --chart-net-income: #01c9a3;
+  --segment-1: #7a3e0e;
+  --segment-2: #e37d25;
+  --segment-3: #0b6b57;
+  --segment-4: #c9b48a;
+  --segment-5: #8a6d3b;
+  --segment-6: #9a8a72;
+  --bar: #e37d25;
+  --bar-foreground: #2a1a03;
+  --bar-muted: #311f05;
+  --thead: #e37d25;
+  --thead-foreground: #2a1a03;
+  --thead-muted: #311f05;
+  --gate: #effb41;
+  --gate-foreground: #311f05;
+  --gate-muted: #3f3218;
+  --signup: #effb41;
+  --signup-foreground: #311f05;
+}
+
+/* Palette E 新聞紙: newsprint — gray and black ink on warm paper, vermilion for the marks only. */
+:root[data-palette="shimbun"]:not(.dark) {
+  --background: #f4f1ea;
+  --foreground: #191919;
+  --paper: #ece7da;
+  --ink: #33414f;
+  --rule: #191919;
+  --seal: #a93226;
+  --seal-text: #a93226;
+  --navy: #2b2b2b;
+  --growth: #4a5a3a;
+  --brand: #7c2a20;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --primary: #191919;
+  --primary-foreground: #f4f1ea;
+  --secondary: #e6e0d2;
+  --muted: #e6e0d2;
+  --accent: #e6e0d2;
+  --secondary-foreground: #191919;
+  --accent-foreground: #191919;
+  --muted-foreground: #5d584d;
+  --border: #d8d2c4;
+  --input: #7d776a;
+  --chart-1: #d8d2c4;
+  --chart-revenue: #8a8578;
+  --chart-net-income: #191919;
+  --segment-1: #191919;
+  --segment-2: #8a8578;
+  --segment-3: #a93226;
+  --segment-4: #c2bba9;
+  --segment-5: #5f6b73;
+  --segment-6: #a39c8a;
+  --bar: #ece7da;
+  --bar-foreground: #191919;
+  --bar-muted: #5d584d;
+  --thead: #ece7da;
+  --thead-foreground: #191919;
+  --thead-muted: #5d584d;
+  --gate: #efe3c0;
+  --gate-foreground: #191919;
+  --gate-muted: #4d483c;
+  --signup: #efe3c0;
+  --signup-foreground: #191919;
+}
+
+/* Palette F 産業色: a quiet ground whose bar, charts, links and marks take the colour of the industry on the page; off a company or industry page they stay the steel blue below. */
+:root[data-palette="sangyo"]:not(.dark) {
+  --background: #f7f5ef;
+  --foreground: #22303a;
+  --paper: #eceff0;
+  --ink: #2e5a7b;
+  --rule: #22303a;
+  --seal: #2e5a7b;
+  --seal-text: #2e5a7b;
+  --navy: #22303a;
+  --growth: #0b6b57;
+  --brand: #2e5a7b;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --primary: #22303a;
+  --primary-foreground: #f7f5ef;
+  --secondary: #e9edef;
+  --muted: #e9edef;
+  --accent: #e9edef;
+  --secondary-foreground: #22303a;
+  --accent-foreground: #22303a;
+  --muted-foreground: #55636d;
+  --border: #dce2e4;
+  --input: #72808a;
+  --chart-1: #dce2e4;
+  --chart-revenue: #7fa8c4;
+  --chart-net-income: #2e5a7b;
+  --segment-1: #2e5a7b;
+  --segment-2: #7fa8c4;
+  --segment-3: #8a6d3b;
+  --segment-4: #c9b48a;
+  --segment-5: #4f7a6a;
+  --segment-6: #9aa0a6;
+  --bar: #e3ebf0;
+  --bar-foreground: #22303a;
+  --bar-muted: #55636d;
+  --thead: #e3ebf0;
+  --thead-foreground: #22303a;
+  --thead-muted: #55636d;
+  --gate: #dce9f2;
+  --gate-foreground: #22303a;
+  --gate-muted: #4a5862;
+  --signup: #dce9f2;
+  --signup-foreground: #22303a;
 }
 
 @media (min-width: 48rem) {
@@ -262,6 +433,7 @@
   --ink: #7fd8be;
   --rule: #f7ebdc;
   --seal: #f09a4b;
+  --seal-text: #f09a4b;
   --navy: #3a2a12;
   --growth: #7fd8be;
 
@@ -295,6 +467,18 @@
   --segment-5: #b58df0;
   --segment-6: #b3a284;
 
+  --bar: #2e2110;
+  --bar-foreground: #f7ebdc;
+  --bar-muted: #cdbb96;
+  --thead: #2e2110;
+  --thead-foreground: #f7ebdc;
+  --thead-muted: #cdbb96;
+  --gate: #01fbc6;
+  --gate-foreground: #241a08;
+  --gate-muted: #33270f;
+  --signup: #effb41;
+  --signup-foreground: #241a08;
+
   /* Same shadow geometry, deeper: at the light theme's 10% a shadow disappears into the brown night. */
   --shadow-sm-value: 0 1px 3px 0 oklch(0 0 0 / 35%), 0 1px 2px -1px oklch(0 0 0 / 35%);
   --shadow-md-value: 0 4px 6px -1px oklch(0 0 0 / 35%), 0 2px 4px -2px oklch(0 0 0 / 35%);
@@ -316,6 +500,7 @@
   --ink: oklch(0.76 0.11 252);
   --rule: oklch(0.96 0.005 262);
   --seal: oklch(0.66 0.2 25);
+  --seal-text: oklch(0.66 0.2 25);
   --navy: oklch(0.3 0.07 258);
   --growth: oklch(0.74 0.13 165);
 
@@ -349,12 +534,87 @@
   --segment-5: #e0c25b;
   --segment-6: #9aa6b8;
 
+  --bar: #1b2a47;
+  --bar-foreground: #ffffff;
+  --bar-muted: #c5cfe2;
+  --thead: #1b2a47;
+  --thead-foreground: #ffffff;
+  --thead-muted: #c5cfe2;
+  --gate: #33507e;
+  --gate-foreground: #ffffff;
+  --gate-muted: #e2e8f3;
+  --signup: #f5e9c8;
+  --signup-foreground: #1c1c1c;
+
   /* Same shadow geometry, deeper: at the light theme's 10% a shadow disappears into the navy night. */
   --shadow-sm-value: 0 1px 3px 0 oklch(0 0 0 / 35%), 0 1px 2px -1px oklch(0 0 0 / 35%);
   --shadow-md-value: 0 4px 6px -1px oklch(0 0 0 / 35%), 0 2px 4px -2px oklch(0 0 0 / 35%);
   --shadow-lg-value: 0 10px 15px -3px oklch(0 0 0 / 40%), 0 4px 6px -4px oklch(0 0 0 / 40%);
   --shadow-xl-value: 0 20px 25px -5px oklch(0 0 0 / 45%), 0 8px 10px -6px oklch(0 0 0 / 45%);
   --shadow-2xl-value: 0 25px 50px -12px oklch(0 0 0 / 55%);
+}
+
+/* Palette D 夜の書斎: always night, whatever the light/dark setting says (theme-script.ts sets .dark with it), so only
+   what differs from palette A's night is stated: a deeper ground and solid brown lines. */
+.dark[data-palette="yoru"] {
+  --background: #1e1608;
+  --foreground: #f3e9d2;
+  --paper: #2a2010;
+  --rule: #f3e9d2;
+  --card: #2a2010;
+  --popover: #332813;
+  --primary: #f3e9d2;
+  --primary-foreground: #1e1608;
+  --secondary: #3a2d17;
+  --muted: #3a2d17;
+  --accent: #3a2d17;
+  --border: #4a3a20;
+  --bar: #2a2010;
+  --thead: #2a2010;
+}
+
+/* Palettes C and F by night read as palette A's brown study; E's newsprint turns to neutral black ink. */
+.dark[data-palette="shimbun"] {
+  --background: #191816;
+  --foreground: #f1ede4;
+  --paper: #24221e;
+  --ink: #c3ccd4;
+  --rule: #f1ede4;
+  --seal: #e2796b;
+  --seal-text: #e2796b;
+  --navy: #2e2c27;
+  --card: #24221e;
+  --popover: #2c2a25;
+  --primary: #f1ede4;
+  --primary-foreground: #191816;
+  --secondary: #35322b;
+  --secondary-foreground: #f1ede4;
+  --muted: #35322b;
+  --muted-foreground: #bdb7a9;
+  --accent: #35322b;
+  --accent-foreground: #f1ede4;
+  --border: #45413a;
+  --input: #8f897b;
+  --chart-1: #45413a;
+  --chart-revenue: #a39c8a;
+  --chart-net-income: #f1ede4;
+  --segment-1: #f1ede4;
+  --segment-2: #a39c8a;
+  --segment-3: #e2796b;
+  --segment-4: #6f6a5f;
+  --segment-5: #8fa0ad;
+  --segment-6: #c9c1ae;
+  --bar: #24221e;
+  --bar-foreground: #f1ede4;
+  --bar-muted: #bdb7a9;
+  --thead: #24221e;
+  --thead-foreground: #f1ede4;
+  --thead-muted: #bdb7a9;
+  --gate: #efe3c0;
+  --gate-foreground: #191919;
+  --gate-muted: #4d483c;
+  --signup: #efe3c0;
+  --signup-foreground: #191919;
 }
 
 /*
@@ -370,10 +630,21 @@
  * the industry name is always printed beside the colour, never colour alone.
  * Nothing here signals gain or loss, quality or rank.
  */
-:root:not([data-palette="konshu"]) [data-industry] {
+:root:is([data-palette="kinari"], [data-palette="sangyo"]) [data-industry] {
   --seal: var(--industry-accent);
+  --seal-text: var(--industry-accent);
 }
-:root:not([data-palette="konshu"]) .industry-hero {
+/* Palette F carries the industry further than A does: links and charts too, and the site header above the page. */
+:root[data-palette="sangyo"] [data-industry] {
+  --ink: var(--industry-accent);
+  --chart-revenue: color-mix(in srgb, var(--industry-accent) 60%, white);
+  --chart-net-income: var(--industry-accent);
+}
+.dark[data-palette="sangyo"] [data-industry] {
+  --chart-revenue: var(--industry-accent);
+  --chart-net-income: color-mix(in srgb, var(--industry-accent) 40%, white);
+}
+:root[data-palette="sangyo"] .industry-hero {
   --industry-tint: color-mix(in srgb, var(--industry-accent) 10%, var(--background));
   background-color: var(--industry-tint);
   /* The company page's header sits inside the page's padding: without the spread its tint ended at that padding and
@@ -421,6 +692,65 @@
 .dark:not([data-palette="konshu"]) [data-industry="machinery"] { --industry-accent: #6a8caf; }
 .dark:not([data-palette="konshu"]) [data-industry="human-resources"] { --industry-accent: #82c059; }
 .dark:not([data-palette="konshu"]) [data-industry="funeral-memorial"] { --industry-accent: #9a80b7; }
+/* Palette F: the site header sits outside the page's data-industry, so it looks for the industry below it. */
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="automotive"]) { --bar: color-mix(in srgb, #2e5a7b 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="semiconductors"]) { --bar: color-mix(in srgb, #653fa6 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="electronics"]) { --bar: color-mix(in srgb, #345ab2 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="it"]) { --bar: color-mix(in srgb, #1c7682 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="finance"]) { --bar: color-mix(in srgb, #5643a3 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="trading"]) { --bar: color-mix(in srgb, #a55927 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="food"]) { --bar: color-mix(in srgb, #b44a1d 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="retail"]) { --bar: color-mix(in srgb, #b2344d 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="real-estate"]) { --bar: color-mix(in srgb, #8a6328 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="construction"]) { --bar: color-mix(in srgb, #8f6432 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="chemicals"]) { --bar: color-mix(in srgb, #247b52 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="pharmaceuticals"]) { --bar: color-mix(in srgb, #14684c 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="transportation"]) { --bar: color-mix(in srgb, #27749b 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="energy"]) { --bar: color-mix(in srgb, #886411 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="telecommunications"]) { --bar: color-mix(in srgb, #3747ae 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="media"]) { --bar: color-mix(in srgb, #8643a3 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="entertainment"]) { --bar: color-mix(in srgb, #b23484 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="machinery"]) { --bar: color-mix(in srgb, #4d6e8f 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="human-resources"]) { --bar: color-mix(in srgb, #4a762d 13%, white); }
+:root[data-palette="sangyo"]:not(.dark):has([data-industry="funeral-memorial"]) { --bar: color-mix(in srgb, #715393 13%, white); }
+
+@layer base {
+  /* A coloured header recolours what stands on it; the panels that open from it stay on the page's own colours. */
+  [data-site-header] {
+    --background: var(--bar);
+    --foreground: var(--bar-foreground);
+    --muted-foreground: var(--bar-muted);
+    color: var(--foreground);
+  }
+  /* C's bar is the accent itself: its mark takes the text colour, or it would vanish. */
+  :root[data-palette="daidai"]:not(.dark) [data-site-header] {
+    --seal: var(--bar-foreground);
+  }
+  /* The magnifier lies on the search box, not on the bar. */
+  [data-site-header] :is(.bg-popover, .bg-card, input, [role="search"]) {
+    --background: var(--popover);
+    --foreground: var(--popover-foreground);
+    --muted-foreground: var(--popover-muted);
+    color: var(--foreground);
+  }
+  .gate-surface {
+    --background: var(--gate);
+    --foreground: var(--gate-foreground);
+    --muted-foreground: var(--gate-muted);
+    --border: color-mix(in srgb, var(--gate-foreground) 45%, transparent);
+    background-color: var(--gate);
+    color: var(--gate-foreground);
+  }
+}
+/* Screens only: a printer drops the fill and would leave B's white head text on white paper. */
+@media screen {
+  thead {
+    --foreground: var(--thead-foreground);
+    --muted-foreground: var(--thead-muted);
+    background-color: var(--thead);
+    color: var(--thead-foreground);
+  }
+}
 
 @layer base {
   * {

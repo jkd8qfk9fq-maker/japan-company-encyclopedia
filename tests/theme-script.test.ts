@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PALETTES } from "@/lib/storage/storage";
 import { THEME_SCRIPT } from "@/lib/storage/theme-script";
 
 /**
@@ -56,6 +57,13 @@ describe("the pre-paint theme script", () => {
     expect(runScript(JSON.stringify({ theme: "dark", language: "ja" }), false).palette).toBe("kinari");
   });
 
+  it("accepts every palette, and shows 夜の書斎 dark whatever the theme says (JCE-349)", () => {
+    for (const palette of PALETTES) {
+      const shown = runScript(JSON.stringify({ theme: "light", palette, language: "ja" }), false);
+      expect(shown).toEqual({ dark: palette === "yoru", colorScheme: palette === "yoru" ? "dark" : "light", palette });
+    }
+  });
+
   it("is re-applied after hydration by a component the root layout mounts on every page", () => {
     const layout = readFileSync("src/app/layout.tsx", "utf8");
     expect(layout).toContain("<ThemeSync />");
@@ -63,7 +71,7 @@ describe("the pre-paint theme script", () => {
     expect(setting).toContain("export function ThemeSync()");
     // The re-apply reads the same store the script reads, through the same apply function as the setting.
     expect(setting).toContain("useLocalStore(settingsStore)");
-    expect(setting).toContain("applyTheme(settings.theme)");
+    expect(setting).toContain("applyTheme(settings.theme, settings.palette)");
     expect(setting).toContain("applyPalette(settings.palette)");
   });
 });
