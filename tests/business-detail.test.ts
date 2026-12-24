@@ -6,6 +6,7 @@ import {
   businessPageTitle,
   extractBusinessBody,
   isBusinessDetailUrl,
+  isDatedPage,
   normalizeBusinessDetail,
   planOfficialSiteUpdate,
   addMissingBusinessDetail,
@@ -30,6 +31,12 @@ const para = (n: number, chars = 200) =>
   `事業${n}の説明です。` + "あ".repeat(Math.max(0, chars - 10));
 
 describe("extractBusinessBody", () => {
+  it("leaves out news lines, cookie notices and contact addresses, and decodes ¥ and → (JCE-361)", () => {
+    const line = (s: string) => `<p>${s}</p>`;
+    const html = `<main>${line("2026.12.22 使用部品変更のお知らせ 対象：丸形LED表示灯と丸形防水LED表示灯の全機種について、部品を変更します。")}${line("当ウェブサイトでは、サイトの利便性向上のためにクッキーを利用しています。引き続き閲覧する場合は利用に同意したものとします。")}${line("ご注文の受付はメールでも承ります。担当者の折り返しをお待ちください。 order@example.co.jp までご連絡ください。")}${line("建設中のマンションを、上層階&rarr;中層階&rarr;下層階の順に見学できます。基本料金は&yen;748で、2026年7月から始めたサービスです。")}</main>`;
+    expect(extractBusinessBody(html).paragraphs).toEqual(["建設中のマンションを、上層階→中層階→下層階の順に見学できます。基本料金は¥748で、2026年7月から始めたサービスです。"]);
+  });
+
   it("reads headings and paragraphs from main, dropping nav, footer and boilerplate", () => {
     const html =
       "<header><h1>ヘッダー見出し</h1></header><nav><p>" +
@@ -102,6 +109,21 @@ describe("normalizeBusinessDetail", () => {
     expect(all.filter((p: string) => p === shared)).toHaveLength(1);
     expect(all.some((p: string) => p.endsWith("…"))).toBe(true);
     expect(all.join("").length).toBeLessThanOrEqual(6000 + 421);
+  });
+
+  it("leaves out news and notices, keeps businesses whose path only looks like it (JCE-361)", () => {
+    const at = (path: string, title = "製品情報") => isDatedPage({ url: `https://example.co.jp${path}`, title });
+    expect(at("/404.html")).toBe(true);
+    expect(at("/product/x", "ご指定のページが見つかりません")).toBe(true);
+    for (const path of ["/news-cat/product-info/", "/news/2016/05/businessshow/", "/newstopic/", "/service/topics/2025/", "/press_release/", "/blog/1/"]) expect(at(path)).toBe(true);
+    for (const path of ["/product/paper/newspaper/", "/products/press_systems/", "/business/information/", "/products/column/"]) expect(at(path)).toBe(false);
+    expect(at("/information/business_2022/", "年末年始休業のご案内")).toBe(true);
+  });
+
+  it("decodes entities left in text already read", () => {
+    const [page] = normalizeBusinessDetail([{ url: "https://example.co.jp/business/", title: "A&middot;B", headings: [], paragraphs: [`&ldquo;使う&rdquo;${para(1)}`] }]);
+    expect(page!.title).toBe("A·B");
+    expect(page!.paragraphs[0]).toContain("“使う”");
   });
 
   it("drops pages with too little body and repeated titles", () => {
