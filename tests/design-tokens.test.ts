@@ -39,8 +39,10 @@ describe("design tokens", () => {
   it("states the shadow scale and spacing base as tokens, with a deeper dark shadow", () => {
     for (const step of ["sm", "md", "lg", "xl", "2xl"]) {
       expect(css, `--shadow-${step}`).toMatch(new RegExp(`--shadow-${step}:\\s*var\\(--shadow-${step}-value\\);`));
-      // Defined twice: once in :root, once deepened in .dark.
-      expect(css.match(new RegExp(`--shadow-${step}-value:`, "g"))).toHaveLength(2);
+      // Defined three times since the palettes (JCE-339): palette A light
+      // in :root, deepened in .dark, and palette B's own .dark. Palette B
+      // light inherits the :root shadow.
+      expect(css.match(new RegExp(`--shadow-${step}-value:`, "g"))).toHaveLength(3);
     }
     expect(css).toMatch(/--spacing:\s*0\.25rem;/);
     expect(css).toMatch(/--spacing-gutter:\s*var\(--page-gutter\);/);
@@ -77,7 +79,8 @@ describe("operability floor (JCE-243, after the Digital Agency Design System)", 
 
   it("keeps input borders solid in both themes, never alpha-thinned", () => {
     const inputs = css.match(/--input:\s*[^;]+;/g) ?? [];
-    expect(inputs).toHaveLength(2);
+    // Four since the palettes (JCE-339): A and B, each light and dark.
+    expect(inputs).toHaveLength(4);
     for (const input of inputs) expect(input).not.toContain("/");
   });
 

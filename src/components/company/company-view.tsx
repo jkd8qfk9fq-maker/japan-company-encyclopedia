@@ -40,7 +40,7 @@ import { ShareholdersSection } from "./shareholders-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
-import { BusinessDetailBand, businessDetailAnnotations } from "./business-detail";
+import { BusinessDetailCards, BusinessDetailNotice, businessDetailAnnotations } from "./business-detail";
 import { PerspectivesSection, perspectivesAnnotations } from "./perspectives-section";
 import { RelatedCompanies, relatedCompaniesAnnotations, RELATIONSHIP_LABEL, type ResolvedRelation } from "./related-companies";
 import type { AnnotationGroup } from "@/components/annotations/page-annotations";
@@ -56,7 +56,6 @@ import { publicNotes } from "@/lib/release";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
-import { displayCompanyName } from "@/lib/company-name";
 
 /**
  * The body of a company page — hero to footer — and nothing around it. One component, two callers: the public page
@@ -124,7 +123,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const businessDetail = await businessDetailRepository.get(company.id);
   // 株主とグループ会社 (JCE-326): the filing's printed tables; null when the layer has none for the company.
   const shareholders = await shareholderRepository.get(company.id);
-  const hasOfficialSite = businessDetail !== null || brandCatalog.length > 0 || announcements !== null;
+  const hasOfficialSite = brandCatalog.length > 0 || announcements !== null;
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
   const tieKindCounts = new Map<RelationshipKind, number>();
@@ -136,7 +135,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながりの詳細", en: "Connections in detail" }} /> }] : []),
     ...(shareholders ? [{ id: "shareholders", label: <T m={{ ja: "株主・グループ会社", en: "Shareholders" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
-    ...(company.businesses.length > 0 ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
+    ...(company.businesses.length > 0 || businessDetail ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
     ...(company.perspectives ? [{ id: "perspectives", label: <T m={{ ja: "戦略と強み", en: "Strategy and strengths" }} /> }] : []),
     { id: "financials", label: <T m={{ ja: "財務の詳細", en: "Financials in detail" }} /> },
@@ -277,6 +276,64 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       : []),
   ];
 
+  // 財務の詳細 sits inside the 業績 tab between 財務推移 and 競合比較
+  // (JCE-338 panel order), so it is handed to CompanyDetail as its own
+  // slot instead of travelling with extraSections after 競合比較.
+  const financialsSection = (
+    <CompanySection
+      id="financials"
+      eyebrow="Financials"
+      title={<T m={{ ja: "売上と利益の推移", en: "Revenue and profit trends" }} />}
+      lead={<T m={{ ja: "最新期の数字と前期比、5期のグラフ（数字を選んで切り替え）、売上の内訳の順に並べています。四半期の動きと比較は、開いて見る形に畳んでいます。規模の違う数字は同じ目盛りに載せず、別々のグラフにしています。", en: "Arranged in this order: latest fiscal year figures with year on year change, a 5-year chart (select a figure to switch), and the revenue breakdown. Quarterly movements and comparisons are collapsed so you can open them. Figures of different scales are not placed on the same axis but shown in separate charts." }} />}
+    >
+      {/* JCE-094: the old fifth section held everything at once — the latest figures, the quarters, the
+          yardsticks, the industry comparison, the deep dive, the table and the CSV. It is taken apart into
+          the layers: the latest year and the five-year charts stay open (L2); the quarters fold into the
+          trend; the yardsticks (比較の目安) fold into the industry comparison they belong with; the table
+          and CSV were already folded inside FinancialSection (L3). The prediction panel moved out to its
+          own 学ぶ section. */}
+        <RegistrationGate title={<T m={{ ja: "財務の詳細", en: "Financials in detail" }} />}>
+      {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
+      <FinancialSection company={company} annotations="collected" />
+      {/* JCE-283: years older than the five-year table, as their own block.
+          Renders nothing until older years are registered for the company. */}
+      <LongHistorySection company={company} />
+      {quarterly && (
+        <details className="group mb-14">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span data-l="ja"><span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
+            四半期の動きを見る
+          </span><span data-l="en">View <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span> quarters of movement</span></summary>
+          <div className="mt-4">
+            <QuarterlySection view={quarterly} sources={company.sources} annotations="collected" />
+          </div>
+        </details>
+      )}
+      {comparison ? (
+        <div className="mb-14">
+          <PremiumGate
+            title={<T m={{ ja: "業界比較", en: "Industry comparison" }} />}
+            teaser={`${comparison.industryName}業界の掲載企業${comparison.members}社の中での位置（売上高・純利益率・5期の伸び・海外売上高比率・平均年間給与の順位と中央値との差）に加え、5期の利益率・自己資本比率・従業員1人あたりの売上と利益・資産と人員の推移を、業界の中央値と重ねて読めます。`}
+          >
+            <IndustryComparisonBlock comparison={comparison} annotations="collected" />
+            {deepDive && <FinancialDeepDiveBlock deepDive={deepDive} annotations="collected" />}
+            {metrics && (
+              <div className="mt-14">
+                <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
+              </div>
+            )}
+          </PremiumGate>
+        </div>
+      ) : (
+        metrics && <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
+      )}
+      {/* JCE-126: the premium report's card that sat here (JCE-073) is removed — its entrance is now the
+          band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
+
+        </RegistrationGate>
+    </CompanySection>
+  );
+
   const extraSections = (
     <div id="company-sections">
 
@@ -388,7 +445,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         </CompanySection>
       )}
 
-      {company.businesses.length > 0 && (
+      {(company.businesses.length > 0 || businessDetail) && (
         <CompanySection
           id="business"
           eyebrow="Business Structure"
@@ -403,10 +460,30 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           tone="paper"
         >
           <RegistrationGate title={<T m={{ ja: "事業の詳細", en: "Business in detail" }} />}>
-          <BusinessStructure company={company} annotations="collected" businessDetail={businessDetail} />
-          <div className="mt-14">
-            <BusinessList businesses={company.businesses} sources={company.sources} annotations="collected" />
-          </div>
+          {company.businesses.length > 0 && (
+            <>
+              <BusinessStructure company={company} annotations="collected" businessDetail={businessDetail} />
+              <div className="mt-14">
+                <BusinessList businesses={company.businesses} sources={company.sources} annotations="collected" />
+              </div>
+            </>
+          )}
+          {businessDetail && (
+            <div id="business-detail-official" data-nosnippet className="mt-14">
+              <h3 className="font-serif text-lg font-semibold">
+                <T m={{ ja: "公式サイトが語る事業", en: "The businesses as the official site tells them" }} />
+              </h3>
+              <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">
+                <T m={{ ja: "上の区分は開示に基づく事業の分け方です。以下は公式サイトの事業ページの引用で、セグメントの区分とは一致しない場合があります。", en: "The divisions above follow the company's disclosures. Below is quoted from the business pages of its official website, and may not line up with the segment divisions." }} />
+              </p>
+              <div className="mt-4">
+                <BusinessDetailNotice companyName={company.name} />
+              </div>
+              <div className="mt-5">
+                <BusinessDetailCards detail={businessDetail} />
+              </div>
+            </div>
+          )}
           </RegistrationGate>
         </CompanySection>
       )}
@@ -452,59 +529,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           <PerspectivesSection company={company} annotations="collected" />
         </CompanySection>
       )}
-
-      <CompanySection
-        id="financials"
-        eyebrow="Financials"
-        title={<T m={{ ja: "売上と利益の推移", en: "Revenue and profit trends" }} />}
-        lead={<T m={{ ja: "最新期の数字と前期比、5期のグラフ（数字を選んで切り替え）、売上の内訳の順に並べています。四半期の動きと比較は、開いて見る形に畳んでいます。規模の違う数字は同じ目盛りに載せず、別々のグラフにしています。", en: "Arranged in this order: latest fiscal year figures with year on year change, a 5-year chart (select a figure to switch), and the revenue breakdown. Quarterly movements and comparisons are collapsed so you can open them. Figures of different scales are not placed on the same axis but shown in separate charts." }} />}
-      >
-        {/* JCE-094: the old fifth section held everything at once — the latest figures, the quarters, the
-            yardsticks, the industry comparison, the deep dive, the table and the CSV. It is taken apart into
-            the layers: the latest year and the five-year charts stay open (L2); the quarters fold into the
-            trend; the yardsticks (比較の目安) fold into the industry comparison they belong with; the table
-            and CSV were already folded inside FinancialSection (L3). The prediction panel moved out to its
-            own 学ぶ section. */}
-          <RegistrationGate title={<T m={{ ja: "財務の詳細", en: "Financials in detail" }} />}>
-        {summary && <FinancialSummaryRow summary={summary} annotations="collected" />}
-        <FinancialSection company={company} annotations="collected" />
-        {/* JCE-283: years older than the five-year table, as their own block.
-            Renders nothing until older years are registered for the company. */}
-        <LongHistorySection company={company} />
-        {quarterly && (
-          <details className="group mb-14">
-            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
-              <span data-l="ja"><span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
-              四半期の動きを見る
-            </span><span data-l="en">View <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span> quarters of movement</span></summary>
-            <div className="mt-4">
-              <QuarterlySection view={quarterly} sources={company.sources} annotations="collected" />
-            </div>
-          </details>
-        )}
-        {comparison ? (
-          <div className="mb-14">
-            <PremiumGate
-              title={<T m={{ ja: "業界比較", en: "Industry comparison" }} />}
-              teaser={`${comparison.industryName}業界の掲載企業${comparison.members}社の中での位置（売上高・純利益率・5期の伸び・海外売上高比率・平均年間給与の順位と中央値との差）に加え、5期の利益率・自己資本比率・従業員1人あたりの売上と利益・資産と人員の推移を、業界の中央値と重ねて読めます。`}
-            >
-              <IndustryComparisonBlock comparison={comparison} annotations="collected" />
-              {deepDive && <FinancialDeepDiveBlock deepDive={deepDive} annotations="collected" />}
-              {metrics && (
-                <div className="mt-14">
-                  <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
-                </div>
-              )}
-            </PremiumGate>
-          </div>
-        ) : (
-          metrics && <CompanyMetrics metrics={metrics} sources={company.sources} annotations="collected" />
-        )}
-        {/* JCE-126: the premium report's card that sat here (JCE-073) is removed — its entrance is now the
-            band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
-
-          </RegistrationGate>
-      </CompanySection>
 
       {company.history.length > 0 && (
         <CompanySection
@@ -572,27 +596,10 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                 id="official-site-heading"
                 className="mt-1.5 font-serif text-[1.25rem] font-semibold leading-snug md:text-[1.625rem]"
               >
-                {businessDetail ? (
-                  <>
-                    <span data-l="ja">{displayCompanyName(company.name)}の事業</span>
-                    <span data-l="en">{company.name}&apos;s businesses</span>
-                  </>
-                ) : (
-                  <T m={{ ja: "事業・ブランドと企業の発表", en: "Businesses, brands and announcements" }} />
-                )}
+                <T m={{ ja: "事業・ブランドと企業の発表", en: "Businesses, brands and announcements" }} />
               </h2>
 
               <RegistrationGate title={<T m={{ ja: "事業詳細（公式サイト）", en: "Business detail (official site)" }} />}>
-              {businessDetail && (
-                <div id="business-detail-summary" className="mt-5">
-                  <BusinessDetailBand
-                    companyId={company.id}
-                    companyName={company.name}
-                    detail={businessDetail}
-                  />
-                </div>
-              )}
-
               {brandCatalog.length > 0 && (
                 <div id="brand-catalog" className="mt-10">
                   <h3 className="font-serif text-lg font-semibold">
@@ -629,8 +636,11 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     </div>
   );
 
+  // F 産業色 (JCE-340): the primary industry colours the accent and hero tint
+  // on palette A; screens mixing industries carry no data-industry.
+  const primaryIndustryId = (company.industries.find((ref) => ref.primary) ?? company.industries[0])?.industryId;
   return (
-    <>
+    <div data-industry={primaryIndustryId}>
       {/* JCE-188: the first course's wayfinding band — renders only in the browser of a reader who is
           on the course (from the diagnosis site, or carrying its marker); the server draws nothing. */}
       <FirstCourseBand companyId={company.id} />
@@ -668,6 +678,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           </div>
         }
         extraSections={extraSections}
+        financialsSection={financialsSection}
         extraSectionDefs={extraSectionDefs}
         extraAnnotations={extraAnnotations}
       />
@@ -687,6 +698,6 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           </p>
         </div>
       </footer>
-    </>
+    </div>
   );
 }

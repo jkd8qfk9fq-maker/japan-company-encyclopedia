@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { T } from "@/components/i18n/t";
 import { analysisEntitled, usePlan } from "@/lib/plan";
 
 /**
@@ -28,12 +29,12 @@ export function ReportCta({ companyId }: { companyId: string }) {
       href={href}
       className="mt-3 flex min-h-11 items-center gap-2.5 border border-border border-l-[3px] border-l-navy bg-card px-3.5 py-2 text-foreground transition-colors hover:border-foreground/40 md:gap-3 md:px-4"
     >
-      <span className="shrink-0 font-serif text-sm font-semibold md:text-base">企業レポート</span>
+      <span className="shrink-0 font-serif text-sm font-semibold md:text-base"><T m={{ ja: "企業レポート", en: "Company report" }} /></span>
       <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
-        プレミアム
+        <T m={{ ja: "プレミアム", en: "Premium" }} />
       </span>
       <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block md:text-[0.8125rem]">
-        「この会社の今」と5期の数字を、印刷できる1枚に
+        <T m={{ ja: "「この会社の今」と5期の数字を、印刷できる1枚に", en: "The company today and five years of figures, on one printable sheet" }} />
       </span>
       <span aria-hidden className="arrow-icon ml-auto shrink-0 text-base text-muted-foreground">
         →
