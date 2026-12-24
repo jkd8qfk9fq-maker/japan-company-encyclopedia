@@ -25,13 +25,14 @@
  * What changes, and what never does:
  *  - The new year's row is read from the new filing's XBRL (draft-entry.mjs) and the filing is added to
  *    `sources` under its own id. Rows for years already in the entry are KEPT as they are, with their notes,
- *    bases and source ids; the oldest year falls out so the entry keeps the filing's five-year window.
- *    The slide retires only years the filing itself re-prints: when its table shares no year with the
- *    entry — the first year of consolidation, whose indicators begin with the new basis and print
- *    nothing the entry holds — every registered year is kept and the new year appended, because the
- *    filing gives no ground to retire verified history. A merge that would leave the consolidation-
- *    scope note (revenueBasis) on only some years holds instead, naming each range with its note, so
- *    a person writes the note for the year the scope changes (JCE-166).
+ *    bases and source ids, and so are the years older than the new filing's five-year table: since
+ *    JCE-283/322 an entry carries up to fourteen verified years and every 5期 display cuts its own
+ *    window (src/lib/financial-history.ts). Until JCE-343 those years were retired here, which erased
+ *    the long history and left the statements of the retired years pointing at nothing. A merge that
+ *    would leave the consolidation-scope note (revenueBasis) on only some years holds instead, naming
+ *    each range with its note, so a person writes the note for the year the scope changes (JCE-166).
+ *  - `financialStatements`, where the entry has them, gain the new year read from the same filing through
+ *    readFilingYears' gates (JCE-343); a year that does not pass is left out, never approximated.
  *  - Prose, status and every other field are untouched. A published page stays published: its explanation
  *    describes the filing it was written from, and `queue.mjs check` keeps reporting that a newer 有報
  *    exists for a person to re-research it.
@@ -51,7 +52,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { financialsDifferences } from "../research/amendments.mjs";
-import { cacheDir, ensureIndexCache, indexDir, jstToday, scrubSecrets } from "../research/edinet.mjs";
+import { cacheDir, ensureIndexCache, indexDir, jstToday, readCsvRows, scrubSecrets } from "../research/edinet.mjs";
+import { cachedZipPath, readFilingYears } from "../research/statement-details.mjs";
 import { loadState, saveState } from "./company-state.mjs";
 import { priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock } from "./segment-revenue.mjs";
 import { assertMachineWrite } from "./ownership.mjs";
@@ -146,17 +148,11 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   if (droppedInside.length > 0) reasons.push(`新しい有報に無い年度が登録値の途中にある: ${droppedInside.map((/** @type {any} */ r) => r.fiscalYear).join("、")}`);
 
   const added = draft.financials.filter((/** @type {any} */ r) => !registered.has(r.periodEnd));
-  // The window slide retires only years the new filing itself re-prints: a registered year leaves the
-  // table because the filing's five-year table has moved past it. When the filing's table shares NO
-  // year with the entry — the first year of consolidation is the standing case, where the indicators
-  // begin with the new basis and print nothing the entry holds — the filing says nothing about the
-  // registered years, so retiring them would erase verified history on no evidence. Keep every
-  // registered year and append the new one; the slide resumes once the filing's own window grows
-  // back over the kept years.
-  const sharesYear = entry.financials.some((/** @type {any} */ r) => drafted.has(r.periodEnd));
-  const retired = sharesYear ? dropped : [];
+  // Years older than the new filing's table are kept: they were verified against their own filings, and a
+  // five-year table that has moved past them says nothing against them (JCE-343). A registered year INSIDE
+  // the table's range that the filing no longer prints is a different matter, and holds above.
   const financials = [
-    ...(sharesYear ? [] : entry.financials),
+    ...dropped.filter((/** @type {any} */ r) => r.periodEnd < oldest),
     ...draft.financials.map((/** @type {any} */ r) => registered.get(r.periodEnd) ?? r),
   ].sort((/** @type {any} */ a, /** @type {any} */ b) => a.periodEnd.localeCompare(b.periodEnd));
 
@@ -213,7 +209,25 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   // only while that year is still in the table. Carrying it over unconditionally left it pointing at a
   // year the refresh had retired, and the integrity rules failed the whole run (JCE-166).
   const researchAndDevelopment = stillInTable(entry.researchAndDevelopment);
-  return { kind: "update", financials, source, added, dropped: retired, workforce, shareFacts, segmentRevenue, regionalRevenue, researchAndDevelopment };
+  return { kind: "update", financials, source, added, dropped: [], workforce, shareFacts, segmentRevenue, regionalRevenue, researchAndDevelopment };
+}
+
+/**
+ * The statement blocks with the new years read from the new filing (JCE-343), or null when the entry has no
+ * statements or none of the new years passes the gates. The operating margin and the comparison read the
+ * statements only when they reach the newest year, so a refresh that adds a year without them would blank both.
+ * @param {{ entry: any, financials: any[], added: any[], docID: string, sourceId: string, rows: Record<string, string>[] }} input
+ * @returns {{ statements: any[] | null, reasons: string[] }}
+ */
+export function withNewStatements({ entry, financials, added, docID, sourceId, rows }) {
+  const have = entry.financialStatements ?? [];
+  if (have.length === 0) return { statements: null, reasons: [] };
+  const byEnd = new Map(financials.map((r) => [r.periodEnd, r]));
+  const newest = added.map((r) => r.periodEnd).sort().at(-1);
+  const { built, reasons } = readFilingYears(rows, { docID, periodEnd: newest }, byEnd, new Set(added.map((r) => r.periodEnd)));
+  if (built.size === 0) return { statements: null, reasons };
+  const blocks = [...built.values()].map((b) => ({ ...b, sourceIds: [sourceId] }));
+  return { statements: [...have, ...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)), reasons };
 }
 
 /** `before`/`after` for a Revision: the figures of the years that left and the years that arrived. */
@@ -434,8 +448,14 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
   if (plan.kind === "hold") return hold(plan.reasons);
   if (plan.kind === "current") return { ...base, newFiling, result: "current", detail: `新しい有報 ${latest.docID} に、登録に無い年度はありません` };
 
+  const zip = cachedZipPath(draft._docID);
+  const details = zip
+    ? withNewStatements({ entry, financials: plan.financials, added: plan.added, docID: draft._docID, sourceId: draft.financials[0].sourceIds[0], rows: readCsvRows(zip) })
+    : { statements: null, reasons: [] };
+
   const next = {
     ...entry,
+    ...(details.statements ? { financialStatements: details.statements } : {}),
     workforce: undefined,
     shareFacts: undefined,
     segmentRevenue: undefined,
@@ -458,9 +478,15 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
   const stagedRelative = `pipeline/staging/${id}.json`;
   const stagedPath = join(root, stagedRelative);
   mkdirSync(join(root, "pipeline/staging"), { recursive: true });
-  writeFileSync(stagedPath, `${JSON.stringify(next, null, 2)}\n`);
+  // verify-financials compares every row with the NEW filing, which prints only its own table's years. The older
+  // years are byte-identical to the registered ones (asserted by the plan's tests), so it is shown the years it can
+  // speak about; the integrity rules then read the whole entry.
+  const printedYears = new Set(draft.financials.map((/** @type {any} */ r) => r.periodEnd));
+  const comparable = { ...next, financials: next.financials.filter((/** @type {any} */ r) => printedYears.has(r.periodEnd)) };
   try {
+    writeFileSync(stagedPath, `${JSON.stringify(comparable, null, 2)}\n`);
     run(["scripts/research/verify-financials.mjs", id, "--entry", stagedRelative]);
+    writeFileSync(stagedPath, `${JSON.stringify(next, null, 2)}\n`);
     run([VITEST, "run", "tests/validate-file.test.ts"], { CONTENT_FILE: stagedRelative });
   } catch (error) {
     return { ...base, newFiling, result: "failed", detail: `検査に通らない: ${message(error)}` };
@@ -469,9 +495,8 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
   }
 
   const years = plan.added.map((/** @type {any} */ r) => r.fiscalYear).join("・");
-  const droppedYears = plan.dropped.map((/** @type {any} */ r) => r.fiscalYear).join("・");
   const planned = { newFiling, added: plan.added, dropped: plan.dropped, source: plan.source ?? undefined };
-  if (!apply) return { ...base, ...planned, result: "would-update", detail: `${years} を追加（${droppedYears ? `${droppedYears} は五年の窓から外れる、` : ""}出典 ${plan.source?.id ?? "既存"}）` };
+  if (!apply) return { ...base, ...planned, result: "would-update", detail: `${years} を追加（出典 ${plan.source?.id ?? "既存"}${details.statements ? "、財務諸表つき" : ""}）` };
 
   const revisionBase = `${today}-company-${id}-financials-refreshed`;
   let revisionId = revisionBase;
@@ -483,7 +508,7 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
     targetId: id,
     changedAt: today,
     reason: "新しい有価証券報告書が提出されたため、財務データに新しい年度を追加した（登録済みの年度は変更していない。解説は変更していない）",
-    summary: `${strip(draft._有報)}（docID ${draft._docID}、提出 ${draft._提出日}）から ${years} を追加${droppedYears ? `。${droppedYears} は五年の表示から外れた` : ""}`,
+    summary: `${strip(draft._有報)}（docID ${draft._docID}、提出 ${draft._提出日}）から ${years} を追加${details.statements ? "（財務諸表の明細を含む）" : ""}`,
     ...revisionChange(plan.dropped, plan.added),
   };
   const stateBefore = identity ? loadState(id) : null;
