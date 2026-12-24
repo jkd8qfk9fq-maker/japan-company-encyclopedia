@@ -1005,6 +1005,12 @@ pre-sized WebP in the static export, with no optimizer server to run on. */}
 {data.listingsLabel && <><span aria-hidden>/</span>{B(data.listingsLabel, data.listingsLabelEn)}</>}
 {data.industryName && <><span aria-hidden>/</span>{B(data.industryName, data.industryNameEn?? data.industryName)}</>}
 </p>
+{/* JCE-381: only what JPX's list prints — the Tokyo exchange and the date. A company also listed elsewhere may still be. */}
+{data.delisting && (
+<p className={styles.formerName}>{data.delisting.past
+? B(`東京証券取引所では${formatDateJa(data.delisting.on)}に上場廃止（日本取引所グループの一覧による）`, `Delisted from the Tokyo Stock Exchange on ${formatDateEn(data.delisting.on)} (per Japan Exchange Group's list)`)
+: B(`東京証券取引所では${formatDateJa(data.delisting.on)}に上場廃止の予定（日本取引所グループの一覧、${formatDateJa(data.delisting.asOf)}時点）`, `To be delisted from the Tokyo Stock Exchange on ${formatDateEn(data.delisting.on)} (per Japan Exchange Group's list as of ${formatDateEn(data.delisting.asOf)})`)}</p>
+)}
 {data.figuresOnly && (
 <p className={styles.description}>{B("この会社の解説はまだ作成していません。下の財務データは有価証券報告書のXBRLから機械的に取り出し、有報の印字と突き合わせたものです。", "We haven't written a profile for this company yet. The financial data below was extracted mechanically from the XBRL of the annual securities report and checked against the printed report.")}</p>
 )}
