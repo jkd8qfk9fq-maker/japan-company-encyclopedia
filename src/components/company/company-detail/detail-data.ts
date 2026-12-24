@@ -4,6 +4,7 @@ import { hasCompanyLogo} from "@/lib/company-logos";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
 import { displayCompanyName, formerName} from "@/lib/company-name";
+import { profitBridge, salesBridge, segmentChange, type BridgeBar} from "@/lib/segment-change";
 import { INDUSTRY_LABELS} from "@/lib/industry-labels";
 import { median} from "@/lib/industry-figures";
 import { RELATIONSHIP_LABEL} from "@/components/company/related-companies";
@@ -92,12 +93,19 @@ profitLabel: string | null;
 profitLabelEn: string | null;
 items: {
 name: string;
+nameEn?: string | null;
 amount: number;
 sharePercent: number;
 previousAmount: number | null;
 profit: number | null;
 profitMarginPercent: number | null;
+capex: number | null;
 }[];
+/** The segment note's own name for the investment figure; null when the note prints none. */
+capexLabel: string | null;
+/** JCE-360: how the segment total moved, and how the businesses' profit meets the group's. */
+salesBridge: BridgeBar[] | null;
+profitBridge: BridgeBar[] | null;
 total: number;
 sourceNote: Message;
 } | null;
@@ -317,7 +325,11 @@ const seg = company.segmentRevenue;
 const total = seg.items.reduce((acc, i) => acc + i.amount, 0);
 const nameOf = (businessId: string) =>
 company.businesses.find((b) => b.id === businessId)?.name?? businessId;
+const change = segmentChange(company);
 segments = {
+capexLabel: seg.capex?.label?? null,
+salesBridge: change? salesBridge(change): null,
+profitBridge: profitBridge(company),
 fiscalYear: seg.fiscalYear,
 previousFiscalYear: seg.previous?.fiscalYear?? null,
 label: seg.label,
@@ -334,6 +346,7 @@ sharePercent: total > 0? (item.amount / total) * 100: 0,
 previousAmount: seg.previous?.items.find((p) => p.businessId === item.businessId)?.amount?? null,
 profit: profitItem?.profit?? null,
 profitMarginPercent: profitItem? ratioPercent(profitItem.profit, profitItem.sales): null,
+capex: seg.capex?.items.find((p) => p.businessId === item.businessId)?.amount?? null,
 };
 }),
 sourceNote: sourceNote(company, seg.sourceIds),
@@ -544,6 +557,10 @@ en: "Source: founding from the entry's history, head office from the EDINET code
 
 // English reference translations (JCE-128) for entry prose shown here; absent
 // translation leaves the Japanese in both languages, as elsewhere on the page.
+for (const bar of [...(segments?.salesBridge?? []), ...(segments?.profitBridge?? [])]) {
+if (bar.kind === "step") bar.nameEn??= (await translationRepository.find("en", bar.name))?? undefined;
+}
+for (const item of segments?.items?? []) item.nameEn = await translationRepository.find("en", item.name);
 const descriptionEn = company.description
 ? await translationRepository.find("en", company.description)
 : null;
