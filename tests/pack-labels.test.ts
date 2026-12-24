@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fiveYearFigures } from "../scripts/research/evidence-pack.mjs";
+import { fiveYearFigures, tidyLabel } from "../scripts/research/evidence-pack.mjs";
 
 /**
  * The label a series carries is the row heading the filing prints. 西日本旅客鉄道 prints the unit
@@ -59,4 +59,23 @@ describe("printed row labels", () => {
     const f = (fiveYearFigures as (...args: unknown[]) => unknown)(rows, "2026-03-31", [], text) as { revenue: { label: string }[] };
     expect(f.revenue[0].label).toBe("売上高");
   });
+});
+
+// JCE-346: 88 registered entries carried the row above's empty cells in front of a label.
+describe("tidyLabel", () => {
+  it.each([
+    ["－－－－純資産額", "純資産額"],
+    ["―連結経常利益", "連結経常利益"],
+    ["(－)(－)(－)(－)純資産額", "純資産額"],
+    ["うち連結信託報酬百万円―――20連結経常利益", "連結経常利益"],
+    ["事業収益（千円）－－－－－経常損失（△）", "経常損失（△）"],
+    ["－－－－Ｂ種優先株式（株）66－－－－純資産額", "純資産額"],
+    ["(単位:百万円)売上収益", "売上収益"],
+    ["純資産額（百万円）45", "純資産額"],
+  ])("takes other rows' cells off %s", (raw, label) => expect(tidyLabel(raw)).toBe(label));
+
+  it.each(["売上高", "経常利益又は経常損失（△）", "当期利益(親会社の所有者に帰属)", "親会社株主に帰属する当期純利益又は親会社株主に帰属する当期純損失（△）", "インターネット・サービス収益"])("leaves %s alone", (label) =>
+    expect(tidyLabel(label)).toBe(label));
+
+  it("keeps the heading when the empty cells come after it", () => expect(tidyLabel("売上高(千円)――――")).toBe("売上高"));
 });
