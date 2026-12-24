@@ -1,0 +1,29 @@
+/**
+ * Three tables of the newest 有価証券報告書, as printed (JCE-342, JCE-369), written by scripts/pipeline/filing-tables.mjs
+ * into src/data/filing-tables-<n>.json. A table the script could not read whole is absent, never partly filled.
+ */
+export interface FilingTables {
+  /** The filing the tables were read from: one of the entry's own sources. */
+  docId: string;
+  periodEnd: string;
+  /** 最高・最低株価 by fiscal year (YYYY-MM), the cells as printed: a split adds a second figure to the cell. */
+  price?: { period: string; high: string; low: string }[];
+  /** 主要な顧客: empty when the filing states that no customer reaches 10% of revenue. Amounts in yen. */
+  customers?: { name: string; amount: number; segment?: string }[];
+  /** 特定投資株式 held by the filing company. Null where the filing prints 「－」. Amounts in yen. */
+  holdings?: FilingHolding[];
+}
+
+export interface FilingHolding {
+  name: string;
+  shares: number | null;
+  amount: number | null;
+  priorShares: number | null;
+  priorAmount: number | null;
+  /** 当社の株式の保有の有無: whether the issuer holds this company's shares; null when neither 有 nor 無 is printed. */
+  mutual: boolean | null;
+}
+
+export interface FilingTablesData {
+  companies: Record<string, FilingTables>;
+}

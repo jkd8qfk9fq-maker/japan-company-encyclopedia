@@ -14,6 +14,7 @@ import type { BrandCatalogItem } from "@/types/brand-catalog";
 import type { CompanyAnnouncements } from "@/types/announcement";
 import type { CompanyBusinessDetail } from "@/types/business-detail";
 import type { CompanyShareholders } from "@/types/shareholders";
+import type { CompanyFilingTables } from "@/lib/filing-tables-data";
 
 /**
  * The only way the UI reads content.
@@ -126,6 +127,11 @@ export interface AnnouncementRepository {
   get(companyId: string): Promise<CompanyAnnouncements | null>;
   /** YYYY-MM-DD the headlines were generated from the official sites. */
   generatedAt(): Promise<string>;
+}
+
+/** 株価の推移, 主要な顧客 and 特定投資株式 (JCE-342, JCE-369), with the companies whose filings name this one. */
+export interface FilingTablesRepository {
+  get(companyId: string): Promise<CompanyFilingTables>;
 }
 
 /** 株主・グループ会社 as the 有報 prints them (JCE-326); read at build time only, never imported by the Worker. */

@@ -1,0 +1,191 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { F } from "@/components/i18n/figure";
+import { L } from "@/components/i18n/label";
+import { T } from "@/components/i18n/t";
+import { entryNamed, type CompanyFilingTables } from "@/lib/filing-tables-data";
+import { formatDateJa, formatYen } from "@/lib/utils/format";
+import type { FilingHolding, FilingTables } from "@/types/filing-tables";
+import { CompanySection } from "./company-section";
+import { RegistrationGate } from "./registration-gate";
+
+/*
+ * What the newest 有報 prints in three of its tables (JCE-342, JCE-369): who buys, whose shares it holds, and the
+ * year's highest and lowest share price. The filing's own words and amounts; nothing is estimated, and a table that is
+ * not on file is not drawn, so its absence is never shown as zero. Server Components: the layer stays out of the client.
+ */
+
+const SHOWN = 10;
+
+function Source({ tables }: { tables: Pick<FilingTables, "docId" | "periodEnd"> }) {
+  return (
+    <p className="mt-3 text-xs leading-5 text-muted-foreground">
+      <a href={`https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${tables.docId}.pdf`} target="_blank" rel="noopener noreferrer" className="link-ink">
+        <span data-l="ja">出典: 有価証券報告書（EDINET、{formatDateJa(tables.periodEnd)}期末、書類管理番号 {tables.docId}）</span>
+        <span data-l="en">{`Source: annual securities report (EDINET, fiscal year ended ${tables.periodEnd}, document ${tables.docId})`}</span>
+      </a>
+    </p>
+  );
+}
+
+/** The printed name, linked when an entry of the site has exactly this legal name. */
+function Name({ printed }: { printed: string }) {
+  const entry = entryNamed(printed);
+  return entry ? <Link href={`/companies/${entry.id}`} className="link-ink"><L s={printed} /></Link> : <L s={printed} />;
+}
+
+function Rows({ caption, heads, rows, note }: { caption: ReactNode; heads: ReactNode[]; rows: { key: string; cells: ReactNode[] }[]; note?: ReactNode }) {
+  const table = (part: typeof rows, first: boolean) => (
+    <table className="w-full text-sm">
+      {first && <caption className="mb-2 text-left text-xs font-semibold tracking-[0.12em] text-muted-foreground">{caption}</caption>}
+      <thead className={first ? "text-xs text-muted-foreground" : "sr-only"}>
+        <tr className="border-b border-border">
+          {heads.map((h, i) => <th key={i} scope="col" className={`py-2 font-normal ${i === 0 ? "pr-3 text-left" : "pl-3 text-right whitespace-nowrap"}`}>{h}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {part.map((r) => (
+          <tr key={r.key} className="border-b border-border/60 align-top">
+            {r.cells.map((c, i) => <td key={i} className={`py-2 ${i === 0 ? "pr-3 break-words" : "figures pl-3 text-right whitespace-nowrap"}`}>{c}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  return (
+    <div>
+      {table(rows.slice(0, SHOWN), true)}
+      {rows.length > SHOWN && (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm text-muted-foreground hover:text-foreground">
+            <T m={{ ja: `残り${rows.length - SHOWN}件を見る`, en: `Show the other ${rows.length - SHOWN}` }} />
+          </summary>
+          {table(rows.slice(SHOWN), false)}
+        </details>
+      )}
+      {note && <p className="mt-2 text-xs leading-5 text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
+
+const yen = (amount: number | null) => (amount === null ? "－" : <F s={formatYen(amount)} />);
+const LINK_NOTE = {
+  ja: "リンクは、このサイトの掲載企業と正式な社名が完全に一致したものだけに付けています。",
+  en: "A name is linked only when it is exactly the legal name of a company on this site.",
+};
+
+export function TradingSection({ tables }: { tables: CompanyFilingTables }) {
+  const { own, sellers } = tables;
+  const customers = own?.customers;
+  if (!customers && sellers.length === 0) return null;
+  return (
+    <CompanySection
+      id="trading"
+      eyebrow="Main customers"
+      title={<T m={{ ja: "主要な顧客と金額", en: "Main customers, with amounts" }} />}
+      lead={<T m={{ ja: "会社は、売上高の10%以上を占める顧客を有価証券報告書に名前と金額で書きます。ここにある以外の取引先がないという意味ではありません。", en: "A company names in its annual securities report each customer that accounts for 10% or more of revenue, with the amount. It does not mean there are no others." }} />}
+    >
+      <div className="grid gap-10 md:grid-cols-2">
+        {customers && own && (
+          <div>
+            {customers.length > 0 ? (
+              <Rows
+                caption={<T m={{ ja: "この会社の主要な顧客", en: "This company’s main customers" }} />}
+                heads={[<T key="n" m={{ ja: "顧客", en: "Customer" }} />, <T key="a" m={{ ja: "この顧客への売上高", en: "Revenue from it" }} />]}
+                rows={customers.map((c, i) => ({
+                  key: `${i}`,
+                  cells: [<><Name printed={c.name} />{c.segment && <span className="block text-xs leading-5 text-muted-foreground"><L s={c.segment} /></span>}</>, yen(c.amount)],
+                }))}
+                note={<T m={LINK_NOTE} />}
+              />
+            ) : (
+              <p className="text-sm leading-7"><T m={{ ja: "売上高の10%以上を占める顧客はない、と有価証券報告書に書かれています。", en: "The annual securities report states that no customer accounts for 10% or more of revenue." }} /></p>
+            )}
+            <Source tables={own} />
+          </div>
+        )}
+        {sellers.length > 0 && (
+          <Rows
+            caption={<T m={{ ja: "この会社を主要な顧客に挙げている会社", en: "Companies naming this one as a main customer" }} />}
+            heads={[<T key="n" m={{ ja: "会社", en: "Company" }} />, <T key="a" m={{ ja: "この会社への売上高", en: "Revenue from this company" }} />]}
+            rows={sellers.map((s) => ({
+              key: s.company.id,
+              cells: [<><Link href={`/companies/${s.company.id}`} className="link-ink"><L s={s.company.name} /></Link><span className="block text-xs text-muted-foreground"><F s={formatDateJa(s.periodEnd)} /><T m={{ ja: "期末", en: " year-end" }} /></span></>, yen(s.amount)],
+            }))}
+            note={<T m={{ ja: "それぞれの会社の有価証券報告書に書かれた金額です。グループ名で書かれたものは含みません。", en: "Amounts as each company’s own report states them. Mentions by group name are not included." }} />}
+          />
+        )}
+      </div>
+    </CompanySection>
+  );
+}
+
+const holdingCells = (name: ReactNode, h: FilingHolding) => [name, yen(h.amount), yen(h.priorAmount), h.mutual === null ? "－" : h.mutual ? <T key="m" m={{ ja: "有", en: "Yes" }} /> : <T key="m" m={{ ja: "無", en: "No" }} />];
+const HOLDING_HEADS = [
+  <T key="a" m={{ ja: "当期末", en: "This year" }} />,
+  <T key="p" m={{ ja: "前期末", en: "Last year" }} />,
+  <T key="m" m={{ ja: "相互", en: "Mutual" }} />,
+];
+
+export function HoldingsSection({ tables }: { tables: CompanyFilingTables }) {
+  const { own, holders } = tables;
+  if (!own?.holdings && holders.length === 0) return null;
+  return (
+    <CompanySection
+      id="holdings"
+      eyebrow="Strategic shareholdings"
+      title={<T m={{ ja: "政策保有株", en: "Strategic shareholdings" }} />}
+      lead={<T m={{ ja: "値上がりや配当ではなく、取引関係などを理由に持っている上場株式です（有価証券報告書の「特定投資株式」）。金額は貸借対照表に載っている額です。", en: "Listed shares held for reasons such as business ties rather than for gains or dividends (“specified investment shares” in the annual securities report). Amounts are those on the balance sheet." }} />}
+    >
+      <RegistrationGate
+        title={<T m={{ ja: "政策保有株の一覧", en: "Strategic shareholdings in detail" }} />}
+        teaser={<T m={{ ja: "この会社が持つ株式と、この会社の株式を持つ会社。銘柄ごとの金額、前期末の金額、相互保有の有無", en: "Shares this company holds and companies that hold its shares: amounts this year and last, and whether the holding is mutual" }} />}
+      >
+        <div className="space-y-10">
+          {own?.holdings && (
+            <div>
+              <Rows
+                caption={<T m={{ ja: "この会社が持っている株式", en: "Shares this company holds" }} />}
+                heads={[<T key="n" m={{ ja: "銘柄", en: "Issuer" }} />, ...HOLDING_HEADS]}
+                rows={own.holdings.map((h, i) => ({ key: `${i}`, cells: holdingCells(<Name printed={h.name} />, h) }))}
+                note={<><T m={{ ja: "提出会社が持つ分だけです（子会社が持つ分は含みません）。「－」は有報に「－」と印字された項目です。「相互」は、相手がこの会社の株式を持っているかどうかです。", en: "Held by the filing company itself, not its subsidiaries. “－” is as printed. Mutual: whether the issuer holds this company’s shares." }} /> <T m={LINK_NOTE} /></>}
+              />
+              <Source tables={own} />
+            </div>
+          )}
+          {holders.length > 0 && (
+            <Rows
+              caption={<T m={{ ja: "この会社の株式を政策保有している会社", en: "Companies holding this one’s shares" }} />}
+              heads={[<T key="n" m={{ ja: "会社", en: "Holder" }} />, ...HOLDING_HEADS]}
+              rows={holders.map((x) => ({ key: x.company.id, cells: holdingCells(<Link href={`/companies/${x.company.id}`} className="link-ink"><L s={x.company.name} /></Link>, x.holding) }))}
+              note={<T m={{ ja: "掲載企業の有価証券報告書に書かれた金額です。各社の決算日は異なります。", en: "From the annual securities reports of companies on this site; their year-ends differ." }} />}
+            />
+          )}
+        </div>
+      </RegistrationGate>
+    </CompanySection>
+  );
+}
+
+export function MarketSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  if (!own?.price) return null;
+  return (
+    <CompanySection
+      id="market"
+      eyebrow="Market"
+      title={<T m={{ ja: "市場：株価の年間の高値と安値", en: "Market: the year’s high and low share price" }} />}
+      lead={<T m={{ ja: "有価証券報告書に印字された、事業年度ごとの最高株価と最低株価です。業績の数値とは別の種類の情報なので、分けて載せています。いまの株価や、株価を使った指標、値動きの見通しは扱いません。", en: "The highest and lowest share price of each fiscal year, as printed in the annual securities report. It is a different kind of information from business results, so it stands apart. Current prices, price-based ratios and outlooks are not covered." }} />}
+    >
+      <div className="max-w-xl">
+        <Rows
+          caption={<T m={{ ja: "最高株価と最低株価（円）", en: "High and low (yen)" }} />}
+          heads={[<T key="p" m={{ ja: "決算年月", en: "Fiscal year end" }} />, <T key="h" m={{ ja: "最高", en: "High" }} />, <T key="l" m={{ ja: "最低", en: "Low" }} />]}
+          rows={own.price.map((y) => ({ key: y.period, cells: [<F key="p" s={`${Number(y.period.slice(0, 4))}年${Number(y.period.slice(5))}月`} />, y.high, y.low] }))}
+          note={<T m={{ ja: "数字と記号は印字のままです。1つの欄に2つの数字があるのは、株式分割の前後や市場の変更などで会社が書き分けたものです。株式分割の調整はしていないので、年度どうしをそのまま比べられないことがあります。意味は有報の注記で確かめてください。", en: "Figures and marks are as printed. Two figures in one cell are the company’s own, for example before and after a stock split or a change of market. No adjustment is made for splits, so years may not be directly comparable; the report’s notes explain each mark." }} />}
+        />
+        <Source tables={own} />
+      </div>
+    </CompanySection>
+  );
+}
