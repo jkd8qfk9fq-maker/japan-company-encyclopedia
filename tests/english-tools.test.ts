@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import HelpPage from "@/app/help/page";
 import { figureEn } from "@/lib/figure-en";
 import { buildNamesEn } from "@/lib/names-en-index";
 import { PREFECTURES } from "@/lib/prefectures";
@@ -38,7 +41,7 @@ describe("english tools", () => {
   it("names prefectures, industries and filing labels, and leaves out what the dictionary lacks", () => {
     const company = {
       id: "a",
-      nameEn: "A Corp.",
+      nameEn: "Ａ　Ｃｏｒｐ．",
       financials: [{ periodEnd: "2026-03-31", revenueLabel: "売上高", netIncomeLabel: "辞書にない行名" }],
     } as unknown as Company;
     const names = buildNamesEn([company], [{ id: "food", name: "食品", nameEn: "Food" }], PREFECTURES.map((p) => p.name));
@@ -47,6 +50,16 @@ describe("english tools", () => {
     expect(names.labels["売上高"]).toBeTruthy();
     expect(names.labels["辞書にない行名"]).toBeUndefined();
     for (const p of PREFECTURES) expect(names.labels[p.name], p.name).toBeTruthy();
+  });
+});
+
+describe("english help page", () => {
+  it("leaves no Japanese outside the Japanese spans", () => {
+    const html = renderToStaticMarkup(createElement(HelpPage)).replace(/<script[\s\S]*?<\/script>/g, "");
+    // <T>'s spans hold plain text; a step's Japanese body also holds links, so it is cut up to its English twin.
+    const english = html.replace(/<span data-l="ja">[\s\S]*?<\/span>(?=<span data-l="en")/g, "").replace(/<[^>]+>/g, "\n");
+    expect(english.split("\n").filter((line) => JAPANESE.test(line))).toEqual([]);
+    expect(english).toContain("Do I need to sign up?");
   });
 });
 

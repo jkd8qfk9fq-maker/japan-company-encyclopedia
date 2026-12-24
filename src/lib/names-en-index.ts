@@ -1,4 +1,5 @@
 import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
+import { GROUP_LABEL, INWARD_LABEL, OUTWARD_LABEL } from "@/lib/relationship-labels";
 import type { NamesEn } from "@/lib/names-en";
 import type { Company } from "@/types/company";
 
@@ -20,8 +21,10 @@ export function buildNamesEn(companies: Company[], industries: { id: string; nam
   }
   for (const i of industries) labels[i.name] = i.nameEn;
   for (const p of prefectures) add(p);
+  for (const l of [...Object.values(OUTWARD_LABEL), ...Object.values(INWARD_LABEL), ...Object.values(GROUP_LABEL)]) add(l);
   return {
-    companies: Object.fromEntries(companies.flatMap((c) => (c.nameEn ? [[c.id, c.nameEn]] : []))),
+    // Filers often write their English name in full-width letters; the shape is folded, the name is not touched (JCE-321).
+    companies: Object.fromEntries(companies.flatMap((c) => (c.nameEn ? [[c.id, c.nameEn.normalize("NFKC").replace(/\s+/g, " ").trim()]] : []))),
     labels,
   };
 }

@@ -42,6 +42,7 @@ const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^([\d,]+)人$/, (m) => `${m[1]} ${m[1] === "1" ? "person" : "people"}`],
   [/^([\d,.]+)万人$/, (m) => `${(num(m[1]) * 10).toLocaleString("en-US")} thousand people`],
   [/^([\d,]+)社$/, (m) => `${m[1]} ${m[1] === "1" ? "company" : "companies"}`],
+  [/^([\d,.]+)ポイント$/, (m) => `${m[1]} percentage points`],
   [/^([\d,]+)件$/, (m) => m[1]],
   [/^([\d,]+)期$/, (m) => `${m[1]} ${m[1] === "1" ? "year" : "years"}`],
   [/^([−-]?[\d,.]+)倍$/, (m) => `${m[1]}×`],

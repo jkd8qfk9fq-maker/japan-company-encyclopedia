@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocalStore } from "@/hooks/use-local-store";
 import { figureEn } from "@/lib/figure-en";
 import type { NamesEn } from "@/lib/names-en";
@@ -19,13 +19,16 @@ export function useEnglish() {
       .then((r) => (r.ok ? (r.json() as Promise<NamesEn>) : null))
       .then(setNames, () => undefined);
   }, [en, names]);
+  // Stable across renders: the network map rebuilds its graph, and its canvas listeners, when these change.
+  const company = useCallback((id: string, name: string) => (en && names?.companies[id]) || name, [en, names]);
+  const label = useCallback((ja: string) => (en && names?.labels[ja]) || ja, [en, names]);
   return {
     en,
     /** Interface text. */
     t: (ja: string, english: string) => (en ? english : ja),
     /** A figure or period in the printed Japanese notation. */
     f: (text: string) => (en ? figureEn(text) : text),
-    company: (id: string, name: string) => (en && names?.companies[id]) || name,
-    label: (ja: string) => (en && names?.labels[ja]) || ja,
+    company,
+    label,
   };
 }
