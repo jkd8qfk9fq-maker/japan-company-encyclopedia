@@ -269,7 +269,7 @@ export function mapSegmentsToBusinesses(facts, labels, businesses) {
   return items.length > 0 ? { items } : { problem: "対応する事業がない" };
 }
 
-const DOMESTIC = new Set(["日本", "本邦", "国内"]);
+const DOMESTIC = new Set(["日本", "本邦", "国内", "国内(日本)"]);
 const UNIT = { 百万円: 1_000_000, 千円: 1_000, 円: 1 };
 
 /**
@@ -289,7 +289,7 @@ export function regionalRevenueFromText(text, revenueYen) {
 
 /** What a 地域 table calls the measure or its total; printed in front of the first region or as the total row's name. */
 const MEASURE = "(?:外部顧客(?:への|に対する|からの|向け))?(?:連結)?(?:売上高|売上収益|営業収益|収益|金額)";
-const TOTAL_ROW = new RegExp(`^(?:${MEASURE})?(?:合計|総計|計)$|^${MEASURE}(?:合計)?$`);
+const TOTAL_ROW = new RegExp(`^(?:${MEASURE})?(?:連結)?(?:合計|総計|計)$|^${MEASURE}(?:合計)?$`);
 /** Rows that add up other rows (日立 prints 「海外売上収益」 under its regions). */
 const SUBTOTAL = new RegExp(`^(?:海外|国外)(?:${MEASURE})?(?:合計|計)?$|^小計$`);
 
@@ -315,29 +315,28 @@ function regionalTableClosedByRevenue(text, revenueYen) {
   const cleaned = (/** @type {string} */ name) =>
     name.replace(/^.*[。:]/, "").replace(/^.*(?:百万円|千円)\)?/, "").replace(/^.*(?:円|日|月|年度?)\)/, "").replace(/^\)+/, "").replace(heading, "")
       // 富士通 prints 「海外」 as a heading with no figure of its own, run together with the first region under it.
-      .replace(/^海外(?=[^のそ])/, "").replace(/\(注\)$/, "");
-  const rows = [...flat.matchAll(/([^\d,△▲]+)((?:\d{1,3}(?:,\d{3})+|\d{1,3}(?!\d))+)/g)].map((m) => ({
+      .replace(new RegExp(`^海外(?!の|そ|(?:${MEASURE})?(?:合計|計)?$)`), "").replace(/\(注\)$/, "");
+  const rows = [...flat.matchAll(/([^\d,△▲]+)(?:(?<=\(注\))\d)?((?:\d{1,3}(?:,\d{3})+|\d{1,3}(?!\d))+)/g)].map((m) => ({
     region: cleaned(m[1]),
     name: m[1].replace(/^[)]+/, ""),
     // 「米州(注)2」 runs its note number into the first figure (帝人); the columns below still have to add up.
-    values: [...(m[1].endsWith("(注)") ? m[2].slice(1) : m[2]).matchAll(/\d{1,3}(?:,\d{3})*/g)].map((n) => Number(n[0].replace(/,/g, ""))),
+    values: [...m[2].matchAll(/\d{1,3}(?:,\d{3})*/g)].map((n) => Number(n[0].replace(/,/g, ""))),
   }));
   for (let end = 2; end < rows.length; end++) {
     const total = rows[end].values;
-    if (total.length < 2 || !TOTAL_ROW.test(rows[end].name)) continue;
-    // The year is the column whose total is the entry's revenue: usually the last, the first where the current year is
-    // printed first (ネクセラファーマ). Two matching columns cannot be told apart.
-    const years = total.flatMap((sum, col) => (Math.abs(sum * unit - revenueYen) <= unit ? [col] : []));
-    if (years.length !== 1) continue;
+    if (total.length < 2 || !TOTAL_ROW.test(rows[end].name) || Math.abs(/** @type {number} */ (total.at(-1)) * unit - revenueYen) > unit) continue;
     let start = end;
     while (start > 0 && rows[start - 1].values.length === total.length && !TOTAL_ROW.test(rows[start - 1].name)) start--;
-    const regions = rows.slice(start, end).filter((row) => !SUBTOTAL.test(row.region) && !/^[(]?うち/.test(row.region));
+    const own = rows.slice(start, end).filter((row) => !/^[(]?うち/.test(row.region));
+    const split = own.filter((row) => !SUBTOTAL.test(row.region));
+    // 日本 and 海外 alone (SBI): 海外 adds up nothing above it, so it is the other region, not a subtotal.
+    const regions = split.length === 1 && own.length === 2 ? own : split;
     if (regions.length < 2 || regions.some((row) => row.region === "" || row.region.length > 20)) continue;
     if (new Set(regions.map((row) => row.region)).size !== regions.length) continue;
     // Each figure is rounded to the unit: one unit per row, in every column.
     if (total.some((sum, col) => Math.abs(regions.reduce((acc, row) => acc + row.values[col], 0) - sum) > regions.length)) continue;
     if (regions.filter((row) => DOMESTIC.has(row.region)).length !== 1) continue;
-    return { items: regions.map((row) => ({ region: row.region, domestic: DOMESTIC.has(row.region), amount: row.values[years[0]] * unit })) };
+    return { items: regions.map((row) => ({ region: row.region, domestic: DOMESTIC.has(row.region), amount: /** @type {number} */ (row.values.at(-1)) * unit })) };
   }
   return null;
 }
@@ -360,16 +359,19 @@ const PLACE = [
   "アジア", "ASEAN", "中国", "台湾", "韓国", "大韓民国", "香港", "タイ", "タイ王国", "ベトナム", "インドネシア", "インド", "シンガポール", "マレーシア", "フィリピン", "バングラデシュ",
   "ミャンマー", "オセアニア", "大洋州", "オーストラリア", "豪州", "中近東", "中東", "アフリカ",
 ].sort((a, b) => b.length - a.length).join("|");
-const HEAD = new RegExp(`^(?:連結合計|合計|総計|計|その他(?:の?(?:地域|国|海外))?|(?:その他の?)?(?:${PLACE})(?:[・、/](?:${PLACE}))*(?:その他|他|等)?(?:\\((?:${PLACE})(?:・(?:${PLACE}))*(?:を)?除く\\))?)$`);
-const COLUMN_TOTAL = new Set(["連結合計", "合計", "総計", "計"]);
+/** Only an area has a rest of its own: 「アジアその他」 is a head, 「中国その他アジア」 is 中国 and その他アジア (メルフ). */
+const AREA = "(?:アジア|米|米州|欧州|ヨーロッパ|オセアニア|中東|アフリカ)";
+const HEAD = new RegExp(`^(?:連結合計|連結計|合計|総計|計|その他(?:の?(?:地域|国|海外))?|(?:その他の?)?(?:${PLACE})(?:[・、/](?:${PLACE}))*(?:(?<=${AREA})その他|他|等)?(?:\\((?:${PLACE})(?:・(?:${PLACE}))*(?:を)?除く\\))?)$`);
+const COLUMN_TOTAL = new Set(["連結合計", "連結計", "合計", "総計", "計"]);
 
-/** Every way to read the text as exactly `count` heads; 「アジアその他その他」 is two heads or three, and only the figures tell. */
-function splitColumnHeads(/** @type {string} */ text, /** @type {number} */ count) {
+/** Every way to read the text as a row of heads; 「アジアその他その他」 is two heads or three, and only the figures tell. */
+function splitColumnHeads(/** @type {string} */ text) {
   /** @type {string[][]} */
   const found = [];
   const walk = (/** @type {string} */ rest, /** @type {string[]} */ heads) => {
-    if (rest === "") { if (heads.length === count) found.push(heads); return; }
-    if (heads.length >= count) return;
+    if (rest === "") { found.push(heads); return; }
+    // A note has a handful of columns; anything longer is prose that happens to begin with a place.
+    if (heads.length >= 20 || found.length > 500) return;
     for (let n = 1; n <= Math.min(rest.length, 20); n++) if (HEAD.test(rest.slice(0, n))) walk(rest.slice(n), [...heads, rest.slice(0, n)]);
   };
   walk(text, []);
@@ -379,8 +381,10 @@ function splitColumnHeads(/** @type {string} */ text, /** @type {number} */ coun
 /**
  * Every way to cut a run of figures into numbers as they are printed (「4,80448057,515」 is 4,804 / 480 / 57,515). A figure
  * under a thousand carries no comma to show where it ends, so the cut is settled by the sums, never by position alone.
+ * Only cuts into at most `most` figures (the number of heads) are followed: without that limit a plain seven-column row
+ * already has thousands of them.
  */
-function splitFigures(/** @type {string} */ run) {
+function splitFigures(/** @type {string} */ run, /** @type {number} */ most) {
   /** @type {number[][]} */
   let partial = [[]];
   // Only a piece between two commas is in doubt: its first three digits belong to the figure before, the rest starts anew.
@@ -391,10 +395,12 @@ function splitFigures(/** @type {string} */ run) {
     if (i > 0 && head.length < 3) return [];
     partial = partial.flatMap((done) => {
       const closed = i === 0 ? done : [...done.slice(0, -1), Number(`${done.at(-1)}${head}`)];
-      return tail === "" ? (i === pieces.length - 1 ? [closed] : []) : cutSmall(tail).map((cut) => [...closed, ...cut]);
+      return tail === "" ? [closed] : cutSmall(tail).map((cut) => [...closed, ...cut]);
     });
-    // A figure that a comma continues cannot be 0, and the count stays small: notes have a handful of columns.
+    // Every later piece longer than three digits opens at least one more figure.
+    partial = partial.filter((p) => p.length + pieces.slice(i + 1).filter((piece) => piece.length > 3).length <= most);
     if (partial.length === 0 || partial.length > 5000) return [];
+    // A figure that a comma continues cannot be 0.
     if (i < pieces.length - 1) partial = partial.filter((p) => /** @type {number} */ (p.at(-1)) > 0);
   }
   return partial;
@@ -432,9 +438,10 @@ function regionalTableAcross(text, revenueYen) {
     const names = m[2].replace(new RegExp(`${MEASURE}$`), "");
     /** @type {Map<string, { region: string, domestic: boolean, amount: number }[]>} */
     const readings = new Map();
-    for (const values of splitFigures(m[3])) {
+    const headings = splitColumnHeads(names);
+    for (const values of splitFigures(m[3], Math.max(0, ...headings.map((h) => h.length)))) {
       if (values.length < 3 || Math.abs(/** @type {number} */ (values.at(-1)) * unit - revenueYen) > unit) continue;
-      for (const heads of splitColumnHeads(names, values.length)) {
+      for (const heads of headings.filter((h) => h.length === values.length)) {
         const items = settledColumns(heads, values);
         if (items) readings.set(JSON.stringify(items), items.map((r) => ({ region: r.region, domestic: DOMESTIC.has(r.region), amount: r.amount * unit })));
       }
@@ -449,6 +456,8 @@ function settledColumns(/** @type {string[]} */ heads, /** @type {number[]} */ v
   if (heads.filter((h) => COLUMN_TOTAL.has(h)).length !== 1) return null;
   const total = /** @type {number} */ (values.at(-1));
   const names = heads.filter((h) => !COLUMN_TOTAL.has(h));
+  // A plain その他 closes the regions; read earlier it is the front half of 「その他アジア」 (メルフ).
+  if (names.includes("その他") && names.at(-1) !== "その他") return null;
   let regions = names.map((region, i) => ({ region, amount: values[i] }));
   const sum = (/** @type {{ amount: number }[]} */ list) => list.reduce((acc, r) => acc + r.amount, 0);
   if (names.includes("海外")) {
