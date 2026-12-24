@@ -64,16 +64,30 @@ for (const company of companies.filter(isReleased)) {
   }
 }
 
+/**
+ * The PDFs that print the tables. A correction's PDF often prints only what it corrected, while its data carries the
+ * whole report, so the original filing stands beside it (JCE-368); null when no original is on file.
+ */
+export type PrintedIn = { original: string | null; correction: string | null };
+
 export type CompanyFilingTables = {
-  own: FilingTables | null;
+  own: (FilingTables & { printedIn: PrintedIn }) | null;
   /** Companies whose filings name this one as a main customer, and those that hold its shares: largest amount first. */
   sellers: (NamedBy & { amount: number })[];
   holders: (NamedBy & { holding: FilingHolding })[];
 };
 
+function printedIn(companyId: string, docId: string): PrintedIn {
+  const sources = companies.find((c) => c.id === companyId)?.sources ?? [];
+  const cited = sources.find((s) => (s.docId ?? s.url ?? "").includes(docId));
+  if (!cited?.title.startsWith("訂正")) return { original: docId, correction: null };
+  return { original: sources.find((s) => s.id === `${cited.id}-original`)?.docId ?? null, correction: docId };
+}
+
 export function filingTablesOf(companyId: string): CompanyFilingTables {
+  const own = filingTables[companyId];
   return {
-    own: filingTables[companyId] ?? null,
+    own: own ? { ...own, printedIn: printedIn(companyId, own.docId) } : null,
     sellers: [...(namedAsCustomer.get(companyId) ?? [])].sort((a, b) => b.amount - a.amount),
     holders: [...(heldBy.get(companyId) ?? [])].sort((a, b) => (b.holding.amount ?? 0) - (a.holding.amount ?? 0)),
   };

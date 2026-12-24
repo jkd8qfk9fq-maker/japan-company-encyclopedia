@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
 import { entryNamed, filingTables, filingTablesOf, legalNameKey, registeredTableCount } from "@/lib/filing-tables-data";
-import { readCustomers, readHoldings, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { readCustomers, readHoldings, readOrders, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -38,6 +38,36 @@ describe("reading the filing's tables (JCE-342, JCE-369)", () => {
   });
 });
 
+describe("reading 受注実績 (JCE-370)", () => {
+  const span = ["セグメントの名称", "当連結会計年度"];
+  const head = ["受注高（千円）", "前年同期比（％）", "受注残高（千円）", "前年同期比（％）"];
+  const a = ["Ａ事業", "1,000", "10.0", "600", "△1.0"];
+  const read = (rows: string[][], lead = "受注実績") => readOrders([text(lead), table(rows)], 10_000_000);
+
+  it("takes the amounts, never the year-on-year columns, and checks them against the total", () => {
+    const value = { segments: [{ name: "A事業", orders: 1_000_000, backlog: 600_000 }, { name: "B事業", orders: 500_000, backlog: null }], total: { orders: 1_500_000, backlog: 600_000 } };
+    const rows = [a, ["Ｂ事業", "500", "5.0", "－", "－"], ["合計", "1,500", "8.0", "600", "△1.0"]];
+    expect(read([[span[0], ...head], ...rows])).toEqual({ value });
+    expect(read([span, head, ...rows])).toEqual({ value });
+    const names = ["セグメントの名称", "受注高", "受注残高"];
+    expect(read([names, ["金額（千円）", "前期比（％）", "金額（千円）", "前期比（％）"], ...rows])).toEqual({ value });
+    expect(read([[span[0], ...head], ...rows.with(2, ["合計", "1,900", "8.0", "600", "△1.0"])])).toHaveProperty("reason");
+  });
+
+  it("keeps only the printed total when a subtotal is among the rows", () => {
+    const rows = [a, ["小計", "1,000", "10.0", "600", "△1.0"], ["合計", "1,000", "10.0", "600", "△1.0"]];
+    expect(read([[span[0], ...head], ...rows])).toEqual({ value: { segments: [], total: { orders: 1_000_000, backlog: 600_000 } } });
+  });
+
+  it("takes this year's of two years, and refuses a table without a unit or beside another", () => {
+    const two = [["", "前連結会計年度", "当連結会計年度"], ["区分", "受注高(千円)", "受注残高(千円)", "受注高(千円)", "受注残高(千円)"], ["Ａ", "1", "2", "3", "4"]];
+    expect(read(two)).toEqual({ value: { segments: [{ name: "A", orders: 3_000, backlog: 4_000 }], total: null } });
+    expect(read([["区分", "受注高", "受注残高"], ["Ａ", "1", "2"]])).toHaveProperty("reason");
+    expect(read([["区分", "受注高", "受注残高"], ["Ａ", "1", "2"]], "（単位：百万円）")).toHaveProperty("value.segments.0.backlog", 2_000_000);
+    expect(readOrders([table(two), table(two)], 10_000_000)).toHaveProperty("reason");
+  });
+});
+
 describe("the registered tables", () => {
   const byId = new Map(companies.map((c) => [c.id, c]));
 
@@ -56,6 +86,8 @@ describe("the registered tables", () => {
     expect(legalNameKey("株式会社東名")).not.toBe(legalNameKey("東名株式会社"));
     const toyota = filingTablesOf("toyota");
     expect(toyota.sellers.length).toBeGreaterThan(20);
+    // A correction's PDF may not print the table: the original filing is linked beside it.
+    expect(filingTablesOf("vertex").own?.printedIn).toEqual({ original: "S100YGZE", correction: "S100YXM1" });
     expect(toyota.sellers.every((s) => s.company.id !== "toyota")).toBe(true);
   });
 });

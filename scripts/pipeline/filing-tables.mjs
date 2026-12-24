@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Three tables of the newest 有価証券報告書, read from the filing dump (JCE-365) into src/data/filing-tables-<n>.json:
+ * Four tables of the newest 有価証券報告書, read from the filing dump (JCE-365) into src/data/filing-tables-<n>.json:
  *
  *   price      最高株価・最低株価 of the 提出会社 summary, as printed, by fiscal year (JCE-342)
  *   customers  主要な顧客ごとの情報: the customers the filing names, with the revenue from each (JCE-369)
  *   holdings   特定投資株式 (政策保有株): shares held and the amount on the balance sheet, this year and last (JCE-369)
+ *   orders     受注実績: 受注高・受注残高 by segment (JCE-370)
  *
  *   node scripts/pipeline/filing-tables.mjs --dump <dir> [--write]
  *
@@ -129,6 +130,111 @@ export function readHoldings(facts) {
   return { value: holdings };
 }
 
+/** 「12,345」「△1」「－」; the note mark or 「※」 beside a number is not part of it. @param {unknown} cell */
+const figure = (cell) => {
+  const s = plain(cell).replace(/^(\(?[注※]\d*\)?)+|(\([注※]\d*\)|※\d*)+$/g, "");
+  if (s !== "" && DASH.test(s)) return null;
+  const m = /^([△▲-]?)(\d{1,3}(?:,\d{3})+|\d+)$/.exec(s);
+  return m ? Number(m[2].replaceAll(",", "")) * (m[1] ? -1 : 1) : undefined;
+};
+
+/**
+ * 「受注高 | 受注残高」 above 「金額(千円) | 前期比 | 金額(千円) | 前期比」: one header row, each 金額 under its own name.
+ * @param {{ i: number; rows: string[][]; at: number }} table
+ */
+function twoRowHeader({ i, rows, at }) {
+  const sub = rows[at + 1] ?? [];
+  const names = rows[at].filter((c) => /^受注/.test(plain(c)));
+  const amounts = sub.filter((c) => /^金額/.test(plain(c)));
+  if (names.length !== 2 || amounts.length !== 2) return { i, rows, at };
+  let n = 0;
+  const joined = sub.map((c) => (/^金額/.test(plain(c)) ? plain(c).replace("金額", plain(names[n++])) : c));
+  return { i, rows: [...rows.slice(0, at), rows[at], joined, ...rows.slice(at + 2)], at: at + 1 };
+}
+
+/**
+ * 受注実績: 受注高 and 受注残高 by segment, of the year the filing is for (JCE-370).
+ * @param {any[] | undefined} blocks 経営者による…分析, whole
+ * @param {number | null} revenue
+ */
+export function readOrders(blocks, revenue) {
+  if (!blocks) return { reason: "項目がない" };
+  /** @param {unknown} c */
+  const kind = (c) => (/^(期末|当期末?)?受注残高?(\(|$)/.test(plain(c)) ? "backlog" : /^(当期)?受注(高|金額|額)(\(|$)/.test(plain(c)) ? "orders" : null);
+  const found = blocks.flatMap((/** @type {any} */ b, /** @type {number} */ i) => {
+    const at = b.type === "table" ? b.rows.findIndex((/** @type {string[]} */ r) => r.length > 1 && r.some((c) => kind(c) === "backlog")) : -1;
+    return at === -1 ? [] : [{ i, rows: b.rows, at }];
+  });
+  if (found.length === 0) return { reason: "表がない" };
+  // A second table is another year, another company or another cut of the same orders: which one is the group's is a guess.
+  if (found.length > 1) return { reason: "表が複数ある" };
+  const { i, rows, at } = twoRowHeader(found[0]);
+  // 「セグメントの名称」 spanning both header rows is printed in the upper one only, so the lower one starts at 受注高.
+  const spanned = at > 0 && kind(rows[at][0]) !== null && rows.slice(at + 1).some((/** @type {string[]} */ r) => r.length === rows[at].length + 1);
+  const head = spanned ? ["", ...rows[at]] : rows[at];
+  const cols = head.map(kind);
+  const backlogs = cols.flatMap((/** @type {string | null} */ k, /** @type {number} */ n) => (k === "backlog" ? [n] : []));
+  let pick = 0;
+  if (backlogs.length > 1) {
+    // Two years side by side: the row above names them, one cell a year.
+    const years = (at > 0 ? rows[at - 1] : []).map(plain).filter((/** @type {string} */ c) => /期|年度|増減|前年/.test(c));
+    const current = years.flatMap((/** @type {string} */ c, /** @type {number} */ n) => (/^(当|当連結|当事業)/.test(c) ? [n] : []));
+    if (years.length !== backlogs.length || current.length !== 1) return { reason: "当期の列を決められない" };
+    pick = current[0];
+  }
+  const backlogCol = backlogs[pick];
+  const orderCols = cols.flatMap((/** @type {string | null} */ k, /** @type {number} */ n) => (k === "orders" ? [n] : []));
+  if (orderCols.length !== 0 && orderCols.length !== backlogs.length) return { reason: "列の形を読めない" };
+  const orderCol = orderCols[pick];
+  // The unit stands in the header, in the line above the table, or in each row's label.
+  const lead = blocks.slice(Math.max(0, i - 2), i).filter((/** @type {any} */ b) => b.type !== "table").map((/** @type {any} */ b) => plain(b.text)).join(" ");
+  const own = (/** @type {string} */ s) => [...s.matchAll(/[(（]?(?:単位[:：]?)?(百万円|千円|億円|(?<![千万億])円)[)）]?/g)].map((m) => m[1]);
+  const inHead = [...new Set(own([head[backlogCol], orderCol === undefined ? "" : head[orderCol]].map(plain).join(" ")))];
+  const leadUnits = [...new Set([...lead.matchAll(/単位[:：]?(百万円|千円|億円|円)/g), ...rows.slice(0, at).flat().map(plain).join(" ").matchAll(/単位[:：]?(百万円|千円|億円|円)/g)].map((m) => m[1]))];
+  const body = rows.slice(at + 1).filter((/** @type {string[]} */ r) => r.length === head.length);
+  const inRows = [...new Set(body.flatMap((/** @type {string[]} */ r) => own(plain(r[0]))))];
+  const units = inHead.length > 0 ? inHead : leadUnits.length > 0 ? leadUnits : inRows;
+  if (units.length !== 1) return { reason: "単位を決められない" };
+  if (rows.slice(at + 1).some((/** @type {string[]} */ r) => r.length > 2 && r.length !== head.length)) return { reason: "列の数が合わない" };
+  const yen = UNIT[/** @type {keyof typeof UNIT} */ (units[0])];
+  /** @type {{ name: string; orders: number | null; backlog: number | null }[]} */
+  const segments = [];
+  let total = null;
+  for (const row of body) {
+    // A heading over the rows below it: every cell but the first is empty.
+    if (row.slice(1).every((/** @type {string} */ c) => plain(c) === "")) continue;
+    const label = nameOf(plain(row[0]).replace(/\((百万円|千円|億円|円)\)$/, ""));
+    const [orders, backlog] = [orderCol === undefined ? null : figure(row[orderCol]), figure(row[backlogCol])];
+    if (orders === undefined || backlog === undefined) return { reason: "金額を読めない" };
+    if (!label) return { reason: "事業名がない" };
+    const line = { name: label, orders: orders === null ? null : orders * yen, backlog: backlog === null ? null : backlog * yen };
+    if (/^(合計|総計|計|連結計|連結合計)$/.test(plain(label))) total = line;
+    else segments.push(line);
+  }
+  if (segments.length === 0 && !total) return { reason: "行がない" };
+  if (total) {
+    // The rows must add up to the printed total; if not, a subtotal or an adjustment is among them and they are left out.
+    const sums = (/** @type {"orders" | "backlog"} */ k) => {
+      const t = total?.[k];
+      return t === null || t === undefined || Math.abs(segments.reduce((s, x) => s + (x[k] ?? 0), 0) - t) <= yen * (segments.length + 1);
+    };
+    if (segments.length > 0 && (!sums("orders") || !sums("backlog"))) {
+      if (!segments.some((x) => /小計|^計|計$|報告セグメント|調整|消去|内訳|うち/.test(x.name))) return { reason: "合計と合わない" };
+      segments.length = 0;
+    }
+  }
+  // The same label under two headings says nothing without its heading.
+  if (new Set(segments.map((x) => x.name)).size !== segments.length) {
+    if (!total) return { reason: "同じ名前の行がある" };
+    segments.length = 0;
+  }
+  const all = [...segments, ...(total ? [total] : [])];
+  if (all.every((x) => x.backlog === null)) return { reason: "受注残高がない" };
+  // Orders far over what the company sells, or a rounding-size figure for a large company, is a misread unit.
+  if (!revenue || all.some((x) => (x.orders ?? 0) > revenue * 5 || (x.backlog ?? 0) > revenue * 20 || (x.backlog ?? 0) < 0)) return { reason: "売上高と合わない" };
+  return { value: { segments, total: total && { orders: total.orders, backlog: total.backlog } } };
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -140,7 +246,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const year = entry.financials.find((/** @type {any} */ r) => r.periodEnd === line.periodEnd);
@@ -151,6 +257,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       price: readPrice(line.sections.sharePriceTable, line.periodEnd),
       customers: readCustomers(line.sections.InformationForEachOfMainCustomersTextBlock, year.revenue),
       holdings: readHoldings(line.facts),
+      orders: readOrders(line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat(), year.revenue),
     };
     const kept = Object.fromEntries(Object.entries(read).flatMap(([k, r]) => ("value" in r ? [[k, r.value]] : [])));
     for (const [k, r] of Object.entries(read)) {
