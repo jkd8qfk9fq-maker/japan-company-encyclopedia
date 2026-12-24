@@ -1,7 +1,7 @@
 import type { AccountingStandard } from "@/types/company";
 
 /**
- * Statement items (JCE-327 仮, registration preparation): the printed income-statement lines (売上原価・
+ * Statement items (JCE-327, registration preparation): the printed income-statement lines (売上原価・
  * 売上総利益・販管費・営業利益・営業外収益/費用・経常利益・特別利益/損失・税引前利益・法人税等, and the
  * 研究開発費 note), the printed components of interest-bearing debt, and the printed working-capital
  * components (receivables, inventories, payables, contract liabilities), and the printed balance-sheet

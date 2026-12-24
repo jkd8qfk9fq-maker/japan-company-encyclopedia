@@ -1,5 +1,5 @@
 /**
- * Statement items (JCE-327・番号仮): the printed income-statement lines (売上原価 through
+ * Statement items (JCE-327): the printed income-statement lines (売上原価 through
  * 法人税等, plus the 研究開発費 note), the printed components of interest-bearing debt, and the
  * printed working-capital components (receivables, inventories, payables), and the printed
  * balance-sheet totals (流動資産合計 … 純資産合計, BS 明細), and the printed cash-flow statement lines

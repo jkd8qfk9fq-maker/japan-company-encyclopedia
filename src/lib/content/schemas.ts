@@ -662,7 +662,7 @@ export const shareholdersSchema = z.strictObject({
 });
 
 /**
- * JCE-327 (仮): statement items — the printed income-statement lines (with the 研究開発費 note), the
+ * JCE-327: statement items — the printed income-statement lines (with the 研究開発費 note), the
  * printed debt / working-capital components, the printed balance-sheet totals and the printed cash-flow lines
  * (signed as filed), converted from the extraction dataset by
  * scripts/research/register-statement-items.mjs (released companies only). The role enum is the type

@@ -2,7 +2,7 @@ import { parseContent, statementItemsSchema } from "@/lib/content/schemas";
 import type { CompanyStatementItems, StatementItemsData } from "@/types/statement-items";
 
 /**
- * 明細項目データ（JCE-327 仮）の読み込み側。変換器
+ * 明細項目データ（JCE-327）の読み込み側。変換器
  * （scripts/research/register-statement-items.mjs）は約1.9MB以下のシャード
  * `statement-items-<n>.json` に分割して出力する（business-detail JCE-304 / 株主 JCE-326 と同じ形。
  * 1ファイルではGitHubコネクタのpush上限を超えるため）。

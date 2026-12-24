@@ -21,7 +21,7 @@ import {
 } from "../scripts/research/statement-items.mjs";
 
 /**
- * JCE-327 (仮): the statement-items registration layer. Printed components only — absence is not
+ * JCE-327: the statement-items registration layer. Printed components only — absence is not
  * zero, no total is stored, an unreleased company never enters, and a value that disagrees with
  * the registered financialStatements beyond 百万円 rounding is held out, never overwritten.
  * The layer is not in src/data yet and no display reads it.

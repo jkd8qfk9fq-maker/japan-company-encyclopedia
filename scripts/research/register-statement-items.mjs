@@ -1,5 +1,5 @@
 /**
- * Convert the extracted statement-items dataset into the registration layer (JCE-327 仮,
+ * Convert the extracted statement-items dataset into the registration layer (JCE-327,
  * registration preparation — NOT yet registered into src/data, no display).
  *
  *   node scripts/research/register-statement-items.mjs --input <dataset companies dir> \
