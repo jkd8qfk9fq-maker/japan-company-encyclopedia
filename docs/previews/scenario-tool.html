@@ -1,0 +1,45 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>前提を置いて試算する（プレビュー）</title>
+<style>
+:root{--bg:#faf6ea;--card:#fffdf6;--ink:#2e2115;--mute:#756552;--line:#ddd2bb;--acc:#8a4b22}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 "Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:860px;margin:auto;padding:20px 20px 60px}h1,h2{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;line-height:1.35}h1{font-size:24px;margin:4px 0}h2{font-size:18px;margin:36px 0 8px}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--acc);color:var(--acc);padding:1px 8px;border-radius:3px}.mute{color:var(--mute);font-size:13px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{font-weight:600}
+.in td{white-space:normal}.in td:first-child{min-width:104px}input{width:62px;min-height:44px;font:inherit;text-align:right;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:4px;padding:4px 6px}input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:4px;cursor:pointer}svg{width:100%;height:auto;display:block}#ch{max-width:560px}.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;margin:6px 0 0;padding:0;list-style:none}.key svg{width:26px;height:8px;display:inline-block;margin-right:5px;vertical-align:middle}
+.note{border-left:3px solid var(--acc);padding:4px 12px;margin:14px 0;font-size:13px}
+@media(max-width:520px){main{padding:16px 14px 48px}table{font-size:12.5px}th,td{padding:7px 3px}#ch{margin:0}}</style></head><body><main>
+<span class="tag">設計のプレビュー・未公開</span>
+<h1>前提を置いて試算する</h1><p class="mute">花王（例）　単位：億円</p>
+<p class="note">ここに出る将来の数字は、あなたが入れた前提から計算したものです。会社の予想でも、このサイトの予想でもありません。株価や割安・割高は扱いません。</p>
+<h2>これまでの値（有価証券報告書）</h2><div class="wrap"><table id="past"></table></div>
+<p class="mute">フリー・キャッシュ・フロー（計算値）＝営業活動によるキャッシュ・フロー − 有形固定資産の取得による支出。出典：花王 有価証券報告書 2021年12月期〜2025年12月期。</p>
+<h2>あなたの前提</h2><div class="wrap"><table class="in" id="in"></table></div>
+<p class="mute">最初の値は過去5期の最小・平均・最大（計算値）で、起こりやすさを示すものではありません。割引率に最初の値はありません。</p><p><button id="reset">過去の値に戻す</button></p>
+<h2>試算の結果（5年）</h2><svg id="ch" viewBox="0 0 400 210" role="img"></svg><ul class="key" id="key"></ul><div class="wrap" style="margin-top:12px"><table id="out"></table></div>
+<h2>前提を動かすとどれだけ変わるか</h2><p class="mute">前提Bで、伸び率と営業利益率だけを変えたときの5年目のフリー・キャッシュ・フロー（億円）。</p><div class="wrap"><table id="sen"></table></div>
+<h2>計算のしかた</h2><p class="mute">売上高＝前年 ×（1＋伸び率）。営業利益＝売上高 × 営業利益率。フリー・キャッシュ・フロー＝営業利益 ×（1−税の割合）＋売上高 ×（減価償却費率 − 設備投資率）。運転資金の増減は0と置いています。現在価値の合計＝各年のフリー・キャッシュ・フロー ÷（1＋割引率）の年数乗の合計（5年分だけ。6年目以降は含みません）。</p>
+</main><script>
+const P=[["2021",14187.68,1435.10,1755.24,599.51,873.41],["2022",15510.59,1100.71,1309.05,655.20,897.38],["2023",15325.79,600.35,2024.81,541.66,895.95],["2024",16284.48,1466.44,2015.85,574.04,884.22],["2025",16886.33,1640.69,1996.80,612.14,858.41]];
+const f=n=>(n<0?"▲":"")+Math.abs(Math.round(n)).toLocaleString("ja-JP"),pc=n=>(n<0?"▲":"")+Math.abs(n).toFixed(1)+"%",$=i=>document.getElementById(i);
+const row=(h,c,t="td")=>`<tr><th scope="row">${h}</th>${c.map(x=>`<${t}>${x}</${t}>`).join("")}</tr>`;
+$("past").innerHTML=row("",P.map(p=>p[0]),"th")+row("売上高",P.map(p=>f(p[1])))+row("営業利益",P.map(p=>f(p[2])))+row("営業CF",P.map(p=>f(p[3])))+row("設備投資",P.map(p=>f(p[4])))+row("フリーCF",P.map(p=>f(p[3]-p[4])));
+const g=P.slice(1).map((p,i)=>(p[1]/P[i][1]-1)*100),m=P.map(p=>p[2]/p[1]*100),avg=a=>a.reduce((x,y)=>x+y,0)/a.length,c=P.map(p=>p[4]/p[1]*100),d=P.map(p=>p[5]/p[1]*100);
+const three=a=>[Math.min(...a),avg(a),Math.max(...a)],same=v=>[v,v,v];
+const F=[["g","売上高の伸び率","%／年",three(g)],["m","営業利益率","%",three(m)],["x","設備投資率","売上高比 %",same(avg(c))],["d","減価償却費率","売上高比 %",same(avg(d))],["t","税の割合","%（入力）",same(30)],["r","割引率","%（入力）",[null,null,null]]];
+const N=["前提A","前提B","前提C"],S=[["2 3",.85],["",1],["7 4",.85]];
+$("in").innerHTML=row("",N,"th")+F.map(([k,l,u,v])=>`<tr><th scope="row">${l}<div class="mute">${u}</div></th>${v.map((x,i)=>`<td><input inputmode="decimal" id="${k}${i}" aria-label="${N[i]} ${l}"></td>`).join("")}</tr>`).join("");
+const fill=()=>F.forEach(([k,,,v])=>v.forEach((x,i)=>$(k+i).value=x===null?"":x.toFixed(1)));
+const val=(k,i)=>{const s=$(k+i).value.trim().replace("▲","-");const n=Number(s);return s===""||!Number.isFinite(n)?null:n};
+const run=(a)=>{let s=P[4][1];return[1,2,3,4,5].map(()=>{s*=1+a.g/100;const o=s*a.m/100;return{s,o,f:o*(1-(o>0?a.t/100:0))+s*(a.d-a.x)/100}})};
+function draw(){const A=[0,1,2].map(i=>Object.fromEntries(F.map(([k])=>[k,val(k,i)]))),R=A.map(a=>["g","m","x","d","t"].some(k=>a[k]===null)?null:run(a));
+const past=P.map(p=>p[3]-p[4]),all=[0,...past,...R.flatMap(r=>r?r.map(y=>y.f):[])],lo=Math.min(...all),hi=Math.max(...all)*1.18,x=i=>40+i*35,y=v=>12+(1-(v-lo)/(hi-lo||1))*165;
+const line=(v,o,s,op,w)=>`<path d="${v.map((z,i)=>(i?"L":"M")+x(i+o)+" "+y(z)).join("")}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-dasharray="${s}" opacity="${op}"/>`;
+$("ch").setAttribute("aria-label","フリー・キャッシュ・フローの過去5期と、3つの前提による試算5年");
+$("ch").innerHTML=[lo,hi/1.18].map(v=>`<line x1="40" x2="355" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".15"/><text x="36" y="${y(v)+3}" text-anchor="end" font-size="10" fill="currentColor">${f(v)}</text>`).join("")+`<rect x="${x(4)}" y="8" width="${x(9)-x(4)}" height="172" fill="currentColor" opacity=".04"/><text x="${x(4)+6}" y="20" font-size="10" fill="currentColor" opacity=".7">ここから試算</text>`+line(past,0,"",.45,2)+R.map((r,i)=>r?line([past[4],...r.map(q=>q.f)],4,S[i][0],S[i][1],2.2)+`<text x="${x(9)+5}" y="${y(r[4].f)+3}" font-size="10" fill="currentColor">${"ABC"[i]}</text>`:"").join("")+[0,2,4,6,9].map(i=>`<text x="${x(i)}" y="198" text-anchor="middle" font-size="10" fill="currentColor" opacity=".7">${2021+i}</text>`).join("");
+$("key").innerHTML=[["有報から計算した過去の値","",.45],...N.map((n,i)=>[n,...S[i]])].map(([n,s,o])=>`<li><svg viewBox="0 0 26 8"><line x2="26" y1="4" y2="4" stroke="currentColor" stroke-width="2.2" stroke-dasharray="${s}" opacity="${o}"/></svg>${n}</li>`).join("");
+const w=(h,fn)=>row(h,R.map((r,i)=>r?fn(r,A[i]):"—"));
+$("out").innerHTML=row("5年目（2030年）",N,"th")+w("売上高",r=>f(r[4].s))+w("営業利益",r=>f(r[4].o))+w("フリーCF",r=>f(r[4].f))+w("5年分のフリーCF",r=>f(r.reduce((a,q)=>a+q.f,0)))+w("現在価値の合計",(r,a)=>a.r===null||a.r<=-100?"割引率なし":f(r.reduce((s,q,i)=>s+q.f/(1+a.r/100)**(i+1),0)));
+const b=A[1];$("sen").innerHTML=R[1]?row("利益率＼伸び率",[-2,-1,0,1,2].map(k=>pc(b.g+k)),"th")+[-2,-1,0,1,2].map(j=>row(pc(b.m+j),[-2,-1,0,1,2].map(k=>f(run({...b,g:b.g+k,m:b.m+j})[4].f)))).join(""):""}
+document.querySelectorAll("input").forEach(e=>e.addEventListener("input",draw));$("reset").onclick=()=>{fill();draw()};fill();draw();
+</script></body></html>
