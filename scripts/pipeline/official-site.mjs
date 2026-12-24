@@ -38,6 +38,11 @@
  *
  * Usage: node scripts/pipeline/official-site.mjs [--only brand|announcements|business-detail|both]
  * [--ids id,id] [--limit N] [--concurrency 6] [--force] [--dry-run] [--force-write]
+ * Acquisition mode (GitHub Actions): --missing-business-detail --cache-only
+ * [--extra-websites file] [--exclude-file file] [--shard i/n] selects companies
+ * with no business-detail entry yet (blocked 403/429 companies excluded via the
+ * exclude file), crawls only those, and writes per-company cache files without
+ * touching src/data; integration regenerates after review.
  * --force-write bypasses the shrink guard for an intentional rebuild; automation never uses it.
  * --dry-run crawls nothing and writes nothing: it regenerates from the cache in memory and
  * prints the same one-line JSON summary, so a caller can verify "no diff" before a real run.
@@ -72,6 +77,11 @@ export const CATALOG_SEGMENTS = new Map([
   ["services", "service"],
   ["business", "business"],
   ["businesses", "business"],
+  ["solution", "service"],
+  ["solutions", "service"],
+  ["jigyo", "business"],
+  ["seihin", "products"],
+  ["shohin", "products"],
 ]);
 
 /** Segments that disqualify a catalog URL: news/IR/recruiting/company pages are not the line-up. */
@@ -905,7 +915,7 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     })
     .filter(isBusinessDetailUrl)
     .sort((a, b) => pathSegments(a).length - pathSegments(b).length);
-  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/"].map(
+  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/"].map(
     (path) => new URL(path, baseUrl).href,
   );
   const candidates = [];
@@ -939,6 +949,21 @@ export function businessChildLinks(html, pageUrl) {
     })
     .filter((a) => isBusinessDetailUrl(a.url) || BUSINESS_INDEX_LABEL.test(a.text.trim()))
     .map((a) => a.url);
+}
+
+/**
+ * A page whose body is rendered by script often still carries its own summary in
+ * og:description / meta description. That text is the company's own words, so it
+ * may stand as the page's paragraph when the extracted body is too thin — under
+ * the same Japanese-ratio and boilerplate gates as a body paragraph. Pure.
+ */
+export function usableDescriptionParagraph(description) {
+  const text = cleanText(String(description ?? ""));
+  if (text.length < 80 || text.length > 2000) return null;
+  if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) return null;
+  const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
+  if (japanese / text.length < 0.3) return null;
+  return text;
 }
 
 export const BUSINESS_DETAIL_LIMITS = {
@@ -1331,7 +1356,7 @@ class CompanyCrawler {
       const rawPages = [];
       let expandedChildren = false;
       let attempts = 0;
-      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 9; i += 1) {
+      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 12; i += 1) {
         attempts += 1;
         const candidate = queue[i];
         const usableSoFar = rawPages.filter(
@@ -1345,6 +1370,11 @@ class CompanyCrawler {
         if (!sameHost(new URL(page.finalUrl).hostname, this.site.hostname)) continue;
         const ogp = parseOgp(page.text);
         const { headings, paragraphs } = extractBusinessBody(page.text);
+        if (paragraphs.join("").length < BUSINESS_DETAIL_LIMITS.minPageChars) {
+          const fallback = usableDescriptionParagraph(ogp.description);
+          if (fallback && !paragraphs.some((p) => p.includes(fallback) || fallback.includes(p)))
+            paragraphs.push(fallback);
+        }
         const title =
           ogp.title && ogp.title.length >= 3 && ogp.title.length <= 80
             ? ogp.title
@@ -1565,6 +1595,28 @@ export function splitBusinessDetail(companies) {
   return shards;
 }
 
+/**
+ * Entries for a missing-business-detail acquisition run (GitHub Actions, 2026-12-22):
+ * registered websites with no business-detail entry yet, plus verified extra
+ * website candidates (gBizINFO company_url) for companies websites.json lacks,
+ * minus the blocked (403/429) exclusion list, then one shard of the result.
+ * Existing entries are never selected, so a run cannot overwrite displayable
+ * data. Pure.
+ */
+export function selectMissingBusinessDetailEntries(
+  websiteCompanies,
+  businessCompanies,
+  { extraCompanies = {}, excludeIds = new Set(), shard = null, releasedIds = null } = {},
+) {
+  const merged = { ...extraCompanies, ...websiteCompanies };
+  let entries = Object.entries(merged)
+    .filter(([id]) => !(id in (businessCompanies ?? {})) && !excludeIds.has(id) && (!releasedIds || releasedIds.has(id)))
+    .map(([id, w]) => ({ id, url: w.url }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (shard) entries = entries.filter((_, i) => i % shard.n === shard.i);
+  return entries;
+}
+
 async function main() {
   const only = argValue("only") ?? "both";
   const limit = Number(argValue("limit") ?? Infinity);
@@ -1577,10 +1629,56 @@ async function main() {
     readFileSync(join(process.cwd(), "src/data/websites.json"), "utf8"),
   );
   const websiteIds = new Set(Object.keys(websites.companies));
-  let entries = Object.entries(websites.companies).map(([id, w]) => ({
-    id,
-    url: w.url,
-  }));
+  const missingBusiness = process.argv.includes("--missing-business-detail");
+  const cacheOnly = process.argv.includes("--cache-only");
+  let entries;
+  if (missingBusiness) {
+    const extraPath = argValue("extra-websites");
+    const extraCompanies = extraPath
+      ? (JSON.parse(readFileSync(extraPath, "utf8")).companies ?? {})
+      : {};
+    const excludePath = argValue("exclude-file");
+    const excludeIds = new Set(
+      excludePath
+        ? readFileSync(excludePath, "utf8")
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line && !line.startsWith("#"))
+        : [],
+    );
+    const shardArg = argValue("shard");
+    const shard = shardArg
+      ? { i: Number(shardArg.split("/")[0]), n: Number(shardArg.split("/")[1]) }
+      : null;
+    const releasedIds = new Set();
+    const releaseLists = [
+      ...JSON.parse(readFileSync(join(process.cwd(), "src/data/released-with-notes.json"), "utf8")).companies,
+      ...JSON.parse(readFileSync(join(process.cwd(), "src/data/released-with-printed-blanks.json"), "utf8")).companies,
+      ...JSON.parse(readFileSync(join(process.cwd(), "src/data/released-figures-only.json"), "utf8")).companies.map((c) => c.id),
+    ];
+    for (const file of readdirSync(join(process.cwd(), "src/data/companies"))) {
+      if (!file.endsWith(".json")) continue;
+      const company = JSON.parse(readFileSync(join(process.cwd(), "src/data/companies", file), "utf8"));
+      if (company.status?.state === "published" || releaseLists.includes(company.id))
+        releasedIds.add(company.id);
+    }
+    entries = selectMissingBusinessDetailEntries(
+      websites.companies,
+      readBusinessDetail()?.companies ?? {},
+      { extraCompanies, excludeIds, shard, releasedIds },
+    );
+    if (dryRun) {
+      console.log(
+        JSON.stringify({ missingBusinessDetail: true, shard, selected: entries.length }),
+      );
+      return;
+    }
+  } else {
+    entries = Object.entries(websites.companies).map(([id, w]) => ({
+      id,
+      url: w.url,
+    }));
+  }
   if (idsArg) {
     const wanted = new Set(idsArg.split(","));
     entries = entries.filter((e) => wanted.has(e.id));
@@ -1652,6 +1750,24 @@ async function main() {
     }
     await Promise.all(Array.from({ length: concurrency }, worker));
     console.error(`crawled ${crawled}, preserved ${preserved}, blocked ${blocked}`);
+    if (cacheOnly) {
+      // Acquisition run (GitHub Actions): per-company cache files are the
+      // artifact; committed data is regenerated later, after review, from the
+      // merged cache. Nothing under src/data is written here.
+      let withBusiness = 0;
+      const notes = {};
+      for (const entry of entries) {
+        const cached = readJsonIfExists(join(CACHE_DIR, `${entry.id}.json`));
+        if (!cached) continue;
+        if ((cached.businessDetail?.length ?? 0) > 0) withBusiness += 1;
+        const note = cached.note ?? "ok";
+        notes[note] = (notes[note] ?? 0) + 1;
+      }
+      console.log(
+        JSON.stringify({ cacheOnly: true, selected: entries.length, crawled, preserved, blocked, withBusiness, notes }),
+      );
+      return;
+    }
   }
 
   // Regenerate from the whole cache, restricted to companies still in websites.json.
