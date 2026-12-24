@@ -1,3 +1,4 @@
+import { oddPeriodMonths, oddPeriodNote } from "@/lib/fiscal-period";
 import { median, revenueGrowth5y } from "@/lib/industry-figures";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import type { Company, IndustryId } from "@/types/company";
@@ -143,8 +144,9 @@ export const FEATURE_RANKING_DEFS: Record<string, FeatureRankingDef> = {
     format: manYen0,
     extract: (company) => {
       const latest = latestRecord(company);
+      const odd = oddPeriodMonths(company);
       return latest && latest.revenue !== null && latest.employees !== null && latest.employees > 0
-        ? { value: latest.revenue / latest.employees, detail: latest.fiscalYear }
+        ? { value: latest.revenue / latest.employees, detail: odd === null ? latest.fiscalYear : `${latest.fiscalYear}（${oddPeriodNote(odd).ja}）` }
         : null;
     },
   },

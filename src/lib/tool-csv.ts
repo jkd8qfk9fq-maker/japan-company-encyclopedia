@@ -1,5 +1,6 @@
 import type { CompareRow } from "@/lib/compare";
 import { toCsv, toJson, type CsvCell } from "@/lib/csv";
+import { oddPeriodNote } from "@/lib/fiscal-period";
 import type { FieldId, ScreeningRow } from "@/lib/screening";
 
 /**
@@ -32,6 +33,10 @@ export type CsvText = {
   f: (text: string) => string;
 };
 
+/** The fiscal year, with its length when it is not twelve months. */
+const yearOf = (r: { fiscalYear: string | null; months?: number }, x: CsvText): string | null =>
+  r.fiscalYear && (r.months === undefined ? x.f(r.fiscalYear) : x.f(`${r.fiscalYear}（${oddPeriodNote(r.months).ja}）`));
+
 const heading = (x: CsvText, asOf: string): CsvCell[] => [
   x.en
     ? `Encyclopedia of Japanese Companies. Figures from annual securities reports (EDINET) and values computed from them, as listed on ${asOf}. Blank: no figure on this site.`
@@ -54,7 +59,7 @@ export function screeningTable(rows: ScreeningRow[], fields: readonly FieldId[],
       x.company(r.id, r.name),
       r.industries.map((id) => names.get(id) ?? id).join(x.en ? "; " : "・"),
       r.prefecture && x.label(r.prefecture),
-      r.fiscalYear && x.f(r.fiscalYear),
+      yearOf(r, x),
       ...(top ? [r.topLine && x.label(r.topLine)] : []),
       ...fields.map((f) => r[f]),
       `${SITE}/companies/${r.id}/`,
@@ -67,7 +72,7 @@ export function compareTable(companies: CompareRow[], rows: { label: string; not
   return [
     heading(x, asOf),
     [x.en ? "Item" : "項目", x.en ? "Line name / computed" : "行名・計算値", ...companies.map((r) => x.company(r.id, r.name))],
-    [x.en ? "Fiscal year" : "決算期", "", ...companies.map((r) => r.fiscalYear && x.f(r.fiscalYear))],
+    [x.en ? "Fiscal year" : "決算期", "", ...companies.map((r) => yearOf(r, x))],
     ...rows.map((r) => [r.label, r.note, ...r.values]),
     [x.en ? "Source" : "出典", "", ...companies.map((r) => r.source?.url)],
     [x.en ? "Page" : "ページ", "", ...companies.map((r) => `${SITE}/companies/${r.id}/`)],

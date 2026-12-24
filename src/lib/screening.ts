@@ -21,6 +21,8 @@ export type ScreeningRow = {
   industries: string[];
   prefecture: string | null;
   fiscalYear: string | null;
+  /** Months the latest year covers, only when not twelve (fiscal-period.ts). */
+  months?: number;
   /** Latest printed revenue, yen. */
   revenue: number | null;
   /** Latest ÷ five years earlier (×). */

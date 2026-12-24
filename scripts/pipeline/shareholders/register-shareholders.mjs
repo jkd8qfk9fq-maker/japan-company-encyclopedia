@@ -70,14 +70,19 @@ export function packShards(entries, serialize, maxBytes = SHARD_MAX_BYTES) {
   const shards = [];
   /** @type {Record<string, unknown>} */
   let current = {};
+  const bytes = (/** @type {Record<string, unknown>} */ companies) => Buffer.byteLength(serialize(companies), "utf8");
+  // Each block is measured once, with the comma that joins it to the one before.
+  const empty = bytes({});
+  let size = empty;
   for (const [id, block] of entries) {
-    const candidate = { ...current, [id]: block };
-    if (Object.keys(current).length > 0 && Buffer.byteLength(serialize(candidate), "utf8") > maxBytes) {
+    const added = bytes({ [id]: block }) - empty + 1;
+    if (Object.keys(current).length > 0 && size + added > maxBytes) {
       shards.push(current);
-      current = { [id]: block };
-    } else {
-      current = candidate;
+      current = {};
+      size = empty;
     }
+    current[id] = block;
+    size += added;
   }
   if (Object.keys(current).length > 0) shards.push(current);
   return shards;
