@@ -547,6 +547,9 @@ export function readYear(rows, ctx, rec) {
   if (missing.length > 0) return { reason: `必須の行が読めないため不採用 — ${missing.join("・")}` };
   const problems = checkYear(pl, bs, rec);
   if (problems.length > 0) return { reason: `照合不一致のため不採用 — ${problems.join("／")}` };
+  // Filings print 千円 or 百万円. An amount finer than that is a tagging slip, and which row is right cannot be told from here.
+  const finer = [...pl, ...bs].filter((l) => l.amount % 1000 !== 0);
+  if (finer.length > 0) return { reason: `千円より細かい金額があるため不採用 — ${finer.map((l) => `${l.label} ${l.amount}`).join("・")}` };
   const notes = [];
   // The items come from a note, and some notes list amounts that overlap (研究開発費 beside the salaries inside it) or
   // reach into 製造費用. Items that add up to more than the printed total are not a breakdown of it: the total stays, they go.
@@ -556,6 +559,7 @@ export function readYear(rows, ctx, rec) {
     notes.push("販管費の内訳は付けない — 合計が販管費を超える（注記の費目が重なっている）");
   }
   const cf = buildCashFlow(durMap, rec.accountingStandard);
+  if (cf.lines?.some((l) => l.amount % 1000 !== 0)) Object.assign(cf, { lines: null, reason: "千円より細かい金額がある" });
   if (!cf.lines) notes.push(`CFは付けない — ${cf.reason}`);
   return {
     notes,
