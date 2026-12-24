@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { companies as allCompanies } from "@/data/companies";
 import { isReleased } from "@/lib/release";
 import { companyRepository, headquartersRepository } from "@/lib/repositories";
-import { EMPTY_CONDITIONS, REVENUE_BANDS, applyConditions, isConditions, sortRows, type Conditions, type ScreeningRow } from "@/lib/screening";
-import { buildScreeningIndex, screeningRow } from "@/lib/screening-index";
-import type { Company } from "@/types/company";
+import { EMPTY_CONDITIONS, REVENUE_BANDS, applyConditions, coverage, decodeView, encodeView, isConditions, sortRows, type Conditions, type ScreeningRow } from "@/lib/screening";
+import { buildScreeningIndex, growthStreak, screeningRow } from "@/lib/screening-index";
+import type { Company, FinancialRecord } from "@/types/company";
 
 /**
  * Financial screening (JCE-060). A condition is met only by a figure the entry prints or the site computes from printed
@@ -23,6 +23,12 @@ const row = (id: string, extra: Partial<ScreeningRow> = {}): ScreeningRow => ({
   netMargin: 5,
   overseas: 30,
   employees: 1000,
+  topLine: null,
+  operatingMargin: 8,
+  equityRatio: 40,
+  operatingCashFlow: 1e9,
+  growthStreak: 2,
+  salary: 6e6,
   ...extra,
 });
 const when = (c: Partial<Conditions>): Conditions => ({ ...EMPTY_CONDITIONS, ...c });
@@ -30,7 +36,7 @@ const when = (c: Partial<Conditions>): Conditions => ({ ...EMPTY_CONDITIONS, ...
 describe("applyConditions", () => {
   it("passes everyone with no condition", () => {
     const rows = [row("a"), row("b", { revenue: null })];
-    expect(applyConditions(rows, EMPTY_CONDITIONS)).toEqual({ matches: rows, withoutData: 0 });
+    expect(applyConditions(rows, EMPTY_CONDITIONS)).toEqual({ matches: rows, withoutData: 0, missing: {} });
   });
 
   it("matches any of the chosen industries, including a non-primary one", () => {
@@ -51,8 +57,8 @@ describe("applyConditions", () => {
 
   it("counts a company missing an asked-for figure as データなし, and only for the figures asked about", () => {
     const rows = [row("a", { netMargin: 8 }), row("b", { netMargin: null }), row("c", { netMargin: 2 }), row("d", { overseas: null })];
-    expect(applyConditions(rows, when({ marginMin: 5 }))).toEqual({ matches: [rows[0], rows[3]], withoutData: 1 });
-    expect(applyConditions(rows, when({ marginMin: 5, overseasMin: 10 }))).toEqual({ matches: [rows[0]], withoutData: 2 });
+    expect(applyConditions(rows, when({ marginMin: 5 }))).toEqual({ matches: [rows[0], rows[3]], withoutData: 1, missing: { netMargin: 1 } });
+    expect(applyConditions(rows, when({ marginMin: 5, overseasMin: 10 }))).toEqual({ matches: [rows[0]], withoutData: 2, missing: { netMargin: 1, overseas: 1 } });
   });
 
   it("treats a negative margin as a figure, and the minimum as inclusive", () => {
@@ -63,7 +69,68 @@ describe("applyConditions", () => {
 
   it("checks industry and prefecture before data: a company outside them is not counted as データなし", () => {
     const rows = [row("a", { industries: ["banking"], growth5y: null })];
-    expect(applyConditions(rows, when({ industries: ["automotive"], growthMin: 1 }))).toEqual({ matches: [], withoutData: 0 });
+    expect(applyConditions(rows, when({ industries: ["automotive"], growthMin: 1 }))).toEqual({ matches: [], withoutData: 0, missing: {} });
+  });
+});
+
+describe("the reader's own conditions (JCE-344)", () => {
+  const ids = (rows: ScreeningRow[], c: Partial<Conditions>) => applyConditions(rows, when(c)).matches.map((r) => r.id);
+
+  it("joins by AND or OR, with inclusive ends", () => {
+    const rows = [row("both", { operatingMargin: 10, equityRatio: 50 }), row("one", { operatingMargin: 10, equityRatio: 20 }), row("none", { operatingMargin: 9.9, equityRatio: 20 })];
+    const rules = [{ field: "operatingMargin", op: "gte", value: 10 }, { field: "equityRatio", op: "gte", value: 50 }] as const;
+    expect(ids(rows, { rules: [...rules] })).toEqual(["both"]);
+    expect(ids(rows, { rules: [...rules], join: "any" })).toEqual(["both", "one"]);
+    expect(ids(rows, { rules: [{ field: "equityRatio", op: "lte", value: 20 }] })).toEqual(["one", "none"]);
+  });
+
+  it("never passes a missing figure, not even through NOT", () => {
+    const rows = [row("gap", { salary: null }), row("low", { salary: 4e6 }), row("high", { salary: 9e6 })];
+    expect(applyConditions(rows, when({ rules: [{ field: "salary", op: "gte", value: 8e6, not: true }] }))).toEqual({ matches: [rows[1]], withoutData: 1, missing: { salary: 1 } });
+  });
+
+  it("lets OR pass on one met condition, and counts a gap only when it decides the answer", () => {
+    const rows = [row("met", { overseas: null, netMargin: 12 }), row("unknown", { overseas: null, netMargin: 1 }), row("not", { overseas: 5, netMargin: 1 })];
+    const got = applyConditions(rows, when({ join: "any", rules: [{ field: "overseas", op: "gte", value: 50 }, { field: "netMargin", op: "gte", value: 10 }] }));
+    expect(got).toEqual({ matches: [rows[0]], withoutData: 1, missing: { overseas: 1 } });
+  });
+
+  it("never treats a bank's 経常収益 as a 売上高: no band, no condition, no rank", () => {
+    const bank = row("bank", { revenue: 9e12, topLine: "連結経常収益" });
+    const rows = [bank, row("maker", { revenue: 2e12 })];
+    expect(ids(rows, { revenueBand: "1-cho" })).toEqual(["maker"]);
+    expect(ids(rows, { rules: [{ field: "revenue", op: "gte", value: 1e12 }] })).toEqual(["maker"]);
+    expect(sortRows(rows, "revenue").map((r) => r.id)).toEqual(["maker", "bank"]);
+    expect(coverage(rows).revenue).toBe(1);
+  });
+
+  it("reads conditions saved before it, and refuses a malformed rule", () => {
+    expect(isConditions(when({ rules: [{ field: "salary", op: "gte", value: 1, not: true }], join: "any" }))).toBe(true);
+    expect(isConditions({ ...EMPTY_CONDITIONS, rules: [{ field: "stockPrice", op: "gte", value: 1 }] })).toBe(false);
+    expect(isConditions({ ...EMPTY_CONDITIONS, rules: [{ field: "salary", op: "gte", value: "1" }] })).toBe(false);
+    expect(isConditions({ ...EMPTY_CONDITIONS, rules: Array(11).fill({ field: "salary", op: "gte", value: 1 }) })).toBe(false);
+  });
+
+  it("carries a view through a link, and opens a broken link as none", () => {
+    const view = { c: when({ industries: ["automotive"], prefecture: "東京都", rules: [{ field: "salary", op: "gte", value: 7e6 }] }), sort: "salary", direction: "asc" } as const;
+    expect(encodeView(view).startsWith("#")).toBe(true); // a fragment is never sent to a server
+    expect(decodeView(encodeView(view))).toEqual(view);
+    for (const broken of ["", "#q=", "#q=%7B", "#q=%", encodeView(view).slice(0, 60), "#other"]) expect(decodeView(broken)).toBeNull();
+  });
+});
+
+describe("growthStreak", () => {
+  const y = (year: number, revenue: number | null, over: Record<string, unknown> = {}) =>
+    ({ periodEnd: `${year}-03-31`, revenue, revenueLabel: "売上高", accountingStandard: "jgaap", ...over }) as unknown as FinancialRecord;
+  it("counts back from the latest year and stops at a fall", () => {
+    expect(growthStreak([y(2024, 120), y(2021, 100), y(2022, 90), y(2023, 110)])).toBe(2);
+    expect(growthStreak([y(2023, 110), y(2024, 110)])).toBe(0);
+  });
+  it("does not read a change of standard, label, scope or period as growth", () => {
+    expect(growthStreak([y(2022, 1), y(2023, 100), y(2024, 120, { accountingStandard: "ifrs" }), y(2025, 130, { accountingStandard: "ifrs" })])).toBe(1);
+    for (const over of [{ accountingStandard: "ifrs" }, { revenueLabel: "売上収益" }, { revenueBasis: "連結" }, { periodEnd: "2024-12-31" }, { revenue: null }]) {
+      expect(growthStreak([y(2023, 100), y(2024, 120, over)])).toBeNull();
+    }
   });
 });
 
@@ -72,6 +139,7 @@ describe("sortRows", () => {
     const rows = [row("い", { employees: null }), row("b", { employees: 10 }), row("a", { employees: 500 }), row("あ", { employees: null })];
     expect(sortRows(rows, "employees").map((r) => r.id)).toEqual(["a", "b", "あ", "い"]);
     expect(rows.map((r) => r.id)).toEqual(["い", "b", "a", "あ"]);
+    expect(sortRows(rows, "employees", "asc").map((r) => r.id)).toEqual(["b", "a", "あ", "い"]);
   });
 });
 
@@ -134,8 +202,26 @@ describe("the published index", async () => {
   });
 
   it("holds no stock-market figure (invariant 4): only the fields of ScreeningRow", () => {
-    const keys = ["id", "name", "industries", "prefecture", "fiscalYear", "revenue", "growth5y", "netMargin", "overseas", "employees"].sort();
+    const keys = ["id", "name", "industries", "prefecture", "fiscalYear", "revenue", "growth5y", "netMargin", "overseas", "employees", "topLine", "operatingMargin", "equityRatio", "operatingCashFlow", "growthStreak", "salary"].sort();
     expect(index.rows.every((r) => JSON.stringify(Object.keys(r).sort()) === JSON.stringify(keys))).toBe(true);
+  });
+
+  it("例4: 営業利益率 15%以上 × 自己資本比率 60%以上 matches an independent count (JCE-344)", { timeout: 60_000 }, () => {
+    type Full = Raw & { financials: { periodEnd: string; revenue: number | null; netAssets: number | null; totalAssets: number | null }[]; financialStatements?: { periodEnd: string; incomeStatement: { role: string; amount: number }[] }[] };
+    const tenth = (x: number) => Math.round(x * 10) / 10;
+    const expected = released
+      .map((c) => raw(c.id) as Full)
+      .filter((r) => {
+        const l = latestOf(r) as Full["financials"][number] | undefined;
+        const operating = r.financialStatements?.find((s) => s.periodEnd === l?.periodEnd)?.incomeStatement.find((x) => x.role === "operating-income")?.amount;
+        if (!l || operating === undefined || !l.revenue || l.revenue <= 0 || l.netAssets === null || !l.totalAssets) return false;
+        return tenth((operating / l.revenue) * 100) >= 15 && tenth((l.netAssets / l.totalAssets) * 100) >= 60;
+      })
+      .map((r) => r.id)
+      .sort();
+    expect(expected.length).toBeGreaterThan(0);
+    const got = applyConditions(index.rows, when({ rules: [{ field: "operatingMargin", op: "gte", value: 15 }, { field: "equityRatio", op: "gte", value: 60 }] }));
+    expect(got.matches.map((r) => r.id).sort()).toEqual(expected);
   });
 
   it("例1: 自動車 × 売上高1兆円以上 matches an independent count", { timeout: 60_000 }, () => {
