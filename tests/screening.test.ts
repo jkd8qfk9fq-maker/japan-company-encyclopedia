@@ -180,6 +180,7 @@ describe("screeningRow", () => {
       industries: [{ industryId: "banking" }, { industryId: "automotive", primary: true }],
       businesses: [],
       financials,
+      sources: [{ id: "s", title: "有価証券報告書" }],
     }) as unknown as Company;
 
   it("reads the latest printed year whatever the stored order, primary industry first", () => {
@@ -212,7 +213,9 @@ describe("the published index", async () => {
   it("holds no stock-market figure (invariant 4): only the fields of ScreeningRow", () => {
     const keys = ["id", "name", "industries", "prefecture", "fiscalYear", "revenue", "growth5y", "netMargin", "overseas", "employees", "topLine", "operatingMargin", "equityRatio", "operatingCashFlow", "growthStreak", "salary", "backlog"].sort();
     // overseasAbsence (JCE-351) is there only for a company whose filing prints no regional sales, and why (JCE-371) for a missing one: reasons, not figures.
-    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence" && k !== "why").sort()) === JSON.stringify(keys))).toBe(true);
+    // months (JCE-378) is the length of a fiscal year that is not twelve months.
+    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence" && k !== "why" && k !== "months").sort()) === JSON.stringify(keys))).toBe(true);
+    expect(index.rows.every((r) => r.months === undefined || (Number.isInteger(r.months) && r.months >= 0 && r.months <= 18 && r.months !== 12))).toBe(true);
   });
 
   it("gives a reason only for a missing figure, and never one for a figure that is there (JCE-371)", () => {

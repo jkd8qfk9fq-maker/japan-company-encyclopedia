@@ -95,7 +95,9 @@ describe("the published index", async () => {
       "netAssetsLabel", "dividendPerShare", "rdRatio", "source",
     ].sort();
     // overseasAbsence (JCE-351) is there only for a company whose filing prints no regional sales: the reason, not a figure.
-    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence").sort()) === JSON.stringify(keys))).toBe(true);
+    // months (JCE-378) is the length of a fiscal year that is not twelve months.
+    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence" && k !== "months").sort()) === JSON.stringify(keys))).toBe(true);
+    expect(index.rows.every((r) => r.months === undefined || (Number.isInteger(r.months) && r.months >= 0 && r.months <= 18 && r.months !== 12))).toBe(true);
   });
 
   // The example in the PR: three automakers, each figure checked against the data file read directly.
