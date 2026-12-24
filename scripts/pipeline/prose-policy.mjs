@@ -48,7 +48,7 @@ const FILING_AS_SUBJECT = /(?:有価証券報告書|有報)(?:は|が|では|に
 /** Keys whose string values are identifiers or machine values, not prose. */
 const NON_PROSE_KEYS = new Set(["id", "companyId", "industryId", "sourceIds", "relationship", "kind", "exchange", "market", "type", "state", "url", "publishedAt", "accessedAt", "year", "fiscalYear", "periodEnd", "term", "termId", "asOf", "locator", "docId"]);
 /** Top-level keys that hold no prose (or whose prose is checked elsewhere). */
-const NON_PROSE_TOP = new Set(["id", "code", "officialName", "nameEn", "shortNameEn", "name", "listings", "industries", "sources", "status", "updatedAt", "financials", "registeredAt"]);
+const NON_PROSE_TOP = new Set(["id", "code", "officialName", "officialNameNote", "nameEn", "nameEnNote", "shortNameEn", "name", "listings", "industries", "sources", "status", "updatedAt", "financials", "registeredAt"]);
 
 /** Visible text of a rich-text string: [[kind:id|label]] → label. */
 export const visibleText = (/** @type {string} */ s) => s.replace(/\[\[[a-z]+:[^|\]]+\|([^\]]+)\]\]/g, "$1");
@@ -256,7 +256,7 @@ export function checkRelatedCompanies(entry, { registry, ledger, evidenceText = 
     if (target.tier === "figures-only") findings.push({ severity: "info", rule: "counterpart-figures-only", path, message: `${target.name} は数値のみ（リンク先に事業の説明がない）` });
 
     // Identity: the name must be in the filing the link rests on — or the link must cite another primary source.
-    const names = [...new Set([...nameVariants(target.officialName), ...nameVariants(target.name)])];
+    const names = [...new Set([...nameVariants(`${target.officialName}${target.officialNameNote ?? ""}`), ...nameVariants(target.name)])];
     const citesOther = (link.sourceIds ?? []).some((/** @type {string} */ id) => {
       const s = sources.get(id);
       return s && !/(^|\.)edinet-fsa\.go\.jp$/.test(String(s.url).replace(/^https:\/\//, "").split("/")[0]);
@@ -305,7 +305,7 @@ export function findRelatedCandidates(evidenceText, entries, { selfId = "", ledg
   const found = [];
   for (const e of entries) {
     if (e.id === selfId) continue;
-    const names = [...new Set([...nameVariants(e.officialName), ...nameVariants(e.name)])];
+    const names = [...new Set([...nameVariants(`${e.officialName}${e.officialNameNote ?? ""}`), ...nameVariants(e.name)])];
     let best = null;
     for (const n of names) {
       const first = boundedAt(text, n, 0);

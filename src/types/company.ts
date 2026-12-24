@@ -642,7 +642,10 @@ export type Company = {
   name: string;
   /** 商号 as registered, e.g. "トヨタ自動車株式会社". */
   officialName: string;
+  /** What the cover prints after the name in the same cell, verbatim (JCE-350). */
+  officialNameNote?: string;
   nameEn?: string;
+  nameEnNote?: string;
   /** The large Latin wordmark in the hero, e.g. "TOYOTA". */
   shortNameEn?: string;
   /**

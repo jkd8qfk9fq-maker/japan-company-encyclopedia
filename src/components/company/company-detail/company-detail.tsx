@@ -994,6 +994,7 @@ pre-sized WebP in the static export, with no optimizer server to run on. */}
 <div className={styles.nameBlock}>
 {data.shortNameEn && <p className={styles.shortNameEn} aria-hidden>{data.shortNameEn}</p>}
 <h1 id="company-name" className={styles.companyName}>{B(displayCompanyName(data.officialName), data.nameEn ?? data.officialName)}</h1>
+{data.formerName && <p className={styles.formerName}>{B(`旧会社名 ${data.formerName.ja}`, `Formerly ${data.formerName.en}`)}</p>}
 </div>
 </div>
 <p className={styles.metaLine}>
