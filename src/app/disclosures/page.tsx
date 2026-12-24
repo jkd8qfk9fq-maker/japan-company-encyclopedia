@@ -4,10 +4,12 @@ import { DOC_TYPE_LABEL } from "@/components/company/disclosure-timeline";
 import { ScopeLine } from "@/components/feature/scope-line";
 import { F } from "@/components/i18n/figure";
 import { T } from "@/components/i18n/t";
+import { foldNameEn } from "@/lib/names-en-index";
 import { predictionDataFor } from "@/lib/predictions";
 import { groupByDate } from "@/lib/recent-disclosures";
 import { companyRepository, disclosureRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
+import type { Company } from "@/types/company";
 
 export const metadata: Metadata = {
   title: "直近の開示",
@@ -15,6 +17,8 @@ export const metadata: Metadata = {
     "掲載企業がEDINETに出した新しい書類（有価証券報告書・半期報告書・臨時報告書と訂正）を、提出日の新しい順に。書類名はEDINETの表示のままで、会社名から企業ページへ、書類名から原文PDFへ。",
   alternates: { canonical: "/disclosures" },
 };
+
+const CompanyName = ({ company }: { company: Company }) => (company.nameEn ? <T m={{ ja: company.name, en: foldNameEn(company.nameEn) }} /> : company.name);
 
 /**
  * 直近の開示 (JCE-244, roadmap 47): the earnings-season entrance. The newest EDINET filings
@@ -25,14 +29,20 @@ export const metadata: Metadata = {
  * so its freshness is the generated date shown in the scope line and the bottom note.
  */
 export default async function DisclosuresPage() {
-  const [filings, generatedAt, companies] = await Promise.all([
+  const [filings, generatedAt, companies, upcoming] = await Promise.all([
     disclosureRepository.recent(200),
     disclosureRepository.generatedAt(),
     companyRepository.list(),
+    disclosureRepository.upcoming(),
   ]);
   const byId = new Map(companies.map((c) => [c.id, c]));
   const shown = filings.filter((f) => byId.has(f.companyId));
   const groups = groupByDate(shown);
+  // Annual reports whose year has ended by the list's date: the ones that can arrive now, one group per limit.
+  const due = new Map<string, typeof upcoming>();
+  for (const next of upcoming) {
+    if (next.deadline && next.periodEnd <= generatedAt && byId.has(next.companyId)) due.set(next.deadline, [...(due.get(next.deadline) ?? []), next]);
+  }
   const companyCount = new Set(shown.map((f) => f.companyId)).size;
   // JCE-246 (roadmap 52): the disclosure leg of predict → disclosure → check. A row whose company
   // page carries the prediction panel gets one more tap — straight to that panel (#prediction),
@@ -90,6 +100,44 @@ export default async function DisclosuresPage() {
         </li>
       </ol>
 
+      {due.size > 0 && (
+        <section className="mt-8">
+          <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "これから出る有価証券報告書", en: "Annual securities reports still to come" }} /></h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
+            <T
+              m={{
+                ja: "事業年度が終わり、まだ提出されていない会社です。提出期限は計算値（事業年度の終わりから3か月。休日なら次の開庁日）で、会社が発表した予定日ではありません。",
+                en: "Companies whose fiscal year has ended and whose report is not in yet. The due date is computed (three months after the fiscal year; the next working day if a holiday), not a date announced by the company.",
+              }}
+            />
+          </p>
+          {[...due].map(([deadline, items]) => (
+            <details key={deadline} className="mt-2 border-y border-border">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                <span data-l="ja">期限 <F s={formatDateJa(deadline)} /></span>
+                <span data-l="en">Due <F s={formatDateJa(deadline)} /></span>
+                <span className="figures text-xs font-normal text-muted-foreground"><T m={{ ja: `${items.length}社`, en: `${items.length} companies` }} /></span>
+              </summary>
+              <ul className="grid gap-x-6 pb-3 sm:grid-cols-2">
+                {items.map((item) => (
+                  <li key={item.companyId} className="flex items-baseline justify-between gap-3 text-sm">
+                    <TrackedLink external={false} event="disclosures_to_company" href={`/companies/${item.companyId}`} className="inline-flex min-h-11 min-w-0 items-center underline-offset-4 hover:underline">
+                      <CompanyName company={byId.get(item.companyId)!} />
+                    </TrackedLink>
+                    {item.lastYear && (
+                      <span className="figures shrink-0 text-xs text-muted-foreground">
+                        <span data-l="ja">前年 <F s={formatDateJa(item.lastYear)} /></span>
+                        <span data-l="en">Last year <F s={formatDateJa(item.lastYear)} /></span>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </section>
+      )}
+
       {groups.map((group) => (
         <section key={group.date} className="mt-8">
           <h2 className="figures font-serif text-lg font-semibold">
@@ -111,11 +159,11 @@ export default async function DisclosuresPage() {
                       href={`/companies/${company.id}`}
                       className="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline"
                     >
-                      {company.name}
+                      <CompanyName company={company} />
                     </TrackedLink>
                     <span className="figures ml-2 text-xs text-muted-foreground">{company.code}</span>
                   </span>
-                  <span className="min-w-0 flex-1 text-sm leading-6">
+                  <span className="order-last min-w-0 basis-full text-sm leading-6 sm:order-none sm:flex-1 sm:basis-0">
                     <a
                       href={`https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${filing.docId}.pdf`}
                       target="_blank"

@@ -1,3 +1,4 @@
+import { toCsv } from "@/lib/csv";
 import type { FinancialRecord } from "@/types/company";
 import { comparableYears, consolidationLabel } from "@/lib/financial-history";
 
@@ -64,15 +65,9 @@ export function financialSummary(records: FinancialRecord[]): FinancialSummary |
 
 const STANDARD: Record<FinancialRecord["accountingStandard"], string> = { ifrs: "IFRS", jgaap: "日本基準", usgaap: "米国会計基準" };
 
-const cell = (value: string | number | null | undefined) => {
-  if (value == null) return "";
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-};
-
 /**
  * The five-year table as printed, in yen (not rounded to 百万円), one row per year, with each line's own label so a
- * spreadsheet never mixes 経常利益 with 営業利益 under one heading. A BOM keeps Excel from reading it as Shift_JIS.
+ * spreadsheet never mixes 経常利益 with 営業利益 under one heading.
  */
 export function financialCsv(companyName: string, records: FinancialRecord[]): string {
   const sorted = byPeriod(records);
@@ -104,5 +99,5 @@ export function financialCsv(companyName: string, records: FinancialRecord[]): s
     header,
     ...rows,
   ];
-  return `﻿${lines.map((line) => line.map(cell).join(",")).join("\r\n")}\r\n`;
+  return toCsv(lines);
 }

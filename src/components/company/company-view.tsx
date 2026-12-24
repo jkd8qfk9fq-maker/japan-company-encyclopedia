@@ -30,7 +30,7 @@ import { FinancialSection, financialSectionAnnotations } from "./financial-secti
 import { LongHistorySection, longHistoryAnnotations } from "./long-history-section";
 import { FinancialSummaryRow, financialSummaryAnnotations } from "./financial-summary";
 import { financialSummary } from "@/lib/financial-summary";
-import { quarterlyView } from "@/lib/quarterly";
+import { quarterlyView, trailingYear } from "@/lib/quarterly";
 import { FinancialDeepDiveBlock, financialDeepDiveAnnotations } from "./financial-deep-dive";
 import { IndustryComparisonBlock, industryComparisonAnnotations } from "./industry-comparison";
 import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-section";
@@ -95,6 +95,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const summary = financialSummary(company.financials);
   // Free since JCE-049: the year in progress, quarter by quarter (Q1/Q3 from EDINET DB, the half from EDINET).
   const quarterly = quarterlyView(company);
+  const trailing = trailingYear(company);
   // 業界比較 (JCE-043): the company among the released companies of its industry, computed at build time.
   const released = await companyRepository.list();
   const comparison = industryComparison(company, released);
@@ -240,7 +241,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         ...(summary ? financialSummaryAnnotations(summary) : []),
         ...financialSectionAnnotations(company),
         ...longHistoryAnnotations(company),
-        ...(quarterly ? quarterlySectionAnnotations(quarterly, company.sources) : []),
+        ...(quarterly ? quarterlySectionAnnotations(quarterly, company.sources, trailing) : []),
         ...(comparison ? industryComparisonAnnotations() : []),
         ...(comparison && deepDive ? financialDeepDiveAnnotations(deepDive) : []),
         ...(metrics ? companyMetricsAnnotations(metrics, company.sources) : []),
@@ -305,7 +306,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
             四半期の動きを見る
           </span><span data-l="en">View <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span> quarters of movement</span></summary>
           <div className="mt-4">
-            <QuarterlySection view={quarterly} sources={company.sources} annotations="collected" />
+            <QuarterlySection view={quarterly} trailing={trailing} sources={company.sources} annotations="collected" />
           </div>
         </details>
       )}
