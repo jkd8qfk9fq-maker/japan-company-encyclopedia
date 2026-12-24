@@ -44,6 +44,9 @@ const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^([\d,]+)社$/, (m) => `${m[1]} ${m[1] === "1" ? "company" : "companies"}`],
   [/^([\d,]+)件$/, (m) => m[1]],
   [/^([\d,]+)期$/, (m) => `${m[1]} ${m[1] === "1" ? "year" : "years"}`],
+  [/^([−-]?[\d,.]+)倍$/, (m) => `${m[1]}×`],
+  // One decimal only: a bare 「31日」 is a day of a month, not a length of time.
+  [/^([−-]?[\d,]+\.\d)日$/, (m) => `${m[1]} days`],
   [/^([\d,.]+)年$/, (m) => `${m[1]} ${m[1] === "1" ? "year" : "years"}`],
 ];
 

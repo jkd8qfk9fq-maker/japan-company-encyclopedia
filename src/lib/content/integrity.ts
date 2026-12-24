@@ -272,6 +272,8 @@ export function checkCompany(company: Company, context: ContentContext): string[
   for (const r of rows) {
     for (const label of r.labels) {
       if (label && /回次|決算年月|経営指標等|令和[0-9０-９元]|平成[0-9０-９]/.test(label)) e.push(`財務「${r.fiscalYear}」: 行名「${label}」に表の見出しが混じっています`);
+      // The row above's empty cells taken along: 「－－純資産額」, 「うち連結信託報酬百万円―――20連結経常利益」 (JCE-346, 88 entries).
+      if (label && (/^[（(]?[－―─—]|[－―─—]{2,}|^[（(]単位/.test(label) || /^[\d０-９]+$/.test(label.replace(/[－―─—]/g, "")))) e.push(`財務「${r.fiscalYear}」: 行名「${label}」に隣の行の空欄や単位が混じっています`);
     }
   }
   if (company.workforce) {
