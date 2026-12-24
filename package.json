@@ -16,6 +16,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "content:validate": "vitest run tests/data-integrity.test.ts",
     "content:check": "npm run content:validate && tsc --noEmit && eslint src tests scripts",
+    "content:coverage": "node scripts/pipeline/coverage-audit.mjs --write",
     "content:diff": "node scripts/content-diff.mjs",
     "content:validate-file": "node scripts/validate-file.mjs",
     "content:refresh-financials": "node --env-file=.env.local scripts/pipeline/refresh-financials.mjs",

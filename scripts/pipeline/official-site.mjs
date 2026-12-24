@@ -38,6 +38,11 @@
  *
  * Usage: node scripts/pipeline/official-site.mjs [--only brand|announcements|business-detail|both]
  * [--ids id,id] [--limit N] [--concurrency 6] [--force] [--dry-run] [--force-write]
+ * Acquisition mode (GitHub Actions): --missing-business-detail --cache-only
+ * [--extra-websites file] [--exclude-file file] [--shard i/n] selects companies
+ * with no business-detail entry yet (blocked 403/429 companies excluded via the
+ * exclude file), crawls only those, and writes per-company cache files without
+ * touching src/data; --add-missing then adds them to src/data (additions only, JCE-352).
  * --force-write bypasses the shrink guard for an intentional rebuild; automation never uses it.
  * --dry-run crawls nothing and writes nothing: it regenerates from the cache in memory and
  * prints the same one-line JSON summary, so a caller can verify "no diff" before a real run.
@@ -72,6 +77,11 @@ export const CATALOG_SEGMENTS = new Map([
   ["services", "service"],
   ["business", "business"],
   ["businesses", "business"],
+  ["solution", "service"],
+  ["solutions", "service"],
+  ["jigyo", "business"],
+  ["seihin", "products"],
+  ["shohin", "products"],
 ]);
 
 /** Segments that disqualify a catalog URL: news/IR/recruiting/company pages are not the line-up. */
@@ -905,7 +915,7 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     })
     .filter(isBusinessDetailUrl)
     .sort((a, b) => pathSegments(a).length - pathSegments(b).length);
-  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/"].map(
+  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/"].map(
     (path) => new URL(path, baseUrl).href,
   );
   const candidates = [];
@@ -939,6 +949,21 @@ export function businessChildLinks(html, pageUrl) {
     })
     .filter((a) => isBusinessDetailUrl(a.url) || BUSINESS_INDEX_LABEL.test(a.text.trim()))
     .map((a) => a.url);
+}
+
+/**
+ * A page whose body is rendered by script often still carries its own summary in
+ * og:description / meta description. That text is the company's own words, so it
+ * may stand as the page's paragraph when the extracted body is too thin — under
+ * the same Japanese-ratio and boilerplate gates as a body paragraph. Pure.
+ */
+export function usableDescriptionParagraph(description) {
+  const text = cleanText(String(description ?? ""));
+  if (text.length < 80 || text.length > 2000) return null;
+  if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) return null;
+  const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
+  if (japanese / text.length < 0.3) return null;
+  return text;
 }
 
 export const BUSINESS_DETAIL_LIMITS = {
@@ -1331,7 +1356,7 @@ class CompanyCrawler {
       const rawPages = [];
       let expandedChildren = false;
       let attempts = 0;
-      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 9; i += 1) {
+      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 12; i += 1) {
         attempts += 1;
         const candidate = queue[i];
         const usableSoFar = rawPages.filter(
@@ -1345,6 +1370,11 @@ class CompanyCrawler {
         if (!sameHost(new URL(page.finalUrl).hostname, this.site.hostname)) continue;
         const ogp = parseOgp(page.text);
         const { headings, paragraphs } = extractBusinessBody(page.text);
+        if (paragraphs.join("").length < BUSINESS_DETAIL_LIMITS.minPageChars) {
+          const fallback = usableDescriptionParagraph(ogp.description);
+          if (fallback && !paragraphs.some((p) => p.includes(fallback) || fallback.includes(p)))
+            paragraphs.push(fallback);
+        }
         const title =
           ogp.title && ogp.title.length >= 3 && ogp.title.length <= 80
             ? ogp.title
@@ -1565,7 +1595,117 @@ export function splitBusinessDetail(companies) {
   return shards;
 }
 
+/**
+ * Entries for a missing-business-detail acquisition run (GitHub Actions, 2026-12-22):
+ * registered websites with no business-detail entry yet, plus verified extra
+ * website candidates (gBizINFO company_url) for companies websites.json lacks,
+ * minus the blocked (403/429) exclusion list, then one shard of the result.
+ * Existing entries are never selected, so a run cannot overwrite displayable
+ * data. Pure.
+ * @param {Record<string, { url: string }>} websiteCompanies
+ * @param {Record<string, any> | null} businessCompanies
+ * @param {{ extraCompanies?: Record<string, { url: string }>, excludeIds?: Set<string>, shard?: { i: number, n: number } | null, releasedIds?: Set<string> | null }} [options]
+ */
+export function selectMissingBusinessDetailEntries(
+  websiteCompanies,
+  businessCompanies,
+  { extraCompanies = {}, excludeIds = new Set(), shard = null, releasedIds = null } = {},
+) {
+  const merged = { ...extraCompanies, ...websiteCompanies };
+  let entries = Object.entries(merged)
+    .filter(([id]) => !(id in (businessCompanies ?? {})) && !excludeIds.has(id) && (!releasedIds || releasedIds.has(id)))
+    .map(([id, w]) => ({ id, url: w.url }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (shard) entries = entries.filter((_, i) => i % shard.n === shard.i);
+  return entries;
+}
+
+/**
+ * Add an acquisition run's results to the committed business detail (JCE-352). It only ever adds: a company that
+ * already has an entry is left exactly as it is, whatever the run found. A company whose address is only a gBizINFO
+ * candidate must name itself on the pages read — otherwise the address may be someone else's, and it is reported
+ * instead. Pure.
+ * @param {Record<string, any>} previous
+ * @param {any[]} cached the run's per-company results
+ * @param {{ companyNames: Map<string, string[]>, candidateIds: Set<string> }} context
+ */
+export function addMissingBusinessDetail(previous, cached, { companyNames, candidateIds }) {
+  const companies = { ...previous };
+  const added = [];
+  const unconfirmed = [];
+  const blocked = [];
+  const plain = (s) => String(s ?? "").normalize("NFKC").replace(/株式会社|\(株\)|\s/g, "").toLowerCase();
+  for (const result of cached) {
+    if (result.note === "blocked") blocked.push(result.id);
+    const names = companyNames.get(result.id);
+    if (!names || result.id in companies) continue;
+    const pages = normalizeBusinessDetail(result.businessDetail ?? []);
+    if (pages.length === 0) continue;
+    if (candidateIds.has(result.id)) {
+      const text = plain(pages.flatMap((p) => [p.title, ...(p.headings ?? []), ...(p.paragraphs ?? [])]).join("\n"));
+      if (!names.map(plain).some((name) => name.length >= 2 && text.includes(name))) {
+        unconfirmed.push(result.id);
+        continue;
+      }
+    }
+    companies[result.id] = { fetchedAt: result.businessFetchedAt ?? result.fetchedAt, pages };
+    added.push(result.id);
+  }
+  return { companies, added: added.sort(), unconfirmed: unconfirmed.sort(), blocked: [...new Set(blocked)].sort() };
+}
+
+function writeBusinessDetail(businessCompanies, today) {
+  const shardPaths = businessDetailShardPaths();
+  splitBusinessDetail(businessCompanies).forEach((companies, n) => {
+    writeJsonAtomic(shardPaths[n], {
+      source:
+        "各社の公式サイト（事業・サービス・製品ページ）。見出しと本文段落は公式サイトの記載のままの引用で、日本企業百科事典による検証は行っていない",
+      generatedAt: today,
+      companies,
+    });
+  });
+}
+
+/** --add-missing: the acquisition run's artifacts (in the cache directory) → src/data and the no-retry list. */
+function addMissing() {
+  const excludePath = argValue("exclude-file");
+  const extraPath = argValue("extra-websites");
+  const candidates = extraPath ? (JSON.parse(readFileSync(extraPath, "utf8")).companies ?? {}) : {};
+  const registered = JSON.parse(readFileSync(join(process.cwd(), "src/data/websites.json"), "utf8")).companies;
+  const companyNames = new Map();
+  const dir = join(process.cwd(), "src/data/companies");
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const c = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    companyNames.set(c.id, [c.name, c.officialName]);
+  }
+  const cached = readdirSync(CACHE_DIR)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(join(CACHE_DIR, f), "utf8")));
+  const result = addMissingBusinessDetail(readBusinessDetail()?.companies ?? {}, cached, {
+    companyNames,
+    candidateIds: new Set(Object.keys(candidates).filter((id) => !(id in registered))),
+  });
+  if (result.added.length > 0) writeBusinessDetail(result.companies, todayJst());
+  if (excludePath && result.blocked.length > 0) {
+    const text = readFileSync(excludePath, "utf8").trimEnd();
+    const known = new Set(text.split("\n"));
+    const fresh = result.blocked.filter((id) => !known.has(id));
+    if (fresh.length > 0) writeFileSync(excludePath, `${text}\n# ${todayJst()} の取得で403/429だった会社。再試行しない。\n${fresh.join("\n")}\n`);
+  }
+  console.log(
+    [
+      "## 事業詳細の追加（公式サイトの引用）",
+      "",
+      `取得した ${cached.length} 社: 追加 ${result.added.length}・使える本文なし ${cached.length - result.added.length - result.unconfirmed.length - result.blocked.length}・公式サイトと確認できず見送り ${result.unconfirmed.length}・403/429で停止（再試行しない） ${result.blocked.length}`,
+      "",
+      "既に登録のある会社は変更していない。",
+      ...(result.unconfirmed.length > 0 ? ["", `公式サイトと確認できなかった候補: ${result.unconfirmed.join("、")}`] : []),
+    ].join("\n"),
+  );
+}
+
 async function main() {
+  if (process.argv.includes("--add-missing")) return addMissing();
   const only = argValue("only") ?? "both";
   const limit = Number(argValue("limit") ?? Infinity);
   const concurrency = Number(argValue("concurrency") ?? 6);
@@ -1577,10 +1717,56 @@ async function main() {
     readFileSync(join(process.cwd(), "src/data/websites.json"), "utf8"),
   );
   const websiteIds = new Set(Object.keys(websites.companies));
-  let entries = Object.entries(websites.companies).map(([id, w]) => ({
-    id,
-    url: w.url,
-  }));
+  const missingBusiness = process.argv.includes("--missing-business-detail");
+  const cacheOnly = process.argv.includes("--cache-only");
+  let entries;
+  if (missingBusiness) {
+    const extraPath = argValue("extra-websites");
+    const extraCompanies = extraPath
+      ? (JSON.parse(readFileSync(extraPath, "utf8")).companies ?? {})
+      : {};
+    const excludePath = argValue("exclude-file");
+    const excludeIds = new Set(
+      excludePath
+        ? readFileSync(excludePath, "utf8")
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line && !line.startsWith("#"))
+        : [],
+    );
+    const shardArg = argValue("shard");
+    const shard = shardArg
+      ? { i: Number(shardArg.split("/")[0]), n: Number(shardArg.split("/")[1]) }
+      : null;
+    const releasedIds = new Set();
+    const releaseLists = [
+      ...JSON.parse(readFileSync(join(process.cwd(), "src/data/released-with-notes.json"), "utf8")).companies,
+      ...JSON.parse(readFileSync(join(process.cwd(), "src/data/released-with-printed-blanks.json"), "utf8")).companies,
+      ...JSON.parse(readFileSync(join(process.cwd(), "src/data/released-figures-only.json"), "utf8")).companies.map((c) => c.id),
+    ];
+    for (const file of readdirSync(join(process.cwd(), "src/data/companies"))) {
+      if (!file.endsWith(".json")) continue;
+      const company = JSON.parse(readFileSync(join(process.cwd(), "src/data/companies", file), "utf8"));
+      if (company.status?.state === "published" || releaseLists.includes(company.id))
+        releasedIds.add(company.id);
+    }
+    entries = selectMissingBusinessDetailEntries(
+      websites.companies,
+      readBusinessDetail()?.companies ?? {},
+      { extraCompanies, excludeIds, shard, releasedIds },
+    );
+    if (dryRun) {
+      console.log(
+        JSON.stringify({ missingBusinessDetail: true, shard, selected: entries.length }),
+      );
+      return;
+    }
+  } else {
+    entries = Object.entries(websites.companies).map(([id, w]) => ({
+      id,
+      url: w.url,
+    }));
+  }
   if (idsArg) {
     const wanted = new Set(idsArg.split(","));
     entries = entries.filter((e) => wanted.has(e.id));
@@ -1652,6 +1838,24 @@ async function main() {
     }
     await Promise.all(Array.from({ length: concurrency }, worker));
     console.error(`crawled ${crawled}, preserved ${preserved}, blocked ${blocked}`);
+    if (cacheOnly) {
+      // Acquisition run (GitHub Actions): per-company cache files are the
+      // artifact; committed data is regenerated later, after review, from the
+      // merged cache. Nothing under src/data is written here.
+      let withBusiness = 0;
+      const notes = {};
+      for (const entry of entries) {
+        const cached = readJsonIfExists(join(CACHE_DIR, `${entry.id}.json`));
+        if (!cached) continue;
+        if ((cached.businessDetail?.length ?? 0) > 0) withBusiness += 1;
+        const note = cached.note ?? "ok";
+        notes[note] = (notes[note] ?? 0) + 1;
+      }
+      console.log(
+        JSON.stringify({ cacheOnly: true, selected: entries.length, crawled, preserved, blocked, withBusiness, notes }),
+      );
+      return;
+    }
   }
 
   // Regenerate from the whole cache, restricted to companies still in websites.json.
@@ -1685,6 +1889,13 @@ async function main() {
         pages: businessPages,
       };
     }
+  }
+
+  // Entries added from an acquisition run elsewhere (--add-missing) are not in this machine's cache. No cache is no
+  // evidence that the page is gone, so they stay as committed (JCE-352).
+  const cachedIds = new Set(cacheFiles.map((f) => f.replace(/\.json$/, "")));
+  for (const [id, entry] of Object.entries(readBusinessDetail()?.companies ?? {})) {
+    if (!cachedIds.has(id)) businessCompanies[id] = entry;
   }
 
   const brandPath = join(process.cwd(), "src/data/brand-catalog.json");
@@ -1768,15 +1979,7 @@ async function main() {
     });
   }
   if (writeBusiness && (only === "both" || only === "business-detail")) {
-    const shardPaths = businessDetailShardPaths();
-    splitBusinessDetail(businessCompanies).forEach((companies, n) => {
-      writeJsonAtomic(shardPaths[n], {
-        source:
-          "各社の公式サイト（事業・サービス・製品ページ）。見出しと本文段落は公式サイトの記載のままの引用で、日本企業百科事典による検証は行っていない",
-        generatedAt: today,
-        companies,
-      });
-    });
+    writeBusinessDetail(businessCompanies, today);
   }
   console.error(
     `wrote brand-catalog: ${Object.keys(brandCompanies).length} companies, ` +

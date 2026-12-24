@@ -1,0 +1,101 @@
+name: business-detail
+
+# Read the business pages of official sites for companies that have no 事業詳細 yet (JCE-352). Started by hand only.
+# The crawler keeps the rules: robots.txt, one host at a time, 403/429 stops that company and it goes on the no-retry
+# list (scripts/pipeline/business-detail-blocked.txt). The result is a pull request that only adds; nothing is merged here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "At most this many companies per shard (blank = all)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: business-detail
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Read shard ${{ matrix.shard }}/4
+        env:
+          OFFICIAL_SITE_CACHE_DIR: ${{ github.workspace }}/out/pages
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          [[ "$LIMIT" =~ ^[0-9]*$ ]] || { echo "::error::limit must be a number"; exit 1; }
+          node scripts/pipeline/official-site.mjs --missing-business-detail --cache-only --only business-detail \
+            --extra-websites scripts/pipeline/business-detail-extra-websites.json \
+            --exclude-file scripts/pipeline/business-detail-blocked.txt \
+            --shard ${{ matrix.shard }}/4 --concurrency 4 ${LIMIT:+--limit "$LIMIT"}
+      # Kept even when the job stops early: pages already read are not read again.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: business-detail-${{ matrix.shard }}
+          path: out/pages
+          retention-days: 14
+          if-no-files-found: ignore
+
+  propose:
+    needs: crawl
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: business-detail-*
+          path: out/pages
+          merge-multiple: true
+      - name: Add and check
+        env:
+          OFFICIAL_SITE_CACHE_DIR: ${{ github.workspace }}/out/pages
+        run: |
+          node scripts/pipeline/official-site.mjs --add-missing \
+            --extra-websites scripts/pipeline/business-detail-extra-websites.json \
+            --exclude-file scripts/pipeline/business-detail-blocked.txt > out/summary.md
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          npx vitest run tests/business-detail.test.ts
+          outside=$(git status --porcelain --untracked-files=no | grep -vE ' (src/data/business-detail-[0-3]\.json|scripts/pipeline/business-detail-blocked\.txt)$' || true)
+          if [ -n "$outside" ]; then echo "::error::changes outside the allowed data: $outside"; exit 1; fi
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          if [ -z "$(git status --porcelain --untracked-files=no)" ]; then exit 0; fi
+          branch="auto/business-detail-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add src/data/business-detail-*.json scripts/pipeline/business-detail-blocked.txt
+          git commit -m "事業詳細を追加（公式サイトの引用、JCE-352）"
+          git push origin "HEAD:refs/heads/${branch}"
+          gh pr create --base "$BASE" --head "$branch" --title "事業詳細を追加（公式サイトの引用）" --body-file out/summary.md

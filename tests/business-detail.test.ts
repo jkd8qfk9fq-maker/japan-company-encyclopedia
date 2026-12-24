@@ -8,7 +8,10 @@ import {
   isBusinessDetailUrl,
   normalizeBusinessDetail,
   planOfficialSiteUpdate,
+  addMissingBusinessDetail,
+  selectMissingBusinessDetailEntries,
   shouldPreserveCache,
+  usableDescriptionParagraph,
 } from "../scripts/pipeline/official-site.mjs";
 import { selectWeeklyIds } from "../scripts/pipeline/official-site-weekly.mjs";
 import { businessDetailJson } from "@/lib/business-detail-data";
@@ -285,5 +288,68 @@ describe("business detail rendering", () => {
     );
     expect(notice).toContain("公式サイトに記載された内容の引用です");
     expect(notice).toContain("有価証券報告書の数値とは分けて読んでください");
+  });
+});
+
+describe("missing-business-detail acquisition selection (Actions)", () => {
+  it("selects only released companies without an entry, minus blocked, sharded", () => {
+    const websites = {
+      a: { url: "https://a.example/" },
+      b: { url: "https://b.example/" },
+      c: { url: "https://c.example/" },
+      d: { url: "https://d.example/" },
+    };
+    const entries = selectMissingBusinessDetailEntries(
+      websites,
+      { a: { pages: [] } },
+      {
+        extraCompanies: { e: { url: "https://e.example/" } },
+        excludeIds: new Set(["c"]),
+        releasedIds: new Set(["a", "b", "c", "e"]),
+      },
+    );
+    expect(entries.map((e) => e.id)).toEqual(["b", "e"]);
+    const shard = selectMissingBusinessDetailEntries(websites, {}, {
+      shard: { i: 1, n: 2 },
+    });
+    expect(shard.map((e) => e.id)).toEqual(["b", "d"]);
+  });
+
+  it("adds only what is missing, and a candidate address only when its pages name the company", () => {
+    const body = "精密部品の設計から量産までを国内の工場で一貫して行い、自動車と医療機器の会社に納めています。".repeat(4);
+    const page = (title: string) => [{ url: "https://x.example/business/", title, headings: [title], paragraphs: [body] }];
+    const previous = { a: { fetchedAt: "2026-12-01", pages: page("前からある") } };
+    const result = addMissingBusinessDetail(
+      previous,
+      [
+        { id: "a", fetchedAt: "2026-12-25", businessDetail: page("別の内容") },
+        { id: "b", fetchedAt: "2026-12-25", businessDetail: page("事業紹介") },
+        { id: "c", fetchedAt: "2026-12-25", businessDetail: page("事業紹介｜(株)シー精工") },
+        { id: "d", fetchedAt: "2026-12-25", businessDetail: page("事業紹介｜別の会社") },
+        { id: "e", fetchedAt: "2026-12-25", businessDetail: [], note: "blocked" },
+        { id: "gone", fetchedAt: "2026-12-25", businessDetail: page("事業紹介") },
+      ],
+      {
+        companyNames: new Map([["a", ["エー"]], ["b", ["ビー"]], ["c", ["シー精工", "株式会社シー精工"]], ["d", ["ディー精工"]], ["e", ["イー"]]]),
+        candidateIds: new Set(["c", "d"]),
+      },
+    );
+    expect(result.added).toEqual(["b", "c"]);
+    expect(result.unconfirmed).toEqual(["d"]);
+    expect(result.blocked).toEqual(["e"]);
+    expect(result.companies.a).toBe(previous.a);
+  });
+
+  it("accepts a Japanese og:description as fallback paragraph, rejects boilerplate", () => {
+    const good = "当社は物流事業と倉庫事業を中心に、全国の拠点で保管・配送・流通加工を一体で提供しています。" .repeat(2);
+    expect(usableDescriptionParagraph(good)).toContain("物流事業");
+    expect(usableDescriptionParagraph("Cookieの利用について同意する場合はこちらをご覧ください。詳しくはプライバシーポリシーを確認してください。".repeat(2))).toBeNull();
+    expect(usableDescriptionParagraph("短い説明です。")).toBeNull();
+  });
+
+  it("recognises solution/jigyo path segments as business pages", () => {
+    expect(isBusinessDetailUrl("https://example.co.jp/solutions/logistics/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/jigyo/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/ir/solutions/")).toBe(false);
   });
 });
