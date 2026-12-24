@@ -378,6 +378,69 @@ function printedLabel(indicators, years, prefer = null) {
 }
 
 /**
+ * A row heading without what the flattened table leaves around it: other rows' empty cells, the table's header, units
+ * and footnote markers. Also used to correct labels registered before a rule existed, so both read them the same way.
+ * @param {string} label
+ */
+export function tidyLabel(label) {
+  let previous;
+  do {
+    previous = label;
+    label = label
+      // Cells of the row above that hold no figure (JCE-346). The walk back stops at the last real figure, so a row of
+      // 「－」 with short numbers among them stays in front of the heading: 「うち連結信託報酬百万円―――20連結経常利益」,
+      // 「(－)(－)純資産額」. Two or more such cells end another row; what follows them is this row's heading.
+      .replace(/^.*(?:[（(]?[－—―─‐‒–−-][）)]?[0-9０-９]{0,2}){2,}(?=[^－—―─‐‒–−\-0-9０-９（()）%％\s])(?!百万円|千円|円|名|人)/, "")
+      .replace(/^[（(]?[－—―─‐‒–−-][）)]?/, "")
+      // The table's own 「(単位:百万円)」 in front of its first row (リクルート), and a short figure after the unit.
+      .replace(/^[（(]単位[:：]?(?:百万円|千円)[）)]/, "")
+      .replace(/([（(](?:百万円|千円)[）)])[0-9０-９]{1,2}$/, "$1")
+      // A unit printed BEFORE the row heading — 西日本旅客鉄道 prints 「百万円  営業収益  1,031,103…」,
+      // so the walk back from the figures picked the unit up as the label's first word and the
+      // page said 「百万円営業収益」. Only the money units: 「人件費」 begins with 人.
+      .replace(/^(?:百万円|千円)\s*/, "")
+      // Remnants of the 決算年月 header immediately above the first row. Some filings print the
+      // header as 「2025年９月期」 (GMO ペイメントゲートウェイ), so a 期 directly after the month is
+      // part of the header too — it used to survive and the label read 「期売上収益」.
+      .replace(/^(?:[0-9０-９]{1,4}\s*年)?\s*(?:[0-9０-９]{1,2}\s*月\s*期?)?\s*(?:[0-9０-９]{1,2}\s*日)?/, "")
+      .replace(/^[年月日度回次)）\s]+/, "")
+      // The rest of the table's header, when the walk back reaches it (2026-11-19: five entries kept it whole). The
+      // block's own title 「(1）連結経営指標等」, the 回次 row 「第１期第２期…」 (a three-digit 回次 leaves its 期 behind,
+      // since the walk stops after the number), the 決算年月 heading, and 和暦 year-months 「令和７年４月…」, which the
+      // 西暦 rule above does not cover.
+      .replace(/^[（(]\s*[0-9０-９]+\s*[）)]\s*/, "")
+      .replace(/^(?:連結|提出会社の)?経営指標等/, "")
+      .replace(/^(?:第\s*[0-9０-９]+\s*)?期(?=第|決算年月)/, "")
+      .replace(/^(?:第\s*[0-9０-９]+\s*期)+/, "")
+      .replace(/^決算年月/, "")
+      .replace(/^(?:(?:令和|平成|昭和)\s*(?:[0-9０-９]{1,2}|元)\s*年\s*[0-9０-９]{1,2}\s*月\s*期?)+/, "")
+      // A footnote marker attached to the row label: 「売上高（注）２」.
+      .replace(/[（(]\s*注\s*[）)]\s*[0-9０-９]*\s*$/, "")
+      // A memo sub-line folded into the same row's label: 証券会社 print
+      // 「営業収益（うち受入手数料）」 where the parenthetical is a breakdown note
+      // for the row underneath, not part of the row's own name — 「うち」 always
+      // signals one (会沢証券グループ). Runs before the unit strip below only
+      // because the loop retries either order; what matters is that neither
+      // treats the other's target as part of the label.
+      .replace(/[（(]\s*うち[^（）()]*\s*[）)]$/, "")
+      // A trailing unit, including the 「(百万円)」 form — but never a
+      // parenthetical that is part of the label itself, such as
+      // 「当期利益(親会社の所有者に帰属)」.
+      .replace(/[（(]\s*(百万円|千円|billion|円|名|人|％|%)\s*[）)]$/, "")
+      // Dashes: a filing prints an absent year as a dash, and the columns run
+      // together, so a company whose early years are empty leaves a run of them
+      // sitting between the unit and the first real figure — 「売上高(千円)――――」.
+      // Only ― (U+2015), － and - were listed, and the class missed ─ ‐ ‒ – — ⼀
+      // and the ASCII/full-width variants EDINET actually uses. It cost 428
+      // rejected labels across one run: the walk-back is right and the tidy-up
+      // was leaving the dashes behind.
+      .replace(/(百万円|千円|円|名|人|％|%|〃|[－—―─‐‒–~〜ー−-]|、|：|:|\s)+$/, "")
+      .trim();
+  } while (label !== previous);
+  return label;
+}
+
+/**
  * The row heading immediately before a figure in the flattened table.
  *
  * Walks back to the end of the previous *figure*, not the previous digit.
@@ -411,54 +474,9 @@ function labelBefore(table, at) {
       cursor = previousFigure.index;
       continue;
     }
-    let label = prefix.slice(start);
-    let previous;
-    do {
-      previous = label;
-      label = label
-        // A unit printed BEFORE the row heading — 西日本旅客鉄道 prints 「百万円  営業収益  1,031,103…」,
-        // so the walk back from the figures picked the unit up as the label's first word and the
-        // page said 「百万円営業収益」. Only the money units: 「人件費」 begins with 人.
-        .replace(/^(?:百万円|千円)\s*/, "")
-        // Remnants of the 決算年月 header immediately above the first row. Some filings print the
-        // header as 「2025年９月期」 (GMO ペイメントゲートウェイ), so a 期 directly after the month is
-        // part of the header too — it used to survive and the label read 「期売上収益」.
-        .replace(/^(?:[0-9０-９]{1,4}\s*年)?\s*(?:[0-9０-９]{1,2}\s*月\s*期?)?\s*(?:[0-9０-９]{1,2}\s*日)?/, "")
-        .replace(/^[年月日度回次)）\s]+/, "")
-        // The rest of the table's header, when the walk back reaches it (2026-11-19: five entries kept it whole). The
-        // block's own title 「(1）連結経営指標等」, the 回次 row 「第１期第２期…」 (a three-digit 回次 leaves its 期 behind,
-        // since the walk stops after the number), the 決算年月 heading, and 和暦 year-months 「令和７年４月…」, which the
-        // 西暦 rule above does not cover.
-        .replace(/^[（(]\s*[0-9０-９]+\s*[）)]\s*/, "")
-        .replace(/^(?:連結|提出会社の)?経営指標等/, "")
-        .replace(/^(?:第\s*[0-9０-９]+\s*)?期(?=第|決算年月)/, "")
-        .replace(/^(?:第\s*[0-9０-９]+\s*期)+/, "")
-        .replace(/^決算年月/, "")
-        .replace(/^(?:(?:令和|平成|昭和)\s*(?:[0-9０-９]{1,2}|元)\s*年\s*[0-9０-９]{1,2}\s*月\s*期?)+/, "")
-        // A footnote marker attached to the row label: 「売上高（注）２」.
-        .replace(/[（(]\s*注\s*[）)]\s*[0-9０-９]*\s*$/, "")
-        // A memo sub-line folded into the same row's label: 証券会社 print
-        // 「営業収益（うち受入手数料）」 where the parenthetical is a breakdown note
-        // for the row underneath, not part of the row's own name — 「うち」 always
-        // signals one (会沢証券グループ). Runs before the unit strip below only
-        // because the loop retries either order; what matters is that neither
-        // treats the other's target as part of the label.
-        .replace(/[（(]\s*うち[^（）()]*\s*[）)]$/, "")
-        // A trailing unit, including the 「(百万円)」 form — but never a
-        // parenthetical that is part of the label itself, such as
-        // 「当期利益(親会社の所有者に帰属)」.
-        .replace(/[（(]\s*(百万円|千円|billion|円|名|人|％|%)\s*[）)]$/, "")
-        // Dashes: a filing prints an absent year as a dash, and the columns run
-        // together, so a company whose early years are empty leaves a run of them
-        // sitting between the unit and the first real figure — 「売上高(千円)――――」.
-        // Only ― (U+2015), － and - were listed, and the class missed ─ ‐ ‒ – — ⼀
-        // and the ASCII/full-width variants EDINET actually uses. It cost 428
-        // rejected labels across one run: the walk-back is right and the tidy-up
-        // was leaving the dashes behind.
-        .replace(/(百万円|千円|円|名|人|％|%|〃|[－—―─‐‒–~〜ー−-]|、|：|:|\s)+$/, "")
-        .trim();
-    } while (label !== previous);
-    if (label.length >= 2 && label.length <= 40) return label;
+    const label = tidyLabel(prefix.slice(start));
+    // A heading has words in it; 「11」 is a short figure of another row (BRUNO).
+    if (label.length >= 2 && label.length <= 40 && !/^[\d０-９.,△\s]+$/.test(label)) return label;
     return null;
   }
   return null;
