@@ -57,6 +57,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...articles.map((a) => ({ url: url(`/articles/${a.id}/`), lastModified: a.updatedAt })),
     { url: url("/terms/") },
     { url: url("/about/") },
+    { url: url("/data-quality/") },
     { url: url("/premium/") },
     { url: url("/register/benefits/") },
     { url: url("/privacy/") },

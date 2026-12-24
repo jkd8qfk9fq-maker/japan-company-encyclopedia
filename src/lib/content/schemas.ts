@@ -14,6 +14,7 @@ import type { BrandCatalogData } from "@/types/brand-catalog";
 import type { AnnouncementData } from "@/types/announcement";
 import type { BusinessDetailData } from "@/types/business-detail";
 import type { ShareholdersData } from "@/types/shareholders";
+import type { FilingTablesData } from "@/types/filing-tables";
 import type { Indicator, IndustryIndicators } from "@/types/indicator";
 import { STATEMENT_ITEM_ROLES, type StatementItemsData } from "@/types/statement-items";
 
@@ -579,6 +580,24 @@ export const businessDetailSchema = z.strictObject({
   ),
 });
 
+const countOrDash = z.number().int().nonnegative().nullable();
+/** 株価の推移, 主要な顧客 and 特定投資株式 of the newest 有報 (src/types/filing-tables.ts). */
+export const filingTablesSchema = z.strictObject({
+  companies: z.record(
+    z.string(),
+    z.strictObject({
+      docId: z.string().regex(/^S[0-9A-Z]{7}$/),
+      periodEnd: isoDate,
+      price: z.array(z.strictObject({ period: z.string().regex(/^\d{4}-\d{2}$/), high: text, low: text })).min(1).optional(),
+      customers: z.array(z.strictObject({ name: text, amount: z.number().int().positive(), segment: text.optional() })).optional(),
+      holdings: z
+        .array(z.strictObject({ name: text, shares: countOrDash, amount: countOrDash, priorShares: countOrDash, priorAmount: countOrDash, mutual: z.boolean().nullable() }))
+        .min(1)
+        .optional(),
+    }),
+  ),
+});
+
 /**
  * JCE-326: shareholder and group-company data as the 有価証券報告書 prints it, registered into
  * src/data/shareholders-<n>.json shards (released companies only, scripts/pipeline/shareholders/).
@@ -816,6 +835,7 @@ export type SchemaAgreement = [
   Assert<Equals<z.infer<typeof announcementsSchema>, AnnouncementData>>,
   Assert<Equals<z.infer<typeof businessDetailSchema>, BusinessDetailData>>,
   Assert<Equals<z.infer<typeof shareholdersSchema>, ShareholdersData>>,
+  Assert<Equals<z.infer<typeof filingTablesSchema>, FilingTablesData>>,
   Assert<Equals<z.infer<typeof statementItemsSchema>, StatementItemsData>>,
   Assert<Equals<z.infer<typeof industrySchema>, Industry>>,
   Assert<Equals<z.infer<typeof termSchema>, Term>>,

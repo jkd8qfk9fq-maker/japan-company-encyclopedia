@@ -15,9 +15,9 @@ describe("company seven-tab integration", () => {
     for (const panel of [
       "overview", "history",
       "detail-segments", "business", "value-chain", "perspectives", "official-site",
-      "detail-financials", "financials", "detail-peers", "industry",
+      "detail-financials", "financials", "detail-peers", "industry", "market",
       "detail-human",
-      "detail-network", "connections", "shareholders",
+      "detail-network", "connections", "trading", "holdings", "shareholders",
       "detail-filings", "sources",
       "training", "report",
     ]) {

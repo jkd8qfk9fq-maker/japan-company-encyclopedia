@@ -11,6 +11,7 @@ export {
   companyRepository,
   disclosureRepository,
   featureRepository,
+  filingTablesRepository,
   headquartersRepository,
   industryRepository,
   revisionRepository,

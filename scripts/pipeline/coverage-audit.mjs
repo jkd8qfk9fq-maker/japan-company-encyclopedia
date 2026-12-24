@@ -199,5 +199,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     writeFileSync("docs/quality/coverage.md", report(result, suspects, stale, today));
     const floor = Object.fromEntries(METRICS.map((m) => [m.key, result.metrics[m.key].have]));
     writeFileSync("docs/quality/coverage-floor.json", `${JSON.stringify(floor, null, 2)}\n`);
+    // The same measurement for the public 「データの品質」 page (JCE-367).
+    const shown = { measuredAt: today, companies: result.companies, metrics: METRICS.map((m) => ({ key: m.key, label: m.label, ...result.metrics[m.key] })) };
+    writeFileSync("src/data/data-coverage.json", `${JSON.stringify(shown, null, 2)}\n`);
   }
 }

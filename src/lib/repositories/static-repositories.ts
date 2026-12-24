@@ -31,6 +31,7 @@ import type {
   AnnouncementRepository,
   BrandCatalogRepository,
   BusinessDetailRepository,
+  FilingTablesRepository,
   ShareholderRepository,
   DisclosureRepository,
   FeatureRepository,
@@ -276,6 +277,14 @@ export const shareholderRepository: ShareholderRepository = {
   async get(companyId) {
     const { shareholdersOf } = await import("@/lib/shareholders-data");
     return shareholdersOf(companyId) ?? null;
+  },
+};
+
+/** Loaded on first use, like the shareholder layer. */
+export const filingTablesRepository: FilingTablesRepository = {
+  async get(companyId) {
+    const { filingTablesOf } = await import("@/lib/filing-tables-data");
+    return filingTablesOf(companyId);
   },
 };
 

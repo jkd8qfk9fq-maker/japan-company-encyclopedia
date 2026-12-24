@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, shareholderRepository, websiteRepository } from "@/lib/repositories";
+import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, filingTablesRepository, shareholderRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -37,6 +37,7 @@ import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-secti
 import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { ShareholdersSection } from "./shareholders-section";
+import { HoldingsSection, MarketSection, TradingSection } from "./filing-tables-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
@@ -124,6 +125,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const businessDetail = await businessDetailRepository.get(company.id);
   // 株主とグループ会社 (JCE-326): the filing's printed tables; null when the layer has none for the company.
   const shareholders = await shareholderRepository.get(company.id);
+  // 主要な顧客・政策保有株・株価の高安 (JCE-342, JCE-369), as the newest 有報 prints them.
+  const tables = await filingTablesRepository.get(company.id);
   const hasOfficialSite = brandCatalog.length > 0 || announcements !== null;
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
   // ties written elsewhere are counted apart, as they are in the list itself).
@@ -134,6 +137,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
 
   const extraSectionDefs: DetailSectionDef[] = [
     ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながりの詳細", en: "Connections in detail" }} /> }] : []),
+    ...(tables.own?.customers || tables.sellers.length > 0 ? [{ id: "trading", label: <T m={{ ja: "主要な顧客", en: "Main customers" }} /> }] : []),
+    ...(tables.own?.holdings || tables.holders.length > 0 ? [{ id: "holdings", label: <T m={{ ja: "政策保有株", en: "Strategic shareholdings" }} /> }] : []),
     ...(shareholders ? [{ id: "shareholders", label: <T m={{ ja: "株主・グループ会社", en: "Shareholders" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
     ...(company.businesses.length > 0 || businessDetail ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
@@ -142,6 +147,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     { id: "financials", label: <T m={{ ja: "財務の詳細", en: "Financials in detail" }} /> },
     ...(company.history.length > 0 ? [{ id: "history", label: <T m={{ ja: "歴史", en: "History" }} /> }] : []),
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
+    ...(tables.own?.price ? [{ id: "market", label: <T m={{ ja: "市場", en: "Market" }} /> }] : []),
     ...(company.sources.length > 0 ? [{ id: "sources", label: <T m={{ ja: "出典", en: "Sources" }} /> }] : []),
     ...(hasOfficialSite ? [{ id: "official-site", label: <T m={{ ja: "公式サイト", en: "Official site" }} /> }] : []),
     { id: "report", label: <T m={{ ja: "分析・レポート", en: "Analysis & report" }} /> },
@@ -430,6 +436,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         </CompanySection>
       )}
 
+      <TradingSection tables={tables} />
+      <HoldingsSection tables={tables} />
       {shareholders && <ShareholdersSection data={shareholders} />}
 
       {prediction.records.length > 0 && (
@@ -548,6 +556,8 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           <CompanyIndustries company={company} />
         </CompanySection>
       )}
+
+      <MarketSection tables={tables} />
 
       {company.sources.length > 0 && (
         <CompanySection id="sources" eyebrow="Sources" title={<T m={{ ja: "出典", en: "Sources" }} />} className="border-t border-foreground">

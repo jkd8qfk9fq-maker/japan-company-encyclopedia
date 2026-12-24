@@ -49,6 +49,7 @@ export async function SiteFooter() {
           <p className="eyebrow">Support</p>
           <ul className="mt-4 text-sm">
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/about"><T m={{ ja: "このサービスについて", en: "About this site" }} /></Link></li>
+            <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/data-quality"><T m={{ ja: "データの品質", en: "Data quality" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/help"><T m={{ ja: "使い方・よくある質問", en: "Help and FAQ" }} /></Link></li>
             <li><Link className="inline-flex min-h-11 items-center hover:underline" href="/contact"><T m={{ ja: "お問い合わせ・誤りの報告", en: "Contact and error reports" }} /></Link></li>
             {/* 企業・学校の受け皿（JCE-228）。法人向けページは作らず、専用フォームへの1行だけを置く。 */}
