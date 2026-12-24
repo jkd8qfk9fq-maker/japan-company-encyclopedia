@@ -48,6 +48,9 @@ jobs:
             echo "written だけが追加した会社。ほかは変更していない。会社ごとの理由はこの実行の成果物 statement-gaps-log にある。"
           } > out/summary.md
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      # Read-only: which elements these filings carry, so the next field is planned on counts, not guesses.
+      - name: Count the tagged elements
+        run: node --max-old-space-size=8192 scripts/research/element-census.mjs --out out/census.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
