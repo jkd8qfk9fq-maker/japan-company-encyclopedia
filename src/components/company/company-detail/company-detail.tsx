@@ -6,6 +6,8 @@ import { INDUSTRY_IMAGES} from "@/assets/industries";
 import { pickIndustryImage} from "@/assets/industries/variants";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode} from "react";
 import { FavoriteButton} from "@/components/company/favorite-button";
+import { companyInitial} from "@/components/company/company-mark";
+import { CompanyLogoNote} from "@/components/company/company-logo-note";
 import { PageAnnotations, type AnnotationGroup} from "@/components/annotations/page-annotations";
 import { StackedRows, shortFiscalYear} from "@/components/company/stacked-rows";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
@@ -769,6 +771,8 @@ notes: [
 )]
 : []),
 ...(data.profileSourceNote? [B(data.profileSourceNote.ja, data.profileSourceNote.en)]: []),
+// JCE-320: the removal route for a shown logo, in the annotations, never in the hero.
+...(data.hasLogo? [<CompanyLogoNote key="company-logo" />]: []),
 ],
 },
 ...(data.images.stages.length > 0
@@ -972,8 +976,22 @@ className={styles.heroPhoto}
 <FavoriteButton companyId={data.id} companyName={data.name} appearance="editorial" />
 </div>
 </div>
-<h1 id="company-name" className={styles.companyName}>{B(displayCompanyName(data.officialName), data.nameEn ?? data.officialName)}</h1>
+{/* JCE-320改 (案A, approved 2026-12-23): the company's own logo beside its name, for identification
+only — unmodified, contained on white in a 64×44 frame — with the initial in the same frame when there
+is none. Decoration for a screen reader: the h1 beside it carries the name. A plain img: a small
+pre-sized WebP in the static export, with no optimizer server to run on. */}
+<div className={styles.nameRow}>
+<span aria-hidden className={styles.logoFrame}>
+{data.hasLogo
+// eslint-disable-next-line @next/next/no-img-element
+? <img src={`/companies/${data.id}/logo.webp`} alt="" width={64} height={44} className={styles.logoImage} />
+: <span className={styles.logoInitial}>{companyInitial(data.name)}</span>}
+</span>
+<div className={styles.nameBlock}>
 {data.shortNameEn && <p className={styles.shortNameEn} aria-hidden>{data.shortNameEn}</p>}
+<h1 id="company-name" className={styles.companyName}>{B(displayCompanyName(data.officialName), data.nameEn ?? data.officialName)}</h1>
+</div>
+</div>
 <p className={styles.metaLine}>
 <span className={styles.code}>{data.code}</span>
 {data.listingsLabel && <><span aria-hidden>/</span>{B(data.listingsLabel, data.listingsLabelEn)}</>}
