@@ -294,7 +294,7 @@ function buildLines(map, slots, kind) {
  * (RESEARCH_CACHE_FALLBACKS). Bulk modes are cache-only: a document no root holds is skipped,
  * never fetched.
  */
-function cachedZipPath(docId) {
+export function cachedZipPath(docId) {
   const roots = [cacheDir(), ...(process.env.RESEARCH_CACHE_FALLBACKS ?? "").split(":").filter(Boolean)];
   for (const r of roots) {
     const p = join(r, "documents", `${docId}-5.zip`);
@@ -972,7 +972,7 @@ async function main() {
     const i = args.indexOf(name);
     return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
   };
-  let ids = args.filter((a, i) => !a.startsWith("--") && !["--ids-file", "--scan-from", "--scan-to"].includes(args[i - 1]));
+  let ids = args.filter((a, i) => !a.startsWith("--") && !["--ids-file", "--scan-from", "--scan-to", "--report"].includes(args[i - 1]));
   if (args.includes("--ids-file")) {
     ids = readFileSync(option("--ids-file"), "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   }
