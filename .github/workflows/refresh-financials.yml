@@ -70,6 +70,11 @@ on:
         required: false
         type: boolean
         default: false
+      dump_filings:
+        description: "Instead of detection: read the sections and tables of the filing each entry already cites into the run's artifact (JCE-365; registers nothing)"
+        required: false
+        type: boolean
+        default: false
       probe:
         description: "Instead of detection: print the XBRL rows of these companies' filings that the value chain reads (comma-separated ids; writes nothing)"
         required: false
@@ -91,7 +96,7 @@ concurrency:
 jobs:
   detect:
     # A backfill or a probe is a separate, hand-started run; it does not also detect.
-    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3 && !inputs.backfill_statements)
+    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3 && !inputs.backfill_statements && !inputs.dump_filings)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -365,7 +370,7 @@ jobs:
   # second detector; it fills a field entries registered before 2026-11-09 lack. Same rules as propose: a new branch,
   # the integrity suite and the type check, nothing outside src/data, a pull request a person merges.
   backfill:
-    if: github.event_name == 'workflow_dispatch' && (inputs.backfill_workforce != '' || inputs.probe != '' || inputs.backfill_cashflow_extras || inputs.backfill_segment_profit || inputs.backfill_q3 || inputs.backfill_statements)
+    if: github.event_name == 'workflow_dispatch' && (inputs.backfill_workforce != '' || inputs.probe != '' || inputs.backfill_cashflow_extras || inputs.backfill_segment_profit || inputs.backfill_q3 || inputs.backfill_statements || inputs.dump_filings)
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -381,6 +386,7 @@ jobs:
       SEGP: ${{ inputs.backfill_segment_profit && '1' || '' }}
       Q3: ${{ inputs.backfill_q3 && '1' || '' }}
       STMT: ${{ inputs.backfill_statements && '1' || '' }}
+      DUMP: ${{ inputs.dump_filings && '1' || '' }}
       LIMIT: ${{ inputs.limit || '150' }}
       BASE: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -461,6 +467,20 @@ jobs:
           } > out/summary.md
           # Read-only: which elements these filings carry, so the next field is planned on counts, not guesses.
           node --max-old-space-size=8192 scripts/research/element-census.mjs --out out/census.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # JCE-365: read-only. The filings the entries already cite — not a new filing, so not a detector.
+      - name: Read the filings' sections and tables
+        if: env.DUMP != ''
+        run: |
+          node scripts/pipeline/filing-dump.mjs --out out
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && env.DUMP != ''
+        with:
+          name: filing-dump
+          path: out/
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         if: always() && env.STMT != ''
