@@ -26,7 +26,6 @@ from zoneinfo import ZoneInfo
 
 OUT_DIR = Path(__file__).resolve().parents[2] / "src" / "data" / "indicators"
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
-UA = {"User-Agent": "Mozilla/5.0 (compatible; jce-indicator-snapshot/1.0)"}
 
 # id, FRED series, name, source name, unit, frequency, extra query
 SERIES = [
@@ -112,10 +111,11 @@ def fetch(series_id: str, extra: str, since: str) -> list[dict]:
     for attempt in range(3):
         try:
             result = subprocess.run(
-                ["curl", "-s", "--fail", "--max-time", "180", "-H", f"User-Agent: {UA['User-Agent']}", url],
+                # curl names itself: FRED resets connections that claim to be a browser (observed 2026-12-24).
+                ["curl", "-sS", "--fail", "--max-time", "60", url],
                 capture_output=True,
                 text=True,
-                timeout=200,
+                timeout=80,
             )
             if result.returncode != 0:
                 raise RuntimeError(f"curl exited {result.returncode}: {result.stderr.strip()[:200]}")
@@ -146,8 +146,17 @@ def main() -> None:
     today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
     since = (today - timedelta(days=365 * 10 + 2)).isoformat()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    failed = []
     for indicator_id, series_id, name, source_name, unit, frequency, extra in SERIES:
-        observations = fetch(series_id, extra, since)
+        try:
+            observations = fetch(series_id, extra, since)
+        except SystemExit as error:
+            # One publisher's trouble must not hold back the rest: this series keeps its committed snapshot and date.
+            failed.append(f"{indicator_id}: {error}")
+            print(f"::warning::{indicator_id} not refreshed: {error}")
+            continue
+        if extra:  # a daily series averaged by month: the running month is an average of the days so far, not a 月平均
+            observations = [o for o in observations if o["date"] < today.replace(day=1).isoformat()]
         payload = {
             "id": indicator_id,
             "name": name,
@@ -160,6 +169,8 @@ def main() -> None:
         path = OUT_DIR / f"{indicator_id}.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"{indicator_id}: {len(observations)} observations, latest {observations[-1]['date']} = {observations[-1]['value']}")
+    if len(failed) == len(SERIES):
+        raise SystemExit("no series could be fetched")
 
 
 if __name__ == "__main__":
