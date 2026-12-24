@@ -4,11 +4,12 @@ import { Minus, Pause, Play, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FavoriteButton } from "@/components/company/favorite-button";
-import { loadConnections } from "@/components/engagement/load";
+import { loadConnectionAmounts, loadConnections } from "@/components/engagement/load";
 import { useEnglish } from "@/hooks/use-english";
-import type { ConnectionsData } from "@/lib/engagement-data";
+import type { ConnectionAmounts, ConnectionsData } from "@/lib/engagement-data";
 import { subgraphAround, type Subgraph } from "@/lib/network-layout";
 import { GROUP_LABEL, type RelationGroup } from "@/lib/relationship-labels";
+import { formatDateJa, formatYen } from "@/lib/utils/format";
 import { recordDiscovered, recordExploreStep } from "@/lib/storage/stores";
 
 /** Read ?from= without useSearchParams, so the static page needs no Suspense boundary. */
@@ -25,6 +26,9 @@ const EDGE: Record<RelationGroup, { color: string; dash: number[] }> = {
   peers: { color: "#8d8a83", dash: [3, 5] },
 };
 const SHORT: Record<RelationGroup, [ja: string, en: string]> = { trade: ["取引", "Trade"], capital: ["資本", "Capital"], peers: ["競合・同業", "Competitors and peers"] };
+
+/** Rows of amounts shown per kind; the company page has the whole list. */
+const AMOUNT_ROWS = 6;
 
 const subscribeNothing = () => () => {};
 
@@ -50,7 +54,8 @@ function project(p: { x: number; y: number; z: number }, v: View, w: number, h: 
  * the list under the stage says the same thing in words, for readers who cannot use the canvas.
  */
 export function NetworkStage() {
-  const { en, t, company, label } = useEnglish();
+  const { en, t, f, company, label } = useEnglish();
+  const [amounts, setAmounts] = useState<ConnectionAmounts | null>(null);
   const [data, setData] = useState<ConnectionsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [centerId, setCenterId] = useState<string | null>(null);
@@ -73,6 +78,11 @@ export function NetworkStage() {
       if (start && d.nodes.some((n) => n.id === start)) setCenterId(start);
     }, () => setFailed(true));
   }, []);
+
+  // The amounts are an addition: if they do not load, the map and its words are still whole.
+  useEffect(() => {
+    if (centerId && !amounts) loadConnectionAmounts().then(setAmounts, () => undefined);
+  }, [centerId, amounts]);
 
   const found: Subgraph | null = useMemo(() => (data && centerId ? subgraphAround(data, centerId) : null), [data, centerId]);
   // Names are swapped once, on the graph: the canvas, the list and the buttons then all print the same one.
@@ -321,6 +331,15 @@ export function NetworkStage() {
   const relations = graph.edges
     .filter((e) => e.a === selected || e.b === selected)
     .map((e) => ({ other: e.a === selected ? e.b : e.a, label: e.a === selected ? e.ab : e.ba, group: e.group }));
+  const nameOf = (id: string) => company(id, data.nodes.find((n) => n.id === id)?.name ?? id);
+  const involving = (rows: ConnectionAmounts["sales"] | undefined, at: 0 | 1) =>
+    (rows ?? []).filter((r) => r[at] === current.id).map((r) => ({ id: r[at === 0 ? 1 : 0], amount: r[2], year: r[3] })).sort((a, b) => b.amount - a.amount);
+  const stated = [
+    { key: "to", title: t("この会社の売上高のうち、相手への分", "This company’s revenue from"), rows: involving(amounts?.sales, 0) },
+    { key: "from", title: t("相手の売上高のうち、この会社への分", "Others’ revenue from this company"), rows: involving(amounts?.sales, 1) },
+    { key: "holds", title: t("この会社が政策保有している株式", "Strategic shareholdings this company has in"), rows: involving(amounts?.holdings, 0) },
+    { key: "held", title: t("この会社の株式を政策保有している相手", "Strategic shareholders of this company"), rows: involving(amounts?.holdings, 1) },
+  ].filter((x) => x.rows.length > 0);
   const toCenter = selected === 0 ? [] : graph.edges.filter((e) => (e.a === 0 && e.b === selected) || (e.b === 0 && e.a === selected)).map((e) => (e.a === 0 ? e.ab : e.ba));
   const zoomBy = (factor: number) => {
     view.current.zoom = Math.max(0.6, Math.min(3.2, view.current.zoom * factor));
@@ -405,6 +424,31 @@ export function NetworkStage() {
             </div>
           );
         })}
+        {stated.length > 0 && (
+          <div className="mt-6 border-t border-border pt-5">
+            <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">{t("有価証券報告書に金額があるつながり", "Connections with an amount in the filings")}</h3>
+            <div className="mt-3 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+              {stated.map(({ key, title, rows }) => (
+                <div key={key}>
+                  <p className="text-sm font-medium">{title}</p>
+                  <ul className="mt-1 divide-y divide-border text-sm">
+                    {rows.slice(0, AMOUNT_ROWS).map((r) => (
+                      <li key={r.id} className="flex items-baseline justify-between gap-3 py-1.5">
+                        <button type="button" onClick={() => recenter(r.id)} className="min-h-11 min-w-0 text-left underline-offset-2 hover:underline">
+                          {nameOf(r.id)}
+                          <span className="block text-xs text-muted-foreground">{t(`${formatDateJa(r.year)}期末`, `Year ended ${f(formatDateJa(r.year))}`)}</span>
+                        </button>
+                        <span className="figures shrink-0">{f(formatYen(r.amount))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {rows.length > AMOUNT_ROWS && <p className="mt-1 text-xs text-muted-foreground">{t(`ほか${rows.length - AMOUNT_ROWS}社。`, `${rows.length - AMOUNT_ROWS} more. `)}<Link href={`/companies/${current.id}`} className="underline underline-offset-2">{t("企業ページで見る", "See the company page")}</Link></p>}
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">{t("売上高の10%以上を占める顧客と、政策保有株の貸借対照表計上額だけが有報に書かれます。ここに金額がないつながりは、金額が0なのではなく、書かれていないものです。会社ごとに決算日が違います。", "Filings state amounts only for customers with 10% or more of revenue and for strategic shareholdings (balance-sheet amounts). A connection without an amount here is not zero; it is not stated. Year-ends differ by company.")}</p>
+          </div>
+        )}
         {relations.length === 0 && <p className="mt-4 text-sm text-muted-foreground">{t("この会社について、百科事典に記載されたつながりはまだありません。", "This encyclopedia has no connections recorded for this company yet.")}</p>}
       </section>
 
