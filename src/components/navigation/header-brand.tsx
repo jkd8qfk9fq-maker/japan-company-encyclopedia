@@ -19,7 +19,7 @@ export function HeaderBrand({ siteName, siteNameEn, tagline, taglineEn, appName 
   }
   return (
     <Link href="/" className="seal-mark flex flex-col py-1 leading-tight outline-offset-4">
-      <span className="font-serif text-[1.25rem] font-semibold tracking-[0.08em] whitespace-nowrap md:text-[1.5rem] [&_[data-l=en]]:text-[1.0625rem] [&_[data-l=en]]:tracking-[0.02em] md:[&_[data-l=en]]:text-[1.25rem]"><T m={{ ja: siteName, en: siteNameEn }} /></span>
+      <span className="font-serif text-[1.125rem] font-semibold tracking-[0.03em] whitespace-nowrap md:text-[1.5rem] md:tracking-[0.08em] [&_[data-l=en]]:text-[0.9375rem] [&_[data-l=en]]:tracking-[0.02em] md:[&_[data-l=en]]:text-[1.25rem]"><T m={{ ja: siteName, en: siteNameEn }} /></span>
       <span className="hidden text-xs whitespace-nowrap text-muted-foreground md:block"><T m={{ ja: tagline, en: taglineEn }} /></span>
     </Link>
   );

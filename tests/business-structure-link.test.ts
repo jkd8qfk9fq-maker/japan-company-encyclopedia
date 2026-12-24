@@ -73,10 +73,10 @@ describe("matchedBusinessDetailPage", () => {
 describe("businessDetailHref", () => {
   it("lands a matched branch on its card and any other at the page top", () => {
     expect(businessDetailHref("airport-facilities", branch("空港外不動産"), detail)).toBe(
-      "/companies/airport-facilities/business#business-2",
+      "/companies/airport-facilities#business-2",
     );
     expect(businessDetailHref("airport-facilities", branch("空港内インフラ"), detail)).toBe(
-      "/companies/airport-facilities/business",
+      "/companies/airport-facilities#business-detail-official",
     );
   });
 

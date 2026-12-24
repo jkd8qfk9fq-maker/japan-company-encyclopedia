@@ -71,8 +71,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // The house theme is dark (2026-11-23): the browser chrome takes its navy whatever the OS setting.
-  themeColor: "#0f1626",
+  // The house theme is palette A 生成りの書架, light (2026-12-22): the browser chrome takes its ground.
+  themeColor: "#fbf6ec",
   viewportFit: "cover",
 };
 

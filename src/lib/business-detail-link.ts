@@ -72,13 +72,14 @@ export function businessDetailAnchor(pageIndex: number): string {
 return `business-${pageIndex + 1}`;
 }
 
-/** Where a branch node links: its matched card, else the detail page top. */
+/** Where a branch node links: its matched card on the company page's
+ * business tab (integrated 2026-12-22), else the official-detail block. */
 export function businessDetailHref(
 companyId: string,
 business: Business,
 detail: CompanyBusinessDetail,
 ): string {
 const matched = matchedBusinessDetailPage(business, detail);
-const base = `/companies/${companyId}/business`;
-return matched === null? base: `${base}#${businessDetailAnchor(matched)}`;
+const base = `/companies/${companyId}`;
+return matched === null? `${base}#business-detail-official`: `${base}#${businessDetailAnchor(matched)}`;
 }
