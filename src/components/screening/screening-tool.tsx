@@ -30,6 +30,7 @@ import {
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { savedScreeningsStore } from "@/lib/storage/stores";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
+import { CSV_MAX_ROWS, saveTable, screeningTable } from "@/lib/tool-csv";
 import { formatYen } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
@@ -369,6 +370,18 @@ export function ScreeningTool() {
           <button type="button" onClick={() => setShown(shown + PAGE)} className="mt-4 min-h-11 w-full rounded-full border border-border text-sm hover:border-foreground">
             {t(`さらに表示（残り ${(sorted.length - shown).toLocaleString("ja-JP")} 社）`, `Show more (${(sorted.length - shown).toLocaleString("ja-JP")} left)`)}
           </button>
+        )}
+        {sorted.length > 0 && (
+          <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {(["csv", "json"] as const).map((format) => (
+              <button key={format} type="button" onClick={() => saveTable(`screening-${index.asOf}`, format, screeningTable(sorted, visible, names, index.asOf, l))} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-foreground hover:border-foreground">
+                {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
+              </button>
+            ))}
+            {sorted.length > CSV_MAX_ROWS
+              ? t(`いまの並びの上から${CSV_MAX_ROWS}社と、表示中の数値。`, `The first ${CSV_MAX_ROWS} companies in this order, with the figures shown.`)
+              : t(`${sorted.length}社と、表示中の数値。`, `${sorted.length} companies, with the figures shown.`)}
+          </p>
         )}
         <p className="mt-6 text-xs leading-6 text-muted-foreground">
           {t(

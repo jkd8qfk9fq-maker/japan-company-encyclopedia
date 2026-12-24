@@ -559,7 +559,7 @@ export const UI_DICTIONARY_EN: Record<string, string> = {
   "前4期の売上高の対数に Theil–Sen 法で当てはめた傾き": "Slope fitted with the Theil–Sen method to the log of revenue for the previous 4 fiscal years",
   "前年の同じ時期": "The same period of the previous year",
   "前年の通期の実績": "Prior-year full-year results",
-  "前年同期比は計算値：今期の累計 ÷ 前期の同じ時点の累計 − 1（前期が0以下のときは付けません）。▲▼は増減の向きで、良し悪しではありません。純利益は親会社株主（所有者）に帰属する純利益。通期の行は前期の有価証券報告書の数値です。": "Year-on-year change is computed: current cumulative total ÷ cumulative total at the same point in the previous fiscal year − 1 (not shown when the previous fiscal year is 0 or less). ▲▼ show the direction of change, not good or bad. Net income is net income attributable to owners of the parent. Full-year rows use figures from the previous fiscal year's annual securities report.",
+  "前年同期比は計算値：今期の累計 ÷ 前期の同じ時点の累計 − 1（前期が0以下のときは付けません）。＋は増加、▲は減少で、良し悪しではありません。純利益は親会社株主（所有者）に帰属する純利益。通期の行は前期の有価証券報告書の数値です。": "Year-on-year change is computed: current cumulative total ÷ cumulative total at the same point in the previous fiscal year − 1 (not shown when the previous fiscal year is 0 or less). + is an increase and ▲ a decrease, not good or bad. Net income is net income attributable to owners of the parent. Full-year rows use figures from the previous fiscal year's annual securities report.",
   "前期とそのまま比べられない年があるのは、どんなときでしょう？": "When can a year not be compared directly with the previous fiscal year?",
   "前期との差のうち、この要因の変化による分（Shapley 分解）": "The portion of the change from the prior fiscal year attributable to a change in this factor (Shapley decomposition)",
   "前期と会計基準が異なります": "The accounting standard differs from the previous fiscal year",

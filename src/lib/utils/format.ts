@@ -52,6 +52,16 @@ export function formatYen(value: number): string {
   return `${sign}${grouped.format(abs)}円`;
 }
 
+/**
+ * A change against an earlier period, "+3.2%" / "▲3.2%". ▲ is a decrease everywhere on the site, as in the filings: the
+ * same page prints a loss as ▲, so an up-pointing ▲ for a rise read as its opposite (JCE-356).
+ */
+export function formatChange(ratio: number): string {
+  const text = `${Math.abs(ratio * 100).toFixed(1)}%`;
+  if (text === "0.0%") return text;
+  return `${ratio > 0 ? "+" : "▲"}${text}`;
+}
+
 /** Axis labels: one unit, at most one decimal. "12兆円", "2.5兆円", "8,000億円". */
 export function formatYenAxis(value: number): string {
   if (value === 0) return "0";

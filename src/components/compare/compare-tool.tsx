@@ -25,6 +25,7 @@ import {
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { documentTitleEn } from "@/lib/figure-en";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
+import { compareTable, saveTable } from "@/lib/tool-csv";
 import { formatYen } from "@/lib/utils/format";
 import { displayCompanyName } from "@/lib/company-name";
 
@@ -89,6 +90,17 @@ const METRICS: Record<CompareMetricKey, Metric> = {
   rdRatio: { label: "研究開発費率", en: "R&D ratio", note: computed, format: percent },
 };
 
+/** What one unit is in the file, where the label alone does not say it. */
+const YEN: [string, string] = ["円", "yen"];
+const PERCENT: [string, string] = ["%", "%"];
+const CSV_UNIT: Record<CompareMetricKey, [ja: string, en: string]> = {
+  revenue: YEN, netIncome: YEN, operatingIncome: YEN, operatingCashFlow: YEN, freeCashFlow: YEN, salary: YEN, dividendPerShare: YEN,
+  revenuePerEmployee: YEN, netIncomePerEmployee: YEN,
+  netMargin: PERCENT, overseas: PERCENT, operatingMargin: PERCENT, equityRatio: PERCENT, rdRatio: PERCENT, parentRatio: PERCENT,
+  femaleManagerRatio: PERCENT, maleChildcareLeaveRatio: PERCENT, genderWageGapRatio: PERCENT,
+  growth5y: ["倍", "×"], tenure: ["年", "years"], age: ["歳", "years old"], employees: ["人", "people"], parentEmployees: ["人", "people"],
+};
+
 const MODES: { mode: CompareMode; label: string; en: string }[] = [
   { mode: "general", label: "総合", en: "Overview" },
   { mode: "job", label: "就活生モード", en: "Job seeker" },
@@ -132,7 +144,8 @@ const METRIC_DEFINITIONS_EN: Record<CompareMode, string> = {
 };
 
 export function CompareTool() {
-  const { en, t, f, company, label } = useEnglish();
+  const l = useEnglish();
+  const { en, t, f, company, label } = l;
   const nameOf = (r: { id: string; name: string }) => company(r.id, displayCompanyName(r.name));
   const [light, setLight] = useState<CompareLightIndex | null>(null);
   const [shards, setShards] = useState<Map<number, CompareRow[]>>(new Map());
@@ -206,6 +219,13 @@ export function CompareTool() {
       .sort((a, b) => b.revenue! - a.revenue!)
       .slice(0, 4);
   }, [light, chosen]);
+
+  // Two printed labels can share one English name, so the list is made distinct after translating.
+  const noteOf = (m: Metric) => [...new Set(m.note(shown).map((n) => (n === PRINTED ? t(n, "as printed") : n === COMPUTED ? t(n, "computed") : label(n))))].join(t("／", " / "));
+  const download = (format: "csv" | "json", asOf: string) => {
+    const rows = visibleCompareMetrics(mode, shown).map((key) => ({ label: `${t(METRICS[key].label, METRICS[key].en)}${t(`（${CSV_UNIT[key][0]}）`, ` (${CSV_UNIT[key][1]})`)}`, note: noteOf(METRICS[key]), values: shown.map((r) => r[key]) }));
+    saveTable(`compare-${shown.map((r) => r.id).join("-")}`, format, compareTable(shown, rows, asOf, { ...l, company: (id, name) => company(id, displayCompanyName(name)) }));
+  };
 
   if (failed) return <p className="text-sm text-muted-foreground">{t("データを読み込めませんでした。通信状態を確かめて、もう一度開いてください。", "The data could not be loaded. Check your connection and open the page again.")}</p>;
   if (!light || ids === null) return <p className="text-sm text-muted-foreground">{t("読み込んでいます…", "Loading…")}</p>;
@@ -335,8 +355,7 @@ export function CompareTool() {
                 <p className="text-center text-xs font-bold text-muted-foreground">
                   {t(m.label, m.en)}
                   <span className="ml-2 font-normal">
-                    {/* Two printed labels can share one English name, so the list is made distinct after translating. */}
-                    {[...new Set(m.note(shown).map((n) => (n === PRINTED ? t(n, "as printed") : n === COMPUTED ? t(n, "computed") : label(n))))].join(t("／", " / "))}
+                    {noteOf(m)}
                   </span>
                 </p>
                 <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
@@ -363,6 +382,13 @@ export function CompareTool() {
               </div>
             );
           })}
+          <p className="flex flex-wrap gap-2 pt-4">
+            {(["csv", "json"] as const).map((format) => (
+              <button key={format} type="button" onClick={() => download(format, light.asOf)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-xs hover:border-foreground">
+                {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
+              </button>
+            ))}
+          </p>
           <p className="py-4 text-xs leading-6 text-muted-foreground">{t(METRIC_DEFINITIONS[mode], METRIC_DEFINITIONS_EN[mode])}</p>
         </section>
       )}

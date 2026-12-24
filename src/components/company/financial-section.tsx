@@ -2,7 +2,7 @@ import { Donut, partsOf } from "@/components/industry/industry-charts";
 import { SourceList } from "@/components/sources/source-list";
 import { changeBetween, financialCsv } from "@/lib/financial-summary";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
-import { formatMillionYen, formatYen } from "@/lib/utils/format";
+import { formatChange, formatMillionYen, formatYen } from "@/lib/utils/format";
 import type { AccountingStandard, Business, Company, FinancialRecord } from "@/types/company";
 import { ChartTabs } from "./chart-tabs";
 import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
@@ -22,8 +22,7 @@ function ChangeNote({ records, index, pick, scoped }: { records: FinancialRecord
   if (change === null) return null;
   return (
     <span className="block text-[0.6875rem] text-muted-foreground">
-      {change >= 0 ? "▲" : "▼"}
-      {Math.abs(change * 100).toFixed(1)}%
+      {formatChange(change)}
     </span>
   );
 }

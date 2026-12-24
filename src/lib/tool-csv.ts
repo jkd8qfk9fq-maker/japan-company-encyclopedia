@@ -1,0 +1,85 @@
+import type { CompareRow } from "@/lib/compare";
+import { toCsv, toJson, type CsvCell } from "@/lib/csv";
+import type { FieldId, ScreeningRow } from "@/lib/screening";
+
+/**
+ * The comparison and the screening result as a file (JCE-356): the rows on the screen and nothing more, made in the
+ * browser. Every figure is the unrounded one the page holds, its unit and 計算値 in the column's name, and each row carries
+ * the page it can be checked on. EDINET DB's quarterly figures are never in these rows (its terms do not cover export).
+ * A screening result is cut at CSV_MAX_ROWS: the terms of use do not allow the listing to be copied as a whole.
+ */
+export const CSV_MAX_ROWS = 200;
+const SITE = "https://kigyo-hyakka.com";
+
+const SCREENING_COLUMNS: Record<FieldId, [ja: string, en: string]> = {
+  revenue: ["売上高（円）", "Revenue (yen)"],
+  growth5y: ["5期の売上高の伸び（倍・計算値）", "Five-year revenue growth (×, computed)"],
+  growthStreak: ["連続増収（期・計算値）", "Consecutive years of revenue growth (computed)"],
+  netMargin: ["純利益率（%・計算値）", "Net profit margin (%, computed)"],
+  operatingMargin: ["営業利益率（%・計算値）", "Operating margin (%, computed)"],
+  equityRatio: ["自己資本比率（%・計算値）", "Equity ratio (%, computed)"],
+  operatingCashFlow: ["営業キャッシュ・フロー（円）", "Operating cash flow (yen)"],
+  overseas: ["海外売上高比率（%・計算値）", "Overseas sales ratio (%, computed)"],
+  employees: ["従業員数（人・連結）", "Employees (consolidated)"],
+  salary: ["平均年間給与（円・提出会社）", "Average annual salary (yen, filing company)"],
+};
+
+export type CsvText = {
+  en: boolean;
+  company: (id: string, name: string) => string;
+  label: (ja: string) => string;
+  f: (text: string) => string;
+};
+
+const heading = (x: CsvText, asOf: string): CsvCell[] => [
+  x.en
+    ? `Encyclopedia of Japanese Companies. Figures from annual securities reports (EDINET) and values computed from them, as listed on ${asOf}. Blank: no figure on this site.`
+    : `日本企業百科事典。有価証券報告書（EDINET）の数値と、そこから計算した値。${asOf} 時点の掲載データ。空欄は、このサイトに数値がないもの。`,
+];
+
+export function screeningTable(rows: ScreeningRow[], fields: readonly FieldId[], names: Map<string, string>, asOf: string, x: CsvText): CsvCell[][] {
+  const c = x.en ? 1 : 0;
+  const top = fields.includes("revenue");
+  return [
+    heading(x, asOf),
+    [
+      ...[["企業", "Company"], ["業界", "Industries"], ["本社の都道府県", "Prefecture"], ["決算期", "Fiscal year"]].map((h) => h[c]),
+      // A bank's 経常収益 is not a 売上高: its own name stands beside the figure, so a spreadsheet does not mix them.
+      ...(top ? [["売上高でない場合の項目名", "Line name when not revenue"][c]] : []),
+      ...fields.map((f) => SCREENING_COLUMNS[f][c]),
+      ["ページ", "Page"][c],
+    ],
+    ...rows.slice(0, CSV_MAX_ROWS).map((r) => [
+      x.company(r.id, r.name),
+      r.industries.map((id) => names.get(id) ?? id).join(x.en ? "; " : "・"),
+      r.prefecture && x.label(r.prefecture),
+      r.fiscalYear && x.f(r.fiscalYear),
+      ...(top ? [r.topLine && x.label(r.topLine)] : []),
+      ...fields.map((f) => r[f]),
+      `${SITE}/companies/${r.id}/`,
+    ]),
+  ];
+}
+
+/** One line per figure, one column per company, as on the page. `rows` arrive already in the reader's language. */
+export function compareTable(companies: CompareRow[], rows: { label: string; note: string; values: (number | null)[] }[], asOf: string, x: CsvText): CsvCell[][] {
+  return [
+    heading(x, asOf),
+    [x.en ? "Item" : "項目", x.en ? "Line name / computed" : "行名・計算値", ...companies.map((r) => x.company(r.id, r.name))],
+    [x.en ? "Fiscal year" : "決算期", "", ...companies.map((r) => r.fiscalYear && x.f(r.fiscalYear))],
+    ...rows.map((r) => [r.label, r.note, ...r.values]),
+    [x.en ? "Source" : "出典", "", ...companies.map((r) => r.source?.url)],
+    [x.en ? "Page" : "ページ", "", ...companies.map((r) => `${SITE}/companies/${r.id}/`)],
+  ];
+}
+
+/** Hands a file to the reader; nothing is sent anywhere. */
+export function saveTable(name: string, format: "csv" | "json", table: CsvCell[][]) {
+  const [body, type] = format === "csv" ? [toCsv(table), "text/csv"] : [toJson(table), "application/json"];
+  const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name}.${format}`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
