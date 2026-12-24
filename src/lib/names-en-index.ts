@@ -3,6 +3,9 @@ import { GROUP_LABEL, INWARD_LABEL, OUTWARD_LABEL } from "@/lib/relationship-lab
 import type { NamesEn } from "@/lib/names-en";
 import type { Company } from "@/types/company";
 
+/** Filers often write their English name in full-width letters; the shape is folded, the name is not touched (JCE-321). */
+export const foldNameEn = (name: string) => name.normalize("NFKC").replace(/\s+/g, " ").trim();
+
 /**
  * SERVER ONLY (build time): the English of every name the browser tools print (JCE-355) — the companies' own English
  * names, the industries', and the filings' line labels and prefectures from the reviewed dictionary. A label the
@@ -23,8 +26,7 @@ export function buildNamesEn(companies: Company[], industries: { id: string; nam
   for (const p of prefectures) add(p);
   for (const l of [...Object.values(OUTWARD_LABEL), ...Object.values(INWARD_LABEL), ...Object.values(GROUP_LABEL)]) add(l);
   return {
-    // Filers often write their English name in full-width letters; the shape is folded, the name is not touched (JCE-321).
-    companies: Object.fromEntries(companies.flatMap((c) => (c.nameEn ? [[c.id, c.nameEn.normalize("NFKC").replace(/\s+/g, " ").trim()]] : []))),
+    companies: Object.fromEntries(companies.flatMap((c) => (c.nameEn ? [[c.id, foldNameEn(c.nameEn)]] : []))),
     labels,
   };
 }
