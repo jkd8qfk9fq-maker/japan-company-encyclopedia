@@ -594,6 +594,13 @@ export const filingTablesSchema = z.strictObject({
         .array(z.strictObject({ name: text, shares: countOrDash, amount: countOrDash, priorShares: countOrDash, priorAmount: countOrDash, mutual: z.boolean().nullable() }))
         .min(1)
         .optional(),
+      orders: z
+        .strictObject({
+          segments: z.array(z.strictObject({ name: text, orders: z.number().int().nullable(), backlog: countOrDash })),
+          total: z.strictObject({ orders: z.number().int().nullable(), backlog: countOrDash }).nullable(),
+        })
+        .nullable()
+        .optional(),
     }),
   ),
 });

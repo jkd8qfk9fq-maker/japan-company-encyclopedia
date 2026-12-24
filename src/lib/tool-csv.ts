@@ -22,6 +22,7 @@ const SCREENING_COLUMNS: Record<FieldId, [ja: string, en: string]> = {
   overseas: ["海外売上高比率（%・計算値）", "Overseas sales ratio (%, computed)"],
   employees: ["従業員数（人・連結）", "Employees (consolidated)"],
   salary: ["平均年間給与（円・提出会社）", "Average annual salary (yen, filing company)"],
+  backlog: ["受注残高（円）", "Order backlog (yen)"],
 };
 
 export type CsvText = {

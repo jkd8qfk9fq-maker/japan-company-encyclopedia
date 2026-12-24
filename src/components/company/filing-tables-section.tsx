@@ -5,25 +5,35 @@ import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
 import { entryNamed, type CompanyFilingTables } from "@/lib/filing-tables-data";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
-import type { FilingHolding, FilingTables } from "@/types/filing-tables";
+import type { FilingHolding } from "@/types/filing-tables";
 import { CompanySection } from "./company-section";
 import { RegistrationGate } from "./registration-gate";
 
 /*
- * What the newest 有報 prints in three of its tables (JCE-342, JCE-369): who buys, whose shares it holds, and the
- * year's highest and lowest share price. The filing's own words and amounts; nothing is estimated, and a table that is
+ * What the newest 有報 prints in four of its tables (JCE-342, JCE-369, JCE-370): who buys, whose shares it holds, the
+ * orders it took, and the year's highest and lowest share price. The filing's own words and amounts; nothing is estimated, and a table that is
  * not on file is not drawn, so its absence is never shown as zero. Server Components: the layer stays out of the client.
  */
 
 const SHOWN = 10;
 
-function Source({ tables }: { tables: Pick<FilingTables, "docId" | "periodEnd"> }) {
+type Own = NonNullable<CompanyFilingTables["own"]>;
+
+function Source({ tables: { periodEnd, printedIn } }: { tables: Own }) {
+  const pdf = (docId: string, ja: string, en: string) => (
+    <a href={`https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${docId}.pdf`} target="_blank" rel="noopener noreferrer" className="link-ink">
+      <T m={{ ja: `${ja}（${docId}）`, en: `${en} (${docId})` }} />
+    </a>
+  );
   return (
     <p className="mt-3 text-xs leading-5 text-muted-foreground">
-      <a href={`https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${tables.docId}.pdf`} target="_blank" rel="noopener noreferrer" className="link-ink">
-        <span data-l="ja">出典: 有価証券報告書（EDINET、{formatDateJa(tables.periodEnd)}期末、書類管理番号 {tables.docId}）</span>
-        <span data-l="en">{`Source: annual securities report (EDINET, fiscal year ended ${tables.periodEnd}, document ${tables.docId})`}</span>
-      </a>
+      <T m={{ ja: `出典: ${formatDateJa(periodEnd)}期末、EDINET　`, en: `Source: fiscal year ended ${periodEnd}, EDINET. ` }} />
+      {printedIn.original && pdf(printedIn.original, "有価証券報告書", "Annual securities report")}
+      {printedIn.original && printedIn.correction && "　"}
+      {printedIn.correction && pdf(printedIn.correction, "訂正報告書", "Correction report")}
+      {printedIn.correction && (
+        <T m={{ ja: "。値は訂正報告書のデータ（XBRL）から読みました。訂正報告書のPDFは、訂正した箇所だけを印字していることがあります。", en: ". The values are read from the data (XBRL) of the correction; its PDF may print only the corrected parts." }} />
+      )}
     </p>
   );
 }
@@ -183,6 +193,37 @@ export function MarketSection({ tables }: { tables: CompanyFilingTables }) {
           heads={[<T key="p" m={{ ja: "決算年月", en: "Fiscal year end" }} />, <T key="h" m={{ ja: "最高", en: "High" }} />, <T key="l" m={{ ja: "最低", en: "Low" }} />]}
           rows={own.price.map((y) => ({ key: y.period, cells: [<F key="p" s={`${Number(y.period.slice(0, 4))}年${Number(y.period.slice(5))}月`} />, y.high, y.low] }))}
           note={<T m={{ ja: "数字と記号は印字のままです。1つの欄に2つの数字があるのは、株式分割の前後や市場の変更などで会社が書き分けたものです。株式分割の調整はしていないので、年度どうしをそのまま比べられないことがあります。意味は有報の注記で確かめてください。", en: "Figures and marks are as printed. Two figures in one cell are the company’s own, for example before and after a stock split or a change of market. No adjustment is made for splits, so years may not be directly comparable; the report’s notes explain each mark." }} />}
+        />
+        <Source tables={own} />
+      </div>
+    </CompanySection>
+  );
+}
+
+export function OrdersSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  if (!own?.orders) return null;
+  const { segments, total } = own.orders;
+  const rows = [...segments, ...(total ? [{ name: "合計", ...total }] : [])];
+  return (
+    <CompanySection
+      id="orders"
+      eyebrow="Orders"
+      title={<T m={{ ja: "受注高と受注残高", en: "Orders and order backlog" }} />}
+      lead={<T m={{ ja: "受注高は1年間に受けた注文の額、受注残高は受けた注文のうち期末にまだ売上になっていない額です。注文を受けてから作る事業だけの数字で、会社全体の売上高とは範囲が違うことがあります。", en: "Orders are what customers ordered in the year; the backlog is the part not yet recognised as revenue at the year-end. They cover only businesses that work to order, so the scope can differ from total revenue." }} />}
+    >
+      <div className="max-w-2xl">
+        <Rows
+          caption={<T m={{ ja: "有価証券報告書の「受注実績」", en: "“Orders received” in the annual securities report" }} />}
+          heads={[<T key="n" m={{ ja: "区分", en: "Business" }} />, <T key="o" m={{ ja: "受注高", en: "Orders" }} />, <T key="b" m={{ ja: "受注残高", en: "Backlog" }} />]}
+          rows={rows.map((r, i) => ({ key: `${i}`, cells: [i === segments.length ? <T key="t" m={{ ja: "合計", en: "Total" }} /> : <L key="n" s={r.name} />, yen(r.orders), yen(r.backlog)] }))}
+          note={
+            <>
+              {segments.length > 1 && !total && <T m={{ ja: "有報に合計の印字がないため、合計は載せていません。", en: "The report prints no total, so none is shown. " }} />}
+              {segments.length === 0 && <T m={{ ja: "区分ごとの内訳は、出典の有報で確かめてください。", en: "See the report for the breakdown. " }} />}
+              <T m={{ ja: "「－」は有報に「－」と印字された項目です。", en: "“－” is as printed." }} />
+            </>
+          }
         />
         <Source tables={own} />
       </div>

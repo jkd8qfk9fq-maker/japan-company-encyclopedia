@@ -43,6 +43,10 @@ export type ScreeningRow = {
   growthStreak: number | null;
   /** 平均年間給与 of the 提出会社, yen. */
   salary: number | null;
+  /** 受注残高 at the year-end, yen: the printed total, or the only row (JCE-370). */
+  backlog: number | null;
+  /** Why a figure is null, where the entry says so; a null without a reason here is one this site has not got. */
+  why?: Partial<Record<FieldId, "absent" | "na">>;
 };
 
 export type ScreeningIndex = {
@@ -86,7 +90,7 @@ export const EMPTY_CONDITIONS: Conditions = {
 };
 
 /** The figures a reader can put a number on, sort by or show (JCE-344). `scale`: what one unit of the input is in the stored figure. */
-export const FIELD_IDS = ["revenue", "growth5y", "growthStreak", "netMargin", "operatingMargin", "equityRatio", "operatingCashFlow", "overseas", "employees", "salary"] as const;
+export const FIELD_IDS = ["revenue", "growth5y", "growthStreak", "netMargin", "operatingMargin", "equityRatio", "operatingCashFlow", "overseas", "employees", "salary", "backlog"] as const;
 export type FieldId = (typeof FIELD_IDS)[number];
 type FieldText = { label: string; short: string; unit: string; scale: number; missing: string };
 export const FIELDS: Record<FieldId, FieldText> = {
@@ -100,6 +104,7 @@ export const FIELDS: Record<FieldId, FieldText> = {
   overseas: { label: "海外売上高比率", short: "海外", unit: "%", scale: 1, missing: "有価証券報告書が地域別の売上の記載を省略しているか、このサイトに未登録" },
   employees: { label: "従業員数（連結）", short: "従業員", unit: "人", scale: 1, missing: "最新期の従業員数が未登録" },
   salary: { label: "平均年間給与（提出会社）", short: "平均年間給与", unit: "万円", scale: 1e4, missing: "平均年間給与が未登録" },
+  backlog: { label: "受注残高", short: "受注残高", unit: "億円", scale: 1e8, missing: "有価証券報告書に受注残高の記載がないか、表を読み取れていない" },
 };
 
 /** The same in English (JCE-355), with the units an English reader types in; a rule stores the plain figure, so both read it alike. */
@@ -114,6 +119,7 @@ export const FIELDS_EN: Record<FieldId, FieldText> = {
   overseas: { label: "Overseas sales ratio", short: "Overseas", unit: "%", scale: 1, missing: "The annual securities report omits revenue by region, or it is not registered on this site" },
   employees: { label: "Employees (consolidated)", short: "Employees", unit: "people", scale: 1, missing: "The latest year's number of employees is not registered" },
   salary: { label: "Average annual salary (filing company)", short: "Average salary", unit: "¥ million", scale: 1e6, missing: "The average annual salary is not registered" },
+  backlog: { label: "Order backlog", short: "Backlog", unit: "¥ billion", scale: 1e9, missing: "The filing states no order backlog, or its table could not be read" },
 };
 
 /** What a condition or the order may read: a top line that is not a 売上高 is no 売上高 figure. */
@@ -141,17 +147,21 @@ function judge(row: ScreeningRow, rule: Rule): boolean | null {
   return rule.not ? !met : met;
 }
 
-export type ScreeningResult = { matches: ScreeningRow[]; withoutData: number; missing: Partial<Record<FieldId, number>> };
+/** 記載なし (the filing was read and does not state it), 対象外 (its format has no such line), 未取得 (this site has not got it). */
+export type Reason = "absent" | "na" | "gap";
+export const reasonOf = (row: ScreeningRow, field: FieldId): Reason => row.why?.[field] ?? "gap";
+
+export type ScreeningResult = { matches: ScreeningRow[]; withoutData: number; missing: Partial<Record<FieldId, Record<Reason, number>>> };
 
 export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningResult {
   const band = REVENUE_BANDS.find((b) => b.id === c.revenueBand) ?? null;
   const active = NEEDS.filter(({ key }) => c[key] !== null).map(({ field }) => field);
   const rules = c.rules ?? [];
-  const missing: Partial<Record<FieldId, number>> = {};
+  const missing: ScreeningResult["missing"] = {};
   let withoutData = 0;
-  const leaveOut = (fields: FieldId[]) => {
+  const leaveOut = (row: ScreeningRow, fields: FieldId[]) => {
     withoutData++;
-    for (const field of new Set(fields)) missing[field] = (missing[field] ?? 0) + 1;
+    for (const field of new Set(fields)) (missing[field] ??= { absent: 0, na: 0, gap: 0 })[reasonOf(row, field)]++;
     return false;
   };
   const matches = rows.filter((r) => {
@@ -162,7 +172,7 @@ export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningR
     // OR is settled by one condition that is met; AND needs every one.
     const undecided = c.join === "any" ? !verdicts.includes(true) && unknownRules.length > 0 : unknownRules.length > 0;
     const gaps = [...active.filter((field) => valueOf(r, field) === null), ...(undecided ? unknownRules : [])];
-    if (gaps.length > 0) return leaveOut(gaps);
+    if (gaps.length > 0) return leaveOut(r, gaps);
     if (band && !(r.revenue! >= band.min && r.revenue! < band.max)) return false;
     if (c.growthMin !== null && !(r.growth5y! >= c.growthMin)) return false;
     if (c.marginMin !== null && !(r.netMargin! >= c.marginMin)) return false;

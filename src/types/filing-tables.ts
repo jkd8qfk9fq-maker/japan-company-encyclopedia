@@ -1,5 +1,5 @@
 /**
- * Three tables of the newest 有価証券報告書, as printed (JCE-342, JCE-369), written by scripts/pipeline/filing-tables.mjs
+ * Four tables of the newest 有価証券報告書, as printed (JCE-342, JCE-369, JCE-370), written by scripts/pipeline/filing-tables.mjs
  * into src/data/filing-tables-<n>.json. A table the script could not read whole is absent, never partly filled.
  */
 export interface FilingTables {
@@ -12,6 +12,18 @@ export interface FilingTables {
   customers?: { name: string; amount: number; segment?: string }[];
   /** 特定投資株式 held by the filing company. Null where the filing prints 「－」. Amounts in yen. */
   holdings?: FilingHolding[];
+  /**
+   * 受注実績 of the year (JCE-370), in yen; null where the filing prints 「－」. `segments` is empty when the rows do not
+   * add up to the printed total by themselves, and `total` is null when the filing prints none: neither is computed.
+   * Null when the report was read and speaks of no orders on hand; absent when it does and could not be read.
+   */
+  orders?: { segments: FilingOrders[]; total: Omit<FilingOrders, "name"> | null } | null;
+}
+
+export interface FilingOrders {
+  name: string;
+  orders: number | null;
+  backlog: number | null;
 }
 
 export interface FilingHolding {

@@ -1,6 +1,7 @@
 import { companyMetrics } from "@/lib/company-metrics";
+import { filingTablesOf } from "@/lib/filing-tables-data";
 import { revenueGrowth5y } from "@/lib/industry-figures";
-import type { ScreeningIndex, ScreeningRow } from "@/lib/screening";
+import { valueOf, type FieldId, type ScreeningIndex, type ScreeningRow } from "@/lib/screening";
 import type { Company, FinancialRecord } from "@/types/company";
 
 /** Top lines of banks, insurers, securities and card companies: income of another kind than a 売上高. */
@@ -30,6 +31,27 @@ export function growthStreak(financials: FinancialRecord[]): number | null {
   return streak;
 }
 
+/** The printed total of 受注残高, or the only row when the filing prints no total; rows are never added up here. */
+function backlogOf(companyId: string): number | null {
+  const orders = filingTablesOf(companyId).own?.orders;
+  return orders?.total ? orders.total.backlog : orders?.segments.length === 1 ? orders.segments[0].backlog : null;
+}
+
+/** The reasons an entry itself records for a figure it lacks: the same rules as the public coverage (coverage-audit.mjs). */
+function whyMissing(company: Company, latest: FinancialRecord | null, hasStatement: boolean): NonNullable<ScreeningRow["why"]> {
+  const usgaap = latest?.accountingStandard === "usgaap";
+  const otherIncome = latest !== null && NOT_SALES.test(latest.revenueLabel);
+  const absence = company.regionalRevenueAbsence?.reason;
+  return {
+    ...(otherIncome ? { revenue: "na" } : {}),
+    ...(otherIncome || usgaap ? { operatingMargin: "na" } : hasStatement ? { operatingMargin: "absent" } : {}),
+    ...(usgaap ? { operatingCashFlow: "na" } : {}),
+    ...(absence && absence !== "other-note" ? { overseas: "absent" } : {}),
+    ...(company.workforce ? { salary: "absent" } : {}),
+    ...(filingTablesOf(company.id).own?.orders === null ? { backlog: "absent" } : {}),
+  };
+}
+
 /** SERVER ONLY (build time): one row per released company, from figures the site already prints or computes. */
 export function screeningRow(company: Company, prefecture: string | null): ScreeningRow {
   const latest = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1) ?? null;
@@ -39,7 +61,7 @@ export function screeningRow(company: Company, prefecture: string | null): Scree
   const growth = revenueGrowth5y(company);
   const primary = company.industries.find((r) => r.primary)?.industryId;
   const industries = [...new Set([...(primary ? [primary] : []), ...company.industries.map((r) => r.industryId)])];
-  return {
+  const row: ScreeningRow = {
     id: company.id,
     name: company.name,
     industries,
@@ -57,7 +79,11 @@ export function screeningRow(company: Company, prefecture: string | null): Scree
     operatingCashFlow: statement?.cashFlowStatement?.find((l) => l.role === "operating-cash-flow")?.amount ?? null,
     growthStreak: growthStreak(company.financials),
     salary: company.workforce?.averageAnnualSalary ?? null,
+    backlog: backlogOf(company.id),
   };
+  // Only for the figures that are missing: the index goes to the browser.
+  const why = Object.fromEntries(Object.entries(whyMissing(company, latest, statement !== undefined)).filter(([field]) => valueOf(row, field as FieldId) === null));
+  return Object.keys(why).length > 0 ? { ...row, why } : row;
 }
 
 export function buildScreeningIndex(
