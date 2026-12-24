@@ -15,8 +15,9 @@ export interface FilingTables {
   /**
    * 受注実績 of the year (JCE-370), in yen; null where the filing prints 「－」. `segments` is empty when the rows do not
    * add up to the printed total by themselves, and `total` is null when the filing prints none: neither is computed.
+   * Null when the report was read and speaks of no orders on hand; absent when it does and could not be read.
    */
-  orders?: { segments: FilingOrders[]; total: Omit<FilingOrders, "name"> | null };
+  orders?: { segments: FilingOrders[]; total: Omit<FilingOrders, "name"> | null } | null;
 }
 
 export interface FilingOrders {

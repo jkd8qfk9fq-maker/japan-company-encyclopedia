@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { companies as allCompanies } from "@/data/companies";
 import { isReleased } from "@/lib/release";
 import { companyRepository, headquartersRepository } from "@/lib/repositories";
-import { EMPTY_CONDITIONS, REVENUE_BANDS, applyConditions, coverage, decodeView, encodeView, isConditions, sortRows, type Conditions, type ScreeningRow } from "@/lib/screening";
+import { EMPTY_CONDITIONS, REVENUE_BANDS, applyConditions, coverage, decodeView, encodeView, isConditions, sortRows, valueOf, type Conditions, type FieldId, type ScreeningRow } from "@/lib/screening";
 import { buildScreeningIndex, growthStreak, screeningRow } from "@/lib/screening-index";
 import type { Company, FinancialRecord } from "@/types/company";
 
@@ -29,8 +29,10 @@ const row = (id: string, extra: Partial<ScreeningRow> = {}): ScreeningRow => ({
   operatingCashFlow: 1e9,
   growthStreak: 2,
   salary: 6e6,
+  backlog: null,
   ...extra,
 });
+const GAP = { absent: 0, na: 0, gap: 1 };
 const when = (c: Partial<Conditions>): Conditions => ({ ...EMPTY_CONDITIONS, ...c });
 
 describe("applyConditions", () => {
@@ -57,8 +59,14 @@ describe("applyConditions", () => {
 
   it("counts a company missing an asked-for figure as データなし, and only for the figures asked about", () => {
     const rows = [row("a", { netMargin: 8 }), row("b", { netMargin: null }), row("c", { netMargin: 2 }), row("d", { overseas: null })];
-    expect(applyConditions(rows, when({ marginMin: 5 }))).toEqual({ matches: [rows[0], rows[3]], withoutData: 1, missing: { netMargin: 1 } });
-    expect(applyConditions(rows, when({ marginMin: 5, overseasMin: 10 }))).toEqual({ matches: [rows[0]], withoutData: 2, missing: { netMargin: 1, overseas: 1 } });
+    expect(applyConditions(rows, when({ marginMin: 5 }))).toEqual({ matches: [rows[0], rows[3]], withoutData: 1, missing: { netMargin: GAP } });
+    expect(applyConditions(rows, when({ marginMin: 5, overseasMin: 10 }))).toEqual({ matches: [rows[0]], withoutData: 2, missing: { netMargin: GAP, overseas: GAP } });
+  });
+
+  it("tells apart what the filing does not state, what its format lacks, and what this site has not got (JCE-371)", () => {
+    const rows = [row("a", { salary: null, why: { salary: "absent" } }), row("b", { salary: null, why: { salary: "na" } }), row("c", { salary: null }), row("d", { salary: null })];
+    const got = applyConditions(rows, when({ rules: [{ field: "salary", op: "gte", value: 1 }] }));
+    expect(got).toEqual({ matches: [], withoutData: 4, missing: { salary: { absent: 1, na: 1, gap: 2 } } });
   });
 
   it("treats a negative margin as a figure, and the minimum as inclusive", () => {
@@ -86,13 +94,13 @@ describe("the reader's own conditions (JCE-344)", () => {
 
   it("never passes a missing figure, not even through NOT", () => {
     const rows = [row("gap", { salary: null }), row("low", { salary: 4e6 }), row("high", { salary: 9e6 })];
-    expect(applyConditions(rows, when({ rules: [{ field: "salary", op: "gte", value: 8e6, not: true }] }))).toEqual({ matches: [rows[1]], withoutData: 1, missing: { salary: 1 } });
+    expect(applyConditions(rows, when({ rules: [{ field: "salary", op: "gte", value: 8e6, not: true }] }))).toEqual({ matches: [rows[1]], withoutData: 1, missing: { salary: GAP } });
   });
 
   it("lets OR pass on one met condition, and counts a gap only when it decides the answer", () => {
     const rows = [row("met", { overseas: null, netMargin: 12 }), row("unknown", { overseas: null, netMargin: 1 }), row("not", { overseas: 5, netMargin: 1 })];
     const got = applyConditions(rows, when({ join: "any", rules: [{ field: "overseas", op: "gte", value: 50 }, { field: "netMargin", op: "gte", value: 10 }] }));
-    expect(got).toEqual({ matches: [rows[0]], withoutData: 1, missing: { overseas: 1 } });
+    expect(got).toEqual({ matches: [rows[0]], withoutData: 1, missing: { overseas: GAP } });
   });
 
   it("never treats a bank's 経常収益 as a 売上高: no band, no condition, no rank", () => {
@@ -202,9 +210,14 @@ describe("the published index", async () => {
   });
 
   it("holds no stock-market figure (invariant 4): only the fields of ScreeningRow", () => {
-    const keys = ["id", "name", "industries", "prefecture", "fiscalYear", "revenue", "growth5y", "netMargin", "overseas", "employees", "topLine", "operatingMargin", "equityRatio", "operatingCashFlow", "growthStreak", "salary"].sort();
-    // overseasAbsence (JCE-351) is there only for a company whose filing prints no regional sales: the reason, not a figure.
-    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence").sort()) === JSON.stringify(keys))).toBe(true);
+    const keys = ["id", "name", "industries", "prefecture", "fiscalYear", "revenue", "growth5y", "netMargin", "overseas", "employees", "topLine", "operatingMargin", "equityRatio", "operatingCashFlow", "growthStreak", "salary", "backlog"].sort();
+    // overseasAbsence (JCE-351) is there only for a company whose filing prints no regional sales, and why (JCE-371) for a missing one: reasons, not figures.
+    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence" && k !== "why").sort()) === JSON.stringify(keys))).toBe(true);
+  });
+
+  it("gives a reason only for a missing figure, and never one for a figure that is there (JCE-371)", () => {
+    for (const r of index.rows) for (const field of Object.keys(r.why ?? {})) expect(valueOf(r, field as FieldId), `${r.id} ${field}`).toBeNull();
+    expect(index.rows.filter((r) => r.backlog !== null).length).toBeGreaterThan(900);
   });
 
   it("例4: 営業利益率 15%以上 × 自己資本比率 60%以上 matches an independent count (JCE-344)", { timeout: 60_000 }, () => {

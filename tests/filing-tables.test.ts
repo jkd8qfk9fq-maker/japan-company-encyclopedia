@@ -65,6 +65,9 @@ describe("reading 受注実績 (JCE-370)", () => {
     expect(read([["区分", "受注高", "受注残高"], ["Ａ", "1", "2"]])).toHaveProperty("reason");
     expect(read([["区分", "受注高", "受注残高"], ["Ａ", "1", "2"]], "（単位：百万円）")).toHaveProperty("value.segments.0.backlog", 2_000_000);
     expect(readOrders([table(two), table(two)], 10_000_000)).toHaveProperty("reason");
+    // None stated is an answer; a backlog told under another name is not "none".
+    expect(readOrders([text("当社は受注生産を行っておりません。")], 1)).toEqual({ value: null });
+    expect(readOrders([text("次期繰越工事高は次のとおりであります。")], 1)).toHaveProperty("reason");
   });
 });
 

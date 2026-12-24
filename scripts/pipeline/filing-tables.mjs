@@ -165,7 +165,12 @@ export function readOrders(blocks, revenue) {
     const at = b.type === "table" ? b.rows.findIndex((/** @type {string[]} */ r) => r.length > 1 && r.some((c) => kind(c) === "backlog")) : -1;
     return at === -1 ? [] : [{ i, rows: b.rows, at }];
   });
-  if (found.length === 0) return { reason: "表がない" };
+  if (found.length === 0) {
+    // 建設業 prints its backlog as 繰越工事高, and some tables have a shape of their own: only a report that never speaks
+    // of orders on hand is known to state none.
+    const said = plain(JSON.stringify(blocks));
+    return /受注残|受注高|受注額|繰越/.test(said) ? { reason: "表の形を読めない" } : { value: null };
+  }
   // A second table is another year, another company or another cut of the same orders: which one is the group's is a guess.
   if (found.length > 1) return { reason: "表が複数ある" };
   const { i, rows, at } = twoRowHeader(found[0]);
@@ -261,7 +266,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
     };
     const kept = Object.fromEntries(Object.entries(read).flatMap(([k, r]) => ("value" in r ? [[k, r.value]] : [])));
     for (const [k, r] of Object.entries(read)) {
-      const key = "value" in r ? "読めた" : /** @type {any} */ (r).reason;
+      const key = "value" in r ? (r.value === null ? "記載なし" : "読めた") : /** @type {any} */ (r).reason;
       tally[k][key] = (tally[k][key] ?? 0) + 1;
     }
     if (Object.keys(kept).length > 0) companies[line.id] = { docId: line.docId, periodEnd: line.periodEnd, ...kept };

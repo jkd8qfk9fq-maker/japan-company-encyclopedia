@@ -19,9 +19,11 @@ import {
   MAX_RULES,
   REVENUE_BANDS,
   SAVED_CONDITIONS_LIMITS,
+  reasonOf,
   sortRows,
   type Conditions,
   type FieldId,
+  type Reason,
   type Rule,
   type ScreeningIndex,
   type ScreeningRow,
@@ -57,11 +59,14 @@ function ruleText(rule: Rule, l: English): string {
   return `${rule.not ? "not " : ""}${field.short} ${rule.op === "gte" ? "≥" : "≤"} ${amount}`;
 }
 
-/** A figure as the row prints it; 「データなし」 stays a word, never a zero or a dash that could read as one. */
+const reasonText = (reason: Reason, t: English["t"]) =>
+  reason === "absent" ? t("記載なし", "Not stated") : reason === "na" ? t("対象外", "Not applicable") : t("未取得", "Not yet collected");
+
+/** A figure as the row prints it; what is missing stays a word, never a zero or a dash that could read as one. */
 function figure(row: ScreeningRow, field: FieldId, { t, f }: English): string {
   const value = row[field];
-  if (value === null) return field === "overseas" && row.overseasAbsence ? t(REGIONAL_ABSENCE[row.overseasAbsence].short, REGIONAL_ABSENCE[row.overseasAbsence].shortEn) : t("データなし", "No data");
-  if (field === "revenue" || field === "operatingCashFlow" || field === "salary") return f(formatYen(value));
+  if (value === null) return field === "overseas" && row.overseasAbsence ? t(REGIONAL_ABSENCE[row.overseasAbsence].short, REGIONAL_ABSENCE[row.overseasAbsence].shortEn) : reasonText(reasonOf(row, field), t);
+  if (field === "revenue" || field === "operatingCashFlow" || field === "salary" || field === "backlog") return f(formatYen(value));
   if (field === "growth5y") return f(`${value.toFixed(2)}倍`);
   if (field === "employees") return f(`${value.toLocaleString("ja-JP")}人`);
   if (field === "growthStreak") return value === 0 ? t("なし", "None") : f(`${value}期`);
@@ -321,9 +326,14 @@ export function ScreeningTool() {
             <summary className="cursor-pointer">{t(`条件の数値がない ${result.withoutData.toLocaleString("ja-JP")} 社は、当てはまるかどうかを判定できないため除いています`, `${result.withoutData.toLocaleString("ja-JP")} companies without a figure for these conditions are left out, because whether they match cannot be said`)}</summary>
             <ul className="mt-1 list-disc pl-5">
               {FIELD_IDS.filter((f) => result.missing[f]).map((f) => (
-                <li key={f}>{fields[f].short} {result.missing[f]!.toLocaleString("ja-JP")}{t("社：", ": ")}{fields[f].missing}</li>
+                <li key={f}>
+                  {fields[f].short}{t("：", ": ")}
+                  {(["absent", "na", "gap"] as const).filter((r) => result.missing[f]![r] > 0).map((r) => `${reasonText(r, t)} ${result.missing[f]![r].toLocaleString("ja-JP")}${t("社", "")}`).join(t("・", ", "))}
+                  {t("（", " (")}{fields[f].missing}{t("）", ")")}
+                </li>
               ))}
             </ul>
+            <p className="mt-1">{t("記載なし＝有価証券報告書を読んだが書かれていない。対象外＝会計基準や業種の様式に、その行がない。未取得＝このサイトがまだ持っていない。", "Not stated: we read the filing and it does not print it. Not applicable: the accounting standard or industry format has no such line. Not yet collected: this site does not have it yet.")}</p>
           </details>
         )}
         <details className="border-b border-border py-2 text-xs">
