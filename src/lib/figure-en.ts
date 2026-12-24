@@ -48,6 +48,9 @@ const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
   // One decimal only: a bare 「31日」 is a day of a month, not a length of time.
   [/^([−-]?[\d,]+\.\d)日$/, (m) => `${m[1]} days`],
   [/^([\d,.]+)年$/, (m) => `${m[1]} ${m[1] === "1" ? "year" : "years"}`],
+  [/^(\d+)年(\d{1,2})[ヶか]月$/, (m) => `${m[1]} ${m[1] === "1" ? "year" : "years"} ${m[2]} ${m[2] === "1" ? "month" : "months"}`],
+  [/^([\d.]+)歳$/, (m) => `${m[1]} years old`],
+  [/^(\d+)歳(\d{1,2})[ヶか]月$/, (m) => `${m[1]} years ${m[2]} ${m[2] === "1" ? "month" : "months"} old`],
 ];
 
 export function figureEn(text: string): string {

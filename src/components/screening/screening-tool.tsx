@@ -5,6 +5,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useEnglish } from "@/hooks/use-english";
 import { useLocalStore } from "@/hooks/use-local-store";
 import {
   applyConditions,
@@ -14,11 +15,12 @@ import {
   encodeView,
   FIELD_IDS,
   FIELDS,
+  FIELDS_EN,
   MAX_RULES,
   REVENUE_BANDS,
   SAVED_CONDITIONS_LIMITS,
   sortRows,
-    type Conditions,
+  type Conditions,
   type FieldId,
   type Rule,
   type ScreeningIndex,
@@ -34,45 +36,58 @@ import { cn } from "@/lib/utils";
 const PREFECTURES = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
 
 const STEPS = {
-  growthMin: [{ v: 1, label: "減っていない（1.0倍以上）" }, { v: 1.2, label: "1.2倍以上" }, { v: 1.5, label: "1.5倍以上" }, { v: 2, label: "2倍以上" }],
-  marginMin: [{ v: 0, label: "黒字（0%以上）" }, { v: 5, label: "5%以上" }, { v: 10, label: "10%以上" }, { v: 20, label: "20%以上" }],
-  overseasMin: [{ v: 10, label: "10%以上" }, { v: 30, label: "30%以上" }, { v: 50, label: "50%以上" }, { v: 70, label: "70%以上" }],
-  employeesMin: [{ v: 100, label: "100人以上" }, { v: 1000, label: "1,000人以上" }, { v: 5000, label: "5,000人以上" }, { v: 10000, label: "1万人以上" }],
+  growthMin: [{ v: 1, label: "減っていない（1.0倍以上）", en: "Not shrinking (1.0× or more)" }, { v: 1.2, label: "1.2倍以上", en: "1.2× or more" }, { v: 1.5, label: "1.5倍以上", en: "1.5× or more" }, { v: 2, label: "2倍以上", en: "2× or more" }],
+  marginMin: [{ v: 0, label: "黒字（0%以上）", en: "In profit (0% or more)" }, { v: 5, label: "5%以上", en: "5% or more" }, { v: 10, label: "10%以上", en: "10% or more" }, { v: 20, label: "20%以上", en: "20% or more" }],
+  overseasMin: [{ v: 10, label: "10%以上", en: "10% or more" }, { v: 30, label: "30%以上", en: "30% or more" }, { v: 50, label: "50%以上", en: "50% or more" }, { v: 70, label: "70%以上", en: "70% or more" }],
+  employeesMin: [{ v: 100, label: "100人以上", en: "100 or more" }, { v: 1000, label: "1,000人以上", en: "1,000 or more" }, { v: 5000, label: "5,000人以上", en: "5,000 or more" }, { v: 10000, label: "1万人以上", en: "10,000 or more" }],
 } as const;
 
 const PAGE = 50;
 const select = "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
+type English = ReturnType<typeof useEnglish>;
+const fieldsOf = (l: English) => (l.en ? FIELDS_EN : FIELDS);
 const DEFAULT_COLUMNS: FieldId[] = ["revenue", "growth5y", "netMargin", "overseas", "employees"];
 
-const ruleText = (rule: Rule) =>
-  `${FIELDS[rule.field].short}${(rule.value / FIELDS[rule.field].scale).toLocaleString("ja-JP", { maximumFractionDigits: 2 })}${FIELDS[rule.field].unit}${rule.op === "gte" ? "以上" : "以下"}${rule.not ? "を除く" : ""}`;
+function ruleText(rule: Rule, l: English): string {
+  const field = fieldsOf(l)[rule.field];
+  const value = (rule.value / field.scale).toLocaleString("ja-JP", { maximumFractionDigits: l.en ? 4 : 2 });
+  if (!l.en) return `${field.short}${value}${field.unit}${rule.op === "gte" ? "以上" : "以下"}${rule.not ? "を除く" : ""}`;
+  const amount = field.unit.startsWith("¥ ") ? `¥${value} ${field.unit.slice(2)}` : field.unit === "%" || field.unit === "×" ? `${value}${field.unit}` : `${value} ${field.unit}`;
+  return `${rule.not ? "not " : ""}${field.short} ${rule.op === "gte" ? "≥" : "≤"} ${amount}`;
+}
 
 /** A figure as the row prints it; 「データなし」 stays a word, never a zero or a dash that could read as one. */
-function figure(row: ScreeningRow, field: FieldId): string {
+function figure(row: ScreeningRow, field: FieldId, { t, f }: English): string {
   const value = row[field];
-  if (value === null) return field === "overseas" && row.overseasAbsence ? REGIONAL_ABSENCE[row.overseasAbsence].short : "データなし";
-  if (field === "revenue" || field === "operatingCashFlow" || field === "salary") return formatYen(value);
-  if (field === "growth5y") return `${value.toFixed(2)}倍`;
-  if (field === "employees") return `${value.toLocaleString("ja-JP")}人`;
-  if (field === "growthStreak") return value === 0 ? "なし" : `${value}期`;
+  if (value === null) return field === "overseas" && row.overseasAbsence ? t(REGIONAL_ABSENCE[row.overseasAbsence].short, REGIONAL_ABSENCE[row.overseasAbsence].shortEn) : t("データなし", "No data");
+  if (field === "revenue" || field === "operatingCashFlow" || field === "salary") return f(formatYen(value));
+  if (field === "growth5y") return f(`${value.toFixed(2)}倍`);
+  if (field === "employees") return f(`${value.toLocaleString("ja-JP")}人`);
+  if (field === "growthStreak") return value === 0 ? t("なし", "None") : f(`${value}期`);
   return `${value}%`;
 }
 
-function summary(c: Conditions, names: Map<string, string>): string {
+function summary(c: Conditions, names: Map<string, string>, l: English): string {
+  const { t } = l;
+  const band = REVENUE_BANDS.find((b) => b.id === c.revenueBand);
+  const people = c.employeesMin?.toLocaleString("ja-JP");
   const parts = [
     ...c.industries.map((id) => names.get(id) ?? id),
-    c.prefecture,
-    REVENUE_BANDS.find((b) => b.id === c.revenueBand)?.name,
-    c.growthMin !== null ? `伸び${c.growthMin}倍以上` : null,
-    c.marginMin !== null ? `純利益率${c.marginMin}%以上` : null,
-    c.overseasMin !== null ? `海外${c.overseasMin}%以上` : null,
-    c.employeesMin !== null ? `${c.employeesMin.toLocaleString("ja-JP")}人以上` : null,
-    c.rules?.length ? c.rules.map(ruleText).join(c.join === "any" ? " または " : "・") : null,
+    c.prefecture ? l.label(c.prefecture) : null,
+    band ? t(band.name, band.nameEn) : null,
+    c.growthMin !== null ? t(`伸び${c.growthMin}倍以上`, `growth ≥ ${c.growthMin}×`) : null,
+    c.marginMin !== null ? t(`純利益率${c.marginMin}%以上`, `net margin ≥ ${c.marginMin}%`) : null,
+    c.overseasMin !== null ? t(`海外${c.overseasMin}%以上`, `overseas ≥ ${c.overseasMin}%`) : null,
+    c.employeesMin !== null ? t(`${people}人以上`, `≥ ${people} employees`) : null,
+    c.rules?.length ? c.rules.map((rule) => ruleText(rule, l)).join(c.join === "any" ? t(" または ", " or ") : t("・", ", ")) : null,
   ].filter(Boolean);
-  return parts.join("・") || "条件なし";
+  return parts.join(t("・", ", ")) || t("条件なし", "No conditions");
 }
 
 export function ScreeningTool() {
+  const l = useEnglish();
+  const { t, f: fig, company, label } = l;
+  const fields = fieldsOf(l);
   const [index, setIndex] = useState<ScreeningIndex | null>(null);
   const [failed, setFailed] = useState(false);
   const [c, setC] = useState<Conditions>(EMPTY_CONDITIONS);
@@ -102,7 +117,7 @@ export function ScreeningTool() {
       );
   }, []);
 
-  const names = useMemo(() => new Map((index?.industries ?? []).map((i) => [i.id, i.name])), [index]);
+  const names = new Map((index?.industries ?? []).map((i) => [i.id, label(i.name)]));
   const result = useMemo(() => (index ? applyConditions(index.rows, c) : null), [index, c]);
   const sorted = useMemo(() => (result ? sortRows(result.matches, sort, direction) : []), [result, sort, direction]);
   const counts = useMemo(() => (index ? coverage(index.rows) : null), [index]);
@@ -119,7 +134,7 @@ export function ScreeningTool() {
   const draftValue = draft.text.trim() === "" ? Number.NaN : Number(draft.text.normalize("NFKC").replaceAll(",", ""));
   const addRule = () => {
     if (!Number.isFinite(draftValue) || rules.length >= MAX_RULES) return;
-    set("rules", [...rules, { field: draft.field, op: draft.op, value: draftValue * FIELDS[draft.field].scale }]);
+    set("rules", [...rules, { field: draft.field, op: draft.op, value: draftValue * fields[draft.field].scale }]);
     setDraft({ ...draft, text: "" });
   };
   const share = async () => {
@@ -127,31 +142,31 @@ export function ScreeningTool() {
     window.history.replaceState(null, "", hash);
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setShared("リンクをコピーしました");
+      setShared(t("リンクをコピーしました", "Link copied"));
     } catch {
-      setShared("アドレスバーのURLをコピーしてください"); // no clipboard permission: the address bar already holds the link
+      setShared(t("アドレスバーのURLをコピーしてください", "Please copy the URL in the address bar")); // no clipboard permission: the address bar already holds the link
     }
   };
-  const numberSelect = (key: "growthMin" | "marginMin" | "overseasMin" | "employeesMin", label: string) => (
+  const numberSelect = (key: "growthMin" | "marginMin" | "overseasMin" | "employeesMin", text: string) => (
     <label className="block text-sm">
-      <span className="font-medium">{label}</span>
+      <span className="font-medium">{text}</span>
       <select className={cn(select, "mt-1")} value={c[key] ?? ""} onChange={(e) => set(key, e.target.value === "" ? null : Number(e.target.value))}>
-        <option value="">指定しない</option>
+        <option value="">{t("指定しない", "Any")}</option>
         {STEPS[key].map((s) => (
-          <option key={s.v} value={s.v}>{s.label}</option>
+          <option key={s.v} value={s.v}>{t(s.label, s.en)}</option>
         ))}
       </select>
     </label>
   );
 
-  if (failed) return <p className="text-sm text-muted-foreground">データを読み込めませんでした。通信状態を確かめて、もう一度開いてください。</p>;
-  if (!index || !result || !counts) return <p className="text-sm text-muted-foreground">読み込んでいます…</p>;
+  if (failed) return <p className="text-sm text-muted-foreground">{t("データを読み込めませんでした。通信状態を確かめて、もう一度開いてください。", "The data could not be loaded. Check your connection and open the page again.")}</p>;
+  if (!index || !result || !counts) return <p className="text-sm text-muted-foreground">{t("読み込んでいます…", "Loading…")}</p>;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
-      <section aria-label="条件" className="space-y-5">
+      <section aria-label={t("条件", "Conditions")} className="space-y-5">
         <fieldset>
-          <legend className="text-sm font-medium">業界（いくつでも）</legend>
+          <legend className="text-sm font-medium">{t("業界（いくつでも）", "Industries (any number)")}</legend>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {index.industries.map((i) => {
               const on = c.industries.includes(i.id);
@@ -163,66 +178,66 @@ export function ScreeningTool() {
                   onClick={() => set("industries", on ? c.industries.filter((x) => x !== i.id) : [...c.industries, i.id])}
                   className={cn("min-h-9 rounded-full border px-3 text-xs", on ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}
                 >
-                  {i.name}
+                  {label(i.name)}
                 </button>
               );
             })}
           </div>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">選んだ業界に関係する企業を表示します（主業種が別の企業も含みます）。各社の行に、関係する業界をすべて併記しています。</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("選んだ業界に関係する企業を表示します（主業種が別の企業も含みます）。各社の行に、関係する業界をすべて併記しています。", "Shows companies related to the industries you choose, including those whose main industry is another. Each row lists every related industry.")}</p>
         </fieldset>
         <label className="block text-sm">
-          <span className="font-medium">本社の都道府県</span>
+          <span className="font-medium">{t("本社の都道府県", "Prefecture of head office")}</span>
           <select className={cn(select, "mt-1")} value={c.prefecture ?? ""} onChange={(e) => set("prefecture", e.target.value || null)}>
-            <option value="">指定しない</option>
+            <option value="">{t("指定しない", "Any")}</option>
             {PREFECTURES.map((p) => (
-              <option key={p} value={p}>{p}</option>
+              <option key={p} value={p}>{label(p)}</option>
             ))}
           </select>
         </label>
         <label className="block text-sm">
-          <span className="font-medium">売上高の規模（最新期）</span>
+          <span className="font-medium">{t("売上高の規模（最新期）", "Revenue (latest year)")}</span>
           <select className={cn(select, "mt-1")} value={c.revenueBand ?? ""} onChange={(e) => set("revenueBand", e.target.value || null)}>
-            <option value="">指定しない</option>
+            <option value="">{t("指定しない", "Any")}</option>
             {REVENUE_BANDS.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>{t(b.name, b.nameEn)}</option>
             ))}
           </select>
         </label>
-        {numberSelect("growthMin", "5期の売上高の伸び")}
-        {numberSelect("marginMin", "純利益率")}
-        {numberSelect("overseasMin", "海外売上高比率")}
-        {numberSelect("employeesMin", "従業員数（連結）")}
+        {numberSelect("growthMin", t("5期の売上高の伸び", "Five-year revenue growth"))}
+        {numberSelect("marginMin", t("純利益率", "Net profit margin"))}
+        {numberSelect("overseasMin", t("海外売上高比率", "Overseas sales ratio"))}
+        {numberSelect("employeesMin", t("従業員数（連結）", "Employees (consolidated)"))}
         <fieldset className="rounded-md border border-border p-3">
-          <legend className="px-1 text-sm font-medium">数値を自分で決める</legend>
+          <legend className="px-1 text-sm font-medium">{t("数値を自分で決める", "Set your own numbers")}</legend>
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); addRule(); }}>
-            <select aria-label="指標" className={select} value={draft.field} onChange={(e) => setDraft({ ...draft, field: e.target.value as FieldId })}>
+            <select aria-label={t("指標", "Figure")} className={select} value={draft.field} onChange={(e) => setDraft({ ...draft, field: e.target.value as FieldId })}>
               {FIELD_IDS.map((f) => (
-                <option key={f} value={f}>{FIELDS[f].label}（{counts[f].toLocaleString("ja-JP")}社）</option>
+                <option key={f} value={f}>{t(`${fields[f].label}（${counts[f].toLocaleString("ja-JP")}社）`, `${fields[f].label} (${counts[f].toLocaleString("ja-JP")})`)}</option>
               ))}
             </select>
             <div className="flex gap-2">
               <label className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-                <span className="sr-only">数値</span>
-                <input inputMode="text" className={cn(select, "min-w-0")} value={draft.text} placeholder="例: 10" onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
-                <span className="shrink-0">{FIELDS[draft.field].unit}</span>
+                <span className="sr-only">{t("数値", "Value")}</span>
+                <input inputMode="text" className={cn(select, "min-w-0")} value={draft.text} placeholder={t("例: 10", "e.g. 10")} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+                <span className="shrink-0">{fields[draft.field].unit}</span>
               </label>
-              <select aria-label="以上か以下か" className={cn(select, "w-24 shrink-0")} value={draft.op} onChange={(e) => setDraft({ ...draft, op: e.target.value as Rule["op"] })}>
-                <option value="gte">以上</option>
-                <option value="lte">以下</option>
+              <select aria-label={t("以上か以下か", "At least or at most")} className={cn(select, "w-28 shrink-0")} value={draft.op} onChange={(e) => setDraft({ ...draft, op: e.target.value as Rule["op"] })}>
+                <option value="gte">{t("以上", "or more")}</option>
+                <option value="lte">{t("以下", "or less")}</option>
               </select>
             </div>
             <button type="submit" disabled={!Number.isFinite(draftValue) || rules.length >= MAX_RULES} className="min-h-11 w-full rounded-full border border-border text-sm hover:border-foreground disabled:opacity-50">
-              条件に加える
+              {t("条件に加える", "Add condition")}
             </button>
           </form>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">（ ）内は数値がある会社の数。マイナスは「-5」のように入れます。{rules.length >= MAX_RULES ? `条件は${MAX_RULES}件までです。` : ""}</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("（ ）内は数値がある会社の数。マイナスは「-5」のように入れます。", "In parentheses: companies that have the figure. Enter negatives like -5. ")}{rules.length >= MAX_RULES ? t(`条件は${MAX_RULES}件までです。`, `Up to ${MAX_RULES} conditions.`) : ""}</p>
           {rules.length > 0 && (
             <>
               {rules.length > 1 && (
-                <div className="mt-3 flex gap-2" role="group" aria-label="条件のつなぎ方">
+                <div className="mt-3 flex gap-2" role="group" aria-label={t("条件のつなぎ方", "How conditions combine")}>
                   {(["all", "any"] as const).map((j) => (
                     <button key={j} type="button" aria-pressed={(c.join ?? "all") === j} onClick={() => set("join", j)} className={cn("min-h-11 flex-1 rounded-full border px-3 text-xs", (c.join ?? "all") === j ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}>
-                      {j === "all" ? "すべて満たす" : "どれか満たす"}
+                      {j === "all" ? t("すべて満たす", "Meet all") : t("どれか満たす", "Meet any")}
                     </button>
                   ))}
                 </div>
@@ -230,12 +245,12 @@ export function ScreeningTool() {
               <ul className="mt-3 space-y-2">
                 {rules.map((rule, i) => (
                   <li key={i} className="flex flex-wrap items-center gap-x-2 text-sm">
-                    <span className="min-w-0 flex-1">{ruleText(rule)}</span>
+                    <span className="min-w-0 flex-1">{ruleText(rule, l)}</span>
                     <button type="button" aria-pressed={!!rule.not} onClick={() => set("rules", rules.map((x, j) => (j === i ? { ...x, not: !x.not } : x)))} className={cn("min-h-11 rounded-full border px-3 text-xs", rule.not ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}>
-                      除く
+                      {t("除く", "Exclude")}
                     </button>
-                    <button type="button" onClick={() => set("rules", rules.filter((_, j) => j !== i))} aria-label={`「${ruleText(rule)}」を削除`} className="min-h-11 px-2 text-xs text-muted-foreground hover:text-foreground">
-                      削除
+                    <button type="button" onClick={() => set("rules", rules.filter((_, j) => j !== i))} aria-label={t(`「${ruleText(rule, l)}」を削除`, `Remove “${ruleText(rule, l)}”`)} className="min-h-11 px-2 text-xs text-muted-foreground hover:text-foreground">
+                      {t("削除", "Remove")}
                     </button>
                   </li>
                 ))}
@@ -245,31 +260,31 @@ export function ScreeningTool() {
         </fieldset>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => { setC(EMPTY_CONDITIONS); setShown(PAGE); }} className="min-h-11 rounded-full border border-border px-4 text-sm hover:border-foreground">
-            条件をクリア
+            {t("条件をクリア", "Clear conditions")}
           </button>
           <button
             type="button"
             disabled={saved.length >= savedLimit}
-            onClick={() => savedScreeningsStore.set([{ name: summary(c, names), conditions: c }, ...saved].slice(0, savedLimit))}
+            onClick={() => savedScreeningsStore.set([{ name: summary(c, names, l), conditions: c }, ...saved].slice(0, savedLimit))}
             className="min-h-11 rounded-full bg-navy px-4 text-sm font-medium text-white disabled:opacity-50"
           >
-            この条件を保存
+            {t("この条件を保存", "Save these conditions")}
           </button>
           <button type="button" onClick={share} className="min-h-11 rounded-full border border-border px-4 text-sm hover:border-foreground">
-            条件のリンクをコピー
+            {t("条件のリンクをコピー", "Copy a link to these conditions")}
           </button>
           <p role="status" className="w-full text-xs text-muted-foreground">{shared}</p>
         </div>
         <div>
-          <p className="text-xs text-muted-foreground">保存した条件（この端末だけ・{saved.length}/{savedLimit}{savedLimit === SAVED_CONDITIONS_LIMITS.free ? `・プレミアムプランでは${SAVED_CONDITIONS_LIMITS.premium}件まで` : ""}）</p>
+          <p className="text-xs text-muted-foreground">{t("保存した条件（この端末だけ・", "Saved conditions (this device only, ")}{saved.length}/{savedLimit}{savedLimit === SAVED_CONDITIONS_LIMITS.free ? t(`・プレミアムプランでは${SAVED_CONDITIONS_LIMITS.premium}件まで`, `; up to ${SAVED_CONDITIONS_LIMITS.premium} with the Premium plan`) : ""}{t("）", ")")}</p>
           <ul className="mt-1 space-y-1">
             {saved.map((s, i) => (
               <li key={i} className="flex items-center gap-2 text-sm">
                 <button type="button" className="flex-1 truncate text-left underline-offset-2 hover:underline" onClick={() => { setC(s.conditions); setShown(PAGE); }}>
-                  {s.name}
+                  {t(s.name, summary(s.conditions, names, l))}
                 </button>
-                <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => savedScreeningsStore.set(saved.filter((_, j) => j !== i))} aria-label={`「${s.name}」を削除`}>
-                  削除
+                <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => savedScreeningsStore.set(saved.filter((_, j) => j !== i))} aria-label={t(`「${s.name}」を削除`, `Remove “${summary(s.conditions, names, l)}”`)}>
+                  {t("削除", "Remove")}
                 </button>
               </li>
             ))}
@@ -277,57 +292,57 @@ export function ScreeningTool() {
         </div>
       </section>
 
-      <section aria-label="結果" aria-live="polite">
+      <section aria-label={t("結果", "Results")} aria-live="polite">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
           <p className="text-sm">
-            <span className="font-serif text-2xl font-semibold figures">{sorted.length.toLocaleString("ja-JP")}</span> 社が当てはまります
+            <span className="font-serif text-2xl font-semibold figures">{sorted.length.toLocaleString("ja-JP")}</span> {t("社が当てはまります", "companies match")}
           </p>
           <div className="flex gap-2">
             <label className="text-sm">
-              <span className="sr-only">並べ替え</span>
+              <span className="sr-only">{t("並べ替え", "Sort by")}</span>
               <select className={select} value={sort} onChange={(e) => setSort(e.target.value as FieldId)}>
                 {FIELD_IDS.map((f) => (
-                  <option key={f} value={f}>{FIELDS[f].short}</option>
+                  <option key={f} value={f}>{fields[f].short}</option>
                 ))}
               </select>
             </label>
             <label className="text-sm">
-              <span className="sr-only">並べる向き</span>
+              <span className="sr-only">{t("並べる向き", "Order")}</span>
               <select className={select} value={direction} onChange={(e) => setDirection(e.target.value as SortDirection)}>
-                <option value="desc">大きい順</option>
-                <option value="asc">小さい順</option>
+                <option value="desc">{t("大きい順", "Largest first")}</option>
+                <option value="asc">{t("小さい順", "Smallest first")}</option>
               </select>
             </label>
           </div>
         </div>
         {result.withoutData > 0 && (
           <details className="border-b border-border py-2 text-xs leading-6 text-muted-foreground">
-            <summary className="cursor-pointer">条件の数値がない {result.withoutData.toLocaleString("ja-JP")} 社は、当てはまるかどうかを判定できないため除いています</summary>
+            <summary className="cursor-pointer">{t(`条件の数値がない ${result.withoutData.toLocaleString("ja-JP")} 社は、当てはまるかどうかを判定できないため除いています`, `${result.withoutData.toLocaleString("ja-JP")} companies without a figure for these conditions are left out, because whether they match cannot be said`)}</summary>
             <ul className="mt-1 list-disc pl-5">
               {FIELD_IDS.filter((f) => result.missing[f]).map((f) => (
-                <li key={f}>{FIELDS[f].short} {result.missing[f]!.toLocaleString("ja-JP")}社：{FIELDS[f].missing}</li>
+                <li key={f}>{fields[f].short} {result.missing[f]!.toLocaleString("ja-JP")}{t("社：", ": ")}{fields[f].missing}</li>
               ))}
             </ul>
           </details>
         )}
         <details className="border-b border-border py-2 text-xs">
-          <summary className="cursor-pointer text-muted-foreground">表示する数値を選ぶ（{visible.length}）</summary>
+          <summary className="cursor-pointer text-muted-foreground">{t(`表示する数値を選ぶ（${visible.length}）`, `Choose the figures to show (${visible.length})`)}</summary>
           <div className="mt-2 flex flex-wrap gap-1.5 pb-2">
             {FIELD_IDS.map((f) => {
               const on = visible.includes(f);
               return (
                 <button key={f} type="button" aria-pressed={on} disabled={pinned.has(f)} onClick={() => setColumns(on ? columns.filter((x) => x !== f) : [...columns, f])} className={cn("min-h-11 rounded-full border px-3", on ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}>
-                  {FIELDS[f].short}
+                  {fields[f].short}
                 </button>
               );
             })}
           </div>
-          <p className="pb-1 leading-5 text-muted-foreground">条件と並べ替えに使っている数値は、いつも表示します。</p>
+          <p className="pb-1 leading-5 text-muted-foreground">{t("条件と並べ替えに使っている数値は、いつも表示します。", "Figures used in a condition or for sorting are always shown.")}</p>
         </details>
         <ul className="divide-y divide-border">
           {sorted.slice(0, shown).map((r) => (
             <li key={r.id} className="py-3">
-              <Link href={`/companies/${r.id}`} className="font-medium underline-offset-2 hover:underline">{r.name}</Link>
+              <Link href={`/companies/${r.id}`} className="font-medium underline-offset-2 hover:underline">{company(r.id, r.name)}</Link>
               <p className="text-xs text-muted-foreground">
                 {r.industries.length > 0
                   ? r.industries.map((id, i) => (
@@ -337,13 +352,13 @@ export function ScreeningTool() {
                       </span>
                     ))
                   : "—"}
-                ・{r.prefecture ?? "本社所在地なし"}{r.fiscalYear ? `・${r.fiscalYear}` : ""}
+                ・{r.prefecture ? label(r.prefecture) : t("本社所在地なし", "No head office location")}{r.fiscalYear ? `・${fig(r.fiscalYear)}` : ""}
               </p>
               <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs sm:grid-cols-5">
                 {visible.map((f) => (
                   <div key={f}>
-                    <dt className="inline text-muted-foreground">{f === "revenue" ? (r.topLine ?? FIELDS[f].short) : FIELDS[f].short} </dt>
-                    <dd className="inline figures">{figure(r, f)}</dd>
+                    <dt className="inline text-muted-foreground">{f === "revenue" ? (r.topLine ? label(r.topLine) : fields[f].short) : fields[f].short} </dt>
+                    <dd className="inline figures">{figure(r, f, l)}</dd>
                   </div>
                 ))}
               </dl>
@@ -352,11 +367,14 @@ export function ScreeningTool() {
         </ul>
         {shown < sorted.length && (
           <button type="button" onClick={() => setShown(shown + PAGE)} className="mt-4 min-h-11 w-full rounded-full border border-border text-sm hover:border-foreground">
-            さらに表示（残り {(sorted.length - shown).toLocaleString("ja-JP")} 社）
+            {t(`さらに表示（残り ${(sorted.length - shown).toLocaleString("ja-JP")} 社）`, `Show more (${(sorted.length - shown).toLocaleString("ja-JP")} left)`)}
           </button>
         )}
         <p className="mt-6 text-xs leading-6 text-muted-foreground">
-          数値は各社の有価証券報告書の最新期（{index.asOf} 時点の掲載データ）。計算値: 純利益率＝純利益 ÷ 売上高、海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計、5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高、営業利益率＝営業利益 ÷ 売上高、自己資本比率＝純資産 ÷ 総資産（いずれも最新期）。連続増収＝最新期から数えて、会計基準・売上高の行の名前・集計範囲が同じまま前の期を上回った期の数（基準が変わった所で数え終えます）。平均年間給与は提出会社のもので、連結ではありません。銀行・保険・証券などの経常収益や保険料等収入は、売上高とは別の収益なので、売上高の条件や並べ替えには使わず、その名前で示します。並びは数値の順で、良し悪しではありません。
+          {t(
+            `数値は各社の有価証券報告書の最新期（${index.asOf} 時点の掲載データ）。計算値: 純利益率＝純利益 ÷ 売上高、海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計、5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高、営業利益率＝営業利益 ÷ 売上高、自己資本比率＝純資産 ÷ 総資産（いずれも最新期）。連続増収＝最新期から数えて、会計基準・売上高の行の名前・集計範囲が同じまま前の期を上回った期の数（基準が変わった所で数え終えます）。平均年間給与は提出会社のもので、連結ではありません。銀行・保険・証券などの経常収益や保険料等収入は、売上高とは別の収益なので、売上高の条件や並べ替えには使わず、その名前で示します。並びは数値の順で、良し悪しではありません。`,
+            `Figures are from each company's latest annual securities report (as listed on this site on ${index.asOf}). Computed figures: net profit margin = net income ÷ revenue; overseas sales ratio = revenue from regions other than Japan ÷ total revenue by region; five-year revenue growth = latest year's revenue ÷ revenue at the start of the five years; operating margin = operating income ÷ revenue; equity ratio = net assets ÷ total assets (all for the latest year). Growth streak = the number of years, counted back from the latest, in which revenue exceeded the year before on the same accounting standard, revenue line and scope (the count stops where the basis changes). Average annual salary is for the filing company, not the group. The ordinary revenue, insurance premiums and similar income of banks, insurers and securities firms are a different kind of income from sales, so they are shown under their own names and not used in revenue conditions or sorting. The order is by the figure; it is not a judgment of better or worse.`,
+          )}
         </p>
       </section>
     </div>
