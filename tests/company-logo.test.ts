@@ -65,6 +65,18 @@ describe("company logo mark (JCE-320)", () => {
     expect(readFileSync("src/lib/company-summary.ts", "utf8")).toContain("hasCompanyLogo(company.id)");
   });
 
+  it("puts the logo frame in the company page hero, decided on the server (JCE-320改)", () => {
+    const view = readFileSync("src/components/company/company-detail/company-detail.tsx", "utf8");
+    // The hero is a client component: the registry must not be imported there, only the boolean used.
+    expect(view).not.toMatch(/from\s+["'][^"']*company-logos["']/);
+    expect(view).toContain("data.hasLogo");
+    expect(view).toContain("/companies/${data.id}/logo.webp");
+    expect(view).toContain("companyInitial(data.name)");
+    expect(readFileSync("src/components/company/company-detail/detail-data.ts", "utf8")).toContain(
+      "hasLogo: hasCompanyLogo(company.id)",
+    );
+  });
+
   it("states the identification purpose and the removal route in the annotation line", () => {
     const html = renderToStaticMarkup(createElement(CompanyLogoNote));
     expect(html).toContain("企業ロゴは各社の公式サイトから、企業の識別を目的として表示しています");

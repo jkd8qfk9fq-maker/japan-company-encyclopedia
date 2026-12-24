@@ -144,8 +144,9 @@ structure, and the industries hub's banners (`src/assets/industries`, provenance
 the operator's choice — JCE-031 to JCE-033); a photograph is never of a company's own site, product or brand.
 One exception (operator decision 2026-12-20, JCE-320): a company's own logo, taken from its official site, may be
 shown small beside its name in company lists (the card mark) for identification only — unmodified, contained on
-white, with the initial-letter mark as the fallback and a removal route in the page annotations. Company pages,
-comparison and the diagnosis carry no logo.
+white, with the initial-letter mark as the fallback and a removal route in the page annotations. The company page
+hero shows it too, left of the name in the same 64×44 frame (operator approval 2026-12-23, JCE-320改); comparison
+and the diagnosis carry no logo.
 
 ## Development Workflow
 

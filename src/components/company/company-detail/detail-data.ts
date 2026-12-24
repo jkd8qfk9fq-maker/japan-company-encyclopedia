@@ -1,5 +1,6 @@
 import { companyRepository, disclosureRepository, headquartersRepository, industryRepository, translationRepository} from "@/lib/repositories";
 import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
+import { hasCompanyLogo} from "@/lib/company-logos";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
 import { INDUSTRY_LABELS} from "@/lib/industry-labels";
@@ -23,6 +24,11 @@ id: string;
 name: string;
 nameEn: string | null;
 shortNameEn: string | null;
+/**
+* Whether the company has a logo at /companies/<id>/logo.webp (JCE-320改). Decided here on the
+* server so the registry stays out of the client bundle; the hero shows the initial otherwise.
+*/
+hasLogo: boolean;
 officialName: string;
 code: string;
 listingsLabel: string;
@@ -546,6 +552,7 @@ id: company.id,
 name: company.name,
 nameEn: company.nameEn?? null,
 shortNameEn: company.shortNameEn?? null,
+hasLogo: hasCompanyLogo(company.id),
 officialName: company.officialName,
 code: company.code,
 listingsLabel: company.listings

@@ -42,7 +42,7 @@ export function CompanyMark({
       </span>
     );
   }
-  const glyph = Array.from(name.replace(/^[（(]株[）)]|^株式会社/, "").trim())[0] ?? "・";
+  const glyph = companyInitial(name);
   return (
     <span
       aria-hidden
@@ -51,4 +51,9 @@ export function CompanyMark({
       {glyph}
     </span>
   );
+}
+
+/** The initial-letter fallback, shared with the company page hero (JCE-320改). */
+export function companyInitial(name: string): string {
+  return Array.from(name.replace(/^[（(]株[）)]|^株式会社/, "").trim())[0] ?? "・";
 }
