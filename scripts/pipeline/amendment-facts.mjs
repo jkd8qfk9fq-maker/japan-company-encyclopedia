@@ -97,7 +97,7 @@ export function basisChanges(registered, effective, scope = {}) {
  *
  * @param {{
  *   entry: any, draft: any, sourceId: string,
- *   segmentRevenue: any|null, regionalRevenue: any|null,
+ *   segmentRevenue: any|null, regionalRevenue: any|null, regionalRevenueAbsence?: any|null,
  *   researchAndDevelopment: any|null,
  *   statementBlocks: Map<string, any>, statementReasons?: string[],
  * }} input
@@ -110,7 +110,7 @@ export function basisChanges(registered, effective, scope = {}) {
  *   fields holds every facts field the next entry should carry; a field absent from
  *   `fields` is absent from the next entry.
  */
-export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue, regionalRevenue, researchAndDevelopment, statementBlocks, statementReasons = [] }) {
+export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue, regionalRevenue, regionalRevenueAbsence = null, researchAndDevelopment, statementBlocks, statementReasons = [] }) {
   const financials = draft.financials;
   const years = new Set(financials.map((r) => r.fiscalYear));
   const changedYears = new Set(
@@ -149,6 +149,8 @@ export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue,
   if (segment) fields.segmentRevenue = segment;
   const regional = singleYear("regionalRevenue", regionalRevenue);
   if (regional) fields.regionalRevenue = regional;
+  const absence = regional ? null : singleYear("regionalRevenueAbsence", regionalRevenueAbsence);
+  if (absence) fields.regionalRevenueAbsence = absence;
   const rd = singleYear("researchAndDevelopment", researchAndDevelopment);
   if (rd) fields.researchAndDevelopment = rd;
 

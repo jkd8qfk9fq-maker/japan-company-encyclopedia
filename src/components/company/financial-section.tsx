@@ -1,6 +1,7 @@
 import { Donut, partsOf } from "@/components/industry/industry-charts";
 import { SourceList } from "@/components/sources/source-list";
 import { changeBetween, financialCsv } from "@/lib/financial-summary";
+import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
 import { formatMillionYen, formatYen } from "@/lib/utils/format";
 import type { AccountingStandard, Business, Company, FinancialRecord } from "@/types/company";
 import { ChartTabs } from "./chart-tabs";
@@ -58,8 +59,8 @@ function breakdownSourceIds(company: Company): string[] {
   const regionalParts = regional ? regional.items.length : 0;
   // Same condition as the donuts below: a breakdown is drawn only with 2+ parts.
   const drawn = (n: number) => n >= 2;
-  if (!drawn(segmentParts) && !drawn(regionalParts)) return [];
-  return [...new Set([...(drawn(segmentParts) ? segment!.sourceIds : []), ...(drawn(regionalParts) ? regional!.sourceIds : [])])];
+  const absence = drawn(regionalParts) ? [] : (company.regionalRevenueAbsence?.sourceIds ?? []);
+  return [...new Set([...absence, ...(drawn(segmentParts) ? segment!.sourceIds : []), ...(drawn(regionalParts) ? regional!.sourceIds : [])])];
 }
 
 function Breakdown({ company, annotations = "inline" }: { company: Company; annotations?: AnnotationPlacement }) {
@@ -68,7 +69,8 @@ function Breakdown({ company, annotations = "inline" }: { company: Company; anno
   const regional = company.regionalRevenue;
   const segmentParts = segment ? partsOf(segment.items.map((i) => ({ id: i.businessId, name: names.get(i.businessId) ?? i.businessId, value: i.amount }))) : [];
   const regionalParts = regional ? partsOf(regional.items.map((i, k) => ({ id: `region-${k}`, name: i.region, value: i.amount }))) : [];
-  if (segmentParts.length < 2 && regionalParts.length < 2) return null;
+  const absence = regionalParts.length < 2 ? company.regionalRevenueAbsence : undefined;
+  if (segmentParts.length < 2 && regionalParts.length < 2 && !absence) return null;
   const sourceIds = breakdownSourceIds(company);
   return (
     <div className="mt-12">
@@ -92,6 +94,12 @@ function Breakdown({ company, annotations = "inline" }: { company: Company; anno
           />
         )}
       </div>
+      {absence && (
+        <p className="mt-6 text-sm text-muted-foreground">
+          <T m={{ ja: `地域別の売上（${absence.fiscalYear}）：`, en: "Revenue by region: " }} />
+          <T m={{ ja: REGIONAL_ABSENCE[absence.reason].ja, en: REGIONAL_ABSENCE[absence.reason].en }} />
+        </p>
+      )}
       {annotations === "inline" && (
         <SourceList sources={company.sources} sourceIds={sourceIds} variant="refs" className="mt-4" />
       )}

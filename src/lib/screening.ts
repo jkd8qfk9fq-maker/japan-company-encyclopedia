@@ -12,6 +12,7 @@
  * neither a condition nor its NOT. A financial company's top line (経常収益, 保険料等収入 …) is not a 売上高: it is
  * shown under its own name and never compared or ranked as one.
  */
+import type { RegionalRevenueAbsence } from "@/types/company";
 
 export type ScreeningRow = {
   id: string;
@@ -28,6 +29,7 @@ export type ScreeningRow = {
   netMargin: number | null;
   /** Overseas share of regional revenue, percent. */
   overseas: number | null;
+  overseasAbsence?: RegionalRevenueAbsence["reason"];
   employees: number | null;
   /** The filing's own name for the top line, only when it is not a 売上高; null otherwise. */
   topLine: string | null;
@@ -94,7 +96,7 @@ export const FIELDS: Record<FieldId, { label: string; short: string; unit: strin
   operatingMargin: { label: "営業利益率", short: "営業利益率", unit: "%", scale: 1, missing: "最新期の財務諸表が未登録か、営業利益の行がない" },
   equityRatio: { label: "自己資本比率（純資産 ÷ 総資産）", short: "自己資本比率", unit: "%", scale: 1, missing: "最新期の純資産か総資産が未登録" },
   operatingCashFlow: { label: "営業キャッシュ・フロー", short: "営業CF", unit: "億円", scale: 1e8, missing: "最新期のキャッシュ・フロー計算書が未登録" },
-  overseas: { label: "海外売上高比率", short: "海外", unit: "%", scale: 1, missing: "地域別の売上がこのサイトに未登録" },
+  overseas: { label: "海外売上高比率", short: "海外", unit: "%", scale: 1, missing: "有価証券報告書が地域別の売上の記載を省略しているか、このサイトに未登録" },
   employees: { label: "従業員数（連結）", short: "従業員", unit: "人", scale: 1, missing: "最新期の従業員数が未登録" },
   salary: { label: "平均年間給与（提出会社）", short: "平均年間給与", unit: "万円", scale: 1e4, missing: "平均年間給与が未登録" },
 };

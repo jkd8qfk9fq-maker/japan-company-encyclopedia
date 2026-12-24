@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapSegmentsToBusinesses, memberLabels, namedSegmentFacts, priorRecordFor, regionalRevenueFromText, segmentRevenueBlock, segmentRevenueFacts, segmentRevenuePreviousBlock } from "../scripts/pipeline/segment-revenue.mjs";
+import { mapSegmentsToBusinesses, memberLabels, namedSegmentFacts, priorRecordFor, regionalAbsence, regionalFields, regionalNoteOf, regionalRevenueFromText, segmentRevenueBlock, segmentRevenueFacts, segmentRevenuePreviousBlock } from "../scripts/pipeline/segment-revenue.mjs";
 
 /**
  * Segment revenue from the XBRL (JCE-038). The rows are shaped as A&Aマテリアル's FY2025 filing tags them (probe of
@@ -346,5 +346,31 @@ describe("segmentRevenueBlock", () => {
 
   it("keeps segments that fit within the revenue line", () => {
     expect(segmentRevenueBlock(facts, businesses, year(11_700_000_000_000), "yuho-2026")?.items).toHaveLength(2);
+  });
+});
+
+describe("regionalAbsence — the filing's own reason (JCE-351)", () => {
+  it("reads what the sales paragraph says, not the assets paragraph", () => {
+    expect(regionalAbsence("地域ごとの情報(1)売上高本邦の外部顧客への売上高が連結損益計算書の売上高の90％を超えるため、記載を省略しております。(2)有形固定資産本邦以外に所在している有形固定資産がないため、")).toBe("mostly-home");
+    expect(regionalAbsence("(４）地域別に関する情報当社グループにおける本邦からの売上収益の額が全体の90％を超えているため、また、当社グループの非流動資産はほぼ全てが本邦にあることから、地域ごとの情報は省略しております。")).toBe("mostly-home");
+    expect(regionalAbsence("(4）地域別に関する情報①外部顧客への収益の地域別情報本邦の外部顧客への売上収益が連結損益計算書の売上収益の大部分を占めるため、記載を省略しております。②非流動資産日本12,345")).toBe("mostly-home");
+    expect(regionalAbsence("地域ごとの情報(1)売上高本邦以外の外部顧客への売上高がないため、該当事項はありません。(2)有形固定資産本邦に所在している有形固定資産の金額が90％を超える")).toBe("home-only");
+    expect(regionalAbsence("(4)外部顧客への売上収益の地域別情報「27.売上収益」に記載しております。(5)非流動資産の地域別情報日本1,234")).toBe("other-note");
+  });
+
+  it("never gives a reason where a table is printed or nothing was found", () => {
+    expect(regionalAbsence("地域ごとの情報(1)売上高(単位：百万円)日本アジア北米欧州その他合計中国その他162,61427,61515,8335,4171,291－212,772(注)")).toBe("unread");
+    expect(regionalAbsence("地域ごとの情報（2）有形固定資産」の組替えを行っております。")).toBe("unread");
+    expect(regionalAbsence(null)).toBe("no-note");
+    const year = { fiscalYear: "2026年3月期", periodEnd: "2026-03-31", revenue: 212_772_000_000 };
+    expect(regionalFields("地域ごとの情報(1)売上高(単位：百万円)日本アジア162,61427,615", year, "yuho-2026")).toEqual({});
+    expect(regionalFields("地域ごとの情報(1)売上高本邦以外の外部顧客への売上高がないため、記載を省略しております。", year, "yuho-2026")).toEqual({
+      regionalRevenueAbsence: { fiscalYear: "2026年3月期", periodEnd: "2026-03-31", reason: "home-only", sourceIds: ["yuho-2026"], locator: "【関連情報】（地域ごとの情報）" },
+    });
+  });
+
+  it("starts at the heading, not at a later sentence that names it", () => {
+    const rows = [{ "要素ID": "jpcrp_cor:NotesSegmentInformationEtcConsolidatedFinancialStatementsTextBlock", "コンテキストID": "CurrentYearDuration", "値": "２．地域ごとの情報(1)売上高本邦の外部顧客への売上高が90％を超える。(表示方法の変更)「２．地域ごとの情報（2）有形固定資産」の組替えを行っております。" }];
+    expect(regionalNoteOf(rows)).toMatch(/^地域ごとの情報\(1\)売上高/);
   });
 });

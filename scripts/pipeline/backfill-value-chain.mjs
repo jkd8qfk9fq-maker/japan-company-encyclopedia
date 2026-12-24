@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { downloadDocument, findAnnualReports, readCsvRows, scrubSecrets, textBlockToText } from "../research/edinet.mjs";
 import { shareFigures, workforceFigures } from "../research/evidence-pack.mjs";
 import { assertMachineWrite } from "./ownership.mjs";
-import { labelDocumentsFor, namedSegmentFacts, regionalNoteOf, regionalRevenueBlock, segmentRevenueBlock } from "./segment-revenue.mjs";
+import { labelDocumentsFor, namedSegmentFacts, regionalFields, regionalNoteOf, segmentRevenueBlock } from "./segment-revenue.mjs";
 
 const arg = (name, fallback = null) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -152,7 +152,7 @@ if (probe) {
     const facts = namedSegmentFacts(rows, await labelDocumentsFor(found.docID));
     console.log(`segmentFacts → ${JSON.stringify(facts)}`);
     console.log(`segmentRevenue → ${JSON.stringify(segmentRevenueBlock(facts, entry.businesses, found.latest, found.sourceId))}`);
-    console.log(`regionalRevenue → ${JSON.stringify(regionalRevenueBlock(regionalNoteOf(rows), found.latest, found.sourceId))}`);
+    console.log(`regionalRevenue → ${JSON.stringify(regionalFields(regionalNoteOf(rows), found.latest, found.sourceId))}`);
     // The regional and major-customer notes are text blocks; print them as text to see how they are laid out.
     for (const r of rows.filter((r) => /(Geographic|RelatedInformation|MajorCustomers)\w*TextBlock$/.test(r["要素ID"] ?? "") && /^CurrentYear/.test(r["コンテキストID"] ?? ""))) {
       console.log(`--- ${r["要素ID"]} ${r["コンテキストID"]}`);
@@ -167,11 +167,11 @@ const candidates = readdirSync(dir)
   .map((f) => f.replace(/\.json$/, ""))
   .filter((id) => !ids || ids.has(id))
   .map((id) => ({ id, entry: read(id) }))
-  .filter(({ entry }) => !entry.workforce || !entry.shareFacts || !entry.regionalRevenue || (!entry.segmentRevenue && entry.businesses.length >= 2))
+  .filter(({ entry }) => !entry.workforce || !entry.shareFacts || (!entry.regionalRevenue && !entry.regionalRevenueAbsence) || (!entry.segmentRevenue && entry.businesses.length >= 2))
   .filter(({ entry }) => tier === "all" || entry.status.state === "published")
   .slice(0, limit);
 
-const counts = { written: 0, none: 0, skipped: 0, failed: 0, workforce: 0, shareFacts: 0, segmentRevenue: 0, regionalRevenue: 0 };
+const counts = { written: 0, none: 0, skipped: 0, failed: 0, workforce: 0, shareFacts: 0, segmentRevenue: 0, regionalRevenue: 0, regionalRevenueAbsence: 0 };
 const lines = [];
 for (const { id, entry } of candidates) {
   const found = await resolveFiling(entry).catch((error) => ({ problem: `EDINET の検索に失敗 ${scrubSecrets(String(error.message)).slice(0, 120)}` }));
@@ -194,12 +194,12 @@ for (const { id, entry } of candidates) {
       if (block) added.segmentRevenue = block;
     }
     if (!entry.regionalRevenue) {
-      const block = regionalRevenueBlock(regionalNoteOf(rows), found.latest, found.sourceId);
-      if (block) added.regionalRevenue = block;
+      const fields = regionalFields(regionalNoteOf(rows), found.latest, found.sourceId);
+      if (fields.regionalRevenue || !entry.regionalRevenueAbsence) Object.assign(added, fields);
     }
     if (Object.keys(added).length === 0) { counts.none++; continue; }
     for (const key of Object.keys(added)) counts[key]++;
-    const next = { ...entry, ...added, ...(found.newSource ? { sources: [...entry.sources, found.newSource] } : {}) };
+    const next = { ...entry, ...(added.regionalRevenue ? { regionalRevenueAbsence: undefined } : {}), ...added, ...(found.newSource ? { sources: [...entry.sources, found.newSource] } : {}) };
     assertMachineWrite(entry, next, "backfill-value-chain");
     if (write) writeFileSync(join(dir, `${id}.json`), `${JSON.stringify(next, null, 2)}\n`);
     counts.written++;
@@ -212,7 +212,7 @@ for (const { id, entry } of candidates) {
 const summary = [
   `## 従業員の状況・1株当たり配当額と発行済株式数・事業別の売上・地域別の売上の追加（${write ? "書き込み" : "試行"}）`,
   "",
-  `対象 ${candidates.length} 社: 更新 ${counts.written}（従業員の状況 ${counts.workforce}・1株配当と株式数 ${counts.shareFacts}・事業別 ${counts.segmentRevenue}・地域別 ${counts.regionalRevenue}）・追加なし ${counts.none}・見送り ${counts.skipped}・失敗 ${counts.failed}`,
+  `対象 ${candidates.length} 社: 更新 ${counts.written}（従業員の状況 ${counts.workforce}・1株配当と株式数 ${counts.shareFacts}・事業別 ${counts.segmentRevenue}・地域別 ${counts.regionalRevenue}・地域別を印字しない理由 ${counts.regionalRevenueAbsence}）・追加なし ${counts.none}・見送り ${counts.skipped}・失敗 ${counts.failed}`,
   "",
   "追加なし・一部だけの会社は、有報がタグを付けていない（米国基準など）、合計が合わない、セグメント名が事業名と一致しない、地域の表が省略されている、のどれか。推測では埋めない。",
   "",

@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { cacheDir } from "./edinet.mjs";
 import { noteCandidates } from "./note-candidates.mjs";
-import { regionalRevenueBlock } from "../pipeline/segment-revenue.mjs";
+import { regionalFields } from "../pipeline/segment-revenue.mjs";
 import { financialRows } from "./financial-rows.mjs";
 
 const ids = process.argv.slice(2);
@@ -149,10 +149,7 @@ for (const id of ids) {
   }
   // JCE-038. Regional revenue needs only the table's revenue to be checked against, so it is settled here; segment
   // revenue waits for the businesses (merge-fragments, refresh-financials), so its facts ride along as they are.
-  if (current) {
-    const regional = regionalRevenueBlock(pack.regionalNote, current, filingSourceId);
-    if (regional) draft.regionalRevenue = regional;
-  }
+  if (current) Object.assign(draft, regionalFields(pack.regionalNote, current, filingSourceId));
   if (pack.segmentFacts) draft.segmentFacts = pack.segmentFacts;
   if (pack.segmentPriorFacts) draft.segmentPriorFacts = pack.segmentPriorFacts;
   if (mixed.length > 0) draft._会計基準がそろわない項目 = mixed;

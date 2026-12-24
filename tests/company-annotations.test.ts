@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { companyMetrics } from "@/lib/company-metrics";
 import { companySchema } from "@/lib/content/schemas";
 import { FinancialSection, financialSectionAnnotations } from "@/components/company/financial-section";
 import { RelatedCompanies, relatedCompaniesAnnotations } from "@/components/company/related-companies";
@@ -35,6 +36,20 @@ describe("detail-layer annotation collection", () => {
     );
     expect(bottom).toContain("グラフの数値は単位未満を四捨五入しています");
     expect(bottom).toContain("出典一覧");
+  });
+
+  it("says why the filing prints no regional revenue, with its source, and makes no ratio of it (JCE-351)", () => {
+    const { regionalRevenue: _table, regionalRevenueAbsence: _reason, ...edion } = loadCompany("edion");
+    const latest = [...edion.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1)!;
+    const company = companySchema.parse({
+      ...edion,
+      regionalRevenueAbsence: { fiscalYear: latest.fiscalYear, periodEnd: latest.periodEnd, reason: "mostly-home", sourceIds: latest.sourceIds },
+    });
+    const html = renderToStaticMarkup(createElement(FinancialSection, { company }));
+    expect(html).toContain("国内の売上が大部分を占めるため、有価証券報告書は地域別の売上の記載を省略しています。");
+    expect(html).toContain("because sales in Japan make up most of the total");
+    expect(html).toContain(latest.fiscalYear);
+    expect(companyMetrics(company)!.overseasSalesRatio).toBeNull();
   });
 
   it("moves each tie's source reference to the builder, headed by the company", () => {

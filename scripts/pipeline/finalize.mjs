@@ -182,6 +182,7 @@ function figuresOnlyEntry() {
     financials: draft.financials,
     ...(draft.workforce ? { workforce: draft.workforce } : {}),
     ...(draft.regionalRevenue ? { regionalRevenue: draft.regionalRevenue } : {}),
+    ...(draft.regionalRevenueAbsence ? { regionalRevenueAbsence: draft.regionalRevenueAbsence } : {}),
     history: [],
     relatedCompanies: [],
     sources: [
@@ -529,7 +530,7 @@ function registration(entry, validation, merged) {
       const scope = updateScope(id);
       // The JCE-038 facts are transcribed from the filing the update rests on and checked by machine, like the
       // sources; an update that brings them up to that filing is not writing outside its scope.
-      const transcribed = ["workforce", "segmentRevenue", "regionalRevenue"];
+      const transcribed = ["workforce", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence"];
       const outside = changed.filter((f) => !scope?.fields.has(f) && !["sources", "status", ...transcribed].includes(f) && !(f === "financials" && scope?.notes));
       if (outside.length > 0) throw new Error(`更新の範囲の外が変わっています（${outside.join(", ")}）`);
     }

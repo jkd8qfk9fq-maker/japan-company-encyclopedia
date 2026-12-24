@@ -27,6 +27,7 @@ import {
 } from "@/lib/screening";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { savedScreeningsStore } from "@/lib/storage/stores";
+import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
 import { formatYen } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +50,7 @@ const ruleText = (rule: Rule) =>
 /** A figure as the row prints it; 「データなし」 stays a word, never a zero or a dash that could read as one. */
 function figure(row: ScreeningRow, field: FieldId): string {
   const value = row[field];
-  if (value === null) return "データなし";
+  if (value === null) return field === "overseas" && row.overseasAbsence ? REGIONAL_ABSENCE[row.overseasAbsence].short : "データなし";
   if (field === "revenue" || field === "operatingCashFlow" || field === "salary") return formatYen(value);
   if (field === "growth5y") return `${value.toFixed(2)}倍`;
   if (field === "employees") return `${value.toLocaleString("ja-JP")}人`;

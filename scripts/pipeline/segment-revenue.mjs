@@ -530,8 +530,31 @@ export function regionalNoteOf(rows) {
   const note = current.find((r) => /NotesSegmentInformation\w*TextBlock$/.test(r["要素ID"] ?? ""));
   if (!note) return null;
   const text = String(note["値"]);
-  const at = text.lastIndexOf("地域ごとの情報");
+  // The heading, not a later sentence that names it (KPPグループ: 「地域ごとの情報（2）有形固定資産」の組替え).
+  const headings = [...text.matchAll(/地域ごとの情報(?=\s*(?:[(（]?\s*[1１①]|売上|営業収益|経常収益|前|当|本邦))/g)];
+  const at = headings.at(-1)?.index ?? text.lastIndexOf("地域ごとの情報");
   return at === -1 ? null : text.slice(at, at + 6000);
+}
+
+/**
+ * Why an entry has no 地域別の売上, from the same note (JCE-351): the filing says sales at home are over 90% (or nearly all)
+ * and omits the table, says there are none abroad, points to another note, or prints a table this code cannot read.
+ * Only what the sales paragraph itself says counts; 有形固定資産 has its own omission, with its own reason.
+ * @param {string | null} note
+ * @returns {"mostly-home" | "home-only" | "other-note" | "unread" | "no-note"}
+ */
+export function regionalAbsence(note) {
+  const flat = (note ?? "").replace(/[①-⑳]/g, "。").normalize("NFKC").replace(/\s+/g, "");
+  if (flat === "") return "no-note";
+  const end = flat.search(/(?:\(\d\)|。)(?:当社グループの所在地域別に分析した)?(?:有形固定資産|非流動資産)/);
+  const sales = (end > 0 ? flat.slice(0, end) : flat).slice(0, 700);
+  // A printed table (figures with commas) is a table, whatever the sentences around it say.
+  if (/\d,\d{3}/.test(sales)) return "unread";
+  // First: 「本邦の…90％を超え、…非流動資産はほぼ全てが本邦」 (JMDC) speaks of all only for the assets.
+  if (/(?:本邦|国内|日本)[^。]*(?:90%|9割|10分の9|大部分|大半|ほとんど|重要性が?(?:乏し|な))[^。]*/.test(sales)) return "mostly-home";
+  if (/(?:本邦|日本|国内)以外[^。]*(?:ない|ありません|無い|なく)|(?:全て|すべて)(?:が)?(?:本邦|日本|国内)|(?:国内|本邦|日本)[^。]*すべてである/.test(sales)) return "home-only";
+  if (/「?(?:注記|\d+\.|報告セグメント|収益の分解)[^。]*(?:記載|同一|参照|とおり)/.test(sales)) return "other-note";
+  return "unread";
 }
 
 /**
@@ -572,6 +595,21 @@ export function regionalRevenueBlock(note, year, sourceId) {
     sourceIds: [sourceId],
     locator: "【関連情報】（地域ごとの情報）",
   };
+}
+
+/**
+ * What the entry says about regional revenue: the table, or the filing's own reason for printing none (JCE-351), or
+ * neither — a table this code cannot read, or no note, is this site's gap and is never given a reason.
+ * @param {string | null | undefined} note
+ * @param {{ fiscalYear: string, periodEnd: string, revenue: number | null, revenueLabel?: string }} year
+ * @param {string} sourceId
+ */
+export function regionalFields(note, year, sourceId) {
+  const block = regionalRevenueBlock(note, year, sourceId);
+  if (block) return { regionalRevenue: block };
+  const reason = regionalAbsence(note ?? null);
+  if (reason === "unread" || reason === "no-note") return {};
+  return { regionalRevenueAbsence: { fiscalYear: year.fiscalYear, periodEnd: year.periodEnd, reason, sourceIds: [sourceId], locator: "【関連情報】（地域ごとの情報）" } };
 }
 
 /** Segment facts with each member's Japanese name attached, as packs and drafts store them. */
