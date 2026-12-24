@@ -1,4 +1,4 @@
-import { STORAGE_KEYS, parseRaw, read, write, remove, type StorageKey } from "./storage";
+import { STORAGE_KEYS, parseRaw, read, write, remove, type StorageKey, PALETTES } from "./storage";
 import { addPrediction, type Prediction } from "@/lib/predictions";
 import { scheduleReview, type ReviewState } from "@/lib/review-queue";
 import { applyConceptAnswer, conceptOfQuestion, type ConceptState } from "@/lib/review-concepts";
@@ -105,11 +105,11 @@ export type ThemePreference = "system" | "light" | "dark";
 /**
  * The colour palette (JCE-339, operator 2026-12-22): "kinari" is scheme A 生成りの書架, the warm
  * ivory/brown palette shared with the YUGENQ home page and the diagnosis site; "konshu" is scheme B
- * 紺と朱の進化, the navy/vermilion palette the encyclopedia grew up with. The palette is its own axis,
+ * 紺と朱の進化, the navy/vermilion palette the encyclopedia grew up with; C–F joined in JCE-349. The palette is its own axis,
  * separate from light/dark: each palette defines both a light and a dark variant in globals.css, keyed
  * by `data-palette` on <html>. A is the default.
  */
-export type PalettePreference = "kinari" | "konshu";
+export type PalettePreference = (typeof PALETTES)[number];
 
 export type UserSettings = {
   theme: ThemePreference;
@@ -119,7 +119,6 @@ export type UserSettings = {
 };
 
 const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
-const PALETTES: readonly PalettePreference[] = ["kinari", "konshu"];
 
 // Scheme A 生成りの書架 in its light variant is the house theme (operator, 2026-12-22, superseding the
 // dark house theme of 2026-11-23): a reader who has not chosen sees A. A stored choice is never moved.

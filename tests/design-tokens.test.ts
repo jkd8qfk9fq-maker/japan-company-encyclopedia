@@ -79,8 +79,8 @@ describe("operability floor (JCE-243, after the Digital Agency Design System)", 
 
   it("keeps input borders solid in both themes, never alpha-thinned", () => {
     const inputs = css.match(/--input:\s*[^;]+;/g) ?? [];
-    // Four since the palettes (JCE-339): A and B, each light and dark.
-    expect(inputs).toHaveLength(4);
+    // A and B, each light and dark (JCE-339); C, E and F by day and E by night (JCE-349). D, and C and F by night, inherit A's.
+    expect(inputs).toHaveLength(8);
     for (const input of inputs) expect(input).not.toContain("/");
   });
 

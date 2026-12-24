@@ -1068,15 +1068,15 @@
 
 .chip {
   min-height: 2.375rem;
-  border-radius: 0.25rem;
+  border-radius: 999px;
   font-family: var(--font-serif);
   letter-spacing: 0.03em;
 }
 
 .chipActive {
-  border-color: var(--chart-revenue);
-  background: color-mix(in oklab, var(--chart-revenue) 14%, transparent);
-  color: var(--foreground);
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
 }
 
 .summaryStrip,
