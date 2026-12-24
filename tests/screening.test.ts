@@ -203,7 +203,8 @@ describe("the published index", async () => {
 
   it("holds no stock-market figure (invariant 4): only the fields of ScreeningRow", () => {
     const keys = ["id", "name", "industries", "prefecture", "fiscalYear", "revenue", "growth5y", "netMargin", "overseas", "employees", "topLine", "operatingMargin", "equityRatio", "operatingCashFlow", "growthStreak", "salary"].sort();
-    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).sort()) === JSON.stringify(keys))).toBe(true);
+    // overseasAbsence (JCE-351) is there only for a company whose filing prints no regional sales: the reason, not a figure.
+    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence").sort()) === JSON.stringify(keys))).toBe(true);
   });
 
   it("例4: 営業利益率 15%以上 × 自己資本比率 60%以上 matches an independent count (JCE-344)", { timeout: 60_000 }, () => {

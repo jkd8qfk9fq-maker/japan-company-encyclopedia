@@ -94,7 +94,8 @@ describe("the published index", async () => {
       "operatingIncomeLabel", "operatingMargin", "operatingCashFlow", "freeCashFlow", "equityRatio",
       "netAssetsLabel", "dividendPerShare", "rdRatio", "source",
     ].sort();
-    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).sort()) === JSON.stringify(keys))).toBe(true);
+    // overseasAbsence (JCE-351) is there only for a company whose filing prints no regional sales: the reason, not a figure.
+    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence").sort()) === JSON.stringify(keys))).toBe(true);
   });
 
   // The example in the PR: three automakers, each figure checked against the data file read directly.
