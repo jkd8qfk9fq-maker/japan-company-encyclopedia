@@ -482,6 +482,44 @@ export function BuybacksSection({ tables }: { tables: CompanyFilingTables }) {
   );
 }
 
+/** 主要な設備の状況 (JCE-421), largest book value first. */
+export function FacilitiesSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  const facilities = own?.facilities;
+  if (!own || !facilities) return null;
+  const { items, count } = facilities;
+  const staffed = items.some((f) => f.employees !== null);
+  return (
+    <CompanySection
+      id="facilities"
+      eyebrow="Main sites"
+      title={<T m={{ ja: "主な設備と拠点", en: "Main sites and facilities" }} />}
+      lead={<T m={{ ja: "本社・工場・店舗など、会社が主な設備として有価証券報告書に書いたものです。帳簿価額は、買った値段から、使って減った価値を引いた会計上の金額です。今売れる値段ではありません。", en: "Head offices, plants, shops and other sites the company lists as its main facilities. Book value is the purchase cost less the value used up so far. It is not what the site would sell for today." }} />}
+    >
+      <div className="max-w-3xl">
+        <Rows
+          caption={<T m={{ ja: "帳簿価額の大きい順", en: "Largest book value first" }} />}
+          heads={[<T key="w" m={{ ja: "拠点と設備", en: "Site and facility" }} />, <T key="b" m={{ ja: "帳簿価額", en: "Book value" }} />, ...(staffed ? [<T key="e" m={{ ja: "従業員", en: "Employees" }} />] : [])]}
+          rows={items.map((f, i) => ({
+            key: `${i}`,
+            cells: [
+              <>
+                <L s={f.where} />
+                {f.what && <span className="block text-xs leading-5 text-muted-foreground"><L s={f.what} /></span>}
+                {f.company && <span className="block text-xs leading-5 text-muted-foreground"><L s={f.company} /></span>}
+              </>,
+              yen(f.book),
+              ...(staffed ? [f.employees === null ? "－" : <T key="e" m={{ ja: `${f.employees.toLocaleString("ja-JP")}人`, en: f.employees.toLocaleString("en-US") }} />] : []),
+            ],
+          }))}
+          note={<T m={{ ja: `${count > items.length ? `有価証券報告書の表にある${count}件のうち、大きい${items.length}件です。` : ""}帳簿価額が書かれていない設備（借りているものなど）は含まないことがあります。名前と場所は有報の表記のままです。「－」は従業員数が書かれていない拠点です。`, en: `${count > items.length ? `The ${items.length} largest of ${count} in the report’s tables. ` : ""}Facilities without a book value, such as rented ones, may not be included. Names and places are as printed, in Japanese. “－” means the report gives no number of employees.` }} />}
+        />
+      </div>
+      <Source tables={own} />
+    </CompanySection>
+  );
+}
+
 /** 設備の新設計画 (JCE-415): what the company says it will build or buy, in its own rows. No sum and no progress rate. */
 export function FacilityPlansSection({ tables }: { tables: CompanyFilingTables }) {
   const own = tables.own;

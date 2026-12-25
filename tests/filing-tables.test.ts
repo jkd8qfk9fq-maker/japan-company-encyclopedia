@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readBuybacks, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilities, readFacilityPlans, readBuybacks, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -361,5 +361,22 @@ describe("reading the buybacks a company decided on (JCE-420)", () => {
   it("is left out when the sums or the period do not hold", () => {
     expect(readBuybacks(table(LABEL, ["800,000", "1,000,000"], ["－", "－"], ["800,000", "900,000"], ["800,000", "100,000"]))).toHaveProperty("reason");
     expect(readBuybacks(table("取締役会（2025年10月30日）での決議状況（取得期間2026年10月31日～2025年3月31日）", ["10", "10"], ["－", "－"], ["10", "10"], ["－", "－"]))).toHaveProperty("reason");
+  });
+});
+
+describe("reading the main sites (JCE-421)", () => {
+  const HEAD = [[["事業所名\n(所在地)", 1, 2], ["設備の内容", 1, 2], ["帳簿価額(百万円)", 3, 1], ["従業員数\n(名)", 1, 2]], ["建物", "土地\n(面積㎡)", "合計"]];
+  const note = (...rows: unknown[][]) => ({ blocks: [{ type: "table", rows: [...HEAD, ...rows] }] });
+
+  it("orders the sites by book value and leaves areas, totals and wrapped addresses out of the way", () => {
+    expect(readFacilities(note(["本社\n(東京都\n千代田区)", "事務所", "100", "－\n(－)", "100", "387\n(60)"], ["燕工場\n(新潟県燕市)", "〃", "300", "85\n(257,967)", "386", "－"], ["合計", "", "400", "85", "486", "387"]), 1_000_000_000)).toEqual({
+      value: { items: [{ company: null, where: "燕工場 (新潟県燕市)", what: "事務所", book: 386_000_000, employees: null }, { company: null, where: "本社 (東京都千代田区)", what: "事務所", book: 100_000_000, employees: 387 }], count: 2 },
+    });
+  });
+
+  it("is left out when a row does not add up, exceeds the total assets, or holds a rent", () => {
+    expect(readFacilities(note(["本社", "事務所", "100", "50", "250", "1"]), 1_000_000_000)).toHaveProperty("reason");
+    expect(readFacilities(note(["本社", "事務所", "100", "50", "150", "1"]), 100_000_000)).toHaveProperty("reason");
+    expect(readFacilities(note(["本社", "事務所 (年間賃借料 150百万円)", "100", "50", "150", "1"]), 1_000_000_000)).toHaveProperty("reason");
   });
 });

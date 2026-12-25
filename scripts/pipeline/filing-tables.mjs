@@ -934,6 +934,69 @@ export function readFacilityPlans(note) {
   return { value: items };
 }
 
+/** Rows shown at most; the rest are counted. */
+const FACILITIES = 20;
+/**
+ * 主要な設備の状況 (JCE-421): the sites with the largest book value. Every row of every table that prints a 合計 must equal the sum of
+ * its parts, and all together may not exceed the total assets on file: that is what shows columns and unit were read right.
+ * @param {{ blocks: any[] } | undefined} note @param {number | null | undefined} totalAssets
+ */
+export function readFacilities(note, totalAssets) {
+  if (!note) return { reason: "項目がない" };
+  if (!totalAssets) return { reason: "総資産の登録がない" };
+  const tables = note.blocks.filter((b) => b.type === "table");
+  const around = plain(note.blocks.map((b) => (b.type === "table" ? b.rows.filter((/** @type {any[]} */ r) => r.length <= 2).flat(2).join(" ") : b.text)).join(" "));
+  const outside = new Set([...around.matchAll(/単位[::](円|千円|百万円|億円)/g)].map((m) => m[1]));
+  /** @type {{ company: string | null, where: string, what: string | null, book: number, employees: number | null }[]} */
+  const items = [];
+  for (const t of tables) {
+    const grid = gridOf(t.rows);
+    const y = grid.findIndex((r) => r.some((c) => /^(合計|計)$/.test(plain(c))));
+    if (y < 0 || y > 3) continue;
+    const head = grid[y].map((_, x) => [...new Set(grid.slice(0, y + 1).map((r) => plain(r[x])))].join(""));
+    const find = (/** @type {RegExp} */ re) => head.flatMap((h, x) => (re.test(h) ? [x] : []));
+    const booked = find(/帳簿|価額/);
+    const total = booked.filter((x) => /^(合計|計)$/.test(plain(grid[y][x])));
+    const [place, company, address, what, staff] = [find(/事業所|店舗名|工場名|施設名|物件名|名称.*所在地/).filter((x) => !booked.includes(x)), find(/^(子)?会社名(?!.*(事業所|所在))/), find(/^所在地|^会社名.*所在/), find(/設備の?内容/), find(/従業員/)];
+    // One amount or head count over several rows would be counted once for each.
+    const spanned = t.rows.some((/** @type {any[]} */ r) => r.some((c) => Array.isArray(c) && c[2] > 1 && /^\d[\d,]*/.test(plain(c[0]))));
+    // A table by segment, not by site.
+    if (place.length + company.length + address.length === 0) continue;
+    // A yearly rent printed among the amounts is not a book value (アドバンスクリエイト).
+    if (/賃借料|リース料/.test(booked.map((x) => head[x]).join("")) || grid.some((r) => what.some((x) => /賃借料/.test(plain(r[x]))))) return { reason: "賃借料が混じる" };
+    if (spanned) return { reason: "数行にまたがる数字がある" };
+    if (total.length !== 1) return { reason: "合計の列を特定できない" };
+    const parts = booked.filter((x) => x !== total[0]);
+    const unit = BORROWING_UNIT.exec(head[total[0]])?.[1] ?? /(百万円|千円|億円)/.exec(head[total[0]])?.[1] ?? (outside.size === 1 ? [...outside][0] : undefined);
+    if (!unit || parts.length === 0) return { reason: "単位か内訳を特定できない" };
+    // Land carries its area, and leased parts their rent, in brackets beside the amount.
+    const amount = (/** @type {unknown} */ c) => { const s = tidy(tidy(c).replace(/[(\[<〔《【][^)\]>〕》】]*[)\]>〕》】]/g, " ").replace(/※\d*/g, "")); return DASH.test(plain(s)) ? 0 : /^(\d{1,3}(,\d{3})+|\d+)$/.test(s) ? Number(s.replaceAll(",", "")) : NaN; };
+    // A break inside a bracketed address or a company's name is the column's width, not a space.
+    const unbroken = (/** @type {string} */ s) => s.replace(/(?<=[^\x00-\x7f]) (?=[^\x00-\x7f])/g, "");
+    const words = (/** @type {string[]} */ r, /** @type {number[]} */ xs) => [...new Set(xs.map((x) => tidy(r[x])).filter((c) => !DASH.test(plain(c))))].join(" ").replace(/\([^()]*\)/g, unbroken);
+    /** @type {string[]} */
+    let above = [];
+    for (const printed of grid.slice(y + 1)) {
+      const r = printed.map((c, x) => (/^(〃|同上)$/.test(plain(c)) ? (above[x] ?? c) : c));
+      above = r;
+      if (r.every((c) => plain(c) === "")) continue;
+      const [sum, book] = [parts.reduce((n, x) => n + amount(r[x]), 0), amount(r[total[0]])];
+      if (Number.isNaN(sum) || Number.isNaN(book)) return { reason: "読めない欄がある" };
+      // Each part is cut to the unit.
+      if (Math.abs(sum - book) > parts.length) return { reason: "内訳と合計が合わない" };
+      if (r.some((c) => /^(合計|計|小計|総計)$/.test(plain(c))) || book === 0) continue;
+      const where = words(r, [...place, ...address].sort((a, b) => a - b));
+      const owner = unbroken(words(r, company));
+      if (!where && !owner) return { reason: "場所の名前がない" };
+      const people = staff.length === 1 ? amount(r[staff[0]]) : NaN;
+      items.push({ company: where && owner ? owner : null, where: where || owner, what: words(r, what) || null, book: book * UNIT[/** @type {keyof typeof UNIT} */ (unit)], employees: Number.isNaN(people) || DASH.test(plain(r[staff[0]])) ? null : people });
+    }
+  }
+  if (items.length === 0) return { reason: "設備の表がない" };
+  if (items.reduce((n, i) => n + i.book, 0) > totalAssets) return { reason: "合計が総資産を超える" };
+  return { value: { items: [...items].sort((a, b) => b.book - a.book).slice(0, FACILITIES), count: items.length } };
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -945,7 +1008,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {}, buybacks: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {}, buybacks: {}, facilities: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -968,6 +1031,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       governance: readGovernance(line.facts),
       regionalAssets: readRegionalAssets(line.notes?.["assets-by-region"]),
       auditMatters: readAuditMatters(line.notes?.["key-audit-matters"]),
+      facilities: readFacilities(line.notes?.facilities, year.totalAssets),
       buybacks: readBuybacks(line.notes?.buybacks),
       shareHistory: readShareHistory(line.notes?.shares, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.issuedShares : undefined),
       dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),

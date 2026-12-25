@@ -644,6 +644,12 @@ export const filingTablesSchema = z.strictObject({
         .array(z.strictObject({ by: z.enum(["board", "meeting"]), decided: isoDate, from: isoDate, to: isoDate, limit: sharesAndYen, before: sharesAndYen, year: sharesAndYen }))
         .min(1)
         .optional(),
+      facilities: z
+        .strictObject({
+          items: z.array(z.strictObject({ company: text.nullable(), where: text, what: text.nullable(), book: z.number().int().positive(), employees: countOrDash })).min(1),
+          count: z.number().int().positive(),
+        })
+        .optional(),
       facilityPlans: z
         .array(z.strictObject({ where: text.nullable(), what: text.nullable(), total: countOrDash, paid: countOrDash, start: text.nullable(), end: text.nullable() }))
         .min(1)

@@ -39,6 +39,8 @@ export interface FilingTables {
   shareHistory?: { items: { when: string; change: number; total: number; reasons?: ShareChangeReason[] }[]; total: number };
   /** 決議による自己株式の取得 (JCE-420), by the date decided. `year` is what was bought in the fiscal year, `before` earlier under the same decision. */
   buybacks?: FilingBuyback[];
+  /** 主要な設備の状況 (JCE-421): the sites with the largest book value, in yen, of the `count` the tables list. `company` is the group company that holds it. */
+  facilities?: { items: { company: string | null; where: string; what: string | null; book: number; employees: number | null }[]; count: number };
   /** 設備の新設計画 (JCE-415), in yen; null where the filing prints 「－」 or 「未定」. `where`, `start` and `end` as printed. */
   facilityPlans?: FilingFacilityPlan[];
   borrowings?: { items: FilingBorrowing[]; total: { opening: number | null; closing: number | null }; repayments?: { name: string; amounts: (number | null)[] }[] };
