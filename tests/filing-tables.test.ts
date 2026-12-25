@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readBuybacks, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -338,5 +338,28 @@ describe("reading how the number of shares changed (JCE-418)", () => {
     expect(readShareHistory(note(rows.slice(0, 1)), 1234)).toHaveProperty("value");
     expect(readShareHistory(note(rows.slice(0, 1)), 1233)).toHaveProperty("reason");
     expect(readShareHistory(note([["2021年4月1日", "Ａ種優先株式 100", "普通株式 900\nＡ種優先株式 100", "－"]]), 1000)).toHaveProperty("reason");
+  });
+});
+
+describe("reading the buybacks a company decided on (JCE-420)", () => {
+  const table = (label: string, limit: string[], before: string[], year: string[], left: string[]) => ({
+    blocks: [{ type: "table", rows: [["区分", "株式数（株）", "価額の総額（千円）"], [label, ...limit], ["当事業年度前における取得自己株式", ...before], ["当事業年度における取得自己株式", ...year], ["残存決議株式の総数及び価額の総額", ...left]] }],
+  });
+  const LABEL = "取締役会（2025年７月11日）での決議状況\n（取得期間　2025年７月31日～2026年１月31日）";
+
+  it("keeps a decision whose purchases and remainder add up to its limit", () => {
+    expect(readBuybacks(table(LABEL, ["（上限）600,000", "（上限）1,000,000"], ["－", "－"], ["502,800", "999,950"], ["97,200", "49"]))).toEqual({
+      value: [{ by: "board", decided: "2025-07-11", from: "2025-07-31", to: "2026-01-31", limit: { shares: 600_000, yen: 1_000_000_000 }, before: { shares: 0, yen: 0 }, year: { shares: 502_800, yen: 999_950_000 } }],
+    });
+  });
+
+  it("takes 「－」 for the remainder as a closed decision, but never more than the limit", () => {
+    expect(readBuybacks(table(LABEL, ["600,000", "1,000,000"], ["－", "－"], ["500,000", "900,000"], ["－", "－"]))).toHaveProperty("value");
+    expect(readBuybacks(table(LABEL, ["600,000", "1,000,000"], ["－", "－"], ["700,000", "900,000"], ["－", "－"]))).toHaveProperty("reason");
+  });
+
+  it("is left out when the sums or the period do not hold", () => {
+    expect(readBuybacks(table(LABEL, ["800,000", "1,000,000"], ["－", "－"], ["800,000", "900,000"], ["800,000", "100,000"]))).toHaveProperty("reason");
+    expect(readBuybacks(table("取締役会（2025年10月30日）での決議状況（取得期間2026年10月31日～2025年3月31日）", ["10", "10"], ["－", "－"], ["10", "10"], ["－", "－"]))).toHaveProperty("reason");
   });
 });

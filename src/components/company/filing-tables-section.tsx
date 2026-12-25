@@ -7,7 +7,7 @@ import { entryNamed } from "@/lib/entry-named";
 import type { CompanyFilingTables } from "@/lib/filing-tables-data";
 import { foldNameEn } from "@/lib/names-en-index";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
-import type { FilingHolding, OfficerCategory, ShareChangeReason } from "@/types/filing-tables";
+import type { FilingHolding, OfficerCategory, ShareChangeReason, SharesAndYen } from "@/types/filing-tables";
 import { CompanySection } from "./company-section";
 import { RegistrationGate } from "./registration-gate";
 
@@ -433,6 +433,50 @@ export function ShareCountSection({ tables }: { tables: CompanyFilingTables }) {
           />
         </div>
       )}
+      <Source tables={own} />
+    </CompanySection>
+  );
+}
+
+/** 決議による自己株式の取得 (JCE-420), newest decision first. Shares and yen as printed: no price per share is worked out from them. */
+export function BuybacksSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  const buybacks = own?.buybacks;
+  if (!own || !buybacks) return null;
+  const earlier = buybacks.some((b) => b.before.shares > 0);
+  const amount = ({ shares, yen: paid }: SharesAndYen) =>
+    shares === 0 ? <T m={{ ja: "なし", en: "None" }} /> : (
+      <>
+        {yen(paid)}
+        <span className="block text-xs leading-5 text-muted-foreground"><T m={{ ja: `${shares.toLocaleString("ja-JP")}株`, en: `${shares.toLocaleString("en-US")} shares` }} /></span>
+      </>
+    );
+  return (
+    <CompanySection
+      id="buybacks"
+      eyebrow="Share buybacks"
+      title={<T m={{ ja: "自社株買い：決めた上限と、買った分", en: "Share buybacks: the limit set and what was bought" }} />}
+      lead={<T m={{ ja: "自社株買いは、会社が自分の会社の株式を株主から買い取ることです。会社は先に、買う株数と金額の上限、買う期間を決めます。上限まで買うとは限りません。", en: "In a buyback, a company buys its own shares from its shareholders. It first sets a limit on the number and amount, and a period. It need not buy up to the limit." }} />}
+    >
+      <div className="max-w-3xl">
+        <Rows
+          caption={<T m={{ ja: "決議ごとの上限と取得（新しい順）", en: "Limit and purchases by decision, newest first" }} />}
+          heads={[<T key="d" m={{ ja: "決めた日と買う期間", en: "Decided, and period" }} />, <T key="l" m={{ ja: "上限", en: "Limit" }} />, <T key="y" m={{ ja: "この年度に買った分", en: "Bought in the year" }} />]}
+          rows={[...buybacks].reverse().map((b, n) => ({
+            key: `${n}`,
+            cells: [
+              <>
+                <F s={formatDateJa(b.decided)} />
+                <span className="block text-xs leading-5 text-muted-foreground"><F s={formatDateJa(b.from)} />{b.to !== b.from && <><T m={{ ja: "から", en: " to " }} /><F s={formatDateJa(b.to)} /></>}</span>
+                {b.before.shares > 0 && <span className="block text-xs leading-5 text-muted-foreground"><T m={{ ja: `前の年度までに${b.before.shares.toLocaleString("ja-JP")}株、`, en: `${b.before.shares.toLocaleString("en-US")} shares in earlier years, ` }} />{yen(b.before.yen)}</span>}
+              </>,
+              <span key="l">{amount(b.limit)}</span>,
+              b.decided > own.periodEnd ? <T key="y" m={{ ja: "期末の後に決議", en: "Decided after year-end" }} /> : <span key="y">{amount(b.year)}</span>,
+            ],
+          }))}
+          note={<T m={{ ja: `取締役会などの決議で買う分だけを載せています。単元未満株の買い取りなどは含みません。期末の後に買った分も含みません。${earlier ? "同じ決議で前の年度に買った分は、日付の下に書いています。" : ""}`, en: `Only purchases made under a decision of the board or a shareholders’ meeting. Odd-lot purchases and purchases after the year-end are not included.${earlier ? " What was bought in earlier years under the same decision is written below the date." : ""}` }} />}
+        />
+      </div>
       <Source tables={own} />
     </CompanySection>
   );

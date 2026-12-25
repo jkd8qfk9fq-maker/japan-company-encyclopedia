@@ -590,6 +590,7 @@ export const businessDetailSchema = z.strictObject({
   ),
 });
 
+const sharesAndYen = z.strictObject({ shares: z.number().int().nonnegative(), yen: z.number().int().nonnegative() });
 const countOrDash = z.number().int().nonnegative().nullable();
 /** 株価の推移, 主要な顧客 and 特定投資株式 of the newest 有報 (src/types/filing-tables.ts). */
 export const filingTablesSchema = z.strictObject({
@@ -638,6 +639,10 @@ export const filingTablesSchema = z.strictObject({
           items: z.array(z.strictObject({ when: text, change: z.number().int(), total: z.number().int().positive(), reasons: z.array(z.enum(SHARE_CHANGE_REASONS)).min(1).optional() })),
           total: z.number().int().positive(),
         })
+        .optional(),
+      buybacks: z
+        .array(z.strictObject({ by: z.enum(["board", "meeting"]), decided: isoDate, from: isoDate, to: isoDate, limit: sharesAndYen, before: sharesAndYen, year: sharesAndYen }))
+        .min(1)
         .optional(),
       facilityPlans: z
         .array(z.strictObject({ where: text.nullable(), what: text.nullable(), total: countOrDash, paid: countOrDash, start: text.nullable(), end: text.nullable() }))

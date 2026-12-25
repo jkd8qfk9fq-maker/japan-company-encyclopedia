@@ -726,6 +726,56 @@ export function readDividends(note, periodEnd, annual) {
   return { value: [...found.values()].sort((a, b) => a.record.localeCompare(b.record)) };
 }
 
+/**
+ * 取締役会・株主総会の決議による自己株式の取得 (JCE-420): one item per decision. Kept only when, for every decision of the note, the
+ * shares and the yen bought before the year, bought in it and left over add up to the limit the company printed (or, where it prints
+ * nothing left over, stay within it).
+ * @param {{ blocks: any[] } | undefined} note
+ */
+export function readBuybacks(note) {
+  if (!note) return { reason: "項目がない" };
+  /** @typedef {{ shares: number, yen: number }} Bought */
+  /** @type {{ by: "board" | "meeting", decided: string, from: string, to: string, limit: Bought, before: Bought, year: Bought }[]} */
+  const items = [];
+  for (const b of note.blocks) {
+    if (b.type !== "table") continue;
+    const grid = gridOf(b.rows);
+    if (!grid.some((r) => /決議状況/.test(plain(r[0])))) continue;
+    const head = grid[0].map(plain);
+    const [shares, amount] = [head.findIndex((h) => /^株式数/.test(h)), head.findIndex((h) => /^価[額格]の?総額/.test(h))];
+    const unit = BORROWING_UNIT.exec(head[amount] ?? "")?.[1];
+    if (shares < 1 || amount < 1 || !unit) return { reason: "列を特定できない" };
+    const scale = UNIT[/** @type {keyof typeof UNIT} */ (unit)];
+    /** @param {string[]} r @returns {[number, number] | null} */
+    const pair = (r) => {
+      const [n, y] = [r[shares], r[amount]].map((c) => {
+        const t = plain(c).replace(/[(\[]?上限[)\]]?|以内/g, "").replace(/[(\[](注|※)[^)\]]*[)\]]\d*|※\d*/g, "");
+        return DASH.test(t) ? 0 : /^(\d{1,3}(,\d{3})*|\d+)(株|円|千円|百万円)?$/.test(t) ? Number(t.replace(/[^\d]/g, "")) : NaN;
+      });
+      return Number.isNaN(n) || Number.isNaN(y) ? null : [n * (/千株/.test(head[shares]) ? 1000 : 1), y * scale];
+    };
+    const starts = grid.flatMap((r, y) => (/決議状況/.test(plain(r[0])) ? [y] : []));
+    for (const [n, y] of starts.entries()) {
+      const rows = grid.slice(y, starts[n + 1] ?? grid.length);
+      const row = (/** @type {RegExp} */ re) => { const found = rows.filter((r) => re.test(plain(r[0]))); return found.length === 1 ? pair(found[0]) : null; };
+      const label = plain(rows[0][0]);
+      const days = [...label.matchAll(/(?:\d{4}|令和(?:\d+|元))年\d{1,2}月\d{1,2}日/g)].map((m) => eraDate(m[0]));
+      const [limit, before, year, left] = [pair(rows[0]), row(/^当該?(連結)?(事業|会計)年度前(まで)?における取得/), row(/^当該?(連結)?(事業|会計)年度における取得/), row(/^残存決議株式/)];
+      // 「取得日」 and a period of one day name a single day.
+      if (days.length === 2) days.push(days[1]);
+      if (days.length !== 3 || days.some((d) => !d || d < "2000") || !/取得(期間|日)/.test(label) || String(days[1]) > String(days[2])) return { reason: "決議日と取得期間を読めない" };
+      if (!limit || !before || !year || !left || limit[0] === 0 || limit[1] === 0) return { reason: "読めない欄がある" };
+      // Each of the four amounts may have been cut to the unit it is printed in.
+      const rest = [limit[0] - before[0] - year[0], limit[1] - before[1] - year[1]];
+      // 「－」 for what is left says the decision is over (or not begun): then nothing may exceed the limit.
+      const closed = left[0] === 0 && left[1] === 0 && rest[0] >= 0 && rest[1] >= -3 * scale;
+      if (!closed && (rest[0] !== left[0] || Math.abs(rest[1] - left[1]) > (scale === 1 ? 0 : 3 * scale))) return { reason: "取得と残りの合計が上限と合わない" };
+      items.push({ by: /株主総会/.test(label.split("決議状況")[0]) ? "meeting" : "board", decided: /** @type {string} */ (days[0]), from: /** @type {string} */ (days[1]), to: /** @type {string} */ (days[2]), limit: { shares: limit[0], yen: limit[1] }, before: { shares: before[0], yen: before[1] }, year: { shares: year[0], yen: year[1] } });
+    }
+  }
+  return items.length === 0 ? { reason: "決議による取得がない" } : { value: items.sort((a, b) => a.decided.localeCompare(b.decided)) };
+}
+
 /** What a note can say changed the number of shares, and which way it can change it. */
 const SHARE_REASONS = /** @type {const} */ ([
   ["split", /株式分割|株式の分割|株に分割|割合をもって分割/, 1],
@@ -895,7 +945,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {}, buybacks: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -918,6 +968,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       governance: readGovernance(line.facts),
       regionalAssets: readRegionalAssets(line.notes?.["assets-by-region"]),
       auditMatters: readAuditMatters(line.notes?.["key-audit-matters"]),
+      buybacks: readBuybacks(line.notes?.buybacks),
       shareHistory: readShareHistory(line.notes?.shares, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.issuedShares : undefined),
       dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),
       facilityPlans: readFacilityPlans(line.notes?.["facility-plans"]),
