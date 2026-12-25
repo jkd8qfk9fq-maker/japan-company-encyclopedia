@@ -17,6 +17,9 @@ import { documentsOn, downloadDocument, eachDate, jstToday } from "../research/e
 /** Holders can be private persons: where they live, when they were born and whom to call is never written down. */
 export const isPrivate = (/** @type {string} */ element) => /Address|Location|Telephone|Birth|Occupation|Contact|PersonInCharge|Representative|Agent/i.test(element);
 
+/** Whether a value is worth writing down at all. */
+const kept = (/** @type {string} */ element, /** @type {string} */ value) => value !== "" && value.length <= 400 && !/TextBlock$/.test(element) && !isPrivate(element);
+
 /** @param {string} text one file of EDINET's CSV @returns {[element: string, context: string, value: string][]} */
 export function holdingFacts(text) {
   const [head, ...rows] = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean).map((l) => l.split("\t").map((c) => c.replace(/^"|"$/g, "")));
@@ -24,8 +27,40 @@ export function holdingFacts(text) {
   if ([element, context, value].includes(-1)) return [];
   return rows.flatMap((r) => {
     const v = (r[value] ?? "").trim();
-    return v === "" || v.length > 400 || /TextBlock$/.test(r[element]) || isPrivate(r[element]) ? [] : [/** @type {[string, string, string]} */ ([r[element], r[context], v])];
+    return !kept(r[element], v) ? [] : [/** @type {[string, string, string]} */ ([r[element], r[context], v])];
   });
+}
+
+/** The same facts from the XBRL itself: since July 2026 EDINET gives no CSV of about a fifth of these reports. @param {string} xml @returns {[element: string, context: string, value: string][]} */
+export function instanceFacts(xml) {
+  const text = (/** @type {string} */ s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim();
+  return [...xml.matchAll(/<(jplvh[\w-]*:\w+|jpdei_cor:\w+)\s([^>]*?)(?:\/>|>([^<]*(?:<!\[CDATA\[[\s\S]*?\]\]>)?[^<]*)<\/\1>)/g)].flatMap(([, element, attributes, value]) => {
+    const context = /contextRef="([^"]*)"/.exec(attributes)?.[1];
+    const v = /xsi:nil="true"/.test(attributes) ? "－" : text(value ?? "");
+    return context && kept(element, v) ? [/** @type {[string, string, string]} */ ([element, context, v])] : [];
+  });
+}
+
+/** @param {string} docId @returns {Promise<{ facts: [string, string, string][], from: "csv" | "xbrl" }>} */
+async function factsOf(docId) {
+  /** @type {string[]} */
+  const answers = [];
+  for (const [type, from, name] of /** @type {const} */ ([[5, "csv", /jplvh[^/]*\.csv$/], [1, "xbrl", /PublicDoc\/[^/]*jplvh[^/]*\.xbrl$/]])) {
+    const file = await downloadDocument(docId, type);
+    if (!file) { answers.push(`${from}: なし`); continue; }
+    try {
+      const head = readFileSync(file).subarray(0, 160);
+      // EDINET answers a missing form with a JSON message instead of a zip.
+      if (head.subarray(0, 2).toString("latin1") !== "PK") { answers.push(`${from}: ${head.toString("utf8").replace(/\s+/g, " ")}`); continue; }
+      const names = execFileSync("unzip", ["-Z1", file], { encoding: "utf8" }).split("\n").filter((n) => name.test(n));
+      const facts = names.flatMap((n) => { const raw = execFileSync("unzip", ["-p", file, n], { maxBuffer: 64 << 20 }); return from === "csv" ? holdingFacts(raw.toString("utf16le")) : instanceFacts(raw.toString("utf8")); });
+      if (facts.length > 0) return { facts, from };
+      answers.push(`${from}: 事実がない`);
+    } finally {
+      rmSync(file, { force: true });
+    }
+  }
+  throw new Error(answers.join(" / "));
 }
 
 async function main() {
@@ -49,7 +84,7 @@ async function main() {
       // 350 大量保有報告書 and 変更報告書, 360 their corrections.
       if (!["350", "360"].includes(row.docTypeCode)) continue;
       const id = byIssuer.get(row.issuerEdinetCode ?? row.subjectEdinetCode ?? "");
-      if (id) wanted.push({ id, docId: row.docID, submittedAt: String(row.submitDateTime ?? date).slice(0, 10), docTypeCode: row.docTypeCode, parentDocId: row.parentDocID ?? null, description: row.docDescription ?? null });
+      if (id) wanted.push({ id, docId: row.docID, submittedAt: String(row.submitDateTime ?? date).slice(0, 10), docTypeCode: row.docTypeCode, parentDocId: row.parentDocID ?? null, description: row.docDescription ?? null, filer: row.filerName ?? null, filerCode: row.edinetCode ?? null, csv: row.csvFlag ?? null, xbrl: row.xbrlFlag ?? null });
     }
   }
   console.log(`大量保有の報告 ${wanted.length} 件`);
@@ -60,10 +95,7 @@ async function main() {
   await Promise.all([0, 1, 2, 3].map(async () => {
     for (let doc = queue.shift(); doc; doc = queue.shift()) {
       try {
-        const zip = await downloadDocument(doc.docId, 5);
-        const names = zip ? execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter((n) => /jplvh[^/]*\.csv$/.test(n)) : [];
-        lines.push({ ...doc, facts: names.flatMap((n) => holdingFacts(execFileSync("unzip", ["-p", zip, n], { maxBuffer: 64 << 20 }).toString("utf16le"))) });
-        if (zip) rmSync(zip, { force: true });
+        lines.push({ ...doc, ...(await factsOf(doc.docId)) });
       } catch (error) {
         failed++;
         lines.push({ ...doc, facts: [], problem: /** @type {Error} */ (error).message });
@@ -72,7 +104,7 @@ async function main() {
     }
   }));
   writeFileSync(join(out, "large-holdings.jsonl.gz"), gzipSync(lines.sort((a, b) => a.docId.localeCompare(b.docId)).map((l) => JSON.stringify(l)).join("\n")));
-  writeFileSync(join(out, "summary.md"), `## 大量保有報告書の読み出し（JCE-423、登録はしない）\n\n- 対象: ${wanted.length}件\n- 取得できなかった: ${failed}件\n- 事実が1つもない: ${lines.filter((l) => l.facts.length === 0).length}件\n`);
+  writeFileSync(join(out, "summary.md"), `## 大量保有報告書の読み出し（JCE-423、登録はしない）\n\n- 対象: ${wanted.length}件\n- 取得できなかった: ${failed}件\n- XBRL本体から読んだ: ${lines.filter((l) => l.from === "xbrl").length}件\n`);
 }
 
 if (process.argv[1]?.endsWith("large-holdings-dump.mjs")) main().catch((error) => { console.error(error); process.exit(1); });
