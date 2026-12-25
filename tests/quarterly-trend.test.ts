@@ -50,7 +50,6 @@ describe("quarterlyTrend (JCE-184)", () => {
     const v = quarterlyTrend(abeja)!;
     expect(v.points).toHaveLength(8);
     expect(v.points.map((p) => [p.fiscalYear, p.quarter, p.revenue])).toEqual([
-      ["2024年8月期", 4, 721251000], // 通期 2,766,251,000 − 第3四半期累計 2,045,000,000
       ["2025年8月期", 1, 768000000],
       ["2025年8月期", 2, 1039951000], // 中間期 1,807,951,000 − 第1四半期 768,000,000
       ["2025年8月期", 3, 885049000],
@@ -58,11 +57,12 @@ describe("quarterlyTrend (JCE-184)", () => {
       ["2026年8月期", 1, 1199000000],
       ["2026年8月期", 2, 1152178000],
       ["2026年8月期", 3, 1017822000],
+      ["2026年8月期", 4, 1208759000], // 通期 4,577,759,000 − 第3四半期累計 3,369,000,000
     ]);
     const fy2025 = v.points.filter((p) => p.fiscalYear === "2025年8月期");
     expect(fy2025.reduce((s, p) => s + p.revenue, 0)).toBe(3585409000);
     expect(fy2025.reduce((s, p) => s + (p.netIncome ?? 0), 0)).toBe(448268000);
-    expect(v.points.at(-1)).toMatchObject({ quarterEnd: "2026-05-31", netIncome: 376767000 });
+    expect(v.points.at(-1)).toMatchObject({ quarterEnd: "2026-08-31", netIncome: 352905000 });
   });
 
   it("keeps a quarter's revenue when its net income cannot be differenced", () => {
