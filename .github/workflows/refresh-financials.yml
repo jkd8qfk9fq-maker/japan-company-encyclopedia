@@ -90,6 +90,10 @@ on:
         required: false
         type: boolean
         default: false
+      large_holdings_previous:
+        description: "With dump_large_holdings: ids of earlier finished runs of it, separated by spaces; only reports they lack are downloaded"
+        required: false
+        type: string
       prepare_new:
         description: "Instead of detection: find listed companies without an entry in the filings since this date (YYYY-MM-DD) and put their evidence packs in the run's artifact (JCE-379; registers nothing)"
         required: false
@@ -395,6 +399,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: read
     env:
       EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
       RESEARCH_CACHE: ${{ github.workspace }}/.cache/edinet
@@ -408,6 +413,7 @@ jobs:
       DUMP: ${{ inputs.dump_filings && '1' || '' }}
       VOTES: ${{ inputs.dump_votes && '1' || '' }}
       LARGE_HOLDINGS: ${{ inputs.dump_large_holdings && '1' || '' }}
+      LARGE_HOLDINGS_PREVIOUS: ${{ inputs.large_holdings_previous }}
       DUMP_PREVIOUS: ${{ inputs.dump_previous && '1' || '' }}
       PREPARE_NEW: ${{ inputs.prepare_new }}
       LIMIT: ${{ inputs.limit || '150' }}
@@ -506,8 +512,15 @@ jobs:
 
       - name: Read the reports of large holdings
         if: env.LARGE_HOLDINGS != ''
+        env:
+          EDINET_MIN_INTERVAL_MS: 400
         run: |
-          node scripts/pipeline/large-holdings-dump.mjs --out out
+          mkdir -p .cache/large-holdings
+          for run in $LARGE_HOLDINGS_PREVIOUS; do
+            [[ "$run" =~ ^[0-9]+$ ]] || { echo "::error::large_holdings_previous must be run ids"; exit 1; }
+            gh run download "$run" --name large-holdings-dump --dir ".cache/large-holdings/$run"
+          done
+          node scripts/pipeline/large-holdings-dump.mjs --out out --reuse .cache/large-holdings
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
 
       # JCE-379: evidence only. The packs hold the new companies' public filings; whether and what is registered from

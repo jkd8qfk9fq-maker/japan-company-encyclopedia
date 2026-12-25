@@ -4,14 +4,16 @@
  * each later change. EDINET's day index names the issuer, so only reports on registered companies are asked for.
  * Read-only, like votes-dump.mjs: it registers nothing, and the rule for reading the facts is tried on its output.
  *
- *   node scripts/pipeline/large-holdings-dump.mjs --out out [--days 400] [--limit N]
+ *   node scripts/pipeline/large-holdings-dump.mjs --out out [--days 400] [--limit N] [--reuse <dir>]
+ *
+ * `--reuse`: earlier dumps, anywhere under the directory. A report never changes once filed, so only those they lack are asked for.
  *
  * Out: `large-holdings.jsonl.gz`, one line per filing — { id, docId, submittedAt, docTypeCode, parentDocId, description, facts }.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { documentsOn, downloadDocument, eachDate, jstToday } from "../research/edinet.mjs";
 
 /** Holders can be private persons: where they live, when they were born and whom to call is never written down. */
@@ -31,7 +33,7 @@ export function holdingFacts(text) {
   });
 }
 
-/** The same facts from the XBRL itself: since July 2026 EDINET gives no CSV of about a fifth of these reports. @param {string} xml @returns {[element: string, context: string, value: string][]} */
+/** The same facts from the XBRL itself: for a report EDINET gives no CSV of. @param {string} xml @returns {[element: string, context: string, value: string][]} */
 export function instanceFacts(xml) {
   const text = (/** @type {string} */ s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim();
   return [...xml.matchAll(/<(jplvh[\w-]*:\w+|jpdei_cor:\w+)\s([^>]*?)(?:\/>|>([^<]*(?:<!\[CDATA\[[\s\S]*?\]\]>)?[^<]*)<\/\1>)/g)].flatMap(([, element, attributes, value]) => {
@@ -41,12 +43,29 @@ export function instanceFacts(xml) {
   });
 }
 
+/** Of several dumps, the first good reading of each report. @param {any[][]} dumps @returns {Map<string, { facts: [string, string, string][], from: "csv" | "xbrl" }>} */
+export function readingsOf(dumps) {
+  const good = new Map();
+  for (const line of dumps.flat()) if (line.facts?.length > 0 && !good.has(line.docId)) good.set(line.docId, { facts: line.facts, from: line.from ?? "csv" });
+  return good;
+}
+
+/** EDINET says 「too many requests」 in the body of a 200, which the client's own retry does not see. @param {string} docId @param {1 | 5} type */
+async function downloadPatiently(docId, type) {
+  for (let attempt = 1; ; attempt++) {
+    const file = await downloadDocument(docId, type);
+    if (!file || attempt === 6 || !/"statusCode"\s*:\s*"?429/i.test(readFileSync(file).subarray(0, 160).toString("utf8"))) return file;
+    rmSync(file, { force: true });
+    await new Promise((r) => setTimeout(r, 60_000));
+  }
+}
+
 /** @param {string} docId @returns {Promise<{ facts: [string, string, string][], from: "csv" | "xbrl" }>} */
 async function factsOf(docId) {
   /** @type {string[]} */
   const answers = [];
   for (const [type, from, name] of /** @type {const} */ ([[5, "csv", /jplvh[^/]*\.csv$/], [1, "xbrl", /PublicDoc\/[^/]*jplvh[^/]*\.xbrl$/]])) {
-    const file = await downloadDocument(docId, type);
+    const file = await downloadPatiently(docId, type);
     if (!file) { answers.push(`${from}: なし`); continue; }
     try {
       const head = readFileSync(file).subarray(0, 160);
@@ -88,8 +107,11 @@ async function main() {
     }
   }
   console.log(`大量保有の報告 ${wanted.length} 件`);
-  const queue = wanted.slice(0, Number(option("--limit") ?? Infinity));
-  const lines = [];
+  const reuse = option("--reuse");
+  const readings = readingsOf((reuse ? readdirSync(reuse, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith("large-holdings.jsonl.gz")) : []).map((f) => gunzipSync(readFileSync(join(reuse ?? "", f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))));
+  const lines = wanted.filter((doc) => readings.has(doc.docId)).map((doc) => ({ ...doc, ...readings.get(doc.docId) }));
+  const queue = wanted.filter((doc) => !readings.has(doc.docId)).slice(0, Number(option("--limit") ?? Infinity));
+  console.log(`前の読み出しから ${lines.length} 件、新しく取る ${queue.length} 件`);
   let failed = 0;
   // Four at once share the client's one throttle.
   await Promise.all([0, 1, 2, 3].map(async () => {

@@ -4,7 +4,8 @@
  *   node scripts/pipeline/large-holdings.mjs --dump <dir> [--write]
  *
  * The share is taken only when the shares held and outstanding, printed in the same report, give it again. A holder whose
- * newest report could not be read is left out: an older share must not stand as the latest.
+ * newest report could not be read is left out: an older share must not stand as the latest. Members of one group report
+ * under different filer codes, so an older report also goes when its largest holder stands in a newer one.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -59,6 +60,10 @@ export function readHolding(filing) {
   return { value: { docId: filing.docId, submitted: filing.submittedAt, asOf, ratio: percent(ratio), ...(previous ? { previous: percent(previous) } : {}), holders: holders.slice(0, 5), ...(holders.length > 5 ? { more: holders.length - 5 } : {}) } };
 }
 
+/** A name without its spaces, which differ from one report to the next. */
+const bare = (/** @type {string} */ name) => name.replace(/\s/g, "");
+const namesIn = (/** @type {any} */ filing) => filing.facts.filter((/** @type {Fact} */ f) => /:Name$/.test(f[0]) && /Holder\d+Member$/.test(f[1])).map((/** @type {Fact} */ f) => bare(tidy(f[2])));
+
 /**
  * The newest report of each filer, newest first. A correction stands in the place of the report it corrects.
  * @param {any[]} filings all of one company @returns {{ latest: Report[], unread: { reason: string, docId: string }[] }}
@@ -72,16 +77,28 @@ export function latestHoldings(filings) {
     const filer = f.filerCode ?? fact(f, "EDINETCodeDEI") ?? f.docId;
     byFiler.set(filer, [...(byFiler.get(filer) ?? []), f]);
   }
-  const latest = [];
-  const unread = [];
+  /** @type {{ reported: any, docId: string, names: string[], read: { value: Report } | { reason: string }, corrected: boolean }[]} */
+  const newestOf = [];
   for (const reports of byFiler.values()) {
     const key = (/** @type {any} */ f) => `${fact(f, "DateWhenFilingRequirementAroseCoverPage") ?? f.submittedAt}|${f.submittedAt}|${f.docId}`;
     // By the day of submission first: an unread report has no other date.
     const newest = [...reports].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || key(b).localeCompare(key(a)))[0];
     const correction = filings.filter((x) => x.docTypeCode === "360" && (x.parentDocId ?? fact(x, "IdentificationOfDocumentSubjectToAmendmentDEI")) === newest.docId).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || b.docId.localeCompare(a.docId))[0];
     const read = readHolding(correction ?? byId.get(newest.docId));
-    if ("reason" in read) unread.push({ reason: read.reason, docId: (correction ?? newest).docId });
-    else latest.push({ ...read.value, ...(correction ? { corrects: newest.docId } : {}) });
+    newestOf.push({ names: namesIn(correction ?? newest), docId: (correction ?? newest).docId, reported: newest, read, corrected: Boolean(correction) });
+  }
+  // By the report itself, not its correction: a late correction does not make an old holding new.
+  newestOf.sort((a, b) => b.reported.submittedAt.localeCompare(a.reported.submittedAt) || b.reported.docId.localeCompare(a.reported.docId));
+  /** @type {Set<string>} */
+  const listed = new Set();
+  const latest = [];
+  const unread = [];
+  for (const { read, names, docId, reported, corrected } of newestOf) {
+    const superseded = "value" in read && listed.has(bare(read.value.holders[0].name));
+    if (superseded) continue;
+    for (const n of names) listed.add(n);
+    if ("reason" in read) unread.push({ reason: read.reason, docId });
+    else latest.push({ ...read.value, ...(corrected ? { corrects: reported.docId } : {}) });
   }
   return { latest: latest.sort((a, b) => b.submitted.localeCompare(a.submitted) || b.docId.localeCompare(a.docId)), unread };
 }

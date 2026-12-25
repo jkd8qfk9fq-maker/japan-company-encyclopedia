@@ -29,6 +29,13 @@ describe("a report of a holding over 5% (JCE-423)", () => {
     expect(latest.map((r) => [r.docId, r.ratio, r.corrects])).toEqual([["S1000003", "7.00", "S1000002"]]);
   });
 
+  it("drops an older report whose largest holder stands in a newer one under another filer's code", () => {
+    const older = filing("S1000001", "2026-01-10", one("0.0600", "60", "2026-01-05"));
+    const newer = (name: string) => filing("S1000002", "2026-03-10", [day("2026-03-05"), ...holder(1, "乙", "70", "1000", "0.0700"), ...holder(2, name, "10", "1000", "0.0100"), ...figures(T, "80", "1000", "0.0800")], { filerCode: "E2" });
+    expect(latestHoldings([older, newer("甲")]).latest.map((r) => r.docId)).toEqual(["S1000002"]);
+    expect(latestHoldings([older, newer("丙")]).latest.map((r) => r.docId)).toEqual(["S1000002", "S1000001"]);
+  });
+
   it("does not fall back on an older report when the newest cannot be read", () => {
     const { latest, unread } = latestHoldings([filing("S1000001", "2026-01-10", one("0.0600", "60", "2026-01-05")), filing("S1000002", "2026-03-10", [])]);
     expect(latest).toEqual([]);
