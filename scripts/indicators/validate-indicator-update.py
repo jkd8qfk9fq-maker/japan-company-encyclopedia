@@ -68,6 +68,16 @@ PRIMARY_IDS = [
     "japan-job-offers-ratio",
     "japan-real-wages",
     "japan-exports",
+    "japan-real-effective-exchange-rate",
+    "japan-import-prices",
+    "japan-import-energy-prices",
+    "japan-import-metal-prices",
+    "japan-export-prices",
+    "japan-services-producer-prices",
+    "japan-new-loan-rate",
+    "japan-money-stock",
+    "boj-tankan-di-nonmanufacturing",
+    "boj-tankan-di-small-manufacturing",
 ]
 FRED_IDS = [
     "japan-real-gdp",
@@ -77,6 +87,14 @@ FRED_IDS = [
     "us-nonfarm-payroll",
     "us-federal-funds-rate",
     "usd-jpy",
+    "us-treasury-10y",
+    "us-treasury-2y",
+    "us-unemployment-rate",
+    "us-industrial-production",
+    "us-retail-sales",
+    "us-housing-starts",
+    "us-core-pce-prices",
+    "us-wti-crude-oil",
 ]
 
 DEEP_CHANGE_MONTHS = 37

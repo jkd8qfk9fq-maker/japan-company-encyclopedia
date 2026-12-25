@@ -15,6 +15,24 @@ import usCpi from "./us-cpi.json";
 import usNonfarmPayroll from "./us-nonfarm-payroll.json";
 import usFederalFundsRate from "./us-federal-funds-rate.json";
 import usdJpy from "./usd-jpy.json";
+import japanRealEffectiveExchangeRate from "./japan-real-effective-exchange-rate.json";
+import japanImportPrices from "./japan-import-prices.json";
+import japanImportEnergyPrices from "./japan-import-energy-prices.json";
+import japanImportMetalPrices from "./japan-import-metal-prices.json";
+import japanExportPrices from "./japan-export-prices.json";
+import japanServicesProducerPrices from "./japan-services-producer-prices.json";
+import japanNewLoanRate from "./japan-new-loan-rate.json";
+import japanMoneyStock from "./japan-money-stock.json";
+import bojTankanDiNonmanufacturing from "./boj-tankan-di-nonmanufacturing.json";
+import bojTankanDiSmallManufacturing from "./boj-tankan-di-small-manufacturing.json";
+import usTreasury10y from "./us-treasury-10y.json";
+import usTreasury2y from "./us-treasury-2y.json";
+import usUnemploymentRate from "./us-unemployment-rate.json";
+import usIndustrialProduction from "./us-industrial-production.json";
+import usRetailSales from "./us-retail-sales.json";
+import usHousingStarts from "./us-housing-starts.json";
+import usCorePcePrices from "./us-core-pce-prices.json";
+import usWtiCrudeOil from "./us-wti-crude-oil.json";
 
 /**
  * The indicator snapshots (JCE-078 §4), regenerated monthly by the scripts
@@ -35,9 +53,27 @@ export const indicators: Indicator[] = [
   japanExports,
   japanCurrentAccount,
   bojTankanDi,
+  japanRealEffectiveExchangeRate,
+  japanImportPrices,
+  japanImportEnergyPrices,
+  japanImportMetalPrices,
+  japanExportPrices,
+  japanServicesProducerPrices,
+  japanNewLoanRate,
+  japanMoneyStock,
+  bojTankanDiNonmanufacturing,
+  bojTankanDiSmallManufacturing,
   usRealGdp,
   usCpi,
   usNonfarmPayroll,
   usFederalFundsRate,
   usdJpy,
+  usTreasury10y,
+  usTreasury2y,
+  usUnemploymentRate,
+  usIndustrialProduction,
+  usRetailSales,
+  usHousingStarts,
+  usCorePcePrices,
+  usWtiCrudeOil,
 ].map((data) => parseContent(indicatorSchema, data, "src/data/indicators/*.json"));

@@ -23,6 +23,16 @@ const PRIMARY_SERIES: {
   { id: "japan-exports", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
   { id: "japan-current-account", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
   { id: "boj-tankan-di", frequency: "quarterly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-real-effective-exchange-rate", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-import-prices", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-import-energy-prices", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-import-metal-prices", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-export-prices", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-services-producer-prices", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-new-loan-rate", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-money-stock", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "boj-tankan-di-nonmanufacturing", frequency: "quarterly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "boj-tankan-di-small-manufacturing", frequency: "quarterly", sourceHost: "www.stat-search.boj.or.jp" },
 ];
 
 describe("primary-source indicator snapshots (JCE-107)", () => {
@@ -43,7 +53,7 @@ describe("primary-source indicator snapshots (JCE-107)", () => {
     ]) {
       expect(ids).toContain(id);
     }
-    expect(ids).toHaveLength(15);
+    expect(ids).toHaveLength(33);
   });
 
   it.each(PRIMARY_SERIES)(

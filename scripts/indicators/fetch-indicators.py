@@ -95,6 +95,14 @@ SERIES = [
         "monthly",
         "&fq=Monthly&fam=avg",
     ),
+    ("us-treasury-10y", "DGS10", "米国債利回り（10年）", "米国連邦準備制度理事会 H.15（FRED収録）", "％（月平均）", "monthly", "&fq=Monthly&fam=avg"),
+    ("us-treasury-2y", "DGS2", "米国債利回り（2年）", "米国連邦準備制度理事会 H.15（FRED収録）", "％（月平均）", "monthly", "&fq=Monthly&fam=avg"),
+    ("us-unemployment-rate", "UNRATE", "失業率（米国）", "米国労働統計局 BLS（FRED収録）", "％（季節調整済）", "monthly", ""),
+    ("us-industrial-production", "INDPRO", "鉱工業生産指数（米国）", "米国連邦準備制度理事会 G.17（FRED収録）", "指数（2017年=100・季節調整済）", "monthly", ""),
+    ("us-retail-sales", "RSAFS", "小売売上高（米国）", "米国商務省センサス局（FRED収録）", "百万ドル（季節調整済）", "monthly", ""),
+    ("us-housing-starts", "HOUST", "住宅着工件数（米国）", "米国商務省センサス局・住宅都市開発省（FRED収録）", "千戸（季節調整済年率）", "monthly", ""),
+    ("us-core-pce-prices", "PCEPILFE", "コアPCE物価指数（米国）", "米国経済分析局 BEA（FRED収録）", "指数（2017年=100・季節調整済）", "monthly", ""),
+    ("us-wti-crude-oil", "DCOILWTICO", "原油価格（WTI・現物）", "米国エネルギー情報局 EIA（FRED収録）", "ドル（1バレルあたり・月平均）", "monthly", "&fq=Monthly&fam=avg"),
 ]
 
 
