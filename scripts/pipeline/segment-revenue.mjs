@@ -14,7 +14,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { downloadDocument } from "../research/edinet.mjs";
+import { cacheDir, downloadDocument } from "../research/edinet.mjs";
 
 /**
  * The three spellings seen in real filings (2026-11-09): J-GAAP RevenuesFromExternalCustomers, IFRS
@@ -667,4 +667,26 @@ export async function labelDocumentsFor(/** @type {string} */ docID) {
     execFileSync("unzip", ["-o", "-q", zip, "-d", dir]);
   }
   return labelDocuments(dir);
+}
+
+/**
+ * A freshly built revenue table with the profit and the capex of the same businesses from the same filing (JCE-408).
+ * Each is all or nothing; a block that cannot be read is left out, never carried over from the year before.
+ * @param {Record<string, string>[]} rows
+ * @param {string[]} labelDocs
+ * @param {any[]} businesses
+ * @param {any} revenue
+ */
+export function withSegmentDetails(rows, labelDocs, businesses, revenue) {
+  if (revenue.items.length < 2) return revenue;
+  const labels = memberLabels(labelDocs);
+  const profit = segmentProfitBlock(segmentProfitFacts(rows), labels, businesses, revenue);
+  const capex = segmentCapexBlock(rows, labels, businesses, revenue);
+  return { ...revenue, ...("problem" in profit ? {} : { profit }), ...("problem" in capex ? {} : { capex }) };
+}
+
+/** The label linkbases a run has already unpacked; none when they are not there. @param {string} docID */
+export function cachedLabelDocuments(docID) {
+  const dir = join(cacheDir(), "documents", `${docID}-1.zip-extracted`);
+  return existsSync(dir) ? labelDocuments(dir) : [];
 }

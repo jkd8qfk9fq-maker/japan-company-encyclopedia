@@ -561,7 +561,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       )}
 
       <OrdersSection tables={tables} />
-      <BorrowingsSection tables={tables} />
+      <BorrowingsSection tables={tables} bonds={company.interestBearingDebt?.bonds} />
       <PlansSection tables={tables} />
       <MarketSection tables={tables} />
 

@@ -197,7 +197,7 @@ describe("affiliatesOf — 【関係会社の状況】 from the inline XBRL tabl
 describe("a group label whose row prints something else beside it (JCE-405)", () => {
   it("is a label, never a company, and ends the group above it", () => {
     const html = table([HEAD, tr("(連結子会社)", "札幌市", "10", "飲料", "100.0", ""), tr("架空一㈱", "札幌市", "10", "飲料", "100.0", ""), tr("(その他の関係会社)", "", "", "", "（被所有）", ""), tr("架空二㈱", "東京都", "5", "投資", "43.1", "")]);
-    expect(affiliatesOf(html).value?.map((a: { name: string; relationLabel: string }) => [a.name, a.relationLabel])).toEqual([["架空一㈱", "連結子会社"], ["架空二㈱", "その他の関係会社"]]);
+    expect(affiliatesOf(html).value?.map((a: { name: string; relationLabel: string | null }) => [a.name, a.relationLabel])).toEqual([["架空一㈱", "連結子会社"], ["架空二㈱", "その他の関係会社"]]);
   });
   it("reads the kept table again, keeping the text read before", () => {
     const row = (name: string, printed: string, relationLabel: string | null) => ({ name, address: "東京都", capital: "5", capitalHeader: "資本金", business: "投資", voting: [{ header: "議決権", printed }], relation: relationLabel && "subsidiary", relationLabel });

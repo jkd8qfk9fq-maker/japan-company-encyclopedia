@@ -153,6 +153,9 @@ export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue,
   if (absence) fields.regionalRevenueAbsence = absence;
   const rd = singleYear("researchAndDevelopment", researchAndDevelopment);
   if (rd) fields.researchAndDevelopment = rd;
+  // Read from the full dump, not here (JCE-407): a total of the filing that was corrected goes until the next reading.
+  const debt = singleYear("interestBearingDebt", null);
+  if (debt) fields.interestBearingDebt = debt;
 
   // Statements: a block whose year left the table, that cites the amended filing, or
   // whose year's figures moved must be the re-read block or nothing. The re-read is

@@ -257,7 +257,7 @@ const REPAID_AFTER = [
 ];
 
 /** 借入金等明細表 (JCE-388): balances, interest and due dates as printed. No ratio, no judgment of how heavy the debt is. */
-export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
+export function BorrowingsSection({ tables, bonds }: { tables: CompanyFilingTables; bonds?: { opening: number; closing: number } }) {
   const own = tables.own;
   if (!own?.borrowings) return null;
   const { items, total, repayments } = own.borrowings;
@@ -268,7 +268,7 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
       id="borrowings"
       eyebrow="Borrowings"
       title={<T m={{ ja: "借入金と返済の予定", en: "Borrowings and when they fall due" }} />}
-      lead={<T m={{ ja: "銀行などから借りているお金の残高と利率、返す時期です（有価証券報告書の「借入金等明細表」）。社債は別の表に書かれるので、ここには含みません。", en: "What the company owes to banks and other lenders, the interest rate and when it is due (the “schedule of borrowings” in the annual securities report). Bonds are listed in a separate schedule and are not included." }} />}
+      lead={<T m={{ ja: "銀行などから借りているお金の残高と利率、返す時期です（有価証券報告書の「借入金等明細表」）。社債は別の表に書かれるので、合計には含みません。", en: "What the company owes to banks and other lenders, the interest rate and when it is due (the “schedule of borrowings” in the annual securities report). Bonds are listed in a separate schedule and are not in the total." }} />}
     >
       <div className="grid gap-10 md:grid-cols-2 [&>*]:min-w-0">
         <Rows
@@ -293,6 +293,8 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
               ],
             })),
             { key: "total", cells: [<T key="t" m={{ ja: "合計", en: "Total" }} />, yen(total.closing), yen(total.opening)] },
+            // From the schedule of bonds (JCE-407): outside the total above, and said so in the lead.
+            ...(bonds && bonds.opening + bonds.closing > 0 ? [{ key: "bonds", cells: [<T key="b" m={{ ja: "（別の表）社債", en: "Bonds (separate schedule)" }} />, yen(bonds.closing), yen(bonds.opening)] }] : []),
           ]}
           note={<T m={{ ja: "平均利率は、会社が期末の残高などをもとに計算して印字した値です。「－」は有報に「－」と印字された項目です。", en: "The average rate is the company’s own figure, based on balances such as those at year-end. “－” is as printed." }} />}
         />

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { researchDevelopmentFact } from "../scripts/pipeline/research-development.mjs";
-import { memberLabels, segmentCapexBlock, segmentProfitBlock, segmentProfitFacts } from "../scripts/pipeline/segment-revenue.mjs";
+import { withFilingDetails } from "../scripts/pipeline/refresh-financials.mjs";
+import { memberLabels, segmentCapexBlock, segmentProfitBlock, segmentProfitFacts, withSegmentDetails } from "../scripts/pipeline/segment-revenue.mjs";
 
 /**
  * Segment profit from the XBRL (JCE-110 第3段階). The rows are ADEKA's FY2025 filing as the 2026-11-24 probe printed
@@ -29,6 +30,24 @@ const businesses = [
   { id: "other", name: "その他" },
 ];
 const revenue = { items: businesses.map((b) => ({ businessId: b.id })) };
+
+describe("a refresh keeps what the filing says beside the revenue (JCE-408)", () => {
+  const labelDocs = [`<link:linkbase>${label(M.chem, "化学品事業", 1)}${label(M.food, "食品事業", 2)}${label(M.life, "ライフサイエンス事業", 3)}</link:linkbase>`];
+  const newest = { fiscalYear: "2026年3月期", periodEnd: "2026-03-31", revenue: 429_782_000_000, sourceIds: ["new"] };
+  const rebuilt = { fiscalYear: "2026年3月期", periodEnd: "2026-03-31", sourceIds: ["new"], ...revenue };
+
+  it("adds the profit to a table rebuilt from the new filing, and nothing it cannot read", () => {
+    expect(withSegmentDetails(filing, labelDocs, businesses, rebuilt)).toHaveProperty("profit.items.length", 4);
+    expect(withSegmentDetails(filing, [], businesses, rebuilt)).toEqual(rebuilt);
+  });
+
+  it("does it in the refresh, for the new year's table only", () => {
+    const refresh = (segmentRevenue: unknown) => withFilingDetails({ plan: { financials: [newest], segmentRevenue }, entry: { businesses }, rows: filing, labelDocs, sourceId: "new" });
+    expect(refresh(rebuilt)).toHaveProperty("segmentRevenue.profit.label", "営業利益");
+    const older = { ...rebuilt, periodEnd: "2025-03-31", sourceIds: ["old"] };
+    expect(refresh(older).segmentRevenue).toBe(older);
+  });
+});
 
 describe("segment profit (JCE-110)", () => {
   it("reads each segment's profit and own sales, closing against the filing's totals", () => {

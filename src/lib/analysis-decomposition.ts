@@ -1,6 +1,6 @@
 import { median } from "@/lib/industry-figures";
 import { industryPosition, PEER_WINDOW_DAYS, profitLineKind, type IndustryPosition } from "@/lib/report-metrics";
-import { statementChanges } from "@/lib/statement-metrics";
+import { interestBearingDebt, statementChanges } from "@/lib/statement-metrics";
 import { remember } from "@/lib/utils/per-company";
 import type { Company, FinancialRecord, FinancialStatements, IndustryId, StatementRole } from "@/types/company";
 import type { AnalysisGroup, AnalysisPerspectiveId, AnalysisRow } from "@/lib/company-analysis";
@@ -1466,22 +1466,14 @@ const d1: DecompModuleDef = {
 /** The spec's tax clip: an effective rate outside 0–50% is a one-off distortion, not a rate to capitalise. */
 const clipTaxRate = (taxes: number, preTax: number): number => Math.min(0.5, Math.max(0, taxes / preTax));
 
-const DEBT_ROLES: StatementRole[] = [
-  "short-term-borrowings",
-  "current-portion-of-long-term-borrowings",
-  "current-portion-of-bonds",
-  "bonds",
-  "long-term-borrowings",
-];
-
 type D2Values = { incrementalRoic: number; nopatChange: number; icChange: number; fundingRate: number | null };
 
 /**
  * The incremental return on the capital a company actually added (the spec's D2):
  * 増分ROIC = Δ(営業利益 × (1 − τ)) ÷ Δ投下資本, with τ each year's own effective tax rate clipped
- * to 0–50%, and 投下資本 = 純資産 + 純有利子負債 (borrowings and bonds as transcribed, minus cash
- * and deposits; lease obligations are not among the transcribed rows, so they are not in the
- * capital — stated in the group note, never silently). The family's denominator rule applies:
+ * to 0–50%, and 投下資本 = 純資産 + 純有利子負債 (the totals of the schedules of borrowings and bonds,
+ * minus cash and deposits). The balance sheet's own rows are not used: one that was not read would
+ * count as no loan (JCE-407). The family's denominator rule applies:
  * the increment is read only where capital grew by at least 5% of its opening level; a shrinking
  * capital base is a different question and the module is suppressed. Finance is out (the spec),
  * and the average funding rate is shown only where the interest line itself is printed.
@@ -1489,25 +1481,26 @@ type D2Values = { incrementalRoic: number; nopatChange: number; icChange: number
 type D2Year = { nopat: number; grossDebt: number; ic: number };
 
 /** One year's D2 inputs, or null where a line the module rests on is not printed that year. */
-function d2Year(s: FinancialStatements): D2Year | null {
+function d2Year(s: FinancialStatements, grossDebt: number | null): D2Year | null {
   const op = sLine(s, "incomeStatement", "operating-income");
   const preTax = sLine(s, "incomeStatement", "income-before-income-taxes");
   const taxes = sLine(s, "incomeStatement", "income-taxes");
   const netAssets = sLine(s, "balanceSheet", "total-net-assets");
   const cash = sLine(s, "balanceSheet", "cash-and-deposits");
-  if (op === null || preTax === null || preTax <= 0 || taxes === null || netAssets === null || cash === null) return null;
-  const grossDebt = DEBT_ROLES.reduce((a, role) => a + (sLine(s, "balanceSheet", role) ?? 0), 0);
+  if (op === null || preTax === null || preTax <= 0 || taxes === null || netAssets === null || cash === null || grossDebt === null) return null;
   const ic = netAssets + (grossDebt - cash);
   if (ic <= 0) return null;
   return { nopat: op * (1 - clipTaxRate(taxes, preTax)), grossDebt, ic };
 }
 
+const d2Years = (c: Company, pair: StmtPair) =>
+  [d2Year(pair.prev, interestBearingDebt(c, pair.latest.periodEnd, "opening")), d2Year(pair.latest, interestBearingDebt(c, pair.latest.periodEnd, "closing"))] as const;
+
 const d2Values = remember((c: Company): D2Values | null => {
   if (primaryIndustry(c) === "finance") return null;
   const pair = stmtPairOf(c);
   if (!pair) return null;
-  const y0 = d2Year(pair.prev);
-  const y1 = d2Year(pair.latest);
+  const [y0, y1] = d2Years(c, pair);
   if (!y0 || !y1) return null;
   const icChange = y1.ic - y0.ic;
   if (icChange <= 0 || icChange < 0.05 * y0.ic) return null;
@@ -1524,7 +1517,7 @@ const d2Values = remember((c: Company): D2Values | null => {
 
 const d2: DecompModuleDef = {
   id: "d2",
-  version: 1,
+  version: 2,
   title: "増分ROIC",
   perspectives: ["profitability"],
   kind: "calculated",
@@ -1532,7 +1525,8 @@ const d2: DecompModuleDef = {
     if (primaryIndustry(company) === "finance") return suppressed("金融業は対象外です");
     const pair = stmtPairOf(company);
     if (!pair) return suppressed("明細（財務諸表）が2期分ありません");
-    if (!d2Year(pair.prev) || !d2Year(pair.latest)) return suppressed("営業利益・税引前利益・法人税等・純資産・現金及び預金の明細が両期そろっていません");
+    if (interestBearingDebt(company, pair.latest.periodEnd, "closing") === null) return suppressed("借入金等明細表と社債明細表の合計がそろっていません");
+    if (d2Years(company, pair).includes(null)) return suppressed("営業利益・税引前利益・法人税等・純資産・現金及び預金の明細が両期そろっていません");
     const values = d2Values(company);
     if (!values) return suppressed("投下資本が増えていないか、増分が期首の5%未満です");
     const fiscalYear = pair.latest.fiscalYear;
@@ -1559,7 +1553,7 @@ const d2: DecompModuleDef = {
       row("d2-nopat-change", "税引後営業利益の増減", "（営業利益 ×（1 − 実効税率））の増減。実効税率は0%から50%の範囲に収めて計算", "yen", values.nopatChange, (v) => v.nopatChange),
       row("d2-ic-change", "投下資本の増減", "（純資産 + 純有利子負債）の増減", "yen", values.icChange, (v) => v.icChange),
     ];
-    const notes = ["投下資本は、純資産と純有利子負債（借入金・社債から現金及び預金を差し引いたもの）の合計です。リース債務は明細に含まれないため、投下資本に入っていません。"];
+    const notes = ["投下資本は、純資産と純有利子負債（借入金等明細表と社債明細表の合計から現金及び預金を差し引いたもの。リース債務を含みます）の合計です。"];
     if (values.fundingRate !== null) {
       notes.push(
         values.incrementalRoic > values.fundingRate

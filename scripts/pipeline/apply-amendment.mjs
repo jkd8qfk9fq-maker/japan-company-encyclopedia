@@ -37,7 +37,7 @@ import { loadState, saveState } from "./company-state.mjs";
 import { assertMachineWrite } from "./ownership.mjs";
 import { amendmentPlan, basisChanges, coherentAmendmentFacts } from "./amendment-facts.mjs";
 import { deiStandardFromRows, financialRows } from "../research/financial-rows.mjs";
-import { priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock } from "./segment-revenue.mjs";
+import { cachedLabelDocuments, priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock, withSegmentDetails } from "./segment-revenue.mjs";
 import { researchDevelopmentFact } from "./research-development.mjs";
 import { readFilingYears } from "../research/statement-details.mjs";
 
@@ -175,11 +175,12 @@ if (update && !entry.sources.some((/** @type {any} */ s) => s.id === sourceId)) 
 let factsPlan = null;
 if (update) {
   const newest = [...draft.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
-  const segment = segmentRevenueBlock(draft.segmentFacts, entry.businesses ?? [], newest, sourceId);
+  let segment = segmentRevenueBlock(draft.segmentFacts, entry.businesses ?? [], newest, sourceId);
   if (segment) {
     const prior = priorRecordFor(draft.financials, newest.periodEnd);
     const previous = prior && segmentRevenuePreviousBlock(draft.segmentPriorFacts, entry.businesses ?? [], prior);
     if (previous) segment.previous = previous;
+    segment = withSegmentDetails(effectiveRows, cachedLabelDocuments(amend.effectiveDocID), entry.businesses ?? [], segment);
   }
   const rdFact = researchDevelopmentFact(effectiveRows, newest.revenue);
   const researchAndDevelopment =
@@ -206,7 +207,7 @@ if (update) {
     statementReasons: reasons,
   });
 }
-const FACTS_FIELDS = ["financials", "financialStatements", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence", "researchAndDevelopment"];
+const FACTS_FIELDS = ["financials", "financialStatements", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence", "researchAndDevelopment", "interestBearingDebt"];
 const next = {
   ...entry,
   ...(update

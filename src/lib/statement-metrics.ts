@@ -7,7 +7,8 @@ import type { AccountingStandard, Company, FinancialRecord, FinancialStatements,
  * The rule for every reading: it is left out unless each of its inputs is known to be printed. A statement row that is
  * missing here may be a row the filing does not have or one the extractor did not take, and the two cannot be told
  * apart for borrowings — the liabilities listed almost never add up to the printed totals (measured 2026-12-24: 2 of
- * 2,454 companies) — so ROIC, 有利子負債 and net cash are not computed: a missing loan would read as no loan.
+ * 2,454 companies) — so 有利子負債 comes only from the filing's own schedules of borrowings and bonds, read whole
+ * (interestBearingDebt, JCE-407), and a company without both has no net debt and no ROIC.
  */
 
 export type StatementReading = { value: number; fiscalYear: string; sourceIds: string[] };
@@ -217,6 +218,48 @@ const capitalEmployed = (s: FinancialStatements): number | null => {
   return assets !== null && current !== null ? assets - current : null;
 };
 
+/** 利息制限法 allows no loan above 20%: a higher figure means loans that came and went inside the year, not a rate. */
+const HIGHEST_RATE = 0.2;
+
+type Edge = "opening" | "closing";
+/** 借入金等 + 社債 at one end of the newest year, from the two schedules; null when they were not both read for that year. */
+export function interestBearingDebt(company: Company, periodEnd: string, edge: Edge): number | null {
+  const d = company.interestBearingDebt;
+  return d?.periodEnd === periodEnd ? d.borrowings[edge] + d.bonds[edge] : null;
+}
+
+/** A metric that also reads the schedules of debt; the filing they are in is one more source. */
+const withDebt = (read: (b: Basis, debt: (edge: Edge) => number) => number | null, both = false) => (company: Company): StatementReading | null => {
+  const d = company.interestBearingDebt;
+  // For a lender or a lessor debt is what it trades in, whatever it calls its revenue.
+  const lends = company.industries.some((i) => i.primary && i.industryId === "finance");
+  const reading = fromStatement((b) => (lends || isFinancial(b) || d?.periodEnd !== b.record.periodEnd ? null : read(b, (edge) => d.borrowings[edge] + d.bonds[edge])), both)(company);
+  return reading && d ? { ...reading, sourceIds: [...new Set([...reading.sourceIds, ...d.sourceIds])] } : reading;
+};
+
+const netAssets = (s: FinancialStatements) => one(s, "total-net-assets");
+
+/** 営業利益 less the tax rate the company itself bore. A rate outside 0–50% is a one-off (繰越欠損金, 減損), and says nothing. */
+function operatingAfterTax(b: Basis): number | null {
+  const [profit, before, tax] = [operating(b), one(b.statement, "income-before-income-taxes"), one(b.statement, "income-taxes")];
+  if (profit === null || before === null || before <= 0 || tax === null) return null;
+  const rate = tax / before;
+  return rate >= 0 && rate <= 0.5 ? profit * (1 - rate) : null;
+}
+
+/** 純資産 + 有利子負債, the average of the start and the end of the year. */
+function investedCapital(b: Basis, debt: (edge: Edge) => number): number | null {
+  const [now, then] = [netAssets(b.statement), b.previous && netAssets(b.previous)];
+  if (now === null || then === null) return null;
+  const [closing, opening] = [now + debt("closing"), then + debt("opening")];
+  return closing > 0 && opening > 0 ? (closing + opening) / 2 : null;
+}
+
+const ebitda = (b: Basis): number | null => {
+  const [profit, depreciation] = [operating(b), one(b.statement, "depreciation")];
+  return profit !== null && depreciation !== null ? profit + depreciation : null;
+};
+
 export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "roe", group: "returns", title: "自己資本利益率（ROE）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 自己資本の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => ownEquity(s, b.standard))), true) },
   { key: "roa", group: "returns", title: "総資産利益率（ROA）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 総資産の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => one(s, "total-assets"))), true) },
@@ -226,6 +269,7 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "asset-turnover", group: "returns", title: "総資産回転率", formula: "売上高 ÷ 総資産の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(revenue(b), averaged(b, (s) => one(s, "total-assets"))), true) },
   { key: "equity-multiplier", group: "returns", title: "財務レバレッジ（総資産 ÷ 自己資本）", formula: "総資産の期首・期末平均 ÷ 自己資本の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(averaged(b, (s) => one(s, "total-assets")), averaged(b, (s) => ownEquity(s, b.standard))), true) },
   { key: "roce", group: "returns", title: "使用資本利益率（ROCE）", formula: "営業利益 ÷（総資産 − 流動負債）の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => (isFinancial(b) ? null : over(operating(b), averaged(b, capitalEmployed))), true) },
+  { key: "roic", group: "returns", title: "投下資本利益率（ROIC）", formula: "営業利益 ×（1 − 法人税等 ÷ 税引前利益） ÷（純資産 ＋ 有利子負債）の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: withDebt((b, debt) => over(operatingAfterTax(b), investedCapital(b, debt)), true) },
   { key: "operating-income-per-employee", group: "returns", title: "従業員1人あたり営業利益", formula: "営業利益 ÷ 従業員数（連結）", unit: "yen-per-person", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), b.record.employees)) },
   { key: "fcf", group: "cash", title: "フリー・キャッシュ・フロー", formula: "営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー", unit: "yen", sameStandard: false, positioned: false, read: fromStatement(freeCashFlow) },
   { key: "fcf-margin", group: "cash", title: "フリー・キャッシュ・フロー比率", formula: "（営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー） ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(freeCashFlow(b), revenue(b))) },
@@ -234,6 +278,10 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "capex-to-depreciation", group: "cash", title: "設備投資 ÷ 減価償却費", formula: "固定資産の取得による支出 ÷ 減価償却費（いずれもキャッシュ・フロー計算書）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => { const paid = one(b.statement, "capital-expenditure"); return paid !== null && paid < 0 ? over(-paid, one(b.statement, "depreciation")) : null; }) },
   { key: "rd-to-revenue", group: "cash", title: "売上高に対する研究開発費", formula: "研究開発費 ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: (company) => { const rd = company.researchAndDevelopment; const reading = fromStatement((b) => (rd && rd.periodEnd === b.record.periodEnd ? over(rd.amount, revenue(b)) : null))(company); return reading && rd ? { ...reading, sourceIds: [...new Set([...rd.sourceIds, ...reading.sourceIds])] } : null; } },
   { key: "current-ratio", group: "safety", title: "流動比率", formula: "流動資産 ÷ 流動負債", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "total-current-assets"), one(b.statement, "total-current-liabilities"))) },
+  { key: "interest-bearing-debt", group: "safety", title: "有利子負債", formula: "借入金等明細表の合計 ＋ 社債明細表の合計（期末。リース債務を含む）", unit: "yen", sameStandard: false, positioned: false, read: withDebt((_, debt) => debt("closing")) },
+  { key: "net-debt", group: "safety", title: "純有利子負債（マイナスは現金及び預金のほうが多い）", formula: "有利子負債 − 現金及び預金（期末）", unit: "yen", sameStandard: false, positioned: false, read: withDebt((b, debt) => { const cash = one(b.statement, "cash-and-deposits"); return cash === null ? null : debt("closing") - cash; }) },
+  { key: "debt-to-ebitda", group: "safety", title: "有利子負債 ÷ EBITDA", formula: "有利子負債（期末） ÷（営業利益 ＋ 減価償却費）", unit: "times", sameStandard: true, positioned: true, read: withDebt((b, debt) => over(debt("closing"), ebitda(b))) },
+  { key: "borrowing-cost", group: "safety", title: "有利子負債に対する支払利息", formula: "支払利息 ÷ 有利子負債の期首・期末平均（20%以下のときだけ）", unit: "percent", sameStandard: true, positioned: true, read: withDebt((b, debt) => { const rate = over(interestPaid(b.statement), (debt("opening") + debt("closing")) / 2); return rate !== null && rate <= HIGHEST_RATE ? rate : null; }) },
   { key: "liabilities-to-equity", group: "safety", title: "負債 ÷ 自己資本", formula: "負債合計 ÷ 自己資本（期末）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "total-liabilities"), ownEquity(b.statement, b.standard))) },
   { key: "goodwill-to-net-assets", group: "safety", title: "のれん ÷ 純資産", formula: "のれん ÷ 純資産（期末）", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "goodwill"), one(b.statement, "total-net-assets"))) },
   { key: "interest-cover", group: "safety", title: "営業利益 ÷ 支払利息", formula: "営業利益 ÷ 支払利息（営業利益がプラスの年だけ）", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => { const profit = operating(b); return profit !== null && profit > 0 ? over(profit, interestPaid(b.statement)) : null; }) },

@@ -55,7 +55,8 @@ import { financialsDifferences } from "../research/amendments.mjs";
 import { cacheDir, ensureIndexCache, indexDir, jstToday, readCsvRows, scrubSecrets } from "../research/edinet.mjs";
 import { cachedZipPath, readFilingYears } from "../research/statement-details.mjs";
 import { loadState, saveState } from "./company-state.mjs";
-import { priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock } from "./segment-revenue.mjs";
+import { researchDevelopmentFact } from "./research-development.mjs";
+import { cachedLabelDocuments, priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock, withSegmentDetails } from "./segment-revenue.mjs";
 import { assertMachineWrite } from "./ownership.mjs";
 import { loadEntries } from "./jobs.mjs";
 import { readPack, rebuildPack } from "./pack.mjs";
@@ -211,7 +212,8 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   // only while that year is still in the table. Carrying it over unconditionally left it pointing at a
   // year the refresh had retired, and the integrity rules failed the whole run (JCE-166).
   const researchAndDevelopment = stillInTable(entry.researchAndDevelopment);
-  return { kind: "update", financials, source, added, dropped: [], workforce, shareFacts, segmentRevenue, regionalRevenue, regionalRevenueAbsence, researchAndDevelopment };
+  const interestBearingDebt = stillInTable(entry.interestBearingDebt);
+  return { kind: "update", financials, source, added, dropped: [], workforce, shareFacts, segmentRevenue, regionalRevenue, regionalRevenueAbsence, researchAndDevelopment, interestBearingDebt };
 }
 
 /**
@@ -230,6 +232,23 @@ export function withNewStatements({ entry, financials, added, docID, sourceId, r
   if (built.size === 0) return { statements: null, reasons };
   const blocks = [...built.values()].map((b) => ({ ...b, sourceIds: [sourceId] }));
   return { statements: [...have, ...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)), reasons };
+}
+
+/**
+ * The plan with what the new filing says beside the segment revenue — profit and capex by segment — and the year's R&D
+ * (JCE-408). The table is rebuilt for the new year, so without this every refresh took the profit away: 11 companies in
+ * December 2026. A table kept from an older year keeps what it has.
+ * @param {{ plan: any, entry: any, rows: Record<string, string>[], labelDocs: string[], sourceId: string }} input
+ */
+export function withFilingDetails({ plan, entry, rows, labelDocs, sourceId }) {
+  const newest = [...plan.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
+  const isNew = plan.segmentRevenue?.periodEnd === newest.periodEnd && plan.segmentRevenue.sourceIds.includes(sourceId);
+  const fact = newest.sourceIds.includes(sourceId) ? researchDevelopmentFact(rows, newest.revenue) : { problem: "" };
+  return {
+    ...plan,
+    ...(isNew ? { segmentRevenue: withSegmentDetails(rows, labelDocs, entry.businesses ?? [], plan.segmentRevenue) } : {}),
+    ...("amount" in fact ? { researchAndDevelopment: { fiscalYear: newest.fiscalYear, periodEnd: newest.periodEnd, label: fact.label, amount: fact.amount, sourceIds: [sourceId], locator: fact.locator } } : {}),
+  };
 }
 
 /**
@@ -462,7 +481,7 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
   }
   const draft = JSON.parse(readFileSync(draftPath, "utf8"));
 
-  const plan = planFinancialsRefresh({ entry, draft, pack, today });
+  let plan = planFinancialsRefresh({ entry, draft, pack, today });
   if (plan.kind === "hold") return hold(plan.reasons);
   if (plan.kind === "current") return { ...base, newFiling, result: "current", detail: `新しい有報 ${latest.docID} に、登録に無い年度はありません` };
 
@@ -470,6 +489,7 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
   const details = zip
     ? withNewStatements({ entry, financials: plan.financials, added: plan.added, docID: draft._docID, sourceId: draft.financials[0].sourceIds[0], rows: readCsvRows(zip) })
     : { statements: null, reasons: [] };
+  if (zip) plan = /** @type {typeof plan} */ (withFilingDetails({ plan, entry, rows: readCsvRows(zip), labelDocs: cachedLabelDocuments(draft._docID), sourceId: draft.financials[0].sourceIds[0] }));
 
   const next = {
     ...entry,
@@ -480,6 +500,7 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
     regionalRevenue: undefined,
     regionalRevenueAbsence: undefined,
     researchAndDevelopment: undefined,
+    interestBearingDebt: undefined,
     financials: plan.financials,
     ...(plan.workforce ? { workforce: plan.workforce } : {}),
     ...(plan.shareFacts ? { shareFacts: plan.shareFacts } : {}),
@@ -487,6 +508,7 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
     ...(plan.regionalRevenue ? { regionalRevenue: plan.regionalRevenue } : {}),
     ...(plan.regionalRevenueAbsence ? { regionalRevenueAbsence: plan.regionalRevenueAbsence } : {}),
     ...(plan.researchAndDevelopment ? { researchAndDevelopment: plan.researchAndDevelopment } : {}),
+    ...(plan.interestBearingDebt ? { interestBearingDebt: plan.interestBearingDebt } : {}),
     sources: plan.source ? [...entry.sources, plan.source] : entry.sources,
     updatedAt: today,
   };

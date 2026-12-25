@@ -13,7 +13,7 @@
  */
 
 export const FIELD_LAYERS = /** @type {const} */ ({
-  facts: ["code", "edinetCode", "corporateNumber", "officialName", "officialNameNote", "nameEn", "nameEnNote", "listings", "financials", "financialStatements", "interimFinancials", "quarterlyEarnings", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence", "researchAndDevelopment"],
+  facts: ["code", "edinetCode", "corporateNumber", "officialName", "officialNameNote", "nameEn", "nameEnNote", "listings", "financials", "financialStatements", "interimFinancials", "quarterlyEarnings", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence", "researchAndDevelopment", "interestBearingDebt"],
   detail: ["name", "shortNameEn", "description", "industries", "businesses", "businessModel", "history", "relatedCompanies", "perspectives"],
   meta: ["id", "sources", "status", "updatedAt"],
 });

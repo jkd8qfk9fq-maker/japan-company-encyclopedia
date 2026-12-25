@@ -268,6 +268,15 @@ export const companySchema = z.strictObject({
       ...sourced,
     })
     .optional(),
+  interestBearingDebt: z
+    .strictObject({
+      fiscalYear: text,
+      periodEnd: isoDate,
+      borrowings: z.strictObject({ opening: z.number().int().nonnegative(), closing: z.number().int().nonnegative() }),
+      bonds: z.strictObject({ opening: z.number().int().nonnegative(), closing: z.number().int().nonnegative() }),
+      ...sourced,
+    })
+    .optional(),
   regionalRevenue: z
     .strictObject({
       fiscalYear: text,

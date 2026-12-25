@@ -10,12 +10,16 @@
  *
  *   node scripts/pipeline/filing-tables.mjs --dump <dir> [--write]
  *
+ * With --write the totals of 借入金等明細表 and 社債明細表 also go into the entry itself (interestBearingDebt, JCE-407), when
+ * both were read: figures computed from them run where the 8MB of tables cannot be loaded.
+ *
  * A table that fails a check is left out and counted by reason, never repaired. Nothing here is computed: amounts are
  * the printed number times the printed unit.
  */
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { saysNone } from "../filing-text/notes.mjs";
 
 const plain = (/** @type {unknown} */ s) => String(s ?? "").normalize("NFKC").replace(/\s+/g, "");
 const tidy = (/** @type {unknown} */ s) => String(s ?? "").normalize("NFKC").replace(/\s+/g, " ").trim();
@@ -414,6 +418,9 @@ export function readBorrowings(blocks, balanceSheet) {
   if (!blocks) return { reason: "表がない" };
   const tables = blocks.filter((b) => b.type === "table");
   const main = tables.find((t) => t.rows[0]?.some((/** @type {string} */ c) => /期首残高/.test(plain(c))));
+  if (saysNone(blocks)) {
+    return balanceSheet?.some((l) => /borrowings$/.test(l.role) && l.amount > 0) ? { reason: "貸借対照表には借入金がある" } : balanceSheet ? { value: NO_ITEMS } : { reason: "貸借対照表がない" };
+  }
   if (!main) return { reason: "期首・期末残高の表がない" };
   const outside = plain(blocks.filter((b) => b.type !== "table").map((b) => b.text).join(" "));
   /** @param {any[]} head */
@@ -459,14 +466,24 @@ export function readBorrowings(blocks, balanceSheet) {
   if ((total.opening ?? 0) === 0 && (total.closing ?? 0) === 0) return { reason: "残高がない" };
   const onSheet = (/** @type {string} */ role) => balanceSheet?.find((l) => l.role === role)?.amount;
   const inTable = (/** @type {RegExp} */ re) => items.filter((r) => re.test(plain(r.name))).reduce((s, r) => s + (r.closing ?? 0), 0);
+  const CURRENT_PORTION = /^1年以?内.*長期借入金|^長期借入金.1年以?内(に?返済予定)?の?(もの)?.?$/;
+  const [short, current] = [inTable(/^短期借入金/), inTable(CURRENT_PORTION)];
+  const near = (/** @type {number} */ sheet, /** @type {number} */ table) => Math.abs(sheet - table) < unit;
   let agreed = 0;
-  for (const [role, re] of /** @type {const} */ ([["short-term-borrowings", /^短期借入金/], ["long-term-borrowings", /^長期借入金/]])) {
+  for (const [role, fits] of /** @type {[string, (amount: number) => boolean][]} */ ([
+    // A balance sheet with no row for it prints the current portion of long-term loans inside 短期借入金.
+    ["short-term-borrowings", (amount) => near(amount, short) || (onSheet("current-portion-of-long-term-borrowings") === undefined && Math.abs(amount - short - current) < 2 * unit)],
+    ["current-portion-of-long-term-borrowings", (amount) => near(amount, current)],
+    ["long-term-borrowings", (amount) => near(amount, inTable(/^長期借入金/) - inTable(/^長期借入金.1年以?内(に?返済予定)?の?(もの)?.?$/))],
+  ])) {
     const sheet = onSheet(role);
     if (sheet === undefined) continue;
-    if (Math.abs(sheet - inTable(re)) >= unit) return { reason: "貸借対照表の借入金と合わない" };
+    if (!fits(sheet)) return { reason: "貸借対照表の借入金と合わない" };
     agreed++;
   }
-  if (agreed === 0) return { reason: "貸借対照表に照らせる借入金がない" };
+  // Leases alone: neither the schedule nor the balance sheet has a loan, which is an agreement too.
+  const noLoans = balanceSheet !== undefined && !items.some((r) => /借入/.test(r.name) && ((r.closing ?? 0) !== 0));
+  if (agreed === 0 && !noLoans) return { reason: "貸借対照表に照らせる借入金がない" };
   const later = tables.find((t) => t !== main && REPAYMENT_YEARS.every((y, i) => plain(t.rows[0]?.[t.rows[0].length - 4 + i]).startsWith(y)));
   const laterUnit = later && unitOf(later.rows[0]);
   const repayments = later && laterUnit
@@ -475,6 +492,76 @@ export function readBorrowings(blocks, balanceSheet) {
   // The schedule is the smaller half: read whole or left out, without taking the balances with it.
   const whole = repayments.length > 0 && later.rows.every((/** @type {string[]} */ r) => r.length === 5) && repayments.every((/** @type {any} */ r) => r.name && !r.amounts.includes(undefined));
   return { value: { items, total: { opening: total.opening, closing: total.closing }, ...(whole ? { repayments } : {}) } };
+}
+
+/** Rows with every spanning cell repeated over the columns and rows it covers. @param {any[][]} rows */
+function gridOf(rows) {
+  /** @type {string[][]} */
+  const grid = [];
+  rows.forEach((row, y) => {
+    grid[y] ??= [];
+    let x = 0;
+    for (const cell of row) {
+      const [text, across, down] = Array.isArray(cell) ? cell : [cell, 1, 1];
+      while (grid[y][x] !== undefined) x++;
+      for (let dy = 0; dy < down; dy++) for (let dx = 0; dx < across; dx++) (grid[y + dy] ??= [])[x + dx] = text;
+      x += across;
+    }
+  });
+  return grid.slice(0, rows.length);
+}
+
+/** A filing that answers 「該当事項はありません」: the balance is none, which is not the same as not read. */
+const NO_ITEMS = { items: [], total: { opening: null, closing: null } };
+
+/**
+ * 社債明細表 (JCE-407): only the total at the start and the end of the year. Kept when the bonds add up to it and, where
+ * the balance sheet on file has a row for bonds, that row agrees.
+ * @param {{ blocks: any[] } | undefined} note
+ * @param {{ role: string, amount: number }[] | undefined} balanceSheet of the same year
+ */
+export function readBonds(note, balanceSheet) {
+  if (!note) return { reason: "表がない" };
+  const sheet = (balanceSheet ?? []).filter((l) => l.role === "bonds" || l.role === "current-portion-of-bonds");
+  const onSheet = sheet.reduce((s, l) => s + l.amount, 0);
+  if (saysNone(note.blocks)) return onSheet > 0 ? { reason: "貸借対照表には社債がある" } : { value: { opening: 0, closing: 0 } };
+  const tables = note.blocks.filter((b) => b.type === "table").map((t) => gridOf(t.rows));
+  const main = tables.filter((g) => g[0]?.some((c) => /期末残高/.test(plain(c))));
+  if (main.length !== 1) return { reason: "残高の表を特定できない" };
+  // The unit may stand in a second heading row: 「当期末残高」 over 「（百万円）」.
+  const column = main[0][0].findIndex((c) => /期末残高/.test(plain(c)));
+  let headings = 1;
+  while (headings < main[0].length && /^[((](円|千円|百万円|億円)[))]$/.test(plain(main[0][headings][column]))) headings++;
+  const head = main[0][0].map((_, i) => main[0].slice(0, headings).map((r) => plain(r[i])).join(""));
+  const at = (/** @type {RegExp} */ re) => head.flatMap((c, i) => (re.test(c) ? [i] : []));
+  const [opening, closing] = [at(/期首残高/), at(/期末残高/)];
+  if (opening.length !== 1 || closing.length !== 1) return { reason: "列を特定できない" };
+  const around = plain(note.blocks.filter((b) => b.type !== "table").map((b) => b.text).join(" "));
+  const units = new Set(head.flatMap((c) => BORROWING_UNIT.exec(c)?.[1] ?? []));
+  if (units.size === 0) for (const m of around.matchAll(/単位[::](円|千円|百万円|億円)/g)) units.add(m[1]);
+  if (units.size !== 1) return { reason: "単位を特定できない" };
+  const unit = UNIT[/** @type {keyof typeof UNIT} */ ([...units][0])];
+  /** 「72,000 (72,000)」: the part due within a year stands under the balance in brackets. @param {unknown} cell */
+  const amount = (cell) => {
+    const s = plain(cell).replace(/[(\[〔<【][^)\]〕>】]*[)\]〕>】]/g, "");
+    if (DASH.test(s)) return 0;
+    return /^\d[\d,]*$/.test(s) ? Number(s.replaceAll(",", "")) * unit : undefined;
+  };
+  const rows = main[0].slice(headings).filter((r) => amount(r[closing[0]]) !== undefined || amount(r[opening[0]]) !== undefined);
+  const isTotal = (/** @type {string[]} */ r) => r.some((c) => /^(合計|計|総合計)$/.test(plain(c)));
+  const totals = rows.filter(isTotal);
+  // One bond alone may be printed without a total.
+  if (totals.length === 0 && rows.length === 1) totals.push(rows[0]);
+  if (totals.length !== 1) return { reason: "合計の行を特定できない" };
+  const items = rows.length === 1 ? rows : rows.filter((r) => !isTotal(r) && !r.some((c) => /^小計$/.test(plain(c))));
+  const value = { opening: amount(totals[0][opening[0]]), closing: amount(totals[0][closing[0]]) };
+  if (value.opening === undefined || value.closing === undefined) return { reason: "金額として読めない欄がある" };
+  for (const [k, i] of /** @type {const} */ ([["opening", opening[0]], ["closing", closing[0]]])) {
+    const sum = items.reduce((s, r) => s + (amount(r[i]) ?? NaN), 0);
+    if (!(Math.abs(sum - /** @type {number} */ (value[k])) <= items.length * unit)) return { reason: "行の合計が印字の合計と合わない" };
+  }
+  if (sheet.length > 0 && Math.abs(onSheet - value.closing) > 2 * unit) return { reason: "貸借対照表の社債と合わない" };
+  return { value };
 }
 
 /** @param {string} dir */
@@ -488,7 +575,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -496,18 +583,38 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
     const year = entry.financials.find((/** @type {any} */ r) => r.periodEnd === line.periodEnd);
     // The entry may have moved to a newer filing since the dump: a table is kept only beside the filing it came from.
     if (!year || !source || !year.sourceIds.includes(source.id)) continue;
+    const balanceSheet = entry.financialStatements?.find((/** @type {any} */ s) => s.periodEnd === line.periodEnd)?.balanceSheet;
+    // The filing company's own schedule stands for the group only where there is no group: 「該当なし」 of one says nothing of the other.
+    const own = line.sections.AnnexedDetailedScheduleOfBorrowingsFinancialStatementsTextBlock;
+    const alone = year.revenueBasis !== undefined || own?.flat().some((/** @type {any} */ b) => b.type === "table") ? own : undefined;
     const read = {
       price: readPrice(line.sections.sharePriceTable, line.periodEnd),
       customers: readCustomers(line.sections.InformationForEachOfMainCustomersTextBlock, year.revenue),
       holdings: readHoldings(line.facts),
       orders: readOrdersOrWork(line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat(), year.revenue, line.periodEnd),
       plans: readPlans(["BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock", "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock"].map((k) => (line.sections[k] ?? []).flat())),
-      borrowings: readBorrowings(
-        (line.sections.AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock ?? line.sections.AnnexedDetailedScheduleOfBorrowingsFinancialStatementsTextBlock)?.flat(),
-        entry.financialStatements?.find((/** @type {any} */ s) => s.periodEnd === line.periodEnd)?.balanceSheet,
-      ),
+      borrowings: readBorrowings((line.sections.AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock ?? alone)?.flat(), balanceSheet),
+      bonds: line.notes?.bonds?.scope === "company" && year.revenueBasis === undefined ? { reason: "提出会社だけの表" } : readBonds(line.notes?.bonds, balanceSheet),
     };
-    const kept = Object.fromEntries(Object.entries(read).flatMap(([k, r]) => ("value" in r ? [[k, r.value]] : [])));
+    if (args.includes("--write")) {
+      const debt = "value" in read.borrowings && "value" in read.bonds
+        ? {
+            fiscalYear: year.fiscalYear,
+            periodEnd: year.periodEnd,
+            borrowings: { opening: read.borrowings.value.total.opening ?? 0, closing: read.borrowings.value.total.closing ?? 0 },
+            bonds: read.bonds.value,
+            sourceIds: [source.id],
+          }
+        : undefined;
+      if (JSON.stringify(entry.interestBearingDebt) !== JSON.stringify(debt)) {
+        // Where it stood, or at the end: moving other fields would bury the change in the diff.
+        if (debt) entry.interestBearingDebt = debt;
+        else delete entry.interestBearingDebt;
+        writeFileSync(`src/data/companies/${line.id}.json`, `${JSON.stringify(entry, null, 2)}\n`);
+      }
+    }
+    // The balances of the bonds are kept on the entry alone, and 「該当なし」 has no rows to show.
+    const kept = Object.fromEntries(Object.entries(read).flatMap(([k, r]) => ("value" in r && k !== "bonds" && !(k === "borrowings" && r.value.items.length === 0) ? [[k, r.value]] : [])));
     for (const [k, r] of Object.entries(read)) {
       const key = "value" in r ? (r.value === null ? "記載なし" : "読めた") : /** @type {any} */ (r).reason;
       tally[k][key] = (tally[k][key] ?? 0) + 1;

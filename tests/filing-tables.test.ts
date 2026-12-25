@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
 import { entryNamed, filingTables, filingTablesOf, legalNameKey, registeredTableCount } from "@/lib/filing-tables-data";
-import { readBorrowings, readCustomers, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { readBonds, readBorrowings, readCustomers, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -177,5 +177,33 @@ describe("reading 借入金等明細表 (JCE-388)", () => {
   it("leaves out a repayment table it cannot read whole, and keeps the balances", () => {
     const broken = table([later.rows[0], later.rows[1].with(2, "239,604※")]);
     expect(readBorrowings([table([head, current, long, total]), broken], sheet)).not.toHaveProperty("value.repayments");
+  });
+
+  it("tells 「該当なし」 from a table that was not read, and takes a balance sheet row that holds both kinds of short loan", () => {
+    const none = [{ type: "paragraph", text: "該当事項はありません。" }];
+    expect(readBorrowings(none, [])).toEqual({ value: { items: [], total: { opening: null, closing: null } } });
+    expect(readBorrowings(none, sheet)).toHaveProperty("reason");
+    const both = [{ role: "short-term-borrowings", amount: 477_603_000 }];
+    expect(readBorrowings([table([head, short.with(2, "100,000"), current, total.with(1, "185,964").with(2, "477,603")])], both)).toHaveProperty("value");
+  });
+});
+
+describe("reading 社債明細表 (JCE-407)", () => {
+  const head = ["会社名", "銘柄", "当期首残高\n(百万円)", "当期末残高\n(百万円)", "利率(％)"];
+  const note = (blocks: unknown[]) => ({ blocks });
+  const [a, b, total] = [["当社", "第1回", "5,000", "5,000\n(5,000)", "0.3"], ["当社", "第2回", "―", "3,000", "0.9"], ["合計", "―", "5,000", "8,000\n(5,000)", "―"]];
+
+  it("reads the total in yen without the part due within a year in brackets", () => {
+    expect(readBonds(note([table([head, a, b, total])]), [{ role: "bonds", amount: 3_000_000_000 }, { role: "current-portion-of-bonds", amount: 5_000_000_000 }])).toEqual({ value: { opening: 5_000_000_000, closing: 8_000_000_000 } });
+    expect(readBonds(note([table([head, a])]), [])).toEqual({ value: { opening: 5_000_000_000, closing: 5_000_000_000 } });
+  });
+
+  it("refuses a table that does not add up or is not the balance sheet's, and reads none as none only where the balance sheet agrees", () => {
+    expect(readBonds(note([table([head, a, b, total.with(3, "9,000")])]), [])).toHaveProperty("reason");
+    expect(readBonds(note([table([head, a, b, total])]), [{ role: "bonds", amount: 1_000_000_000 }])).toHaveProperty("reason");
+    const none = note([{ type: "paragraph", text: "該当事項はありません。" }]);
+    expect(readBonds(none, [])).toEqual({ value: { opening: 0, closing: 0 } });
+    expect(readBonds(none, [{ role: "bonds", amount: 1 }])).toHaveProperty("reason");
+    expect(readBonds(undefined, [])).toHaveProperty("reason");
   });
 });

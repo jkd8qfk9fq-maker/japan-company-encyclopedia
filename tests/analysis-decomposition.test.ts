@@ -514,7 +514,13 @@ const stmtCompany = (
     ...over,
   }) as unknown as Company;
 
-const misumiStmt = stmtCompany("misumi-stmt", "machinery", MISUMI_STMT.prev, MISUMI_STMT.latest);
+/** The two schedules' totals (JCE-407), as large as the borrowings on the fixture's own balance sheets. */
+const debtOf = (prev: FinancialStatements, latest: FinancialStatements): Partial<Company> => {
+  const loans = (s: FinancialStatements) => s.balanceSheet.filter((l) => l.role === "long-term-borrowings").reduce((sum, l) => sum + l.amount, 0);
+  return { interestBearingDebt: { fiscalYear: latest.fiscalYear, periodEnd: latest.periodEnd, borrowings: { opening: loans(prev), closing: loans(latest) }, bonds: { opening: 0, closing: 0 }, sourceIds: ["s"] } };
+};
+
+const misumiStmt = stmtCompany("misumi-stmt", "machinery", MISUMI_STMT.prev, MISUMI_STMT.latest, debtOf(MISUMI_STMT.prev, MISUMI_STMT.latest));
 
 describe("golden values, Phase 2 (Misumi statements, hand-computed from the printed lines)", () => {
   it("A-full splits the operating-income change into revenue, gross-margin and SG&A effects", () => {
@@ -729,7 +735,7 @@ const syntheticStmt = (over: { prev?: Partial<FinancialStatements>; latest?: Par
     ],
     ...over.latest,
   };
-  return stmtCompany("synthetic-stmt", "machinery", prev, latest);
+  return stmtCompany("synthetic-stmt", "machinery", prev, latest, debtOf(prev, latest));
 };
 
 describe("Phase 2 properties and display conditions", () => {
@@ -825,6 +831,11 @@ describe("Phase 2 properties and display conditions", () => {
     const ogpResult = runDecompModule("a-full", ogpBoth, [ogpBoth]);
     expect(ogpResult.status).toBe("ok");
     expect(ok(ogpResult).note).toContain("営業総利益");
+  });
+
+  it("D2 is suppressed when the schedules of debt were not both read: an unread loan is not no loan (JCE-407)", () => {
+    const c = { ...syntheticStmt(), interestBearingDebt: undefined };
+    expect(runDecompModule("d2", c, [c]).status).toBe("suppressed");
   });
 
   it("D2 is suppressed for finance, for a shrinking capital base, for a small increment and for a pre-tax loss", () => {
