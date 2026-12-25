@@ -22,8 +22,10 @@ export const metadata: Metadata = {
 
 const coverage = coverageJson as { measuredAt: string; companies: number; metrics: { key: string; label: string; have: number; absent: number; na: number; gap: number }[] };
 const accuracy = accuracyJson as { measuredAt: string; population: number; companies: number; counts: { match: number; differs: number; unread: number }; misread: number };
-const tables = tablesJson as { measuredAt: string; companies: number; tables: Record<"shareholders" | "workforce" | "regional", { companies: number; match: number; differs: number; unread: number }> };
+const tables = tablesJson as { measuredAt: string; companies: number; tables: Record<"statements" | "segments" | "shareholders" | "workforce" | "regional", { companies: number; match: number; differs: number; unread: number }> };
 const TABLE_NAMES = [
+  { key: "statements", label: { ja: "損益計算書・貸借対照表の各行", en: "Each row of the income statement and balance sheet" } },
+  { key: "segments", label: { ja: "事業別の売上", en: "Revenue by business segment" } },
   { key: "shareholders", label: { ja: "大株主（名前・株数・割合）", en: "Major shareholders (name, shares, percentage)" } },
   { key: "workforce", label: { ja: "提出会社の従業員数・平均勤続年数・平均年間給与", en: "Filing company’s employees, average tenure and average salary" } },
   { key: "regional", label: { ja: "地域別の売上", en: "Revenue by region" } },
@@ -101,8 +103,8 @@ export default async function DataQualityPage() {
         <h3 className="mt-8 font-semibold"><T m={{ ja: "財務の年表以外の表", en: "Tables other than the financial history" }} /></h3>
         <p className="mt-2 text-sm leading-7">
           <T m={{
-            ja: `同じ選び方の${n(tables.companies)}社で、株主・従業員・地域別の売上の表も同じように読み直しました。上の数値とは分けて数えています。`,
-            en: `For ${n(tables.companies)} companies drawn the same way, we also read back the tables of shareholders, employees and revenue by region. They are counted apart from the figures above.`,
+            ja: `同じ選び方の${n(tables.companies)}社で、財務諸表・事業別の売上・株主・従業員・地域別の売上の表も同じように読み直しました。上の数値とは分けて数えています。`,
+            en: `For ${n(tables.companies)} companies drawn the same way, we also read back the financial statements and the tables of segment revenue, shareholders, employees and revenue by region. They are counted apart from the figures above.`,
           }} />
         </p>
         <ul className="mt-4">
@@ -117,8 +119,8 @@ export default async function DataQualityPage() {
         </ul>
         <p className="mt-2 text-xs leading-6 text-muted-foreground">
           <T m={{
-            ja: "地域別は、その会社の全部の地域が合ったときだけ一致とし、ほかは「照合できず」に数えるので、この方法で不一致は出ません。最初の照合では、1社の大株主の株数がEDINETのデータの時点で1,000倍になっていました（7件）。掲載中の全社を発行済株式総数と突き合わせ、桁の単位で合わない4社の株数を載せないようにし、発行済株式総数の単位が落ちていた1社を直しました。上の数は、その後に数え直したものです。",
-            en: "Revenue by region agrees only when every region of a company agrees, and anything else counts as could not be read, so this method cannot report a difference there. The first run found one company whose shareholders’ share counts were 1,000 times too large in the EDINET data itself (7 figures). We then compared every published company with its number of issued shares, withheld the share counts of four companies that were off by whole orders of magnitude, and corrected one company whose number of issued shares had lost its unit. The counts above were taken after that.",
+            ja: "事業別と地域別は、その会社の全部の事業・地域が合ったときだけ一致とし、ほかは「照合できず」に数えるので、この方法で不一致は出ません。最初の照合では、1社の大株主の株数がEDINETのデータの時点で1,000倍になっていました（7件）。掲載中の全社を発行済株式総数と突き合わせ、桁の単位で合わない4社の株数を載せないようにし、発行済株式総数の単位が落ちていた1社を直しました。上の数は、その後に数え直したものです。",
+            en: "Revenue by segment and by region agrees only when every segment or region of a company agrees, and anything else counts as could not be read, so this method cannot report a difference there. The first run found one company whose shareholders’ share counts were 1,000 times too large in the EDINET data itself (7 figures). We then compared every published company with its number of issued shares, withheld the share counts of four companies that were off by whole orders of magnitude, and corrected one company whose number of issued shares had lost its unit. The counts above were taken after that.",
           }} />
           {" "}<T m={{ ja: "照合日：", en: "Checked on: " }} /><F s={formatDateJa(tables.measuredAt)} />
         </p>

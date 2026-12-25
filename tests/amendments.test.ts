@@ -21,7 +21,7 @@ import {
   loadIndex,
   windowCorrections,
 } from "../scripts/research/amendments.mjs";
-import { auditAction, identityFromEntry, refreshSummary } from "../scripts/pipeline/amendment-audit.mjs";
+import { auditAction, identityFromEntry, refreshSummary, workforceChanges } from "../scripts/pipeline/amendment-audit.mjs";
 import { packMatchesIdentity } from "../scripts/pipeline/advance.mjs";
 
 /**
@@ -280,7 +280,7 @@ describe("the standing check reads only the days since the last one", () => {
 });
 
 describe("what to do about a company (a recommendation only)", () => {
-  const facts = (over: Partial<{ tier: string; status: string; financialChanged: boolean; textChanged: boolean }>) => ({ tier: "published", status: "adopted", financialChanged: false, textChanged: false, ...over });
+  const facts = (over: Partial<{ tier: string; status: string; financialChanged: boolean; textChanged: boolean; workforceChanged: boolean }>) => ({ tier: "published", status: "adopted", financialChanged: false, textChanged: false, ...over });
 
   it("does nothing for a company with no correction", () => {
     expect(auditAction(facts({ status: "none" }))).toBe("none");
@@ -308,6 +308,14 @@ describe("what to do about a company (a recommendation only)", () => {
 
   it("flags an unusable latest correction instead of adopting it", () => {
     expect(auditAction(facts({ status: "incomplete" }))).toBe("needs-attention");
+  });
+
+  it("does not file away a correction of 従業員の状況 alone (mercari, JCE-386)", () => {
+    expect(workforceChanges({ genderWageGapRatio: 0.2926, employees: 1345 }, { genderWageGapRatio: 0.6913, employees: 1345 })).toEqual(["genderWageGapRatio"]);
+    // A short correction that no longer tags a figure has not changed it.
+    expect(workforceChanges({ employees: 1345 }, { employees: null })).toEqual([]);
+    expect(auditAction(facts({ workforceChanged: true }))).toBe("update-workforce");
+    expect(auditAction(facts({ financialChanged: true, workforceChanged: true }))).toBe("update-financials");
   });
 
   it("a figures-only entry has no prose, so a text change alone is only recorded", () => {

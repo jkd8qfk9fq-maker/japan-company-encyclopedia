@@ -33,7 +33,7 @@ import {
   loadIndex,
 } from "../research/amendments.mjs";
 import { downloadDocument, readCsvRows, scrubSecrets } from "../research/edinet.mjs";
-import { PROSE_ELEMENTS, fiveYearFiguresDated } from "../research/evidence-pack.mjs";
+import { PROSE_ELEMENTS, fiveYearFiguresDated, workforceFigures } from "../research/evidence-pack.mjs";
 
 /**
  * What to do about a company, from its facts. A recommendation only.
@@ -41,9 +41,11 @@ import { PROSE_ELEMENTS, fiveYearFiguresDated } from "../research/evidence-pack.
  * A figures-only entry has no prose, so a changed text section is nothing to it; a
  * published one quotes the text, so a changed section means what it says may no longer
  * match the filing of record — and it is flagged, never rewritten by this tooling.
- * @param {{ tier: string, status: string, financialChanged: boolean, textChanged: boolean }} facts
+ * A correction of 従業員の状況 alone — headcount, pay, or one of the diversity ratios — changes neither the five-year
+ * figures nor the prose, and was once filed away as "record-only" (JCE-386): it has its own action, held for a person.
+ * @param {{ tier: string, status: string, financialChanged: boolean, textChanged: boolean, workforceChanged?: boolean }} facts
  */
-export function auditAction({ tier, status, financialChanged, textChanged }) {
+export function auditAction({ tier, status, financialChanged, textChanged, workforceChanged = false }) {
   if (status === "none") return "none";
   if (status === "error") return "error";
   if (status === "incomplete") return "needs-attention";
@@ -52,7 +54,13 @@ export function auditAction({ tier, status, financialChanged, textChanged }) {
   if (financialChanged && published && textChanged) return "update-financials+needs-attention";
   if (financialChanged) return "update-financials";
   if (published && textChanged) return "needs-attention";
+  if (workforceChanged) return "update-workforce";
   return "record-only";
+}
+
+/** Which of 従業員の状況's figures a correction prints differently. One it no longer tags says nothing. Pure. */
+export function workforceChanges(/** @type {Record<string, any>} */ before, /** @type {Record<string, any>} */ after) {
+  return Object.keys(after).filter((k) => after[k] !== null && after[k] !== before[k]);
 }
 
 const rowsOf = async (/** @type {string} */ docID) => {
@@ -96,6 +104,8 @@ export async function auditCompany({ id, state, entry, index }) {
     financialDifferences: 0,
     textChanged: false,
     textChangedSections: /** @type {string[]} */ ([]),
+    workforceChanged: false,
+    workforceChangedFields: /** @type {string[]} */ ([]),
     registeredMismatch: /** @type {number|null} */ (null),
     registeredMismatchOriginal: /** @type {number|null} */ (null),
     logCell: log,
@@ -138,6 +148,8 @@ export async function auditCompany({ id, state, entry, index }) {
       const text = diffTextBlocks(originalRows, effectiveRows, PROSE_ELEMENTS);
       row.textChanged = text.any;
       row.textChangedSections = text.changed;
+      row.workforceChangedFields = workforceChanges(workforceFigures(originalRows), workforceFigures(effectiveRows));
+      row.workforceChanged = row.workforceChangedFields.length > 0;
       if (entry) {
         row.registeredMismatch = entryMismatches(after, entry).length;
         row.registeredMismatchOriginal = entryMismatches(before, entry).length;
@@ -195,6 +207,8 @@ export function refreshSummary({ before, after, added, error, rows }) {
   else {
     lines.push("| 会社 | 区分 | 新しい訂正 | 財務が変わる | 本文が変わる | 推奨 |", "|---|---|---|---|---|---|");
     for (const r of rows) lines.push(`| ${r.companyId} | ${r.tier} | ${r.fresh.join(", ")} | ${r.financialChanged ? "はい" : "いいえ"} | ${r.textChanged ? `はい（${r.textChangedSections.length}節）` : "いいえ"} | ${r.action} |`);
+    const workforce = rows.filter((r) => r.workforceChangedFields?.length > 0);
+    if (workforce.length > 0) lines.push("", ...workforce.map((r) => `- **${r.companyId}**: 従業員の状況の値が変わる（${r.workforceChangedFields.join("・")}）。自動では反映しない（JCE-386）。`));
     lines.push("", "推奨が update-financials・needs-attention のものは、手元で `node scripts/pipeline/apply-amendment.mjs <id>`（ドライラン）で確かめてから `--apply`。この監査はエントリーを変えない。");
   }
   return `${lines.join("\n")}\n`;
@@ -214,7 +228,7 @@ function companies(/** @type {string[]} */ only) {
   return out;
 }
 
-const COLUMNS = ["companyId", "tier", "originalDocID", "amendmentDocIDs", "effectiveDocID", "status", "financialChanged", "textChanged", "textChangedSections", "registeredMismatch", "logContradiction", "action", "note"];
+const COLUMNS = ["companyId", "tier", "originalDocID", "amendmentDocIDs", "effectiveDocID", "status", "financialChanged", "textChanged", "textChangedSections", "workforceChangedFields", "registeredMismatch", "logContradiction", "action", "note"];
 const cell = (/** @type {any} */ v) => (Array.isArray(v) ? v.join(";") : v ?? "");
 
 async function main() {
@@ -269,7 +283,7 @@ async function main() {
   console.log(`logContradiction（研究ログが「なし」だが訂正がある）: ${rows.filter((r) => r.logContradiction).map((r) => r.companyId).join(", ") || "なし"}`);
   console.log(`報告: pipeline/amendment-audit.tsv / .json`);
   // Companies a person has to look at now.
-  for (const r of rows.filter((r) => ["update-financials", "update-financials+needs-attention", "needs-attention", "use-effective-at-registration", "error"].includes(r.action))) {
+  for (const r of rows.filter((r) => ["update-financials", "update-financials+needs-attention", "needs-attention", "update-workforce", "use-effective-at-registration", "error"].includes(r.action))) {
     console.log(`${r.companyId}\t${r.tier}\t${r.action}\t財務=${r.financialChanged}\t本文=${r.textChanged}${r.textChangedSections.length ? `[${r.textChangedSections.join("+")}]` : ""}\t有効=${r.effectiveDocID}`);
   }
 }

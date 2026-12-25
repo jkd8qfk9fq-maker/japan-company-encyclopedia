@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readYear } from "../scripts/research/statement-details.mjs";
+import { addMissingYears, lacksNewestStatements, readYear } from "../scripts/research/statement-details.mjs";
 
 /** JCE-364: what the statement reader takes, and what it must still refuse. */
 
@@ -70,5 +70,19 @@ describe("the full-statement reader", () => {
   it("refuses a year without the row its entry names (親会社株主に帰属する純利益)", () => {
     const rows = filing({ deferred: 20 * M }).filter((r) => !r["要素ID"].includes("OwnersOfParent"));
     expect(readYear(rows, "CurrentYear", record()).reason).toContain("純利益");
+  });
+});
+
+describe("an entry whose newest year has no statements (JCE-387)", () => {
+  const years = (...ends: string[]) => ends.map((periodEnd) => ({ periodEnd }));
+  it("is picked whether it holds older years or none", () => {
+    expect(lacksNewestStatements({ financials: years("2025-03-31", "2026-03-31"), financialStatements: years("2025-03-31") })).toBe(true);
+    expect(lacksNewestStatements({ financials: years("2026-03-31") })).toBe(true);
+    expect(lacksNewestStatements({ financials: years("2026-03-31", "2025-03-31"), financialStatements: years("2026-03-31") })).toBe(false);
+  });
+  it("gains only the years it lacks: what is on file is never replaced", () => {
+    const have = [{ periodEnd: "2025-03-31", docId: "S100OLD1" }];
+    const built = [{ periodEnd: "2025-03-31", docId: "S100NEW1" }, { periodEnd: "2026-03-31", docId: "S100NEW1" }];
+    expect(addMissingYears(have, built)).toEqual([have[0], built[1]]);
   });
 });
