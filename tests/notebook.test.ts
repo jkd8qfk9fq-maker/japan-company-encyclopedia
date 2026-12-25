@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeNotebook, encodeNotebook, evaluate, middleOf, parseFormula, parseNotebook, percentile, renewed, type Notebook } from "../src/lib/notebook";
+import { decodeNotebook, encodeNotebook, evaluate, formulaUnit, middleOf, parseFormula, parseNotebook, percentile, renewed, type Notebook } from "../src/lib/notebook";
 import { FIELD_IDS, FIELDS, FIELDS_EN, type ScreeningRow } from "../src/lib/screening";
 
 /** JCE-395: the reader's own table — its formulas, its middle, and what a link carries. */
@@ -30,6 +30,17 @@ describe("a reader's formula", () => {
         const p = parseFormula(`[${text}]`);
         expect(p.ok && p.fields[0], text).toBe(id);
       }
+  });
+});
+
+describe("a formula's units", () => {
+  it("names one size in both languages, whatever unit the table shows", () => {
+    const size: Record<string, number> = { "億円": 1e8, "万円": 1e4, "¥100 million": 1e8, "¥10,000": 1e4 };
+    for (const id of FIELD_IDS) {
+      const [ja, en] = [formulaUnit(id, false), formulaUnit(id, true)];
+      expect(size[en] ?? 1, id).toBe(FIELDS[id].scale);
+      expect(size[ja] ?? 1, id).toBe(FIELDS[id].scale);
+    }
   });
 });
 

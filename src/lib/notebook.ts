@@ -98,6 +98,15 @@ export function evaluate(node: Node, row: ScreeningRow): number | null {
   return Number.isFinite(out) ? out : null;
 }
 
+/**
+ * The unit a figure has inside a formula: the Japanese table's, in both languages, so that a formula in a shared link
+ * gives the same number to every reader. English names it by its size (億円 is ¥100 million, not the ¥ billion shown).
+ */
+export const formulaUnit = (id: FieldId, en: boolean): string => {
+  const { unit } = FIELDS[id];
+  return !en ? unit : unit === "億円" ? "¥100 million" : unit === "万円" ? "¥10,000" : FIELDS_EN[id].unit;
+};
+
 // ---- The group -----------------------------------------------------------------------------------------------------
 
 export type Middle = { median: number; count: number };

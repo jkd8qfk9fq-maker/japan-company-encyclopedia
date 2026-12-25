@@ -9,7 +9,7 @@ import { FieldOptions, fieldsOf, figure, reasonText, type English } from "@/comp
 import { useEnglish } from "@/hooks/use-english";
 import { useLocalStore } from "@/hooks/use-local-store";
 import {
-  decodeNotebook, encodeNotebook, evaluate, middleOf, NOTE_KEYS, NOTEBOOK_LIMITS, parseFormula, percentile, renewed, START_FIELDS,
+  decodeNotebook, encodeNotebook, evaluate, formulaUnit, middleOf, NOTE_KEYS, NOTEBOOK_LIMITS, parseFormula, percentile, renewed, START_FIELDS,
   type Notebook, type NoteKey,
 } from "@/lib/notebook";
 import { usePlan, useRegistration } from "@/lib/plan";
@@ -241,14 +241,14 @@ export function NotebookTool() {
 
       <section>
         <h2 className="font-serif text-lg font-semibold">{t("自分の計算式", "Your own formulas")} <span className="figures text-sm font-normal text-muted-foreground">{book.formulas.length}/{NOTEBOOK_LIMITS.formulas}</span></h2>
-        <p className="mt-1 text-sm leading-6 text-muted-foreground">{t("数値の名前を [ ] で囲み、+ − × ÷ とかっこで計算します。例：[売上高] ÷ [従業員] × 100（単位は、一覧の単位のままです。売上高は億円）", "Put a figure’s name in [ ] and use + − × ÷ and parentheses, e.g. [Revenue] ÷ [Employees] × 100. Each figure is in the unit listed.")}</p>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">{t("数値の名前を [ ] で囲み、+ − × ÷ とかっこで計算します。例：[売上高] ÷ [従業員] × 100（単位は下の一覧のとおりで、売上高は億円です）", "Put a figure’s name in [ ] and use + − × ÷ and parentheses, e.g. [Revenue] ÷ [Employees] × 100. Each figure is in the unit shown in the list below; revenue, for example, is in units of ¥100 million.")}</p>
         {book.formulas.length > 0 && <ul className="mt-2 text-sm">{book.formulas.map((x, i) => <li key={i} className="border-b border-border py-2"><span className="font-medium">{x.name || t(`計算式${i + 1}`, `Formula ${i + 1}`)}</span> <span className="text-muted-foreground">= {x.text}</span></li>)}</ul>}
         {book.formulas.length < NOTEBOOK_LIMITS.formulas && (
           <div className="mt-3 grid gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
             <label className="block text-sm"><span className="text-xs text-muted-foreground">{t("名前", "Name")}</span><input className={cn(field, "mt-1")} maxLength={NOTEBOOK_LIMITS.name} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
             <label className="block text-sm"><span className="text-xs text-muted-foreground">{t("式", "Formula")}</span><input className={cn(field, "mt-1")} maxLength={NOTEBOOK_LIMITS.formula} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label>
             <select className={field} value="" aria-label={t("式に数値を入れる", "Insert a figure")} onChange={(e) => { if (e.target.value) setDraft({ ...draft, text: `${draft.text}[${fields[e.target.value as FieldId].short}]` }); }}>
-              <option value="">{t("式に数値を入れる", "Insert a figure")}</option><FieldOptions text={(id) => `${fields[id].short}${fields[id].unit ? `（${fields[id].unit}）` : ""}`} l={l} />
+              <option value="">{t("式に数値を入れる", "Insert a figure")}</option><FieldOptions text={(id) => t(`${fields[id].short}（${formulaUnit(id, false)}）`, `${fields[id].short} (${formulaUnit(id, true)})`)} l={l} />
             </select>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" disabled={!parsedDraft.ok} onClick={() => { edit({ formulas: [...book.formulas, { name: draft.name.trim(), text: draft.text.trim() }] }); setDraft({ name: "", text: "" }); }} className={pill}>{t("表に加える", "Add to the table")}</button>
