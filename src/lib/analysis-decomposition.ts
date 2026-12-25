@@ -1755,7 +1755,64 @@ const c4: DecompModuleDef = {
 
 /* ---------- registry and entry point ---------- */
 
-export const DECOMP_MODULES: DecompModuleDef[] = [a1, aFull, a2, a3, a4, a5, a6, b1, b2, c1, c2, c3, c4, e1, f2, f3, d1, d2, f1];
+/**
+ * Sales as 100 yen (JCE-400): where each 100 yen went, in whole yen that add up to 100. Only where the printed rows close —
+ * 売上高 − 売上原価 − 販管費 = 営業利益 — so a filing with 営業総利益, その他の収益 or an unread row says nothing.
+ */
+const c5Values = remember((c: Company): { cost: number; sga: number; operating: number; net: number } | null => {
+  const latest = latestOf(c);
+  const s = c.financialStatements?.find((x) => x.periodEnd === latest?.periodEnd);
+  if (!latest || !s || latest.netIncome === null) return null;
+  const only = (role: string) => {
+    const rows = s.incomeStatement.filter((l) => l.role === role);
+    return rows.length === 1 ? rows[0]!.amount : null;
+  };
+  const [revenue, cost, sga, operating] = [only("revenue"), only("cost-of-sales"), only("selling-general-and-administrative-expenses"), only("operating-income")];
+  if (revenue === null || cost === null || sga === null || operating === null || revenue <= 0) return null;
+  // Rows printed in millions, each cut off below: three of them can miss by three units.
+  if (Math.abs(revenue - cost - sga - operating) > Math.min(3_000_000, revenue * 0.002)) return null;
+  const per = (v: number) => (v / revenue) * 100;
+  // The largest item takes the rounding, so the three whole numbers always make 100.
+  const parts = [per(cost), per(sga), per(operating)].map(Math.round) as [number, number, number];
+  const big = per(cost) >= per(sga) ? 0 : 1;
+  parts[big] += 100 - (parts[0] + parts[1] + parts[2]);
+  return { cost: parts[0], sga: parts[1], operating: parts[2], net: Math.round(per(latest.netIncome)) };
+});
+
+const c5: DecompModuleDef = {
+  id: "c5",
+  version: 1,
+  title: "売上高を100円とすると",
+  perspectives: ["profitability"],
+  kind: "calculated",
+  run: (company, ctx) => {
+    if (ctx.finance) return suppressed("金融業には、売上原価にあたる行がありません");
+    const latest = latestOf(company);
+    const values = c5Values(company);
+    if (!latest || !values) return suppressed("売上高から営業利益までの行がそろっていません");
+    // Before sales begin, as at a drug developer, 100 yen of revenue stands against thousands of yen of cost.
+    if (values.sga > 300 || values.cost > 300) return suppressed("費用が売上高の3倍を超え、100円に置き換えると読み違えやすくなります");
+    const s = company.financialStatements!.find((x) => x.periodEnd === latest.periodEnd)!;
+    const sourceIds = [...new Set([...s.sourceIds, ...latest.sourceIds])];
+    const row = (key: keyof typeof values, title: string, formula: string): AnalysisRow => ({ key: `c5-${key}`, title, formula, kind: "computed", unit: "yen", value: values[key], fiscalYear: latest.fiscalYear, sourceIds, industry: position(values[key], ctx.peers, (c) => c5Values(c)?.[key] ?? null) });
+    return {
+      status: "ok",
+      group: {
+        id: "c5",
+        title: "売上高を100円とすると",
+        rows: [
+          row("cost", "売ったものにかかった費用（売上原価）", "売上原価 ÷ 売上高 × 100"),
+          row("sga", "販売と管理にかかった費用（販管費）", "販売費及び一般管理費 ÷ 売上高 × 100"),
+          row("operating", "本業で残った利益（営業利益）", "営業利益 ÷ 売上高 × 100"),
+          row("net", "利息・特別な損益・税金などのあとに残った利益（純利益）", "純利益 ÷ 売上高 × 100"),
+        ],
+        note: "上の3つを足すと100円です。円未満を丸めています。利益は、手元に残った現金とは違います。原価と販管費のどちらに入れるかは会社によって違うため、内訳だけで費用のかけ方の上手下手は決まりません。",
+      },
+    };
+  },
+};
+
+export const DECOMP_MODULES: DecompModuleDef[] = [c5, a1, aFull, a2, a3, a4, a5, a6, b1, b2, c1, c2, c3, c4, e1, f2, f3, d1, d2, f1];
 
 function runDef(def: DecompModuleDef, company: Company, companies: Company[]): DecompResult {
   const peers = comparablePeers(company, companies);

@@ -52,3 +52,24 @@ describe("what moved apart from sales", () => {
     expect(run("c4", company([record(2025, { accountingStandard: "ifrs" }), record(2026)])).status).toBe("suppressed");
   });
 });
+
+describe("revenue as 100 yen (JCE-400)", () => {
+  const with100 = (rows: [string, number][], netIncome = 30_000_000) => {
+    const c = company([record(2025), record(2026, { netIncome } as Partial<FinancialRecord>)]);
+    c.financialStatements!.at(-1)!.incomeStatement = rows.map(([role, amount]) => ({ role, label: role, amount })) as never;
+    return c;
+  };
+  const rows: [string, number][] = [["revenue", 900_000_000], ["cost-of-sales", 599_000_000], ["selling-general-and-administrative-expenses", 226_000_000], ["operating-income", 75_000_000]];
+  it("gives whole yen that add up to 100", () => {
+    const r = run("c5", with100(rows));
+    if (r.status !== "ok") throw new Error(r.reason);
+    const [cost, sga, operating, net] = r.group.rows.map((x) => x.value);
+    expect([cost! + sga! + operating!, operating, net]).toEqual([100, 8, 3]);
+    expect(r.group.note).not.toMatch(JUDGMENT);
+    for (const text of [r.group.title, r.group.note!, ...r.group.rows.flatMap((x) => [x.title, x.formula])]) expect(UI_DICTIONARY_EN[text], text).toBeTruthy();
+  });
+  it("says nothing when the rows do not close or one is missing", () => {
+    expect(run("c5", with100([...rows.slice(0, 3), ["operating-income", 95_000_000]])).status).toBe("suppressed");
+    expect(run("c5", with100(rows.slice(0, 3))).status).toBe("suppressed");
+  });
+});
