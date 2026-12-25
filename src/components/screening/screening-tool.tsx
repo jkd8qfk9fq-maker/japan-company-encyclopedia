@@ -14,33 +14,26 @@ import {
   EMPTY_CONDITIONS,
   encodeView,
   FIELD_IDS,
-  FIELDS,
-  FIELDS_EN,
-  figureOf,
   isMore,
   MAX_RULES,
   PRESETS,
   REVENUE_BANDS,
   SAVED_CONDITIONS_LIMITS,
-  reasonOf,
   sortRows,
   withMore,
   type Conditions,
   type FieldId,
-  type Reason,
   type Rule,
   type ScreeningIndex,
-  type ScreeningRow,
   type SortDirection,
 } from "@/lib/screening";
-import { groupOf, isYen, MORE_GROUPS, type MoreGroup } from "@/lib/screening-more";
+import { encodeNotebook, NOTEBOOK_LIMITS } from "@/lib/notebook";
 import { oddPeriodNote } from "@/lib/fiscal-period";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { savedScreeningsStore } from "@/lib/storage/stores";
-import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
 import { CSV_MAX_ROWS, saveTable, screeningTable } from "@/lib/tool-csv";
-import { formatYen } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
+import { FieldOptions, fieldsOf, figure, reasonText, type English } from "./field-text";
 
 const PREFECTURES = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
 
@@ -53,8 +46,6 @@ const STEPS = {
 
 const PAGE = 50;
 const select = "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
-type English = ReturnType<typeof useEnglish>;
-const fieldsOf = (l: English) => (l.en ? FIELDS_EN : FIELDS);
 const DEFAULT_COLUMNS: FieldId[] = ["revenue", "growth5y", "netMargin", "overseas", "employees"];
 
 function ruleText(rule: Rule, l: English): string {
@@ -63,41 +54,6 @@ function ruleText(rule: Rule, l: English): string {
   if (!l.en) return `${field.short}${value}${field.unit}${rule.op === "gte" ? "以上" : "以下"}${rule.not ? "を除く" : ""}`;
   const amount = field.unit.startsWith("¥ ") ? `¥${value} ${field.unit.slice(2)}` : field.unit === "%" || field.unit === "×" ? `${value}${field.unit}` : `${value} ${field.unit}`;
   return `${rule.not ? "not " : ""}${field.short} ${rule.op === "gte" ? "≥" : "≤"} ${amount}`;
-}
-
-const reasonText = (reason: Reason, t: English["t"]) =>
-  reason === "absent" ? t("記載なし", "Not stated") : reason === "na" ? t("対象外", "Not applicable") : reason === "uncomputed" ? t("計算できない", "Cannot be computed") : t("未取得", "Not yet collected");
-
-/** A figure as the row prints it; what is missing stays a word, never a zero or a dash that could read as one. */
-function figure(row: ScreeningRow, field: FieldId, { t, f }: English): string {
-  const value = figureOf(row, field);
-  if (value === null) return field === "overseas" && row.overseasAbsence ? t(REGIONAL_ABSENCE[row.overseasAbsence].short, REGIONAL_ABSENCE[row.overseasAbsence].shortEn) : reasonText(reasonOf(row, field), t);
-  if (field === "revenue" || field === "operatingCashFlow" || field === "salary" || field === "backlog") return f(formatYen(value));
-  if (field === "growth5y") return f(`${value.toFixed(2)}倍`);
-  if (field === "employees") return f(`${value.toLocaleString("ja-JP")}人`);
-  if (field === "growthStreak") return value === 0 ? t("なし", "None") : f(`${value}期`);
-  if (isMore(field)) {
-    if (isYen(field)) return f(formatYen(value));
-    const { unit } = FIELDS[field];
-    return unit === "%" ? `${value.toLocaleString("ja-JP")}%` : unit === "ポイント" ? t(`${value}pt`, `${value} pts`) : unit === "期" && value === 0 ? t("なし", "None") : unit === "月" ? t(`${value}月`, `month ${value}`) : f(`${value.toLocaleString("ja-JP")}${unit}`);
-  }
-  return `${value}%`;
-}
-
-/** The picker and the order list: the page's first figures, then the statement figures by subject. */
-function FieldOptions({ text, l }: { text: (f: FieldId) => string; l: English }) {
-  return (
-    <>
-      <optgroup label={l.t("基本", "Basics")}>
-        {FIELD_IDS.filter((f) => !isMore(f)).map((f) => <option key={f} value={f}>{text(f)}</option>)}
-      </optgroup>
-      {(Object.keys(MORE_GROUPS) as MoreGroup[]).map((g) => (
-        <optgroup key={g} label={l.t(MORE_GROUPS[g].ja, MORE_GROUPS[g].en)}>
-          {FIELD_IDS.filter((f) => isMore(f) && groupOf(f) === g).map((f) => <option key={f} value={f}>{text(f)}</option>)}
-        </optgroup>
-      ))}
-    </>
-  );
 }
 
 function summary(c: Conditions, names: Map<string, string>, l: English): string {
@@ -425,6 +381,9 @@ export function ScreeningTool() {
                 {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
               </button>
             ))}
+            <a href={`/notebook/${encodeNotebook({ name: "", companies: sorted.slice(0, NOTEBOOK_LIMITS.companies).map((r) => r.id), fields: visible.slice(0, NOTEBOOK_LIMITS.fields), formulas: [] })}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-foreground hover:border-foreground">
+              {t(`上から${Math.min(sorted.length, NOTEBOOK_LIMITS.companies)}社を分析ノートで開く`, `Open the first ${Math.min(sorted.length, NOTEBOOK_LIMITS.companies)} in an analysis notebook`)}
+            </a>
             {sorted.length > CSV_MAX_ROWS
               ? t(`いまの並びの上から${CSV_MAX_ROWS}社と、表示中の数値。`, `The first ${CSV_MAX_ROWS} companies in this order, with the figures shown.`)
               : t(`${sorted.length}社と、表示中の数値。`, `${sorted.length} companies, with the figures shown.`)}

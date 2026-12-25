@@ -36,6 +36,8 @@ export const STORAGE_KEYS = {
   pushCompanies: "push-companies",
   /** JCE-060: screening conditions the reader saved, in this browser only. */
   screeningSaved: "screening-saved-conditions",
+  /** JCE-395: 分析ノート — the reader's own company groups, columns, formulas and notes, in this browser only. */
+  notebooks: "analysis-notebooks",
   /** JCE-065: the link this browser last mailed to move its lists — the key to withdraw it, and when it ends. */
   syncPending: "sync-pending",
   /** JCE-069: this browser's e-mail notification sign-up — its key, a masked address to show, and what it receives. */
