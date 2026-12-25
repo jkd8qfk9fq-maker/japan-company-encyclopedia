@@ -33,6 +33,27 @@ const PRIMARY_SERIES: {
   { id: "japan-money-stock", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
   { id: "boj-tankan-di-nonmanufacturing", frequency: "quarterly", sourceHost: "www.stat-search.boj.or.jp" },
   { id: "boj-tankan-di-small-manufacturing", frequency: "quarterly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-exports-motor-vehicles", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-vehicle-parts", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-semiconductors", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-semiconductor-machinery", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-steel", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-chemicals", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-asia", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-north-america", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-exports-europe", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-imports", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-imports-mineral-fuels", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-imports-food", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-imports-medical-products", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-retail-sales", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-retail-department-stores", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-retail-supermarkets", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-retail-convenience-stores", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-housing-starts", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-housing-starts-owner", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-housing-starts-rental", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-housing-starts-for-sale", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
 ];
 
 describe("primary-source indicator snapshots (JCE-107)", () => {
@@ -53,7 +74,7 @@ describe("primary-source indicator snapshots (JCE-107)", () => {
     ]) {
       expect(ids).toContain(id);
     }
-    expect(ids).toHaveLength(33);
+    expect(ids).toHaveLength(54);
   });
 
   it.each(PRIMARY_SERIES)(

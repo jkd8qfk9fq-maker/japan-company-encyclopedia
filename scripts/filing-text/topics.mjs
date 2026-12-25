@@ -28,10 +28,10 @@ export const TOPICS = [
   { id: "labour-shortage", term: "人手不足", indicators: [] },
   { id: "logistics-costs", term: "物流費", indicators: ["japan-services-producer-prices"] },
   { id: "tariffs", term: "関税", indicators: ["japan-export-prices"] },
-  { id: "semiconductors", term: "半導体", indicators: [] },
-  { id: "consumer-spending", term: "個人消費", indicators: [] },
+  { id: "semiconductors", term: "半導体", indicators: ["japan-exports-semiconductors"] },
+  { id: "consumer-spending", term: "個人消費", indicators: ["japan-retail-sales"] },
   { id: "public-works", term: "公共投資", indicators: [] },
-  { id: "housing-starts", term: "住宅着工", indicators: [] },
+  { id: "housing-starts", term: "住宅着工", indicators: ["japan-housing-starts"] },
   { id: "inbound", term: "インバウンド", indicators: [] },
   { id: "china", term: "中国", indicators: [] },
 ];

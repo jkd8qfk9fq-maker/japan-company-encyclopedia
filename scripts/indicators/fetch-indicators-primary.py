@@ -15,6 +15,12 @@ distribution — never from a secondary aggregator:
   japan-real-wages              厚生労働省 毎月勤労統計調査 (e-Stat 長期時系列表)
   japan-exports                 財務省 貿易統計 (e-Stat 主要商品別時系列表)
 
+Added by JCE-424, from the same publishers' files: exports and imports by
+product and by region (財務省 貿易統計), retail sales indices (経済産業省
+商業動態統計) and housing starts (国土交通省 建築着工統計). The retail series are
+the publisher's own link-adjusted indices, not its yen amounts: the amounts
+jump where the survey's coverage was changed (2020年3月, 2025年1月).
+
 Values are stored exactly as published: no unit conversion, no aggregation,
 no seasonal adjustment of our own. Series whose publisher's current base
 period starts later than ten years ago (CPI 2020年基準, IIP 2020年基準) are
@@ -45,9 +51,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
 from datetime import datetime
@@ -79,6 +87,19 @@ MAIKIN_LISTING = "https://www.e-stat.go.jp/stat-search/files?iroha=2&layout=data
 TRADE_LISTING = (
     "https://www.e-stat.go.jp/stat-search/files?iroha=2&layout=dataset&page=1"
     "&toukei=00350300&tstat=000001013137&tclass1=000001013256&tclass2=000001013257&tclass3val=0"
+)
+TRADE_IMPORT_LISTING = TRADE_LISTING.replace("tclass2=000001013257", "tclass2=000001013258")
+TRADE_REGION_LISTING = (
+    "https://www.e-stat.go.jp/stat-search/files?iroha=2&layout=dataset&page=1"
+    "&toukei=00350300&tstat=000001013137&tclass1=000001013253&tclass2val=0"
+)
+RETAIL_LISTING = (
+    "https://www.e-stat.go.jp/stat-search/files?layout=datalist&page=1"
+    "&toukei=00550030&tstat=000001081875&cycle=0&tclass1=000001081879&tclass2val=0"
+)
+HOUSING_LISTING = (
+    "https://www.e-stat.go.jp/stat-search/files?layout=datalist&page=1"
+    "&toukei=00600120&tstat=000001016966&cycle=1&tclass1=000001048390&tclass2val=0"
 )
 # Last verified statInfIds (2026-11-24). Used as the first candidates only;
 # the file contents are always verified, and the listing page is the fallback.
@@ -326,13 +347,30 @@ def job_ratio_observations() -> list[tuple[str, float]]:
     raise SystemExit("job-offers-ratio file could not be located/verified on e-Stat")
 
 
-def real_wage_observations() -> list[tuple[str, float]]:
+def converted_xls(data: bytes) -> bytes:
+    """A legacy .xls as .xlsx, by LibreOffice."""
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
     if soffice is None:
         raise SystemExit(
-            "real-wage source is a legacy .xls and LibreOffice (soffice) is not on PATH; "
+            "the source is a legacy .xls and LibreOffice (soffice) is not on PATH; "
             "cannot convert it without guessing at the binary format"
         )
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "source.xls"
+        src.write_bytes(data)
+        result = subprocess.run(
+            [soffice, "--headless", "--convert-to", "xlsx", "--outdir", tmp, str(src)],
+            capture_output=True,
+        )
+        converted = Path(tmp) / "source.xlsx"
+        if result.returncode != 0 or not converted.exists():
+            raise SystemExit("LibreOffice could not convert the .xls")
+        return converted.read_bytes()
+
+
+def real_wage_observations() -> list[tuple[str, float]]:
+    if not (shutil.which("soffice") or shutil.which("libreoffice")):
+        raise SystemExit("real-wage source is a legacy .xls and LibreOffice (soffice) is not on PATH")
     candidates = [MAIKIN_KNOWN_ID] + [
         pair for pair in estat_listing_ids(MAIKIN_LISTING) if pair != MAIKIN_KNOWN_ID
     ]
@@ -343,20 +381,10 @@ def real_wage_observations() -> list[tuple[str, float]]:
             continue
         if zipfile.is_zipfile(io.BytesIO(data)) or not data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
             continue  # not the legacy .xls we are looking for
-        with tempfile.TemporaryDirectory() as tmp:
-            src = Path(tmp) / "realwage.xls"
-            src.write_bytes(data)
-            result = subprocess.run(
-                [soffice, "--headless", "--convert-to", "xlsx", "--outdir", tmp, str(src)],
-                capture_output=True,
-            )
-            converted = Path(tmp) / "realwage.xlsx"
-            if result.returncode != 0 or not converted.exists():
-                continue
-            try:
-                rows = read_xlsx(converted.read_bytes(), "TL")
-            except Exception:
-                continue
+        try:
+            rows = read_xlsx(converted_xls(data), "TL")
+        except (Exception, SystemExit):
+            continue
         title_ok = any(
             isinstance(cell, str) and "実質賃金指数" in cell
             for _no, values in rows[:4]
@@ -398,48 +426,74 @@ def real_wage_observations() -> list[tuple[str, float]]:
 # asserted equal before the years are joined.
 # --------------------------------------------------------------------------
 
+TRADE_MONTH = re.compile(r"(\d{4}) (Jan\.|Feb\.|Mar\.|Apr\.|May\.|Jun\.|Jul\.|Aug\.|Sep\.|Oct\.|Nov\.|Dec\.)")
 MONTH_ABBR = {
     "Jan.": 1, "Feb.": 2, "Mar.": 3, "Apr.": 4, "May.": 5, "Jun.": 6,
     "Jul.": 7, "Aug.": 8, "Sep.": 9, "Oct.": 10, "Nov.": 11, "Dec.": 12,
 }
 
 
-def trade_year_file_ids() -> dict[int, str]:
-    html = fetch(TRADE_LISTING).decode("utf-8", errors="replace")
-    mapping: dict[int, str] = {}
-    prev = 0
-    for match in re.finditer(r"file-download\?statInfId=(\d+)&(?:amp;)?fileKind=1", html):
+def estat_titled_files(listing_url: str) -> list[tuple[str, str, str]]:
+    """[(text before the link, statInfId, fileKind)] of an e-Stat listing page."""
+    html = fetch(listing_url).decode("utf-8", errors="replace")
+    files, prev = [], 0
+    for match in re.finditer(r"file-download\?statInfId=(\d+)&(?:amp;)?fileKind=(\d+)", html):
         segment = re.sub(r"<[^>]+>", " ", html[prev : match.start()]).replace("&nbsp;", " ")
-        years = re.findall(r"調査年月\s*(\d{4})年", segment)
-        if years:
-            mapping.setdefault(int(years[-1]), match.group(1))
+        files.append((segment, match.group(1), match.group(2)))
         prev = match.end()
+    return files
+
+
+def trade_year_file_ids(listing_url: str) -> dict[int, str]:
+    mapping: dict[int, str] = {}
+    for segment, stat_inf_id, file_kind in estat_titled_files(listing_url):
+        years = re.findall(r"調査年月\s*(\d{4})年", segment)
+        if years and file_kind == "1":
+            mapping.setdefault(int(years[-1]), stat_inf_id)
     return mapping
 
 
-def trade_months(data: bytes) -> dict[tuple[int, int], int]:
-    text = data.decode("shift_jis", errors="replace")
+@lru_cache(maxsize=None)
+def trade_files(listing_url: str) -> dict[int, list[list[str]]]:
+    """The annual files of one trade table, read once however many series come from it."""
+    mapping = trade_year_file_ids(listing_url)
+    files = {}
+    for year in range(START_YEAR, TODAY.year + 1):
+        if year not in mapping:
+            raise SystemExit(f"trade listing has no annual file for {year}")
+        text = estat_download(mapping[year], "1").decode("shift_jis", errors="replace")
+        files[year] = [row for row in csv.reader(io.StringIO(text)) if row]
+    return files
+
+
+def trade_months(rows: list[list[str]], heading: str, flow: str) -> dict[tuple[int, int], int]:
+    """One column's months. `flow` is what the second header row prints over it: Value, Exports or Imports."""
+    columns = [i for i, name in enumerate(rows[0]) if name.strip() == heading]
+    if len(columns) != 1:
+        raise SystemExit(f"trade file has {len(columns)} columns named {heading}")
+    column = columns[0]
+    second = [name.strip() for name in rows[1]]
+    # The grand total of the product tables stands alone, without a second heading.
+    if not (heading == "Grand Total" and second[column] in ("", "Value")):
+        if flow not in second[column : column + 2]:
+            raise SystemExit(f"trade file has no {flow} under {heading}")
+        column += second[column : column + 2].index(flow)
     months: dict[tuple[int, int], int] = {}
-    for row in csv.reader(io.StringIO(text)):
-        if len(row) < 3:
-            continue
-        match = re.fullmatch(
-            r"(\d{4}) (Jan\.|Feb\.|Mar\.|Apr\.|May\.|Jun\.|Jul\.|Aug\.|Sep\.|Oct\.|Nov\.|Dec\.)",
-            (row[1] or "").strip(),
-        )
-        if match:
-            months[(int(match.group(1)), MONTH_ABBR[match.group(2)])] = int(row[2])
+    for row in rows[2:]:
+        label = next((m for m in (TRADE_MONTH.fullmatch(cell.strip()) for cell in row[:2]) if m), None)
+        # A blank is a month from before the product was printed on its own; one in the middle stops at the gap check.
+        if label and column < len(row) and row[column].strip():
+            months[(int(label.group(1)), MONTH_ABBR[label.group(2)])] = int(row[column])
     return months
 
 
-def export_observations() -> list[tuple[str, float]]:
-    mapping = trade_year_file_ids()
+def trade_observations(listing_url: str, heading: str, flow: str = "Value") -> list[tuple[str, float]]:
     series: dict[tuple[int, int], int] = {}
-    for year in range(START_YEAR, TODAY.year + 1):
-        stat_inf_id = mapping.get(year)
-        if stat_inf_id is None:
-            raise SystemExit(f"trade listing has no annual file for {year}")
-        months = trade_months(estat_download(stat_inf_id, "1"))
+    for year, rows in trade_files(listing_url).items():
+        # A product the ministry began to print on its own later (半導体等製造装置, 2017年) starts there.
+        if not series and heading not in [name.strip() for name in rows[0]]:
+            continue
+        months = trade_months(rows, heading, flow)
         own = {key: value for key, value in months.items() if key[0] == year}
         if not own:
             raise SystemExit(f"trade file for {year} contains no monthly rows for that year")
@@ -447,14 +501,85 @@ def export_observations() -> list[tuple[str, float]]:
         if prev_dec is not None and (year - 1, 12) in series and series[(year - 1, 12)] != prev_dec:
             raise SystemExit(f"trade December {year - 1} differs between annual files")
         series.update(own)
-    keys = sorted(series)
-    for prev_key, next_key in zip(keys, keys[1:]):
-        expected = (
-            (prev_key[0] + 1, 1) if prev_key[1] == 12 else (prev_key[0], prev_key[1] + 1)
-        )
-        if next_key != expected:
-            raise SystemExit(f"trade series has a gap after {prev_key}")
-    return [(f"{y:04d}-{m:02d}-01", series[(y, m)]) for y, m in keys]
+    require_every_month("trade series", sorted(series))
+    return [(f"{y:04d}-{m:02d}-01", series[(y, m)]) for y, m in sorted(series)]
+
+
+def require_every_month(name: str, keys: list[tuple[int, int]]) -> None:
+    for (year, month), following in zip(keys, keys[1:]):
+        if following != ((year + 1, 1) if month == 12 else (year, month + 1)):
+            raise SystemExit(f"{name} has a gap after {year}-{month:02d}")
+
+
+# --------------------------------------------------------------------------
+# METI retail sales indices and MLIT housing starts, both on e-Stat.
+# --------------------------------------------------------------------------
+
+
+def titled_file(listing_url: str, title: str) -> bytes:
+    found = [(i, k) for segment, i, k in estat_titled_files(listing_url) if re.search(title, segment)]
+    if len(found) != 1:
+        raise SystemExit(f"e-Stat listing has {len(found)} files titled {title}")
+    return estat_download(*found[0])
+
+
+@lru_cache(maxsize=None)
+def retail_index_rows(title: str) -> list[tuple[int, list]]:
+    data = titled_file(RETAIL_LISTING, title)
+    sheets = [name for name in sheet_titles(data) if "原指数" in name and "Monthly" in name]
+    if len(sheets) != 1:
+        raise SystemExit(f"retail file {title} has {len(sheets)} monthly sheets of original indices")
+    return read_xlsx(data, sheets[0])
+
+
+def retail_index_observations(title: str, heading: list[str]) -> list[tuple[str, float]]:
+    """`heading`: what the column prints in consecutive header rows, from the top."""
+    rows = retail_index_rows(title)
+    header = [values for number, values in rows if number <= 9 and not re.fullmatch(r"\d{10}", str(values[0]))]
+    japanese = [values for values in header if any(isinstance(v, str) and re.search(r"計$", v) for v in values[2:])]
+    width = max(len(values) for values in japanese)
+    columns = [i for i in range(2, width) if [v[i] if i < len(v) else None for v in japanese] == heading]
+    if len(columns) != 1:
+        raise SystemExit(f"retail file {title} has {len(columns)} columns under {heading}")
+    column = columns[0]
+    if not any(column < len(v) and v[column] == "2020年=100" for v in header):
+        raise SystemExit(f"retail file {title} is no longer on the 2020 base")
+    observations = []
+    for _number, values in rows:
+        month = re.fullmatch(r"(\d{4})年(\d{1,2})月", str(values[1] if len(values) > 1 else ""))
+        if month and int(month.group(1)) >= START_YEAR and isinstance(values[column], (int, float)):
+            # The workbook prints one decimal and stores 35.699999999999996 for 35.7.
+            observations.append(((int(month.group(1)), int(month.group(2))), round(values[column], 1)))
+    require_every_month(f"retail {heading}", [key for key, _ in observations])
+    return [(f"{y:04d}-{m:02d}-01", value) for (y, m), value in observations]
+
+
+@lru_cache(maxsize=None)
+def housing_rows() -> list[tuple[int, list]]:
+    return read_xlsx(converted_xls(titled_file(HOUSING_LISTING, "利用関係別\\s+戸数")), "jyuu")
+
+
+def housing_observations(heading: str) -> list[tuple[str, float]]:
+    rows = housing_rows()
+    header = {number: values for number, values in rows if number <= 7}
+    # The right half repeats every heading over 【参考：修正前データ】, the figures before the ministry's correction.
+    end = next((i for i, v in enumerate(header[2]) if "修正前" in str(v or "")), None)
+    top = [str(v or "").strip() for v in header[3 if heading == "総計" else 4]][:end]
+    if top.count(heading) != 1 or "戸数" != str(header[7][top.index(heading)]).strip():
+        raise SystemExit(f"housing file has no 戸数 under {heading}")
+    column = top.index(heading)
+    observations = []
+    for _number, values in rows:
+        # H31年 1月, R1年 7月 — months print the era as a letter, fiscal years as 平成 / 令和.
+        month = re.fullmatch(r"([HR])(\d+|元)年\s*(\d+)月", unicodedata.normalize("NFKC", str(values[0] or "")).strip()) if values else None
+        if not month:
+            continue
+        number = 1 if month.group(2) == "元" else int(month.group(2))
+        year = number + {"H": 1988, "R": 2018}[month.group(1)]
+        if year >= START_YEAR and isinstance(values[column], (int, float)):
+            observations.append(((year, int(month.group(3))), values[column]))
+    require_every_month(f"housing {heading}", [key for key, _ in observations])
+    return [(f"{y:04d}-{m:02d}-01", value) for (y, m), value in observations]
 
 
 # --------------------------------------------------------------------------
@@ -561,7 +686,7 @@ def japan_exports() -> None:
             "unit": "千円",
             "frequency": "monthly",
         },
-        export_observations(),
+        trade_observations(TRADE_LISTING, "Grand Total"),
     )
 
 
@@ -614,6 +739,44 @@ BOJ_SERIES = [
 ]
 
 
+MOF, METI, MLIT = "財務省 貿易統計", "経済産業省 商業動態統計", "国土交通省 建築着工統計"
+RETAIL_UNIT = "指数（2020年=100・季節調整なし）"
+# JCE-424, one row each: id, name, source, listing page, unit, and how to read it.
+ESTAT_SERIES = [
+    ("japan-exports-motor-vehicles", "輸出額・自動車（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "MOTOR VEHICLES")),
+    ("japan-exports-vehicle-parts", "輸出額・自動車の部分品（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "PARTS OF MOTOR VEHICLES")),
+    ("japan-exports-semiconductors", "輸出額・半導体等電子部品（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "SEMICONDUCTORS ETC")),
+    ("japan-exports-semiconductor-machinery", "輸出額・半導体等製造装置（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "SEMICON MACHINERY ETC")),
+    ("japan-exports-steel", "輸出額・鉄鋼（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "IRON AND STEEL PRODUCTS")),
+    ("japan-exports-chemicals", "輸出額・化学製品（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "CHEMICALS")),
+    ("japan-exports-asia", "輸出額・アジア向け（通関）", MOF, TRADE_REGION_LISTING, "千円", lambda: trade_observations(TRADE_REGION_LISTING, "ASIA CONTINENT", "Exports")),
+    ("japan-exports-north-america", "輸出額・北米向け（通関）", MOF, TRADE_REGION_LISTING, "千円", lambda: trade_observations(TRADE_REGION_LISTING, "NORTH AMERICA CONTINENT", "Exports")),
+    ("japan-exports-europe", "輸出額・ヨーロッパ向け（通関）", MOF, TRADE_REGION_LISTING, "千円", lambda: trade_observations(TRADE_REGION_LISTING, "EUROPE CONTINENT", "Exports")),
+    ("japan-imports", "輸入額（通関）", MOF, TRADE_IMPORT_LISTING, "千円", lambda: trade_observations(TRADE_IMPORT_LISTING, "Grand Total")),
+    ("japan-imports-mineral-fuels", "輸入額・鉱物性燃料（通関）", MOF, TRADE_IMPORT_LISTING, "千円", lambda: trade_observations(TRADE_IMPORT_LISTING, "MINERAL FUELS")),
+    ("japan-imports-food", "輸入額・食料品（通関）", MOF, TRADE_IMPORT_LISTING, "千円", lambda: trade_observations(TRADE_IMPORT_LISTING, "FOODSTUFF")),
+    ("japan-imports-medical-products", "輸入額・医薬品（通関）", MOF, TRADE_IMPORT_LISTING, "千円", lambda: trade_observations(TRADE_IMPORT_LISTING, "MEDICAL PRODUCTS")),
+    ("japan-retail-sales", "小売業販売額指数（日本）", METI, RETAIL_LISTING, RETAIL_UNIT, lambda: retail_index_observations("業種別商業販売額指数", ["小売業計"])),
+    ("japan-retail-department-stores", "百貨店販売額指数（日本）", METI, RETAIL_LISTING, RETAIL_UNIT, lambda: retail_index_observations("百貨店・スーパー商品別販売額指数", ["合計", "百貨店"])),
+    ("japan-retail-supermarkets", "スーパー販売額指数（日本）", METI, RETAIL_LISTING, RETAIL_UNIT, lambda: retail_index_observations("百貨店・スーパー商品別販売額指数", ["合計", "スーパー"])),
+    ("japan-retail-convenience-stores", "コンビニエンスストア販売額指数（日本）", METI, RETAIL_LISTING, RETAIL_UNIT, lambda: retail_index_observations("コンビニエンスストア商品別販売額指数", ["合計"])),
+    ("japan-housing-starts", "新設住宅着工戸数（日本）", MLIT, HOUSING_LISTING, "戸（季節調整なし）", lambda: housing_observations("総計")),
+    ("japan-housing-starts-owner", "新設住宅着工戸数・持家（日本）", MLIT, HOUSING_LISTING, "戸（季節調整なし）", lambda: housing_observations("持家")),
+    ("japan-housing-starts-rental", "新設住宅着工戸数・貸家（日本）", MLIT, HOUSING_LISTING, "戸（季節調整なし）", lambda: housing_observations("貸家")),
+    ("japan-housing-starts-for-sale", "新設住宅着工戸数・分譲住宅（日本）", MLIT, HOUSING_LISTING, "戸（季節調整なし）", lambda: housing_observations("分譲住宅")),
+]
+
+
+def estat_series(row: tuple):
+    indicator_id, name, source, url, unit, observations = row
+
+    def series() -> None:
+        write_snapshot({"id": indicator_id, "name": name, "source": {"name": source, "url": url}, "unit": unit, "frequency": "monthly"}, observations())
+
+    series.__name__ = indicator_id
+    return series
+
+
 def boj_series(row: tuple):
     indicator_id, db, code, quarterly, expected, name, source, unit = row
 
@@ -631,7 +794,7 @@ def boj_series(row: tuple):
     return series
 
 
-SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES)]
+SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES), *map(estat_series, ESTAT_SERIES)]
 
 
 def main() -> int:
