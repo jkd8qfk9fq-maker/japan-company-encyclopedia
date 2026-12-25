@@ -46,7 +46,7 @@ export function FilingNotes({ companyId }: { companyId: string }) {
     return (
       <div className="mt-5">
         {state !== "none" && (
-          <button type="button" onClick={open} disabled={state === "loading"} className="min-h-11 rounded-full border border-border px-5 text-sm hover:border-foreground">
+          <button type="button" onClick={open} disabled={state === "loading"} className="min-h-11 rounded-full border border-border px-5 py-2 text-sm hover:border-foreground">
             {state === "loading" ? t("読み込んでいます…", "Loading…") : t("有報の注記・明細を読む（社債・設備・関係会社・監査など）", "Read the notes and schedules (bonds, facilities, affiliates, audit…)")}
           </button>
         )}
