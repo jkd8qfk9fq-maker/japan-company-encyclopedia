@@ -32,6 +32,7 @@ import type {
   BrandCatalogRepository,
   BusinessDetailRepository,
   FilingTablesRepository,
+  LargeHoldingsRepository,
   MeetingVotesRepository,
   ShareholderRepository,
   DisclosureRepository,
@@ -294,6 +295,15 @@ export const meetingVotesRepository: MeetingVotesRepository = {
   async get(companyId) {
     const { meetingVotes } = await import("@/lib/meeting-votes-data");
     return meetingVotes[companyId] ?? [];
+  },
+};
+
+/** Loaded on first use, like the shareholder layer. */
+export const largeHoldingsRepository: LargeHoldingsRepository = {
+  async get(companyId) {
+    const { largeHoldings, largeHoldingsPeriod } = await import("@/lib/large-holdings-data");
+    const own = largeHoldings[companyId];
+    return own ? { ...own, ...largeHoldingsPeriod } : null;
   },
 };
 

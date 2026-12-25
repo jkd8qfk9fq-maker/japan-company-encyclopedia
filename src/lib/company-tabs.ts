@@ -23,7 +23,7 @@ export const COMPANY_TABS = [
   },
   { id: "financials", panels: ["detail-financials", "financials", "detail-peers", "industry", "bank-figures", "orders", "regional-assets", "facilities", "facility-plans", "borrowings", "dividends", "share-count", "buybacks", "plans", "market"] },
   { id: "detail-human", panels: ["detail-human"] },
-  { id: "connections", panels: ["detail-network", "connections", "trading", "holdings", "shareholders", "meeting-votes", "governance"] },
+  { id: "connections", panels: ["detail-network", "connections", "trading", "holdings", "shareholders", "large-holdings", "meeting-votes", "governance"] },
   { id: "sources", panels: ["detail-filings", "sources"] },
   { id: "report", panels: ["training", "report"] },
 ] as const;

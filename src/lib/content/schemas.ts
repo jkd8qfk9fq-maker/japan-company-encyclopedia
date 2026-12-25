@@ -960,3 +960,27 @@ export const meetingVotesSchema = z.record(
     )
     .min(1),
 );
+
+/** 大量保有報告書 (JCE-423): written by scripts/pipeline/large-holdings.mjs only. */
+const holdingPercent = z.string().regex(/^-?\d{1,3}\.\d{2}$/);
+const edinetId = z.string().regex(/^S[0-9A-Z]{7}$/);
+export const largeHoldingsSchema = z.record(
+  z.string(),
+  z.strictObject({
+    reports: z
+      .array(
+        z.strictObject({
+          docId: edinetId,
+          submitted: isoDate,
+          asOf: isoDate,
+          ratio: holdingPercent,
+          previous: holdingPercent.optional(),
+          holders: z.array(z.strictObject({ name: text, ratio: holdingPercent })).min(1).max(5),
+          more: z.number().int().positive().optional(),
+          corrects: edinetId.optional(),
+        }),
+      )
+      .min(1),
+    unread: z.number().int().positive().optional(),
+  }),
+);

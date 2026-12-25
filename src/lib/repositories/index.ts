@@ -12,6 +12,7 @@ export {
   disclosureRepository,
   featureRepository,
   filingTablesRepository,
+  largeHoldingsRepository,
   meetingVotesRepository,
   headquartersRepository,
   industryRepository,

@@ -71,6 +71,16 @@ export interface FilingBuyback {
   year: SharesAndYen;
 }
 
+/**
+ * 大量保有報告書 (JCE-423): the newest report of each filer, newest first. Shares in %, as in the report; `previous` is
+ * the one its last report gave. `holders`: the filer and those holding jointly, at most five, `more` the rest.
+ */
+export interface LargeHoldings {
+  reports: { docId: string; submitted: string; asOf: string; ratio: string; previous?: string; holders: { name: string; ratio: string }[]; more?: number; corrects?: string }[];
+  /** Filers whose newest report could not be read, and who are therefore not listed. */
+  unread?: number;
+}
+
 /** 株主総会の議決の結果 (JCE-419), from the 臨時報告書 `docId`. `by` is set where the company was not alone in putting the proposal. */
 export interface MeetingVotes {
   docId: string;
