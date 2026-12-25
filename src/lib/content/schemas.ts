@@ -632,6 +632,7 @@ export const filingTablesSchema = z.strictObject({
         ])
         .optional(),
       auditMatters: z.array(text.max(160)).max(12).optional(),
+      dividends: z.array(z.strictObject({ kind: text.nullable(), record: isoDate, effective: isoDate, total: z.number().int().nonnegative(), perShare: z.string().regex(/^\d[\d,]*(\.\d+)?$/) })).min(1).optional(),
       facilityPlans: z
         .array(z.strictObject({ where: text.nullable(), what: text.nullable(), total: countOrDash, paid: countOrDash, start: text.nullable(), end: text.nullable() }))
         .min(1)

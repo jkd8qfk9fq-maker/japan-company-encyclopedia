@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readAuditMatters, readFacilityPlans, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -286,5 +286,31 @@ describe("reading what the auditor checked and what is to be built (JCE-415)", (
     expect(readFacilityPlans(row("60百万USドル"))).toHaveProperty("reason");
     expect(readFacilityPlans(row("177,400\n324,615"))).toHaveProperty("reason");
     expect(readFacilityPlans({ blocks: [table(["事業所名", "設備の内容", "売却時期"], ["工場", "建物", "2026年7月"])] })).toHaveProperty("reason");
+  });
+});
+
+describe("reading the year's dividends (JCE-417)", () => {
+  const HEAD = ["決議", "株式の種類", "配当金の総額\n(百万円)", "1株当たり配当額\n(円)", "基準日", "効力発生日"];
+  const note = (...rows: string[][]) => ({ blocks: [{ type: "table", rows: [HEAD, ...rows] }] });
+  const last = ["2025年6月20日\n定時株主総会", "普通株式", "9,376", "22", "2025年3月31日", "2025年6月23日"];
+  const interim = ["2025年10月29日\n取締役会", "普通株式", "8,524\n(注)1", "20", "2025年9月30日", "2025年11月17日"];
+  const final = ["令和8年6月18日\n定時株主総会", "普通株式", "10,655", "25円50銭", "令和8年3月31日", "令和8年6月19日"];
+
+  it("keeps the dividends of the year, not the one paid in it for the year before", () => {
+    expect(readDividends(note(last, interim, final), "2026-03-31", 45.5)).toEqual({
+      value: [
+        { kind: "普通株式", record: "2025-09-30", effective: "2025-11-17", total: 8_524_000_000, perShare: "20" },
+        { kind: "普通株式", record: "2026-03-31", effective: "2026-06-19", total: 10_655_000_000, perShare: "25.50" },
+      ],
+    });
+  });
+
+  it("does not take a leap day's dividend into the next year", () => {
+    expect(readDividends(note(["", "普通株式", "10", "5", "2024年2月29日", "2024年5月7日"], ["", "普通株式", "10", "5", "2025年2月28日", "2025年5月7日"]), "2025-02-28", 5)).toMatchObject({ value: [{ record: "2025-02-28" }] });
+  });
+
+  it("is left out when it does not add up to the year's dividend per share on file", () => {
+    expect(readDividends(note(interim), "2026-03-31", 45.5)).toHaveProperty("reason");
+    expect(readDividends(note(interim), "2026-03-31", null)).toHaveProperty("reason");
   });
 });

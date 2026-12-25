@@ -33,6 +33,8 @@ export interface FilingTables {
   regionalAssets?: FilingRegionalAssets;
   /** 監査上の主要な検討事項 (JCE-415): the auditor's titles as printed; empty when the report says there is none to name. */
   auditMatters?: string[];
+  /** 配当に関する事項 (JCE-417): the dividends whose 基準日 falls in the year. `total` in yen; `perShare` in yen as printed. */
+  dividends?: { kind: string | null; record: string; effective: string; total: number; perShare: string }[];
   /** 設備の新設計画 (JCE-415), in yen; null where the filing prints 「－」 or 「未定」. `where`, `start` and `end` as printed. */
   facilityPlans?: FilingFacilityPlan[];
   borrowings?: { items: FilingBorrowing[]; total: { opening: number | null; closing: number | null }; repayments?: { name: string; amounts: (number | null)[] }[] };

@@ -670,6 +670,62 @@ export function readGovernance(facts) {
   return Object.keys(value).length > 0 ? { value } : { reason: "役員・報酬・監査の数値を読めない" };
 }
 
+const eraDate = (/** @type {unknown} */ s) => {
+  const m = /(令和)?(\d{1,4}|元)年(\d{1,2})月(\d{1,2})日/.exec(plain(s));
+  if (m) m.splice(1, 2, String(m[1] ? 2018 + (m[2] === "元" ? 1 : Number(m[2])) : m[2]));
+  return m && m[1].length === 4 ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : undefined;
+};
+/**
+ * 配当に関する事項 (JCE-417): each dividend whose 基準日 falls in the year, so the year's own dividends stand together whether
+ * they were paid in it or after it. Left out whole when one of the year's rows cannot be read, or when the 普通株式 rows do
+ * not add up to the year's 1株当たり配当額 on file: a split within the year, or a row the table does not carry.
+ * @param {{ blocks: any[] } | undefined} note @param {string} periodEnd @param {number | null | undefined} annual
+ */
+export function readDividends(note, periodEnd, annual) {
+  if (!note) return { reason: "項目がない" };
+  if (annual === null || annual === undefined) return { reason: "1株配当の登録がない" };
+  // By month: a year from 28 February starts after 29 February of a leap year.
+  const start = `${Number(periodEnd.slice(0, 4)) - 1}${periodEnd.slice(4, 7)}`;
+  const bare = (/** @type {unknown} */ c) => plain(c).replace(/[(\[](注|※)[^)\]]*[)\]]\d*|※\d*/g, "");
+  const around = plain(note.blocks.filter((b) => b.type !== "table").map((b) => b.text).join(" "));
+  const outside = new Set([...around.matchAll(/単位[::](円|千円|百万円|億円)/g)].map((m) => m[1]));
+  /** @type {Map<string, { kind: string | null, record: string, effective: string, total: number, perShare: string }>} */
+  const found = new Map();
+  let tables = 0;
+  for (const b of note.blocks) {
+    if (b.type !== "table") continue;
+    const grid = gridOf(b.rows);
+    const y = grid.findIndex((r) => r.some((c) => plain(c) === "基準日") && r.some((c) => /効力発生日/.test(plain(c))));
+    if (y < 0) continue;
+    tables++;
+    const head = grid[y].map(plain);
+    // A table laid out with empty columns repeats nothing: each heading stands once.
+    const at = (/** @type {RegExp} */ re) => { const xs = head.flatMap((c, x) => (re.test(c) ? [x] : [])); return new Set(xs.map((x) => grid.slice(y + 1).map((r) => plain(r[x])).join())).size === 1 ? xs[0] : undefined; };
+    const [total, share, record, effective, kind] = [at(/総額/), at(/1株当たり|1株あたり/), at(/^基準日$/), at(/効力発生日/), at(/株式の種類/)];
+    if (total === undefined || share === undefined || record === undefined || effective === undefined) return { reason: "列を特定できない" };
+    const unit = BORROWING_UNIT.exec(head[total])?.[1] ?? (outside.size === 1 ? [...outside][0] : undefined);
+    for (const r of grid.slice(y + 1)) {
+      if (r.every((c) => plain(c) === "")) continue;
+      const day = eraDate(r[record]);
+      if (!day) return { reason: "基準日を読めない" };
+      if (day.slice(0, 7) <= start || day > periodEnd) continue;
+      const cell = /^(\d{1,3}(?:,\d{3})*|\d+)(百万円|千円|億円|円)?$/.exec(bare(r[total]));
+      const own = cell?.[2] ?? unit;
+      const sen = /^([\d,]+)円(\d{1,2})銭$/.exec(bare(r[share]));
+      const per = sen ? [sen[0], `${sen[1]}.${sen[2].padStart(2, "0")}`] : /^(\d[\d,]*(?:\.\d+)?)(円)?$/.exec(bare(r[share]));
+      const paid = eraDate(r[effective]);
+      if (!cell || !own || !per || !paid) return { reason: "読めない欄がある" };
+      const item = { kind: kind === undefined ? null : tidy(r[kind]) || null, record: day, effective: paid, total: Number(cell[1].replaceAll(",", "")) * UNIT[/** @type {keyof typeof UNIT} */ (own)], perShare: per[1] };
+      found.set(JSON.stringify([item.kind, day, paid, item.total, item.perShare]), item);
+    }
+  }
+  if (tables === 0) return { reason: "表がない" };
+  if (found.size === 0) return { reason: "当期の配当がない" };
+  const common = [...found.values()].filter((d) => d.kind === null || /普通/.test(d.kind)).reduce((sum, d) => sum + Number(d.perShare.replaceAll(",", "")), 0);
+  if (Math.abs(common - annual) > 0.011) return { reason: "1株配当の登録と合わない" };
+  return { value: [...found.values()].sort((a, b) => a.record.localeCompare(b.record)) };
+}
+
 const MATTER = /^[((【]?監査上の主要な検討事項の内容(及び|および|、|と)/;
 /**
  * 監査上の主要な検討事項 (JCE-415): what the auditor names each matter, from the line above 「…の内容及び決定理由」. An empty
@@ -768,7 +824,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -791,6 +847,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       governance: readGovernance(line.facts),
       regionalAssets: readRegionalAssets(line.notes?.["assets-by-region"]),
       auditMatters: readAuditMatters(line.notes?.["key-audit-matters"]),
+      dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),
       facilityPlans: readFacilityPlans(line.notes?.["facility-plans"]),
     };
     if (args.includes("--write")) {

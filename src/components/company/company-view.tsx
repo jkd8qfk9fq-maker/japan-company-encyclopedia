@@ -37,7 +37,7 @@ import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-secti
 import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { ShareholdersSection } from "./shareholders-section";
-import { BorrowingsSection, FacilityPlansSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, PlansSection, TradingSection } from "./filing-tables-section";
+import { BorrowingsSection, DividendsSection, FacilityPlansSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, PlansSection, TradingSection } from "./filing-tables-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
@@ -152,6 +152,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(tables.own?.regionalAssets ? [{ id: "regional-assets", label: <T m={{ ja: "設備がある地域", en: "Where assets stand" }} /> }] : []),
     ...(tables.own?.facilityPlans ? [{ id: "facility-plans", label: <T m={{ ja: "設備の計画", en: "Planned investment" }} /> }] : []),
     ...(tables.own?.borrowings ? [{ id: "borrowings", label: <T m={{ ja: "借入と返済", en: "Borrowings" }} /> }] : []),
+    ...(tables.own?.dividends ? [{ id: "dividends", label: <T m={{ ja: "配当", en: "Dividends" }} /> }] : []),
     ...(tables.own?.plans ? [{ id: "plans", label: <T m={{ ja: "目標と実績", en: "Targets" }} /> }] : []),
     ...(tables.own?.price ? [{ id: "market", label: <T m={{ ja: "市場", en: "Market" }} /> }] : []),
     ...(company.sources.length > 0 ? [{ id: "sources", label: <T m={{ ja: "出典", en: "Sources" }} /> }] : []),
@@ -568,6 +569,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       <RegionalAssetsSection tables={tables} />
       <FacilityPlansSection tables={tables} />
       <BorrowingsSection tables={tables} bonds={company.interestBearingDebt?.bonds} />
+      <DividendsSection tables={tables} />
       <PlansSection tables={tables} />
       <MarketSection tables={tables} />
 
