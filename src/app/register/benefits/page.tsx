@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { COMPARE_LIMITS } from "@/lib/compare";
 
 export const metadata: Metadata = {
   title: "無料登録すると何が見れるか",
   alternates: { canonical: "/register/benefits" },
 };
 
-const ROWS: { label: string; free: boolean }[] = [
+const ROWS: { label: string; free: boolean; guestText?: string; registeredText?: string }[] = [
   { label: "企業名・概要・業界一覧・検索", free: true },
   { label: "売上高・利益など基本数値", free: true },
   { label: "業績推移", free: false },
   { label: "セグメント（何が儲かっているか）", free: false },
   { label: "人的資本（平均年齢・給与など）", free: false },
   { label: "同業他社との比較", free: false },
+  { label: "企業を見比べる（一度に並べる数）", free: true, guestText: `${COMPARE_LIMITS.guest}社`, registeredText: `${COMPARE_LIMITS.registered}社` },
   { label: "事業詳細（公式サイト情報）", free: false },
   { label: "企業診断・学習・特集", free: true },
 ];
@@ -41,9 +43,9 @@ export default function RegisterBenefitsPage() {
               <tr key={row.label} className="border-b border-border">
                 <th scope="row" className="py-2.5 pr-3 text-left font-normal">{row.label}</th>
                 <td className="px-3 py-2.5 text-center">
-                  {row.free ? <span aria-label="見られる">○</span> : <span aria-label="見られない" className="text-muted-foreground">―</span>}
+                  {row.guestText ?? (row.free ? <span aria-label="見られる">○</span> : <span aria-label="見られない" className="text-muted-foreground">―</span>)}
                 </td>
-                <td className="px-3 py-2.5 text-center"><span aria-label="見られる">○</span></td>
+                <td className="px-3 py-2.5 text-center">{row.registeredText ?? <span aria-label="見られる">○</span>}</td>
               </tr>
             ))}
           </tbody>

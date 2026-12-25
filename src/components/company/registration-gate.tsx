@@ -16,10 +16,13 @@ import { T } from "@/components/i18n/t";
 export function RegistrationGate({
   title,
   teaser,
+  readOn = true,
   children,
 }: {
   title: React.ReactNode;
   teaser?: React.ReactNode;
+  /** Offers to skip past the gate; only a company page has something below it to go to. */
+  readOn?: boolean;
   children: React.ReactNode;
 }) {
   const registered = useRegistration();
@@ -50,9 +53,11 @@ export function RegistrationGate({
         <Link href="/register/benefits/" className="underline underline-offset-2 hover:text-foreground">
           <T m={{ ja: "登録すると何が見れるか", en: "What you get by signing up" }} />
         </Link>
-        <a href="#detail-top" className="underline underline-offset-2 hover:text-foreground">
-          <T m={{ ja: "登録せずに読み続ける", en: "Keep reading without signing up" }} />
-        </a>
+        {readOn && (
+          <a href="#detail-top" className="underline underline-offset-2 hover:text-foreground">
+            <T m={{ ja: "登録せずに読み続ける", en: "Keep reading without signing up" }} />
+          </a>
+        )}
       </p>
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
         <T m={{ ja: "無料・パスワード不要・約1分。メールアドレスと氏名を他企業に共有することはありません。", en: "Free, no password, about a minute. Your e-mail address and name are never shared with other companies." }} />

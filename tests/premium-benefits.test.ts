@@ -1,13 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COMPARE_LIMITS } from "@/lib/compare";
 import { PLAN_TRIAL_DAYS } from "@/lib/plan";
 import { SAVED_CONDITIONS_LIMITS } from "@/lib/screening";
 
 /** What the YUGENQ premium plan adds here (P2-1, JCE-064): settings, each larger with the plan than without. */
 describe("premium benefits", () => {
-  it("raise each limit with the plan", () => {
-    expect(COMPARE_LIMITS.premium).toBeGreaterThan(COMPARE_LIMITS.free);
+  // How many companies compare side by side is no longer a plan benefit: the free registration raises it (JCE-391).
+  it("raise the saved conditions with the plan", () => {
     expect(SAVED_CONDITIONS_LIMITS).toEqual({ free: 3, premium: 20 });
   });
 

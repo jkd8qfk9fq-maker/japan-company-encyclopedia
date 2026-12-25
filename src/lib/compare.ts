@@ -163,11 +163,11 @@ export function compareShardOf(id: string): number {
 }
 
 /**
- * How many companies a reader can line up: free and with the premium plan (JCE-043). A setting, so the plan can be
- * redesigned (P2-1) without touching the page.
+ * How many companies a reader can line up: before and after the free e-mail registration (operator decision
+ * 2026-12-25, JCE-391). Registering is free, so the plan adds nothing here; a plan holder gets the registered number.
  */
-export const COMPARE_LIMITS = { free: 2, premium: 3 } as const;
-export const COMPARE_MAX = Math.max(COMPARE_LIMITS.free, COMPARE_LIMITS.premium);
+export const COMPARE_LIMITS = { guest: 2, registered: 5 } as const;
+export const COMPARE_MAX = COMPARE_LIMITS.registered;
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
