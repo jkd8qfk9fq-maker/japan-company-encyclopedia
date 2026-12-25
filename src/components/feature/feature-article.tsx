@@ -18,6 +18,7 @@ import type { Feature, FeatureBlock } from "@/types/feature";
 import { FEATURE_IMAGES } from "@/assets/magazine";
 import { ReadingProgress } from "./reading-progress";
 import { T } from "@/components/i18n/t";
+import { FEATURE_READINGS } from "@/lib/feature-readings";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { CL } from "@/components/i18n/content-label";
@@ -107,6 +108,30 @@ async function BarTable({ block }: { block: Extract<FeatureBlock, { type: "data-
       )}
       <p className={`mt-4 text-xs leading-[1.8] ${MUTED}`}><CL s={block.note} /></p>
     </figure>
+  );
+}
+
+/** What else the figures allow, and what they do not say (JCE-404). */
+export function OtherReadings({ id }: { id: string }) {
+  const reading = FEATURE_READINGS[id];
+  if (!reading) return null;
+  return (
+    <section id="other-readings" aria-labelledby="other-readings-title" className="mt-20 scroll-mt-24">
+      <h2 id="other-readings-title" className={`text-center font-serif text-[22px] leading-[1.6] font-medium md:text-[25px] ${INK}`}>
+        <T m={{ ja: "ほかの読み方と、言えないこと", en: "Other readings, and what this does not show" }} />
+      </h2>
+      <dl className={`mt-8 border-t ${LINE}`}>
+        {([
+          [{ ja: "ほかの読み方", en: "Another reading" }, reading.other],
+          [{ ja: "言えないこと", en: "What it does not show" }, reading.cannot],
+        ] as const).map(([label, text]) => (
+          <div key={label.ja} className={`border-b py-5 md:flex md:gap-6 ${LINE}`}>
+            <dt className={`shrink-0 text-sm font-semibold md:w-36 ${INK}`}><T m={label} /></dt>
+            <dd className="mt-2 text-[15.5px] leading-[1.95] md:mt-0"><T m={text} /></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -273,6 +298,8 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
               }
             })}
           </div>
+
+          <OtherReadings id={feature.id} />
 
           <AdSlot placement="feature-inline" />
 

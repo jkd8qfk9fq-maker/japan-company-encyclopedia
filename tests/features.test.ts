@@ -1,3 +1,4 @@
+import { FEATURE_READINGS } from "@/lib/feature-readings";
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
 import { features } from "@/data/features";
@@ -45,6 +46,16 @@ function prose(featureId: string): string {
     .map((b) => (b as { text: string }).text)
     .join("\n");
 }
+
+describe("other readings (JCE-404)", () => {
+  it("stand beside every feature, in both languages, without a figure or a verdict", () => {
+    expect(Object.keys(FEATURE_READINGS).sort()).toEqual(features.map((f) => f.id).sort());
+    for (const [id, r] of Object.entries(FEATURE_READINGS)) for (const m of [r.other, r.cannot]) {
+      expect(m.en, id).toBeTruthy();
+      expect(m.ja, id).not.toMatch(/\d{2,}|％|おすすめ|優良|割安|買い時|買うべき/);
+    }
+  });
+});
 
 describe("features (JCE-074)", () => {
   it("publishes the twenty editorial features", () => {
