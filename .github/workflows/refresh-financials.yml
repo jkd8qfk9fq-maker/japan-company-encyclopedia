@@ -85,6 +85,11 @@ on:
         required: false
         type: boolean
         default: false
+      dump_large_holdings:
+        description: "Instead of detection: read the reports of holdings over 5% on registered companies into the run's artifact (JCE-423; registers nothing)"
+        required: false
+        type: boolean
+        default: false
       prepare_new:
         description: "Instead of detection: find listed companies without an entry in the filings since this date (YYYY-MM-DD) and put their evidence packs in the run's artifact (JCE-379; registers nothing)"
         required: false
@@ -110,7 +115,7 @@ concurrency:
 jobs:
   detect:
     # A backfill or a probe is a separate, hand-started run; it does not also detect.
-    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3 && !inputs.backfill_statements && !inputs.dump_filings && !inputs.dump_votes && inputs.prepare_new == '')
+    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3 && !inputs.backfill_statements && !inputs.dump_filings && !inputs.dump_votes && !inputs.dump_large_holdings && inputs.prepare_new == '')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -384,7 +389,7 @@ jobs:
   # second detector; it fills a field entries registered before 2026-11-09 lack. Same rules as propose: a new branch,
   # the integrity suite and the type check, nothing outside src/data, a pull request a person merges.
   backfill:
-    if: github.event_name == 'workflow_dispatch' && (inputs.backfill_workforce != '' || inputs.probe != '' || inputs.backfill_cashflow_extras || inputs.backfill_segment_profit || inputs.backfill_q3 || inputs.backfill_statements || inputs.dump_filings || inputs.dump_votes || inputs.prepare_new != '')
+    if: github.event_name == 'workflow_dispatch' && (inputs.backfill_workforce != '' || inputs.probe != '' || inputs.backfill_cashflow_extras || inputs.backfill_segment_profit || inputs.backfill_q3 || inputs.backfill_statements || inputs.dump_filings || inputs.dump_votes || inputs.dump_large_holdings || inputs.prepare_new != '')
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
@@ -402,6 +407,7 @@ jobs:
       STMT: ${{ inputs.backfill_statements && '1' || '' }}
       DUMP: ${{ inputs.dump_filings && '1' || '' }}
       VOTES: ${{ inputs.dump_votes && '1' || '' }}
+      LARGE_HOLDINGS: ${{ inputs.dump_large_holdings && '1' || '' }}
       DUMP_PREVIOUS: ${{ inputs.dump_previous && '1' || '' }}
       PREPARE_NEW: ${{ inputs.prepare_new }}
       LIMIT: ${{ inputs.limit || '150' }}
@@ -498,6 +504,12 @@ jobs:
           node scripts/pipeline/votes-dump.mjs --out out
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Read the reports of large holdings
+        if: env.LARGE_HOLDINGS != ''
+        run: |
+          node scripts/pipeline/large-holdings-dump.mjs --out out
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+
       # JCE-379: evidence only. The packs hold the new companies' public filings; whether and what is registered from
       # them is decided and checked outside the workflow, as for every registration.
       - name: Collect the evidence of listed companies without an entry
@@ -530,6 +542,13 @@ jobs:
         if: always() && env.VOTES != ''
         with:
           name: votes-dump
+          path: out/
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always() && env.LARGE_HOLDINGS != ''
+        with:
+          name: large-holdings-dump
           path: out/
           retention-days: 30
 
