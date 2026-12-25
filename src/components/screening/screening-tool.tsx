@@ -16,11 +16,15 @@ import {
   FIELD_IDS,
   FIELDS,
   FIELDS_EN,
+  figureOf,
+  isMore,
   MAX_RULES,
+  PRESETS,
   REVENUE_BANDS,
   SAVED_CONDITIONS_LIMITS,
   reasonOf,
   sortRows,
+  withMore,
   type Conditions,
   type FieldId,
   type Reason,
@@ -29,6 +33,7 @@ import {
   type ScreeningRow,
   type SortDirection,
 } from "@/lib/screening";
+import { groupOf, isYen, MORE_GROUPS, type MoreGroup } from "@/lib/screening-more";
 import { oddPeriodNote } from "@/lib/fiscal-period";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { savedScreeningsStore } from "@/lib/storage/stores";
@@ -61,17 +66,38 @@ function ruleText(rule: Rule, l: English): string {
 }
 
 const reasonText = (reason: Reason, t: English["t"]) =>
-  reason === "absent" ? t("記載なし", "Not stated") : reason === "na" ? t("対象外", "Not applicable") : t("未取得", "Not yet collected");
+  reason === "absent" ? t("記載なし", "Not stated") : reason === "na" ? t("対象外", "Not applicable") : reason === "uncomputed" ? t("計算できない", "Cannot be computed") : t("未取得", "Not yet collected");
 
 /** A figure as the row prints it; what is missing stays a word, never a zero or a dash that could read as one. */
 function figure(row: ScreeningRow, field: FieldId, { t, f }: English): string {
-  const value = row[field];
+  const value = figureOf(row, field);
   if (value === null) return field === "overseas" && row.overseasAbsence ? t(REGIONAL_ABSENCE[row.overseasAbsence].short, REGIONAL_ABSENCE[row.overseasAbsence].shortEn) : reasonText(reasonOf(row, field), t);
   if (field === "revenue" || field === "operatingCashFlow" || field === "salary" || field === "backlog") return f(formatYen(value));
   if (field === "growth5y") return f(`${value.toFixed(2)}倍`);
   if (field === "employees") return f(`${value.toLocaleString("ja-JP")}人`);
   if (field === "growthStreak") return value === 0 ? t("なし", "None") : f(`${value}期`);
+  if (isMore(field)) {
+    if (isYen(field)) return f(formatYen(value));
+    const { unit } = FIELDS[field];
+    return unit === "%" ? `${value.toLocaleString("ja-JP")}%` : unit === "ポイント" ? t(`${value}ポイント`, `${value} pts`) : unit === "期" && value === 0 ? t("なし", "None") : unit === "月" ? t(`${value}月`, `month ${value}`) : f(`${value.toLocaleString("ja-JP")}${unit}`);
+  }
   return `${value}%`;
+}
+
+/** The picker and the order list: the page's first figures, then the statement figures by subject. */
+function FieldOptions({ text, l }: { text: (f: FieldId) => string; l: English }) {
+  return (
+    <>
+      <optgroup label={l.t("基本", "Basics")}>
+        {FIELD_IDS.filter((f) => !isMore(f)).map((f) => <option key={f} value={f}>{text(f)}</option>)}
+      </optgroup>
+      {(Object.keys(MORE_GROUPS) as MoreGroup[]).map((g) => (
+        <optgroup key={g} label={l.t(MORE_GROUPS[g].ja, MORE_GROUPS[g].en)}>
+          {FIELD_IDS.filter((f) => isMore(f) && groupOf(f) === g).map((f) => <option key={f} value={f}>{text(f)}</option>)}
+        </optgroup>
+      ))}
+    </>
+  );
 }
 
 function summary(c: Conditions, names: Map<string, string>, l: English): string {
@@ -118,7 +144,7 @@ export function ScreeningTool() {
             setSort(view.sort);
             setDirection(view.direction);
           }
-          setIndex(loaded);
+          setIndex(withMore(loaded));
         },
         () => setFailed(true),
       );
@@ -218,10 +244,9 @@ export function ScreeningTool() {
           <legend className="px-1 text-sm font-medium">{t("数値を自分で決める", "Set your own numbers")}</legend>
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); addRule(); }}>
             <select aria-label={t("指標", "Figure")} className={select} value={draft.field} onChange={(e) => setDraft({ ...draft, field: e.target.value as FieldId })}>
-              {FIELD_IDS.map((f) => (
-                <option key={f} value={f}>{t(`${fields[f].label}（${counts[f].toLocaleString("ja-JP")}社）`, `${fields[f].label} (${counts[f].toLocaleString("ja-JP")})`)}</option>
-              ))}
+              <FieldOptions l={l} text={(f) => t(`${fields[f].label}（${counts[f].toLocaleString("ja-JP")}社）`, `${fields[f].label} (${counts[f].toLocaleString("ja-JP")})`)} />
             </select>
+            {fields[draft.field].formula && <p className="text-xs leading-5 text-muted-foreground">{t("計算式：", "Formula: ")}{fields[draft.field].formula}</p>}
             <div className="flex gap-2">
               <label className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
                 <span className="sr-only">{t("数値", "Value")}</span>
@@ -300,6 +325,19 @@ export function ScreeningTool() {
       </section>
 
       <section aria-label={t("結果", "Results")} aria-live="polite">
+        <details className="mb-4 rounded-md border border-border px-3 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center">{t("数字の動きから探す（例）", "Find by what the figures did (examples)")}</summary>
+          <p className="text-xs leading-5 text-muted-foreground">{t("押すと条件が入ります。選んだ業界などはそのままで、数値はあとから変えられます。数字の動きを並べたもので、会社の良し悪しや問題の有無を示すものではありません。", "Pressing one fills in its conditions. Your industries and other choices stay, and the numbers can be changed afterwards. These describe how figures moved, not whether a company is good or has a problem.")}</p>
+          <ul className="mt-2 flex flex-wrap gap-2 pb-3">
+            {PRESETS.map((p) => (
+              <li key={p.id}>
+                <button type="button" onClick={() => { setC((prev) => ({ ...prev, rules: p.rules, join: "all" })); setSort(p.sort); setDirection(p.rules.some((r) => r.field === p.sort && r.op === "lte") ? "asc" : "desc"); setShown(PAGE); setShared(null); }} className="min-h-11 rounded-2xl border border-border px-3 py-2 text-left text-xs leading-5 hover:border-foreground">
+                  {t(p.name, p.nameEn)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
           <p className="text-sm">
             <span className="font-serif text-2xl font-semibold figures">{sorted.length.toLocaleString("ja-JP")}</span> {t("社が当てはまります", "companies match")}
@@ -308,9 +346,7 @@ export function ScreeningTool() {
             <label className="text-sm">
               <span className="sr-only">{t("並べ替え", "Sort by")}</span>
               <select className={select} value={sort} onChange={(e) => setSort(e.target.value as FieldId)}>
-                {FIELD_IDS.map((f) => (
-                  <option key={f} value={f}>{fields[f].short}</option>
-                ))}
+                <FieldOptions l={l} text={(f) => fields[f].short} />
               </select>
             </label>
             <label className="text-sm">
@@ -329,12 +365,12 @@ export function ScreeningTool() {
               {FIELD_IDS.filter((f) => result.missing[f]).map((f) => (
                 <li key={f}>
                   {fields[f].short}{t("：", ": ")}
-                  {(["absent", "na", "gap"] as const).filter((r) => result.missing[f]![r] > 0).map((r) => `${reasonText(r, t)} ${result.missing[f]![r].toLocaleString("ja-JP")}${t("社", "")}`).join(t("・", ", "))}
+                  {(["absent", "na", "gap", "uncomputed"] as const).filter((r) => (result.missing[f]![r] ?? 0) > 0).map((r) => `${reasonText(r, t)} ${result.missing[f]![r]!.toLocaleString("ja-JP")}${t("社", "")}`).join(t("・", ", "))}
                   {t("（", " (")}{fields[f].missing}{t("）", ")")}
                 </li>
               ))}
             </ul>
-            <p className="mt-1">{t("記載なし＝有価証券報告書を読んだが書かれていない。対象外＝会計基準や業種の様式に、その行がない。未取得＝このサイトがまだ持っていない。", "Not stated: we read the filing and it does not print it. Not applicable: the accounting standard or industry format has no such line. Not yet collected: this site does not have it yet.")}</p>
+            <p className="mt-1">{t("記載なし＝有価証券報告書を読んだが書かれていない。対象外＝会計基準や業種の様式に、その行がない。未取得＝このサイトがまだ持っていない。計算できない＝計算に使う行が印字されていないか、同じ基準で比べられる前の期がない。", "Not stated: we read the filing and it does not print it. Not applicable: the accounting standard or industry format has no such line. Not yet collected: this site does not have it yet. Cannot be computed: a line it needs is not printed, or there is no earlier year on the same basis.")}</p>
           </details>
         )}
         <details className="border-b border-border py-2 text-xs">
@@ -396,8 +432,8 @@ export function ScreeningTool() {
         )}
         <p className="mt-6 text-xs leading-6 text-muted-foreground">
           {t(
-            `数値は各社の有価証券報告書の最新期（${index.asOf} 時点の掲載データ）。計算値: 純利益率＝純利益 ÷ 売上高、海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計、5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高、営業利益率＝営業利益 ÷ 売上高、自己資本比率＝純資産 ÷ 総資産（いずれも最新期）。連続増収＝最新期から数えて、会計基準・売上高の行の名前・集計範囲が同じまま前の期を上回った期の数（基準が変わった所で数え終えます）。平均年間給与は提出会社のもので、連結ではありません。銀行・保険・証券などの経常収益や保険料等収入は、売上高とは別の収益なので、売上高の条件や並べ替えには使わず、その名前で示します。並びは数値の順で、良し悪しではありません。`,
-            `Figures are from each company's latest annual securities report (as listed on this site on ${index.asOf}). Computed figures: net profit margin = net income ÷ revenue; overseas sales ratio = revenue from regions other than Japan ÷ total revenue by region; five-year revenue growth = latest year's revenue ÷ revenue at the start of the five years; operating margin = operating income ÷ revenue; equity ratio = net assets ÷ total assets (all for the latest year). Growth streak = the number of years, counted back from the latest, in which revenue exceeded the year before on the same accounting standard, revenue line and scope (the count stops where the basis changes). Average annual salary is for the filing company, not the group. The ordinary revenue, insurance premiums and similar income of banks, insurers and securities firms are a different kind of income from sales, so they are shown under their own names and not used in revenue conditions or sorting. The order is by the figure; it is not a judgment of better or worse.`,
+            `数値は各社の有価証券報告書の最新期（${index.asOf} 時点の掲載データ）。計算値: 純利益率＝純利益 ÷ 売上高、海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計、5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高、営業利益率＝営業利益 ÷ 売上高、自己資本比率＝純資産 ÷ 総資産（いずれも最新期）。連続増収＝最新期から数えて、会計基準・売上高の行の名前・集計範囲が同じまま前の期を上回った期の数（基準が変わった所で数え終えます）。平均年間給与は提出会社のもので、連結ではありません。${visible.filter(isMore).map((f) => `${fields[f].short}＝${fields[f].formula}。`).join("")}銀行・保険・証券などの経常収益や保険料等収入は、売上高とは別の収益なので、売上高の条件や並べ替えには使わず、その名前で示します。並びは数値の順で、良し悪しではありません。`,
+            `Figures are from each company's latest annual securities report (as listed on this site on ${index.asOf}). Computed figures: net profit margin = net income ÷ revenue; overseas sales ratio = revenue from regions other than Japan ÷ total revenue by region; five-year revenue growth = latest year's revenue ÷ revenue at the start of the five years; operating margin = operating income ÷ revenue; equity ratio = net assets ÷ total assets (all for the latest year). Growth streak = the number of years, counted back from the latest, in which revenue exceeded the year before on the same accounting standard, revenue line and scope (the count stops where the basis changes). Average annual salary is for the filing company, not the group. ${visible.filter(isMore).map((f) => `${fields[f].short} = ${fields[f].formula}. `).join("")}The ordinary revenue, insurance premiums and similar income of banks, insurers and securities firms are a different kind of income from sales, so they are shown under their own names and not used in revenue conditions or sorting. The order is by the figure; it is not a judgment of better or worse.`,
           )}
         </p>
       </section>

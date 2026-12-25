@@ -1,5 +1,6 @@
 import { companyMetrics } from "@/lib/company-metrics";
 import { filingTablesOf } from "@/lib/filing-tables-data";
+import { moreColumns } from "@/lib/screening-figures";
 import { oddPeriodMonths } from "@/lib/fiscal-period";
 import { revenueGrowth5y } from "@/lib/industry-figures";
 import { valueOf, type FieldId, type ScreeningIndex, type ScreeningRow } from "@/lib/screening";
@@ -96,5 +97,5 @@ export function buildScreeningIndex(
   industries: { id: string; name: string }[],
   asOf: string,
 ): ScreeningIndex {
-  return { asOf, industries, rows: companies.map((c) => screeningRow(c, prefectureOf(c.id))) };
+  return { asOf, industries, rows: companies.map((c) => screeningRow(c, prefectureOf(c.id))), more: moreColumns(companies) };
 }

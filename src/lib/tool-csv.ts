@@ -1,7 +1,8 @@
 import type { CompareRow } from "@/lib/compare";
 import { toCsv, toJson, type CsvCell } from "@/lib/csv";
 import { oddPeriodNote } from "@/lib/fiscal-period";
-import type { FieldId, ScreeningRow } from "@/lib/screening";
+import { figureOf, type FieldId, type ScreeningRow } from "@/lib/screening";
+import { isYen, MORE_FIELD_IDS, MORE_FIELDS, MORE_FIELDS_EN } from "@/lib/screening-more";
 
 /**
  * The comparison and the screening result as a file (JCE-356): the rows on the screen and nothing more, made in the
@@ -24,6 +25,12 @@ const SCREENING_COLUMNS: Record<FieldId, [ja: string, en: string]> = {
   employees: ["従業員数（人・連結）", "Employees (consolidated)"],
   salary: ["平均年間給与（円・提出会社）", "Average annual salary (yen, filing company)"],
   backlog: ["受注残高（円）", "Order backlog (yen)"],
+  ...(Object.fromEntries(
+    MORE_FIELD_IDS.map((id) => {
+      const [ja, en] = [MORE_FIELDS[id], MORE_FIELDS_EN[id]];
+      return [id, [`${ja.label}（${[isYen(id) ? "円" : ja.unit, "計算値"].filter(Boolean).join("・")}）`, `${en.label} (${[isYen(id) ? "yen" : en.unit, "computed"].filter(Boolean).join(", ")})`]];
+    }),
+  ) as Record<(typeof MORE_FIELD_IDS)[number], [string, string]>),
 };
 
 export type CsvText = {
@@ -61,7 +68,7 @@ export function screeningTable(rows: ScreeningRow[], fields: readonly FieldId[],
       r.prefecture && x.label(r.prefecture),
       yearOf(r, x),
       ...(top ? [r.topLine && x.label(r.topLine)] : []),
-      ...fields.map((f) => r[f]),
+      ...fields.map((f) => figureOf(r, f)),
       `${SITE}/companies/${r.id}/`,
     ]),
   ];

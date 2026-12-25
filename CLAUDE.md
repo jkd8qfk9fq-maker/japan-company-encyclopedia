@@ -46,7 +46,8 @@ variables, and never reference them in the application. Decision recorded in
    never written by hand or by an agent, never estimated. The **analysis report** (not the entry's financial
    section, not prose) may also show ROE, ROA, FCF and the other ratios of `src/lib/statement-metrics.ts` (operator
    instruction 2026-12-24, JCE-347): 計算値 with formula, year and source, left out when an input is not printed, never
-   combined into a score. PER, PBR and anything else that needs a share price stay out. 平均年間給与・平均勤続年数 (提出会社) are shown as printed, and so
+   combined into a score. 「財務で探す」 may use the same ratios as conditions and columns (operator instruction 2026-12-25, JCE-393),
+   each with its formula on the page and no judgment word. PER, PBR and anything else that needs a share price stay out. 平均年間給与・平均勤続年数 (提出会社) are shown as printed, and so
    are 1株当たり配当額・発行済株式総数 (提出会社, `shareFacts`, operator decision 2026-11-18, JCE-066) — still never a share
    price, market value or yield: no source this site may republish provides prices (J-Quants is private use only).
    One exception (operator's task list 2026-12-24, JCE-342): the 最高株価・最低株価 the 有価証券報告書 itself prints for each
