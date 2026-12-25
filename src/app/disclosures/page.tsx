@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { DOC_TYPE_LABEL } from "@/components/company/disclosure-timeline";
+import { FollowedFilings } from "@/components/engagement/followed-filings";
 import { ScopeLine } from "@/components/feature/scope-line";
 import { F } from "@/components/i18n/figure";
 import { T } from "@/components/i18n/t";
@@ -99,6 +100,8 @@ export default async function DisclosuresPage() {
           <span className="block text-muted-foreground"><T m={{ ja: "予測を置いた会社は、各行の「予測と照合」から答え合わせへ。", en: "For a predicted company, Predict & check on its row opens the answer check." }} /></span>
         </li>
       </ol>
+
+      <div className="mt-8"><FollowedFilings /></div>
 
       {due.size > 0 && (
         <section className="mt-8">

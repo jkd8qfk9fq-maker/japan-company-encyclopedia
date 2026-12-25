@@ -60,6 +60,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/terms/") },
     { url: url("/about/") },
     { url: url("/data-quality/") },
+    { url: url("/data-quality/metrics/") },
     { url: url("/premium/") },
     { url: url("/register/benefits/") },
     { url: url("/privacy/") },

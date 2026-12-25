@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FollowedFilings } from "@/components/engagement/followed-filings";
 import { NotificationsList } from "@/components/engagement/notifications-list";
 import { MailNotifyPanel } from "@/components/engagement/mail-notify";
 import { PushAllToggle } from "@/components/engagement/push-controls";
@@ -28,6 +29,7 @@ export default function NotificationsPage() {
             <PushAllToggle />
           </div>
         </section>
+        <FollowedFilings />
         <NotificationsList />
       </div>
     </div>

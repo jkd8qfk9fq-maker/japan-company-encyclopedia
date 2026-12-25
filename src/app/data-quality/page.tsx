@@ -155,6 +155,10 @@ export default async function DataQualityPage() {
         </p>
       </section>
 
+      <p className="mt-6 text-sm leading-7">
+        <Link href="/data-quality/metrics" className="inline-flex min-h-11 items-center underline underline-offset-4"><T m={{ ja: "数値の定義（計算式・単位・数値を出さない場合）を見る", en: "See how each figure is defined (formula, unit, when none is given)" }} /></Link>
+      </p>
+
       <section className="mt-12" aria-labelledby="sources-heading">
         <h2 id="sources-heading" className="font-serif text-xl font-semibold"><T m={{ ja: "情報源と利用条件", en: "Sources and terms of use" }} /></h2>
         <dl className="mt-4">
