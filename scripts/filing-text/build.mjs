@@ -8,6 +8,7 @@
  *   <out>/filing-text/text/<id>.json   one company's paragraphs, as printed
  *   <out>/filing-text/index/<n>.bin    character pairs → paragraphs (src/lib/filing-text-format.ts)
  *   <out>/filing-text/changes/<id>.json  with --previous, the dump of the year before: what was written differently (JCE-376)
+ *   <out>/filing-text/notes/<id>.json  the disclosures of notes.mjs as printed (JCE-392)
  *
  * Its own Worker serves it (wrangler.jsonc beside this file): the site's slices are near their file limit, and this
  * changes once a year per company, not with every deploy. Tables are not indexed: a cell without its row and column
@@ -18,6 +19,7 @@ import { join } from "node:path";
 import { loadCoverageInput } from "../pipeline/coverage-audit.mjs";
 import { readDump, titlePeriodEnd } from "../pipeline/filing-tables.mjs";
 import { compareParagraphs } from "./changes.mjs";
+import { saysNone } from "./notes.mjs";
 import { BUCKETS, bucketOf, encodeBucket, encodeList, fold, pairs } from "../../src/lib/filing-text-format.ts";
 
 export const SECTIONS = {
@@ -26,6 +28,7 @@ export const SECTIONS = {
   risks: "BusinessRisksTextBlock",
   analysis: "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock",
   research: "ResearchAndDevelopmentActivitiesTextBlock",
+  contracts: "CriticalContractsTextBlock",
 };
 
 /** The prose of a section: its paragraphs, without the section's own title, repeated lines and bare numbers. @param {any[]} blocks */
@@ -46,6 +49,8 @@ export function buildFilingText(dump, entryOf) {
   const companies = [];
   /** @type {Map<string, any>} */
   const texts = new Map();
+  /** @type {Map<string, any>} */
+  const notes = new Map();
   /** @type {Map<string, number[]>} */
   const lists = new Map();
   let n = 0;
@@ -73,21 +78,33 @@ export function buildFilingText(dump, entryOf) {
     }
     companies.push({ id: line.id, name: entry.name, industry: entry.industries.find((/** @type {any} */ i) => i.primary)?.industryId ?? null, docId: line.docId, pdf: original ?? line.docId, periodEnd: titlePeriodEnd(cited.title) ?? line.periodEnd, starts });
     texts.set(line.id, sections);
+    if (Object.keys(line.notes ?? {}).length > 0) {
+      notes.set(line.id, {
+        pdf: original ?? line.docId,
+        periodEnd: titlePeriodEnd(cited.title) ?? line.periodEnd,
+        notes: Object.fromEntries(Object.entries(line.notes).map(([key, note]) => [key, saysNone(note.blocks) ? { scope: note.scope, none: true } : note])),
+      });
+    }
   }
-  return { meta: { sections: Object.keys(SECTIONS), paragraphs: n, companies }, texts, lists };
+  return { meta: { sections: Object.keys(SECTIONS), paragraphs: n, companies }, texts, lists, notes };
 }
 
 if (process.argv[1]?.endsWith("filing-text/build.mjs")) {
   const arg = (/** @type {string} */ name) => process.argv[process.argv.indexOf(name) + 1];
   // The companies with a public page, as the coverage counts them.
   const released = new Map(loadCoverageInput().companies.map((/** @type {any} */ c) => [c.id, c]));
-  const { meta, texts, lists } = buildFilingText(readDump(arg("--dump")), (id) => released.get(id));
+  const { meta, texts, lists, notes } = buildFilingText(readDump(arg("--dump")), (id) => released.get(id));
   const out = join(arg("--out"), "filing-text");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, "text"), { recursive: true });
   mkdirSync(join(out, "index"));
   writeFileSync(join(out, "meta.json"), JSON.stringify(meta));
   for (const [id, sections] of texts) writeFileSync(join(out, "text", `${id}.json`), JSON.stringify(sections));
+  if (notes.size > 0) {
+    mkdirSync(join(out, "notes"));
+    for (const [id, note] of notes) writeFileSync(join(out, "notes", `${id}.json`), JSON.stringify(note));
+    console.log(`注記・明細 ${notes.size}社`);
+  }
   if (process.argv.includes("--previous")) {
     mkdirSync(join(out, "changes"));
     const byId = new Map(meta.companies.map((c) => [c.id, c]));

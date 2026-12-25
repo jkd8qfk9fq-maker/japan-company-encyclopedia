@@ -92,16 +92,48 @@ function freeCashFlow(b: Basis): number | null {
   return operating !== null && investing !== null ? operating + investing : null;
 }
 
+/** The words of a balance that carries the trade itself; bills or contract assets alone are only a part of it. */
+const TRADE = {
+  "accounts-receivable": /売掛金|未収入金|営業債権|売上債権|売掛債権|未収収益|未収運賃|営業未収/,
+  "accounts-payable": /買掛金|未払金|営業債務|仕入債務|支払債務|営業未払/,
+} as const;
+
 /**
- * A balance held as several printed rows (受取手形 / 売掛金 / 電子記録債権). Null when none is printed, and when one row
- * already contains another: both added would count it twice.
+ * A balance held as several printed rows (受取手形 / 売掛金 / 電子記録債権). Some statements here hold the balance sheet's
+ * one row and the note's breakdown of it side by side (measured 2026-12-25: about 870 companies), so a row that equals
+ * the sum of the others is the whole; two rows whose names contain each other without that sum are not added up.
+ * Null when none is printed, and for trade balances when the row that carries the trade is not among them (JCE-393):
+ * ANA's 受取手形 alone, without 営業未収入金, once read as 0.0 days.
  */
-function heldTotal(s: FinancialStatements, role: StatementRole, skip?: RegExp): number | null {
-  const rows = rowsOf(s, role).filter((l) => !skip?.test(l.label));
+function heldTotal(s: FinancialStatements, role: "accounts-receivable" | "inventories" | "accounts-payable", skip?: RegExp): number | null {
+  const all = rowsOf(s, role);
+  if (role !== "inventories" && !all.some((l) => TRADE[role].test(l.label))) return null;
+  const sum = (rows: typeof all) => rows.reduce((acc, l) => acc + l.amount, 0);
+  if (all.length > 1) {
+    const whole = all.find((l) => l.amount > 0 && Math.abs(sum(all) - 2 * l.amount) <= 1_000_000 * all.length && (all.length > 2 || /及び|、|・/.test(l.label)));
+    if (whole) return whole.amount;
+  }
+  const rows = all.filter((l) => !skip?.test(l.label));
   if (rows.length === 0) return null;
   const plain = rows.map((l) => l.label.replace(/[、,].*資産$|、流動負債$/, ""));
   if (plain.some((a, i) => plain.some((b, k) => i !== k && a.includes(b)))) return null;
-  return rows.reduce((acc, l) => acc + l.amount, 0);
+  return sum(rows);
+}
+
+/** 流動資産 not accounted for by the rows held here: what the extractor did not take could be part of any balance. */
+function unreadCurrentAssets(s: FinancialStatements): number | null {
+  const total = one(s, "total-current-assets");
+  if (total === null) return null;
+  const plain = (role: StatementRole) => rowsOf(s, role).reduce((acc, l) => acc + l.amount, 0);
+  const held = (role: "accounts-receivable" | "inventories") => heldTotal(s, role) ?? plain(role);
+  return total - plain("cash-and-deposits") - held("accounts-receivable") - held("inventories") - plain("other-current-assets");
+}
+
+/** The balance, only when the unread rest of 流動資産 is smaller than it: past that, a main row may be among the unread. */
+function readBalance(s: FinancialStatements, role: "accounts-receivable" | "inventories"): number | null {
+  const held = heldTotal(s, role, role === "accounts-receivable" ? /^契約資産$/ : undefined);
+  const unread = unreadCurrentAssets(s);
+  return held !== null && unread !== null && unread <= held ? held : null;
 }
 
 /**
@@ -118,7 +150,7 @@ function daysHeld(b: Basis, role: "accounts-receivable" | "inventories" | "accou
     const share = over(flow, one(b.statement, "revenue"));
     if (share === null || share < MIN_COST_SHARE) return null;
   }
-  const held = heldTotal(b.statement, role, role === "accounts-receivable" ? /^契約資産$/ : undefined);
+  const held = role === "accounts-payable" ? heldTotal(b.statement, role) : readBalance(b.statement, role);
   const turn = over(held, flow);
   return turn === null ? null : turn * 365;
 }
@@ -180,18 +212,30 @@ const isFinancial = (b: Basis) => rowsOf(b.statement, "revenue").some((l) => /�
 const revenue = (b: Basis) => (isFinancial(b) ? null : one(b.statement, "revenue"));
 const operating = (b: Basis) => one(b.statement, "operating-income");
 
+const capitalEmployed = (s: FinancialStatements): number | null => {
+  const [assets, current] = [one(s, "total-assets"), one(s, "total-current-liabilities")];
+  return assets !== null && current !== null ? assets - current : null;
+};
+
 export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "roe", group: "returns", title: "自己資本利益率（ROE）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 自己資本の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => ownEquity(s, b.standard))), true) },
   { key: "roa", group: "returns", title: "総資産利益率（ROA）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 総資産の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => one(s, "total-assets"))), true) },
   { key: "operating-margin", group: "returns", title: "営業利益率", formula: "営業利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), revenue(b))) },
+  { key: "gross-margin", group: "returns", title: "売上総利益率", formula: "売上総利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "gross-profit"), revenue(b))) },
+  { key: "sga-ratio", group: "returns", title: "販管費率", formula: "販売費及び一般管理費 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "selling-general-and-administrative-expenses"), revenue(b))) },
+  { key: "asset-turnover", group: "returns", title: "総資産回転率", formula: "売上高 ÷ 総資産の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(revenue(b), averaged(b, (s) => one(s, "total-assets"))), true) },
+  { key: "equity-multiplier", group: "returns", title: "財務レバレッジ（総資産 ÷ 自己資本）", formula: "総資産の期首・期末平均 ÷ 自己資本の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(averaged(b, (s) => one(s, "total-assets")), averaged(b, (s) => ownEquity(s, b.standard))), true) },
+  { key: "roce", group: "returns", title: "使用資本利益率（ROCE）", formula: "営業利益 ÷（総資産 − 流動負債）の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => (isFinancial(b) ? null : over(operating(b), averaged(b, capitalEmployed))), true) },
   { key: "operating-income-per-employee", group: "returns", title: "従業員1人あたり営業利益", formula: "営業利益 ÷ 従業員数（連結）", unit: "yen-per-person", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), b.record.employees)) },
   { key: "fcf", group: "cash", title: "フリー・キャッシュ・フロー", formula: "営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー", unit: "yen", sameStandard: false, positioned: false, read: fromStatement(freeCashFlow) },
   { key: "fcf-margin", group: "cash", title: "フリー・キャッシュ・フロー比率", formula: "（営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー） ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(freeCashFlow(b), revenue(b))) },
   { key: "cash-to-net-income", group: "cash", title: "営業キャッシュ・フロー ÷ 純利益", formula: "営業活動によるキャッシュ・フロー ÷ 純利益（連結の会社は親会社株主に帰属する純利益。プラスの年だけ）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => (isFinancial(b) ? null : over(one(b.statement, "operating-cash-flow"), income(b)))) },
   { key: "capex-to-revenue", group: "cash", title: "売上高に対する設備投資", formula: "固定資産の取得による支出（キャッシュ・フロー計算書） ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => { const paid = one(b.statement, "capital-expenditure"); return paid !== null && paid <= 0 ? over(-paid, revenue(b)) : null; }) },
+  { key: "capex-to-depreciation", group: "cash", title: "設備投資 ÷ 減価償却費", formula: "固定資産の取得による支出 ÷ 減価償却費（いずれもキャッシュ・フロー計算書）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => { const paid = one(b.statement, "capital-expenditure"); return paid !== null && paid < 0 ? over(-paid, one(b.statement, "depreciation")) : null; }) },
   { key: "rd-to-revenue", group: "cash", title: "売上高に対する研究開発費", formula: "研究開発費 ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: (company) => { const rd = company.researchAndDevelopment; const reading = fromStatement((b) => (rd && rd.periodEnd === b.record.periodEnd ? over(rd.amount, revenue(b)) : null))(company); return reading && rd ? { ...reading, sourceIds: [...new Set([...rd.sourceIds, ...reading.sourceIds])] } : null; } },
   { key: "current-ratio", group: "safety", title: "流動比率", formula: "流動資産 ÷ 流動負債", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "total-current-assets"), one(b.statement, "total-current-liabilities"))) },
   { key: "liabilities-to-equity", group: "safety", title: "負債 ÷ 自己資本", formula: "負債合計 ÷ 自己資本（期末）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "total-liabilities"), ownEquity(b.statement, b.standard))) },
+  { key: "goodwill-to-net-assets", group: "safety", title: "のれん ÷ 純資産", formula: "のれん ÷ 純資産（期末）", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "goodwill"), one(b.statement, "total-net-assets"))) },
   { key: "interest-cover", group: "safety", title: "営業利益 ÷ 支払利息", formula: "営業利益 ÷ 支払利息（営業利益がプラスの年だけ）", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => { const profit = operating(b); return profit !== null && profit > 0 ? over(profit, interestPaid(b.statement)) : null; }) },
   { key: "receivable-days", group: "turnover", title: "売上債権の回転日数", formula: "売上債権（期末） ÷ 売上高 × 365", unit: "days", sameStandard: true, positioned: true, read: fromStatement((b) => daysHeld(b, "accounts-receivable")) },
   { key: "inventory-days", group: "turnover", title: "棚卸資産の回転日数", formula: "棚卸資産（期末） ÷ 売上原価 × 365", unit: "days", sameStandard: true, positioned: true, read: fromStatement((b) => daysHeld(b, "inventories")) },
@@ -199,3 +243,64 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "cash-conversion-cycle", group: "turnover", title: "現金化までの日数（CCC）", formula: "売上債権の回転日数 ＋ 棚卸資産の回転日数 − 仕入債務の回転日数", unit: "days", sameStandard: true, positioned: true, read: fromStatement(cashConversionCycle) },
   ...([3, 5, 10] as const).map((years): StatementMetric => ({ key: `revenue-cagr-${years}y`, group: "growth", title: `売上高の年平均成長率（${years}年）`, formula: `（最新期の売上高 ÷ ${years}年前の売上高）の${years}乗根 − 1`, unit: "percent-change", sameStandard: false, positioned: true, read: (company) => revenueCagr(company, years) })),
 ];
+
+/** Latest ÷ previous − 1, from a positive base only: a change from a loss is not a rate. */
+const changed = (now: number | null, then: number | null) => (now !== null && then !== null && then > 0 ? now / then - 1 : null);
+
+export type StatementChanges = Record<"revenue" | "revenueAcceleration" | "operatingIncome" | "operatingMargin" | "operatingCashFlow" | "receivables" | "inventories" | "employees", number | null>;
+
+/**
+ * What moved between the newest year and the one before it (JCE-393). Only where the two are one measure: `previous` is
+ * already the same standard and scope one normal year earlier, and revenue must also keep its printed name and range.
+ */
+export function statementChanges(company: Company): StatementChanges {
+  const none: StatementChanges = { revenue: null, revenueAcceleration: null, operatingIncome: null, operatingMargin: null, operatingCashFlow: null, receivables: null, inventories: null, employees: null };
+  const b = basisOf(company);
+  if (!b?.previous) return none;
+  const records = [...company.financials].sort((x, y) => x.periodEnd.localeCompare(y.periodEnd));
+  const growthAt = (i: number): number | null => {
+    const [now, then] = [records.at(i), records.at(i - 1)];
+    if (!now || !then || now.accountingStandard !== then.accountingStandard || now.revenueLabel !== then.revenueLabel || now.revenueBasis !== then.revenueBasis) return null;
+    const days = daysBetween(then.periodEnd, now.periodEnd);
+    return days >= 340 && days <= 400 ? changed(now.revenue, then.revenue) : null;
+  };
+  const financial = isFinancial(b);
+  const revenueNow = financial ? null : growthAt(-1);
+  const revenueBefore = financial || records.length < 3 ? null : growthAt(-2);
+  const before: Basis = { ...b, statement: b.previous, previous: null };
+  const [margin, marginBefore] = [over(operating(b), revenue(b)), over(operating(before), revenue(before))];
+  const [cash, cashBefore] = [one(b.statement, "operating-cash-flow"), one(b.previous, "operating-cash-flow")];
+  // One line's change is the reader's question, so the two years must also hold the balance under the same row names.
+  const names = (s: FinancialStatements, role: StatementRole) => rowsOf(s, role).map((l) => l.label).sort().join();
+  const held = (role: "accounts-receivable" | "inventories") =>
+    financial || names(b.statement, role) !== names(b.previous!, role) ? null : changed(readBalance(b.statement, role), readBalance(b.previous!, role));
+  const staffBefore = records.find((r) => r.periodEnd === b.previous!.periodEnd)?.employees ?? null;
+  return {
+    revenue: revenueNow,
+    revenueAcceleration: revenueNow !== null && revenueBefore !== null ? revenueNow - revenueBefore : null,
+    operatingIncome: changed(operating(b), operating(before)),
+    operatingMargin: margin !== null && marginBefore !== null ? margin - marginBefore : null,
+    operatingCashFlow: financial || cash === null || cashBefore === null ? null : cash - cashBefore,
+    receivables: held("accounts-receivable"),
+    inventories: held("inventories"),
+    employees: changed(b.record.employees, staffBefore),
+  };
+}
+
+/** Years in a row, back from the newest statement, with a positive figure. A missing year ends the count: it is not a year met. */
+export function statementRuns(company: Company): { operatingProfit: number | null; freeCashFlow: number | null } {
+  const b = basisOf(company);
+  if (!b || isFinancial(b)) return { operatingProfit: null, freeCashFlow: null };
+  const statements = [...(company.financialStatements ?? [])].sort((x, y) => y.periodEnd.localeCompare(x.periodEnd));
+  const run = (read: (s: FinancialStatements) => number | null): number | null => {
+    if (read(statements[0]!) === null) return null;
+    let n = 0;
+    for (const [i, s] of statements.entries()) {
+      const value = read(s);
+      if (value === null || value <= 0 || (i > 0 && daysBetween(s.periodEnd, statements[i - 1]!.periodEnd) > 400)) break;
+      n++;
+    }
+    return n;
+  };
+  return { operatingProfit: run((s) => one(s, "operating-income")), freeCashFlow: run((s) => freeCashFlow({ ...b, statement: s })) };
+}

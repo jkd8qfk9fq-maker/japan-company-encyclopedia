@@ -15,13 +15,14 @@ const line = (role: string, amount: number, label: string = role) => ({ role, la
 type Lines = Record<string, number>;
 const IS: Lines = { revenue: 1000, "cost-of-sales": 600, "operating-income": 100, "net-income-attributable-to-parent": 60 };
 const BS: Lines = {
-  "accounts-receivable": 100, inventories: 60, "accounts-payable": 30, "total-current-assets": 500, "total-current-liabilities": 250,
+  "accounts-receivable": 100, inventories: 60, "accounts-payable": 30, "cash-and-deposits": 300, "total-current-assets": 500, "total-current-liabilities": 250,
   "total-assets": 1200, "total-liabilities": 500, "total-shareholders-equity": 600, "accumulated-other-comprehensive-income": 40,
   "non-controlling-interests": 60, "total-net-assets": 700,
 };
 const CF: Lines = { "operating-cash-flow": 90, "investing-cash-flow": -40, "capital-expenditure": -30 };
 const M = 1_000_000;
-const rows = (o: Lines) => Object.entries(o).filter(([, v]) => !Number.isNaN(v)).map(([k, v]) => line(k, v * M));
+const NAMES: Record<string, string> = { "accounts-receivable": "売掛金", "accounts-payable": "買掛金" };
+const rows = (o: Lines) => Object.entries(o).filter(([, v]) => !Number.isNaN(v)).map(([k, v]) => line(k, v * M, NAMES[k]));
 
 const year = (y: number, over: { is?: Lines; bs?: Lines; cf?: Lines } = {}) =>
   ({
@@ -70,6 +71,20 @@ describe("statement metrics", () => {
   it("leaves a metric out when its row is absent, and when the statements do not reach the newest year", () => {
     expect(read(company([year(2025), year(2026, { cf: { "investing-cash-flow": NaN } })]), "fcf")).toBeNull();
     expect(read(company([year(2024), year(2025)]), "roa")).toBeNull();
+  });
+
+  it("does not call a part of a balance the whole of it (JCE-393)", () => {
+    const named = (label: string, extra: unknown[] = [], total = 260) => {
+      const y = [year(2025), year(2026)];
+      for (const s of y) (s as { balanceSheet: unknown[] }).balanceSheet = [...s.balanceSheet.filter((l) => !["accounts-receivable", "cash-and-deposits", "total-current-assets"].includes(l.role)), line("accounts-receivable", 100 * M, label), line("cash-and-deposits", 100 * M), line("total-current-assets", total * M), ...extra];
+      return company(y);
+    };
+    expect(read(named("売掛金"), "receivable-days")).toBeCloseTo(36.5);
+    expect(read(named("受取手形"), "receivable-days")).toBeNull(); // bills alone: the main row was not read
+    expect(read(named("売掛金", [], 400), "receivable-days")).toBeNull(); // more unread than the balance itself
+    // The balance sheet's row beside the note's breakdown of it: the row, once.
+    expect(read(named("受取手形及び売掛金", [line("accounts-receivable", 30 * M, "受取手形"), line("accounts-receivable", 70 * M, "売掛金")]), "receivable-days")).toBeCloseTo(36.5);
+    expect(read(named("受取手形及び売掛金", [line("accounts-receivable", 30 * M, "受取手形")]), "receivable-days")).toBeNull();
   });
 
   it("gives no day count on a cost of sales that does not carry the business", () => {

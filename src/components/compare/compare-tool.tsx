@@ -1,12 +1,12 @@
 "use client";
 
 // A Client Component: the companies come from the address (?ids=…) and the reader's picks, both only in the browser,
-// and the plan that allows a third company is known only here (JCE-043/061).
+// and the registration that allows more than two companies is known only here (JCE-061/391).
 
 import Link from "next/link";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PremiumGate } from "@/components/company/premium-gate";
+import { RegistrationGate } from "@/components/company/registration-gate";
 import { useEnglish } from "@/hooks/use-english";
 import { trackEvent } from "@/lib/analytics/runtime";
 import {
@@ -23,7 +23,7 @@ import {
   type CompareShard,
 } from "@/lib/compare";
 import { oddPeriodNote } from "@/lib/fiscal-period";
-import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
+import { usePlan, useRegistration } from "@/lib/plan";
 import { documentTitleEn } from "@/lib/figure-en";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
 import { compareTable, saveTable } from "@/lib/tool-csv";
@@ -156,7 +156,8 @@ export function CompareTool() {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<CompareMode>("general");
   const plan = usePlan();
-  const limit = plan || PREMIUM_FEATURES_OPEN ? COMPARE_LIMITS.premium : COMPARE_LIMITS.free;
+  const registered = useRegistration();
+  const limit = plan || registered ? COMPARE_LIMITS.registered : COMPARE_LIMITS.guest;
 
   useEffect(() => {
     // The address is read after hydration: the static page cannot know it, and a shared link must open as sent.
@@ -170,7 +171,7 @@ export function CompareTool() {
   }, []);
 
   // Full rows arrive per shard (JCE-149): only the shards holding the chosen companies are downloaded —
-  // at most three — and each is kept for the rest of the visit, so adding a company from an already
+  // at most one per company — and each is kept for the rest of the visit, so adding a company from an already
   // downloaded shard costs nothing.
   useEffect(() => {
     for (const id of ids ?? []) {
@@ -197,6 +198,9 @@ export function CompareTool() {
   const shown = chosen.slice(0, limit);
   const odd = shown.some((r) => r.months !== undefined);
   const held = chosen.length - shown.length;
+  const many = shown.length > 3;
+  const missing = (key: CompareMetricKey, r: CompareRow) =>
+    key === "overseas" && r.overseasAbsence ? t(REGIONAL_ABSENCE[r.overseasAbsence].short, REGIONAL_ABSENCE[r.overseasAbsence].shortEn) : t("データなし", "No data");
 
   const update = (next: string[]) => {
     setIds(next);
@@ -235,7 +239,7 @@ export function CompareTool() {
   // The chips name every picked company from the light index at once — a pick never waits on its shard.
   const lightById = new Map(light.rows.map((r) => [r.id, r]));
   const picks = (ids ?? []).map((id) => ({ id, name: byId.get(id)?.name ?? lightById.get(id)?.name ?? id }));
-  const canAdd = picks.length < COMPARE_LIMITS.premium;
+  const canAdd = picks.length < limit;
 
   return (
     <div className="space-y-8">
@@ -253,7 +257,7 @@ export function CompareTool() {
         {canAdd && (
           <div className="max-w-md">
             <label className="block text-sm">
-              <span className="font-medium">{t(`企業を追加（${picks.length}/${COMPARE_LIMITS.premium}社）`, `Add a company (${picks.length}/${COMPARE_LIMITS.premium})`)}</span>
+              <span className="font-medium">{t(`企業を追加（${picks.length}/${limit}社）`, `Add a company (${picks.length}/${limit})`)}</span>
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -284,6 +288,12 @@ export function CompareTool() {
               </p>
             )}
           </div>
+        )}
+        {limit < COMPARE_LIMITS.registered && (
+          <p className="text-xs leading-5 text-muted-foreground">
+            {t(`登録なしで${COMPARE_LIMITS.guest}社、メールアドレスの無料登録で${COMPARE_LIMITS.registered}社まで並べられます。`, `Line up ${COMPARE_LIMITS.guest} companies without an account, or ${COMPARE_LIMITS.registered} with a free e-mail sign-up.`)}{" "}
+            <Link href="/account?from=compare" className="inline-flex min-h-9 items-center underline underline-offset-2 hover:text-foreground">{t("無料で登録する", "Sign up free")}</Link>
+          </p>
         )}
       </section>
 
@@ -330,7 +340,8 @@ export function CompareTool() {
               edge to edge, while the matching padding keeps the columns over the figure columns below. */}
           <div
             data-compare-header
-            className="sticky z-10 -mx-4 grid gap-3 border-b border-border bg-card px-4 py-4 md:-mx-8 md:px-8"
+            className="sticky z-10 -mx-4 grid gap-3 border-b border-border bg-card px-4 py-4 max-md:data-[many=true]:hidden md:-mx-8 md:px-8"
+            data-many={many}
             style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
           >
             {shown.map((r) => (
@@ -349,6 +360,16 @@ export function CompareTool() {
               </div>
             ))}
           </div>
+          {many && (
+            <ul className="space-y-1 border-b border-border py-4 text-xs leading-5 text-muted-foreground md:hidden">
+              {shown.map((r) => (
+                <li key={r.id}>
+                  <span className="text-foreground">{nameOf(r)}</span> {r.industry ? label(r.industry) : "—"}・{r.fiscalYear ? f(r.fiscalYear) : t("決算期なし", "No fiscal year")}
+                  {r.months !== undefined && <span className="font-semibold text-foreground"> {t(oddPeriodNote(r.months).ja, oddPeriodNote(r.months).en)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
           {visibleCompareMetrics(mode, shown).map((key) => {
             const m = METRICS[key];
             const values = shown.map((r) => r[key]);
@@ -361,13 +382,30 @@ export function CompareTool() {
                     {noteOf(m)}
                   </span>
                 </p>
-                <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+                {/* Four or five columns do not fit a phone: there each figure lists the companies line by line. */}
+                {many && (
+                  <ul className="mt-3 space-y-3 md:hidden">
+                    {values.map((v, i) => (
+                      <li key={shown[i]!.id} className="grid gap-1">
+                        <span className="flex items-baseline justify-between gap-3">
+                          <Link href={`/companies/${shown[i]!.id}`} className="min-w-0 text-sm break-words underline-offset-2 hover:underline">{nameOf(shown[i]!)}</Link>
+                          <span className={v === null ? "shrink-0 text-xs text-muted-foreground" : "figures shrink-0 text-base font-bold"}>{v === null ? missing(key, shown[i]!) : <FigureText text={f(m.format(v, shown[i]!))} />}</span>
+                        </span>
+                        {v !== null && (
+                          <span className="block h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+                            <span className={v < 0 ? "block h-full rounded-full bg-destructive" : "block h-full rounded-full bg-ink"} style={{ width: `${Math.max(2, shares[i]! * 100)}%` }} />
+                          </span>
+                        )}
+                        {key === "growth5y" && v !== null && shown[i]!.growthFrom && <span className="text-xs text-muted-foreground">{t(`${shown[i]!.growthFrom}から`, `since ${f(shown[i]!.growthFrom!)}`)}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className={`mt-2 gap-3 ${many ? "hidden md:grid" : "grid"}`} style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
                   {values.map((v, i) => (
                     <div key={shown[i]!.id} className="grid content-start gap-1.5 text-center">
                       {v === null ? (
-                        <span className="text-sm text-muted-foreground">{key === "overseas" && shown[i]!.overseasAbsence
-                            ? t(REGIONAL_ABSENCE[shown[i]!.overseasAbsence!].short, REGIONAL_ABSENCE[shown[i]!.overseasAbsence!].shortEn)
-                            : t("データなし", "No data")}</span>
+                        <span className="text-sm text-muted-foreground">{missing(key, shown[i]!)}</span>
                       ) : (
                         <>
                           <span className={en ? "figures text-base leading-snug font-bold sm:text-xl md:text-2xl" : "figures text-lg leading-snug font-bold break-keep sm:text-xl md:text-2xl"}>
@@ -397,16 +435,16 @@ export function CompareTool() {
       )}
 
       {held > 0 && (
-        <PremiumGate
-          title={t(`${COMPARE_LIMITS.premium}社目の見比べ`, "Comparing a third company")}
+        <RegistrationGate
+          readOn={false}
+          title={t(`${COMPARE_LIMITS.guest + 1}社目からの見比べ`, "Comparing three or more companies")}
           teaser={t(
-            `無料では${COMPARE_LIMITS.free}社まで並べられます。プレミアムプランでは${COMPARE_LIMITS.premium}社を一度に並べられます（いま選んでいる${chosen.length}社目：${chosen.slice(limit).map((r) => displayCompanyName(r.name)).join("・")}）。`,
-            `You can line up ${COMPARE_LIMITS.free} companies for free, and ${COMPARE_LIMITS.premium} at once with the Premium plan (also chosen now: ${chosen.slice(limit).map(nameOf).join(", ")}).`,
+            `登録なしでは${COMPARE_LIMITS.guest}社まで、無料登録で${COMPARE_LIMITS.registered}社まで並べられます（まだ並んでいない会社：${chosen.slice(limit).map((r) => displayCompanyName(r.name)).join("・")}）。`,
+            `You can line up ${COMPARE_LIMITS.guest} companies without an account and ${COMPARE_LIMITS.registered} with a free sign-up (not shown yet: ${chosen.slice(limit).map(nameOf).join(", ")}).`,
           )}
-          returnAnchor="compare"
         >
           {null}
-        </PremiumGate>
+        </RegistrationGate>
       )}
 
       {shown.length > 0 && (

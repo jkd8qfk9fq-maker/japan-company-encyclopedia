@@ -1,5 +1,5 @@
 /**
- * Financial screening (JCE-060): the conditions and their rules. No imports — the browser runs this, and
+ * Financial screening (JCE-060): the conditions and their rules. Nothing but its own field list is imported — the browser runs this, and
  * src/lib/site.ts must never reach client code (tests/client-imports.test.ts).
  *
  * Every figure is one the entries already print or one the site already computes from printed figures: latest
@@ -12,6 +12,7 @@
  * neither a condition nor its NOT. A financial company's top line (経常収益, 保険料等収入 …) is not a 売上高: it is
  * shown under its own name and never compared or ranked as one.
  */
+import { MORE_FIELD_IDS, MORE_FIELDS, MORE_FIELDS_EN, type MoreFieldId } from "@/lib/screening-more";
 import type { RegionalRevenueAbsence } from "@/types/company";
 
 export type ScreeningRow = {
@@ -49,13 +50,24 @@ export type ScreeningRow = {
   backlog: number | null;
   /** Why a figure is null, where the entry says so; a null without a reason here is one this site has not got. */
   why?: Partial<Record<FieldId, "absent" | "na">>;
+  /** The statement figures (JCE-393), put in by `withMore` in the browser; the file keeps them in columns. */
+  more?: Partial<Record<MoreFieldId, number>>;
 };
 
 export type ScreeningIndex = {
   asOf: string;
   industries: { id: string; name: string }[];
   rows: ScreeningRow[];
+  /** JCE-393: one column per statement figure, in the order of `rows`. */
+  more?: Record<MoreFieldId, (number | null)[]>;
 };
+
+/** Gives each row its statement figures; a figure that could not be computed is simply not there. */
+export function withMore(index: ScreeningIndex): ScreeningIndex {
+  const columns = index.more;
+  if (!columns) return index;
+  return { ...index, rows: index.rows.map((r, i) => ({ ...r, more: Object.fromEntries(MORE_FIELD_IDS.flatMap((id) => { const v = columns[id]?.[i]; return v == null ? [] : [[id, v]]; })) })) };
+}
 
 export const REVENUE_BANDS = [
   { id: "1-cho", name: "1兆円以上", nameEn: "¥1 trillion or more", min: 1e12, max: Infinity },
@@ -92,9 +104,15 @@ export const EMPTY_CONDITIONS: Conditions = {
 };
 
 /** The figures a reader can put a number on, sort by or show (JCE-344). `scale`: what one unit of the input is in the stored figure. */
-export const FIELD_IDS = ["revenue", "growth5y", "growthStreak", "netMargin", "operatingMargin", "equityRatio", "operatingCashFlow", "overseas", "employees", "salary", "backlog"] as const;
-export type FieldId = (typeof FIELD_IDS)[number];
-type FieldText = { label: string; short: string; unit: string; scale: number; missing: string };
+const BASE_FIELD_IDS = ["revenue", "growth5y", "growthStreak", "netMargin", "operatingMargin", "equityRatio", "operatingCashFlow", "overseas", "employees", "salary", "backlog"] as const;
+type BaseFieldId = (typeof BASE_FIELD_IDS)[number];
+export type FieldId = BaseFieldId | MoreFieldId;
+export const FIELD_IDS: readonly FieldId[] = [...BASE_FIELD_IDS, ...MORE_FIELD_IDS];
+export const isMore = (field: FieldId): field is MoreFieldId => field in MORE_FIELDS;
+
+/** The figure as the row holds it, under whatever name its line has. */
+export const figureOf = (row: ScreeningRow, field: FieldId): number | null => (isMore(field) ? (row.more?.[field] ?? null) : row[field]);
+type FieldText = { label: string; short: string; unit: string; scale: number; missing: string; formula?: string };
 export const FIELDS: Record<FieldId, FieldText> = {
   revenue: { label: "売上高", short: "売上高", unit: "億円", scale: 1e8, missing: "売上高の行がない（銀行・保険などの経常収益・保険料等収入は売上高として扱わない）か、最新期の数値が未登録" },
   growth5y: { label: "5期の売上高の伸び", short: "5期の伸び", unit: "倍", scale: 1, missing: "5期分の数値がそろっていない" },
@@ -107,6 +125,7 @@ export const FIELDS: Record<FieldId, FieldText> = {
   employees: { label: "従業員数（連結）", short: "従業員", unit: "人", scale: 1, missing: "最新期の従業員数が未登録" },
   salary: { label: "平均年間給与（提出会社）", short: "平均年間給与", unit: "万円", scale: 1e4, missing: "平均年間給与が未登録" },
   backlog: { label: "受注残高", short: "受注残高", unit: "億円", scale: 1e8, missing: "有価証券報告書に受注残高の記載がないか、表を読み取れていない" },
+  ...MORE_FIELDS,
 };
 
 /** The same in English (JCE-355), with the units an English reader types in; a rule stores the plain figure, so both read it alike. */
@@ -122,11 +141,12 @@ export const FIELDS_EN: Record<FieldId, FieldText> = {
   employees: { label: "Employees (consolidated)", short: "Employees", unit: "people", scale: 1, missing: "The latest year's number of employees is not registered" },
   salary: { label: "Average annual salary (filing company)", short: "Average salary", unit: "¥ million", scale: 1e6, missing: "The average annual salary is not registered" },
   backlog: { label: "Order backlog", short: "Backlog", unit: "¥ billion", scale: 1e9, missing: "The filing states no order backlog, or its table could not be read" },
+  ...MORE_FIELDS_EN,
 };
 
 /** What a condition or the order may read: a top line that is not a 売上高 is no 売上高 figure. */
 export function valueOf(row: ScreeningRow, field: FieldId): number | null {
-  return field === "revenue" && row.topLine !== null ? null : row[field];
+  return field === "revenue" && row.topLine !== null ? null : figureOf(row, field);
 }
 
 export type SortKey = FieldId;
@@ -150,10 +170,11 @@ function judge(row: ScreeningRow, rule: Rule): boolean | null {
 }
 
 /** 記載なし (the filing was read and does not state it), 対象外 (its format has no such line), 未取得 (this site has not got it). */
-export type Reason = "absent" | "na" | "gap";
-export const reasonOf = (row: ScreeningRow, field: FieldId): Reason => row.why?.[field] ?? "gap";
+/** 計算できない: a statement figure whose lines are not all printed, or that has no comparable year before it. */
+export type Reason = "absent" | "na" | "gap" | "uncomputed";
+export const reasonOf = (row: ScreeningRow, field: FieldId): Reason => row.why?.[field] ?? (isMore(field) ? "uncomputed" : "gap");
 
-export type ScreeningResult = { matches: ScreeningRow[]; withoutData: number; missing: Partial<Record<FieldId, Record<Reason, number>>> };
+export type ScreeningResult = { matches: ScreeningRow[]; withoutData: number; missing: Partial<Record<FieldId, Partial<Record<Reason, number>>>> };
 
 export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningResult {
   const band = REVENUE_BANDS.find((b) => b.id === c.revenueBand) ?? null;
@@ -163,7 +184,11 @@ export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningR
   let withoutData = 0;
   const leaveOut = (row: ScreeningRow, fields: FieldId[]) => {
     withoutData++;
-    for (const field of new Set(fields)) (missing[field] ??= { absent: 0, na: 0, gap: 0 })[reasonOf(row, field)]++;
+    for (const field of new Set(fields)) {
+      const count = (missing[field] ??= isMore(field) ? {} : { absent: 0, na: 0, gap: 0 });
+      const reason = reasonOf(row, field);
+      count[reason] = (count[reason] ?? 0) + 1;
+    }
     return false;
   };
   const matches = rows.filter((r) => {
@@ -257,3 +282,18 @@ export function decodeView(hash: string): SharedView | null {
     return null; // a cut or edited link opens the page without conditions
   }
 }
+
+/**
+ * Questions a reader can open with one press (JCE-393): ordinary conditions, so every one can be read, changed and
+ * shared. Each names what the figures did, never what it means for the company.
+ */
+export const PRESETS: { id: string; name: string; nameEn: string; rules: Rule[]; sort: FieldId }[] = [
+  { id: "sales-up-margin-down", name: "売上高が伸び、営業利益率が下がった", nameEn: "Revenue rose, operating margin fell", sort: "marginChange", rules: [{ field: "revenueChange", op: "gte", value: 0.1 }, { field: "marginChange", op: "lte", value: -0.1 }] },
+  { id: "profit-up-cash-down", name: "営業利益が増え、営業CFが減った", nameEn: "Operating income rose, operating cash flow fell", sort: "operatingCashChange", rules: [{ field: "operatingIncomeChange", op: "gte", value: 0.1 }, { field: "operatingCashChange", op: "lte", value: -1 }] },
+  { id: "research-and-acceleration", name: "研究開発費率が5%以上で、売上高の伸びが加速", nameEn: "R&D of 5% or more, with faster revenue growth", sort: "revenueAcceleration", rules: [{ field: "rdRatio", op: "gte", value: 5 }, { field: "revenueAcceleration", op: "gte", value: 0.1 }] },
+  { id: "equity-rich-low-return", name: "自己資本比率が70%以上で、ROEが5%以下", nameEn: "Equity ratio of 70% or more, ROE of 5% or less", sort: "equityRatio", rules: [{ field: "equityRatio", op: "gte", value: 70 }, { field: "roe", op: "lte", value: 5 }] },
+  { id: "growth-beyond-staff", name: "売上高の伸びが、従業員数の伸びを10ポイント以上上回る", nameEn: "Revenue grew 10 points or more faster than headcount", sort: "employeeGap", rules: [{ field: "employeeGap", op: "gte", value: 10 }] },
+  { id: "capex-below-depreciation", name: "設備投資が減価償却費を下回る", nameEn: "Capital expenditure below depreciation", sort: "capexToDepreciation", rules: [{ field: "capexToDepreciation", op: "lte", value: 0.99 }] },
+  { id: "receivables-ahead", name: "売上債権の伸びが、売上高の伸びを20ポイント以上上回る", nameEn: "Receivables grew 20 points or more faster than revenue", sort: "receivablesGap", rules: [{ field: "receivablesGap", op: "gte", value: 20 }] },
+  { id: "inventory-ahead", name: "棚卸資産の伸びが、売上高の伸びを20ポイント以上上回る", nameEn: "Inventories grew 20 points or more faster than revenue", sort: "inventoryGap", rules: [{ field: "inventoryGap", op: "gte", value: 20 }] },
+];

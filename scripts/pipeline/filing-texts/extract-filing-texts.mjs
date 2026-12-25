@@ -88,7 +88,7 @@ function trimAll(text) {
  * 表は tr → 行、td/th → セル。セルの中の段落境界は改行で残す。入れ子の表は外側のセルの文字に含める。
  * @returns {{ blocks: Array<{type:"paragraph",text:string}|{type:"table",rows:string[][]}>, images: number }}
  */
-export function htmlToBlocks(html) {
+export function htmlToBlocks(html, { spans = false } = {}) {
   const blocks = [];
   let images = 0;
   let paragraph = "";
@@ -152,9 +152,13 @@ export function htmlToBlocks(html) {
           table.row = null;
         }
       } else if (table.depth === 0 && (name === "td" || name === "th")) {
-        if (!closing) table.cell = "";
-        else if (table.cell !== null) {
-          (table.row ??= []).push(trimAll(table.cell.split("\n").map(trimAll).filter(Boolean).join("\n")));
+        if (!closing) {
+          table.cell = "";
+          table.span = spans ? ["colspan", "rowspan"].map((a) => Number(new RegExp(`\\b${a}\\s*=\\s*["']?(\\d+)`, "i").exec(match[0])?.[1] ?? 1)) : [1, 1];
+        } else if (table.cell !== null) {
+          const text = trimAll(table.cell.split("\n").map(trimAll).filter(Boolean).join("\n"));
+          // With { spans }, a cell printed over several columns or rows says so: [text, colspan, rowspan] (JCE-392).
+          (table.row ??= []).push(table.span.some((n) => n > 1) ? [text, ...table.span] : text);
           table.cell = null;
         }
       } else if (closing && table.cell !== null && (PARAGRAPH_TAGS.has(name) || ["tr", "td", "th"].includes(name))) {

@@ -11,7 +11,7 @@ import type { Company } from "@/types/company";
 
 describe("the address", () => {
   it("reads distinct well-formed ids, in order, at most COMPARE_MAX", () => {
-    expect(parseIds("toyota,honda,toyota,,Bad_Id,nissan,mazda")).toEqual(["toyota", "honda", "nissan"].slice(0, COMPARE_MAX));
+    expect(parseIds("toyota,honda,toyota,,Bad_Id,nissan,mazda,subaru,suzuki")).toEqual(["toyota", "honda", "nissan", "mazda", "subaru"]);
     expect(parseIds(null)).toEqual([]);
     expect(parseIds("../etc,<script>")).toEqual([]);
   });
@@ -19,8 +19,9 @@ describe("the address", () => {
     expect(parseIds(new URL(compareHref(["toyota", "honda"]), "https://x").searchParams.get("ids"))).toEqual(["toyota", "honda"]);
     expect(compareHref([])).toBe("/compare");
   });
-  it("lets the free view line up two and the plan three (a setting, P2-1)", () => {
-    expect(COMPARE_LIMITS).toEqual({ free: 2, premium: 3 });
+  it("lets anyone line up two and a registered reader five (operator decision 2026-12-25, JCE-391)", () => {
+    expect(COMPARE_LIMITS).toEqual({ guest: 2, registered: 5 });
+    expect(COMPARE_MAX).toBe(5);
   });
 });
 
