@@ -3,13 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import {
+  changeFromPrevious,
   formatIndicatorValue,
   getIndicator,
   indicators,
   industriesForIndicator,
   latestObservation,
   observationPeriodLabel,
+  observationPeriodLabelEn,
   previousObservation,
+  revisionsOf,
 } from "@/lib/indicators";
 import { formatDateJa } from "@/lib/utils/format";
 import { SITE_NAME } from "@/lib/site";
@@ -41,6 +44,10 @@ export async function generateMetadata({ params }: PageProps<"/indicators/[indic
   };
 }
 
+function Period({ indicator, date }: { indicator: Indicator; date: string }) {
+  return <T m={{ ja: observationPeriodLabel(indicator, date), en: observationPeriodLabelEn(indicator, date) }} />;
+}
+
 /** A small server-rendered line of the last twelve observations: shape only, the table carries the figures. */
 function Sparkline({ indicator }: { indicator: Indicator }) {
   const points = indicator.observations.slice(-12);
@@ -59,8 +66,10 @@ function Sparkline({ indicator }: { indicator: Indicator }) {
         <polyline points={coords} fill="none" stroke="currentColor" strokeWidth="1.5" />
       </svg>
       <figcaption className="mt-1 text-xs text-muted-foreground">
-        直近{points.length}回（{observationPeriodLabel(indicator, points[0]!.date)}〜{observationPeriodLabel(indicator, points.at(-1)!.date)}）の推移。最小{" "}
-        {formatIndicatorValue(indicator, min)}、最大 {formatIndicatorValue(indicator, max)}（いずれも公表値）。
+        <T m={{
+          ja: `直近${points.length}回（${observationPeriodLabel(indicator, points[0]!.date)}〜${observationPeriodLabel(indicator, points.at(-1)!.date)}）の推移。最小 ${formatIndicatorValue(indicator, min)}、最大 ${formatIndicatorValue(indicator, max)}（いずれも公表値）。`,
+          en: `The latest ${points.length} readings (${observationPeriodLabelEn(indicator, points[0]!.date)} to ${observationPeriodLabelEn(indicator, points.at(-1)!.date)}). Lowest ${formatIndicatorValue(indicator, min)}, highest ${formatIndicatorValue(indicator, max)}, as published.`,
+        }} />
       </figcaption>
     </figure>
   );
@@ -72,7 +81,9 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
 
   const latest = latestObservation(indicator);
   const previous = previousObservation(indicator);
-  const change = latest && previous && previous.value !== 0 ? latest.value / previous.value - 1 : null;
+  const change = changeFromPrevious(indicator);
+  const signed = change && `${change.value > 0 ? "+" : change.value < 0 ? "−" : "±"}${Math.abs(change.value).toLocaleString("ja-JP", { minimumFractionDigits: change.kind === "percent" ? 1 : 0, maximumFractionDigits: change.kind === "percent" ? 1 : 2 })}`;
+  const revised = revisionsOf(indicator.id);
   const recent = [...indicator.observations].reverse().slice(0, 24);
   const related = industriesForIndicator(indicator.id);
 
@@ -80,38 +91,41 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
     <div className="mx-auto max-w-3xl px-5 pt-5 pb-16 md:px-8 md:pt-5">
       <p className="text-sm">
         <Link href="/analysis" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
-          ← 企業分析（5観点）へ
+          <T m={{ ja: "← 企業分析（5観点）へ", en: "← Company analysis" }} />
         </Link>
       </p>
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]"><L s={indicator.name} /></h1>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        出典:{" "}
+        <T m={{ ja: "出典: ", en: "Source: " }} />
         <a href={indicator.source.url} target="_blank" rel="noopener" className="underline underline-offset-4">
           <L s={indicator.source.name} />
         </a>
-        ・単位: <L s={indicator.unit} />・頻度: {indicator.frequency === "monthly" ? "月次" : "四半期"}・スナップショット時点: <F s={formatDateJa(indicator.updatedAt)} />
+        <T m={{ ja: "・単位: ", en: " · Unit: " }} /><L s={indicator.unit} /><T m={{ ja: `・頻度: ${indicator.frequency === "monthly" ? "月次" : "四半期"}・取得日: `, en: ` · ${indicator.frequency === "monthly" ? "Monthly" : "Quarterly"} · Retrieved: ` }} /><F s={formatDateJa(indicator.updatedAt)} />
       </p>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-        公表された値をそのまま収録したものです。この指標は企業を取り巻く環境を示すもので、特定の会社や業界の業績を予測するものではありません。
+        <T m={{ ja: "公表された値をそのまま収録したものです。この指標は企業を取り巻く環境を示すもので、特定の会社や業界の業績を予測するものではありません。", en: "Values are held exactly as published. The indicator describes the environment companies work in; it does not forecast the results of any company or industry." }} />
       </p>
 
       {latest && (
         <section className="mt-8">
-          <h2 className="font-serif text-lg font-semibold">最新の値</h2>
+          <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "最新の値", en: "Latest value" }} /></h2>
           <p className="figures mt-2 text-2xl font-semibold">
             {formatIndicatorValue(indicator, latest.value)}
             <span className="ml-1 text-base font-normal"><L s={indicator.unit} /></span>
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {observationPeriodLabel(indicator, latest.date)}
+            <Period indicator={indicator} date={latest.date} />
             {previous && (
               <>
-                ・前回（{observationPeriodLabel(indicator, previous.date)}）: {formatIndicatorValue(indicator, previous.value)}
-                <L s={indicator.unit} />
-                {change !== null && (
-                  <>
-                    ・前回比 {(change * 100).toFixed(1).replace("-", "−")}%（計算値: 最新値 ÷ 前回値 − 1）
-                  </>
+                <T m={{ ja: `・前回（${observationPeriodLabel(indicator, previous.date)}）: `, en: ` · Previous (${observationPeriodLabelEn(indicator, previous.date)}): ` }} />{formatIndicatorValue(indicator, previous.value)}
+                {change && (
+                  <T m={
+                    change.kind === "percent"
+                      ? { ja: `・前回比 ${signed}%（計算値: 最新値 ÷ 前回値 − 1）`, en: ` · Change ${signed}% (computed: latest ÷ previous − 1)` }
+                      : change.kind === "points"
+                        ? { ja: `・前回との差 ${signed}ポイント（計算値: 最新値 − 前回値）`, en: ` · Change ${signed} points (computed: latest − previous)` }
+                        : { ja: `・前回との差 ${signed}（計算値: 最新値 − 前回値）`, en: ` · Change ${signed} (computed: latest − previous)` }
+                  } />
                 )}
               </>
             )}
@@ -121,19 +135,19 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
       )}
 
       <section className="mt-10">
-        <h2 className="font-serif text-lg font-semibold">最近の観測値</h2>
+        <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "最近の観測値", en: "Recent readings" }} /></h2>
         <div className="mt-3 overflow-x-auto">
           <table className="border-collapse text-sm">
             <thead>
               <tr className="border-b border-foreground/40 text-left">
-                <th scope="col" className="py-2 pr-6 font-medium">期間</th>
-                <th scope="col" className="py-2 text-right font-medium">値（<L s={indicator.unit} />）</th>
+                <th scope="col" className="py-2 pr-6 font-medium"><T m={{ ja: "期間", en: "Period" }} /></th>
+                <th scope="col" className="py-2 text-right font-medium"><T m={{ ja: "値（", en: "Value (" }} /><L s={indicator.unit} /><T m={{ ja: "）", en: ")" }} /></th>
               </tr>
             </thead>
             <tbody>
               {recent.map((o) => (
                 <tr key={o.date} className="border-b border-border/70">
-                  <td className="py-1.5 pr-6 whitespace-nowrap">{observationPeriodLabel(indicator, o.date)}</td>
+                  <td className="py-1.5 pr-6 whitespace-nowrap"><Period indicator={indicator} date={o.date} /></td>
                   <td className="figures py-1.5 text-right whitespace-nowrap">{formatIndicatorValue(indicator, o.value)}</td>
                 </tr>
               ))}
@@ -141,13 +155,43 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
           </table>
         </div>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">
-          直近{recent.length}回を表示しています。全期間の値は出典のページで確認できます。
+          <T m={{ ja: `直近${recent.length}回を表示しています。全期間の値は出典のページで確認できます。`, en: `The latest ${recent.length} readings. The full history is on the source’s page.` }} />
         </p>
       </section>
 
+      {revised.length > 0 && (
+        <section className="mt-10">
+          <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "公表後に改定された値", en: "Values revised after publication" }} /></h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground"><T m={{ ja: "公表機関は、あとから届いた資料を反映して、発表した値を見直すことがあります。当時の判断を振り返るときは、改定前の値を使ってください。", en: "Publishers revise figures as later returns come in. To look back at a decision made at the time, use the value before the revision." }} /></p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-foreground/40 text-left">
+                  <th scope="col" className="py-2 pr-6 font-medium"><T m={{ ja: "期間", en: "Period" }} /></th>
+                  <th scope="col" className="py-2 pr-6 text-right font-medium"><T m={{ ja: "改定前", en: "Before" }} /></th>
+                  <th scope="col" className="py-2 pr-6 text-right font-medium"><T m={{ ja: "改定後", en: "After" }} /></th>
+                  <th scope="col" className="py-2 font-medium"><T m={{ ja: "確認日", en: "Seen on" }} /></th>
+                </tr>
+              </thead>
+              <tbody>
+                {revised.slice(0, 24).map((x) => (
+                  <tr key={`${x.seenOn}-${x.date}`} className="border-b border-border/70">
+                    <td className="py-1.5 pr-6 whitespace-nowrap"><Period indicator={indicator} date={x.date} /></td>
+                    <td className="figures py-1.5 pr-6 text-right whitespace-nowrap">{formatIndicatorValue(indicator, x.before)}</td>
+                    <td className="figures py-1.5 pr-6 text-right whitespace-nowrap">{formatIndicatorValue(indicator, x.after)}</td>
+                    <td className="py-1.5 whitespace-nowrap"><F s={formatDateJa(x.seenOn)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground"><T m={{ ja: "確認日は、このサイトが値の変化を見つけた日です。公表機関が改定した日とは違うことがあります。2026年12月25日より前の改定は記録していません。", en: "“Seen on” is the day this site found the change, which may differ from the day the publisher made it. Revisions before December 25, 2026 were not recorded." }} /></p>
+        </section>
+      )}
+
       {related.length > 0 && (
         <section className="mt-10">
-          <h2 className="font-serif text-lg font-semibold">この指標を並べる業界</h2>
+          <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "この指標を並べる業界", en: "Industries shown with this indicator" }} /></h2>
           <ul className="mt-3 space-y-2 text-sm leading-6">
             {related.map(({ industryId, note }) => (
               <li key={industryId}>

@@ -44,6 +44,8 @@ import powerTransmissionDistribution from "./power-transmission-distribution.jso
 import constructionSupervision from "./construction-supervision.json";
 import renewableEnergy from "./renewable-energy.json";
 import customsClearance from "./customs-clearance.json";
+import parentSubsidiaryListing from "./parent-subsidiary-listing.json";
+import strategicShareholdings from "./strategic-shareholdings.json";
 
 /**
  * Grouped by what the reader is reading: words for any company page and its
@@ -96,4 +98,6 @@ export const terms: Term[] = Object.entries({
   "construction-supervision": constructionSupervision,
   "renewable-energy": renewableEnergy,
   "customs-clearance": customsClearance,
+  "parent-subsidiary-listing": parentSubsidiaryListing,
+  "strategic-shareholdings": strategicShareholdings,
 }).map(([file, data]) => parseContent(termSchema, data, `src/data/terms/${file}.json`));
