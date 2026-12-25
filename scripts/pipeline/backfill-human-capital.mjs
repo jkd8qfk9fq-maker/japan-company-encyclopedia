@@ -104,12 +104,22 @@ export function workforceDisagreements(entry, figures, docId = null) {
   return out;
 }
 
+/**
+ * Filings that print 男女の賃金の差異 as the gap itself (0% = no gap) instead of women's pay as a share of men's, by the
+ * filing's own words (JCE-386). Shown as a share, テクニスコ's 「0.0 … 格差はございません」 would say women are paid nothing.
+ * The figure is left out, never converted: 100 − x is not what the filing prints.
+ */
+export const PRINTED_AS_GAP = {
+  tecnisco: "S100Z3YV", // 「全社員区分において、ジェンダー格差はございません」
+  "soliton-systems": "S100XRPJ", // the target is 「15%未満」
+};
+
 /** The human-capital block for one company, or null when its filing tags none of it. Pure. */
 export function humanCapitalBlock(entry, docId, figures) {
   const block = { fiscalYear: entry.workforce.fiscalYear, asOf: entry.workforce.asOf, docId };
   let any = false;
   for (const field of FIELDS) {
-    block[field] = figures[field] ?? null;
+    block[field] = field === "genderWageGapRatio" && PRINTED_AS_GAP[entry.id] === docId ? null : (figures[field] ?? null);
     if (block[field] !== null) any = true;
   }
   return any ? block : null;
