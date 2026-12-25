@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readBonds, readBorrowings, readCustomers, readGovernance, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -230,5 +230,30 @@ describe("reading officers, pay and audit fees (JCE-410)", () => {
     expect(readGovernance(fees("30000000", "10000000", "50000000"))).toHaveProperty("reason");
     expect(readGovernance([...officers("5", "1", "0.16"), ...officers("6", "1", "0.16")])).toHaveProperty("reason");
     expect(readGovernance(undefined)).toHaveProperty("reason");
+  });
+});
+
+describe("reading where the property, plant and equipment stands (JCE-414)", () => {
+  const p = (text: string) => ({ type: "paragraph", text });
+  const table = (...rows: unknown[][]) => ({ type: "table", rows });
+
+  it("reads one row of regions that adds up, counting a 「うち」 column once", () => {
+    expect(readRegionalAssets({ blocks: [p("(2)有形固定資産"), table(["", "", "", "", "（単位：百万円）"], [["日本", 1, 2], ["アジア", 2, 1], ["その他", 1, 2], ["合計", 1, 2]], ["", "うち韓国"], ["100", "40", "30", "－", "140"])] })).toEqual({
+      value: { state: "listed", items: [{ name: "日本", amount: 100_000_000 }, { name: "アジア", amount: 40_000_000 }, { name: "その他", amount: 0 }], total: 140_000_000 },
+    });
+  });
+
+  it("takes this year's table, and refuses regions that miss the total or a unit it cannot tell", () => {
+    const year = (heading: string, japan: string, total: string) => [p(heading), table(["日本", "米国", "合計"], [japan, "20", total])];
+    expect(readRegionalAssets({ blocks: [p("(単位：千円)"), ...year("前連結会計年度", "50", "70"), ...year("当連結会計年度", "80", "100")] })).toMatchObject({ value: { total: 100_000 } });
+    expect(readRegionalAssets({ blocks: [p("(単位：千円)"), ...year("", "80", "150")] })).toHaveProperty("reason");
+    expect(readRegionalAssets({ blocks: year("", "80", "100") })).toHaveProperty("reason");
+  });
+
+  it("keeps the two answers that stand in for a table, and no vaguer one", () => {
+    expect(readRegionalAssets({ blocks: [p("本邦に所在している有形固定資産の金額が連結貸借対照表の有形固定資産の金額の90％を超えるため、記載を省略しております。")] })).toEqual({ value: { state: "mostly-japan" } });
+    expect(readRegionalAssets({ blocks: [p("本邦以外に所在している有形固定資産がないため、該当事項はありません。")] })).toEqual({ value: { state: "none-abroad" } });
+    expect(readRegionalAssets({ blocks: [p("本邦以外に所在している有形固定資産の金額は、重要性が乏しいため、記載を省略しております。")] })).toHaveProperty("reason");
+    expect(readRegionalAssets({ blocks: [p("該当事項はありません。")] })).toHaveProperty("reason");
   });
 });

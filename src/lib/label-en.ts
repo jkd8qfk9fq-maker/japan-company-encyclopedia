@@ -36,6 +36,44 @@ const WORDS: Record<string, string> = {
   当連結会計年度: "Current fiscal year", 前連結会計年度: "Previous fiscal year", 当事業年度: "Current fiscal year", 前事業年度: "Previous fiscal year", 当期: "Current year", 前期: "Previous year",
   配当性向: "Dividend payout ratio", 総還元性向: "Total payout ratio", 売上高営業利益率: "Operating margin", 営業利益率: "Operating margin", 売上高経常利益率: "Ordinary income margin", 経常利益率: "Ordinary income margin", 営業収益経常利益率: "Ordinary income margin", 売上高当期純利益率: "Net profit margin", 当期純利益率: "Net profit margin", 売上総利益率: "Gross margin", 完成工事総利益率: "Gross margin on completed construction", 事業利益率: "Business profit margin", セグメント利益: "Segment profit", セグメント利益率: "Segment profit margin", コア営業利益: "Core operating income", コア業務純益: "Core net business income", 償却前営業利益: "Operating income before depreciation", 売上高成長率: "Revenue growth", 売上高CAGR: "Revenue CAGR", 自己資本比率: "Equity ratio", 受注高: "Orders received", 受注残高: "Order backlog", 営業損失: "Operating loss", 投下資本利益率: "Return on invested capital", 株主還元: "Shareholder returns", 自己株式取得: "Share buybacks", EBITDAマージン: "EBITDA margin", "D/Eレシオ": "D/E ratio", "ネットD/Eレシオ": "Net D/E ratio", "1株当たり当期純利益": "Earnings per share", "1株当たり配当金": "Dividend per share", "1株当たり配当額": "Dividend per share", 設備投資額: "Capital expenditure", 研究開発費: "R&D expenses", 売上高研究開発費比率: "R&D to revenue ratio", 海外売上高比率: "Overseas sales ratio", 従業員数: "Employees",
 };
+/** Places the filings divide their sales and assets by (JCE-414), beside those in WORDS. */
+const PLACES: Record<string, string> = {
+  本邦: "Japan", 国外: "Overseas", 欧米: "Europe and the United States", 香港: "Hong Kong", 上海: "Shanghai", 中国本土: "Mainland China", 中華人民共和国: "China", "中華民国(台湾)": "Taiwan", 中華圏: "Greater China", 大韓民国: "South Korea", タイ国: "Thailand", タイ王国: "Thailand", タイランド: "Thailand", アセアン: "ASEAN", ASEAN: "ASEAN", 北東アジア: "Northeast Asia", 南アジア: "South Asia", 極東: "Far East", アジアパシフィック: "Asia Pacific", アジア大洋州: "Asia and Oceania", 太平洋地域: "Pacific", 大洋州: "Oceania", インド共和国: "India", フィリピン共和国: "Philippines", カンボジア: "Cambodia", ミャンマー: "Myanmar", バングラデシュ: "Bangladesh", スリランカ: "Sri Lanka",
+  フランス: "France", 仏国: "France", イタリア: "Italy", スペイン: "Spain", オランダ: "Netherlands", オランダ王国: "Netherlands", イギリス: "United Kingdom", ベルギー: "Belgium", スイス: "Switzerland", オーストリア: "Austria", ポーランド: "Poland", チェコ: "Czech Republic", ハンガリー: "Hungary", アイルランド: "Ireland", デンマーク: "Denmark", スロバキア: "Slovakia", セルビア: "Serbia", トルコ: "Turkey", ロシア: "Russia", CIS: "CIS", EMEA: "EMEA", APAC: "APAC",
+  アメリカ合衆国: "United States", 北アメリカ: "North America", 南アメリカ: "South America", 南北アメリカ: "North and South America", 北南米: "North and South America", 中米: "Central America", 北中南米: "North, Central and South America", メキシコ: "Mexico", カナダ: "Canada", ブラジル: "Brazil", チリ: "Chile", パナマ: "Panama", パナマ共和国: "Panama", ハワイ: "Hawaii", カリフォルニア: "California",
+  オーストラリア: "Australia", ニュージーランド: "New Zealand", アフリカ: "Africa", 中近東: "Middle East", イスラエル: "Israel", サウジアラビア: "Saudi Arabia", UAE: "UAE", アラブ首長国連邦: "United Arab Emirates", リベリア: "Liberia", ガボン: "Gabon",
+};
+/** In WORDS, the entries before the trades: only these may be put together with one another as places. */
+const MORE_PLACES = new Set("日本 国内 海外 アジア 東アジア 東南アジア アジア・パシフィック アジア・オセアニア 中国 台湾 韓国 タイ ベトナム インド インドネシア マレーシア フィリピン シンガポール 欧州 ヨーロッパ ドイツ 英国 北米 米州 米国 アメリカ 南米 中南米 北中米 中東 オセアニア 豪州".split(" "));
+
+/** A place, or places put together the ways filings do: 「その他アジア」(the rest of it)「アジア他」「アジアその他」(it and more)「アジア(中国を除く)」「欧州・中東・アフリカ」. */
+function placeEn(s: string): string | undefined {
+  if (Object.hasOwn(PLACES, s)) return PLACES[s];
+  if (MORE_PLACES.has(s)) return WORDS[s];
+  if (/^その他の?(国又は)?地域$/.test(s)) return "Other regions";
+  const noted = /^(.+?)\(注\d*\)\d*$/.exec(s);
+  if (noted) return placeEn(noted[1]);
+  const but = /^(.+?)\((.+?)(を除く|除く|を含む|含む)\)$/.exec(s);
+  if (but) {
+    const [whole, part] = [placeEn(but[1]), placeEn(but[2])];
+    return whole && part && `${whole} (${but[3].endsWith("除く") ? "excluding" : "including"} ${part})`;
+  }
+  const other = /^その他の?(.+)$/.exec(s)?.[1];
+  if (other) {
+    const en = placeEn(other);
+    return en && `Other ${en === "Overseas" ? "overseas" : en}`;
+  }
+  const more = /^(.+?)・?(その他|他|ほか|等)$/.exec(s);
+  if (more) {
+    const en = placeEn(more[1]);
+    return en && `${en} and others`;
+  }
+  const parts = s.split(/[・、,/]|および|及び/);
+  if (parts.length < 2) return undefined;
+  const all = parts.map(placeEn);
+  return all.every((p) => p !== undefined) ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : undefined;
+}
+
 const UNITS: Record<string, string> = { 百万円: "¥ million", 千円: "¥ thousand", 億円: "¥100 million", 円: "yen", "%": "%", 倍: "×", 件: "count", 社: "companies", 人: "people", 名: "people", 店: "stores", ポイント: "points" };
 
 const known = new Map<string, string>();
@@ -57,6 +95,8 @@ function words(s: string): string | undefined {
   if (exact) return exact;
   const figure = figureEn(s);
   if (figure !== s) return figure;
+  const place = placeEn(s);
+  if (place) return place;
   // 売上高(百万円) / 計画比(%) / (百万円) / 2026年3月期(実績) / 投下資本利益率(ROIC)
   const paren = /^(.*?)\(([^()]+)\)$/.exec(s);
   if (paren) {

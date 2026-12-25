@@ -16,3 +16,18 @@ describe("the English of a filing's label (JCE-362)", () => {
     for (const s of ["みらい創生事業", "2026年３月期 みらい", "時計関連", "constructor", "(注)"]) expect(labelEn(s)).toBeUndefined();
   });
 });
+
+describe("places in the filings' tables (JCE-414)", () => {
+  it("reads 中国 as the country, and puts known places together", () => {
+    const cases: [string, string][] = [
+      ["中国", "China"], ["その他アジア", "Other Asia"], ["その他のアジア", "Other Asia"], ["アジアその他", "Asia and others"], ["中国その他", "China and others"], ["アジア他", "Asia and others"], ["アジア・その他", "Asia and others"],
+      ["アジア(中国を除く)", "Asia (excluding China)"], ["アジア（中国・タイを除く）", "Asia (excluding China and Thailand)"], ["中国(香港含む)", "China (including Hong Kong)"],
+      ["欧州・中東・アフリカ", "Europe, Middle East and Africa"], ["その他の地域", "Other regions"], ["北米(注)1", "North America"], ["その他海外", "Other overseas"],
+    ];
+    for (const [ja, en] of cases) expect(labelEn(ja), ja).toBe(en);
+  });
+
+  it("leaves a place it does not know, and a business, as printed", () => {
+    for (const ja of ["環インド洋", "アジア・某地域", "不動産・建設", "その他サービス"]) expect(labelEn(ja), ja).toBeUndefined();
+  });
+});

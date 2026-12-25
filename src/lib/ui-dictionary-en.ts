@@ -346,7 +346,7 @@ export const UI_DICTIONARY_EN: Record<string, string> = {
   "不動産賃貸料": "Real estate rental income",
   "不動産賃貸費用": "Real estate rental expenses",
   "両期に共通する事業が2つ未満か、前期の売上高が正ではありません": "Fewer than 2 businesses are common to both fiscal years, or previous fiscal year revenue is not positive",
-  "中国": "Chugoku",
+  "中国": "China",
   "中心になる利益": "Key profit measure",
   "中身": "Contents",
   "中部": "Chubu",

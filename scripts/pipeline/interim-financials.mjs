@@ -93,16 +93,28 @@ function pick(rows, elements, contexts, nonConsolidated) {
   return null;
 }
 
-/** The same, for a filer's own element. Two of its elements fitting would leave which is the top line open: null. */
-function pickOwnRevenue(rows, contexts, nonConsolidated) {
-  const wanted = contexts.map((c) => (nonConsolidated ? `${c}_NonConsolidatedMember` : c));
+/**
+ * The same, for a filer's own element. Two of its elements fitting would leave which is the top line open: null. The CSV
+ * leaves the name of an own element blank for most filers; then it is the top line only if its figure for the last full
+ * year is the revenue already registered for that year, whose printed label it takes.
+ */
+function pickOwnRevenue(rows, contexts, nonConsolidated, annual) {
+  const suffix = nonConsolidated ? "_NonConsolidatedMember" : "";
+  const wanted = contexts.map((c) => `${c}${suffix}`);
+  /** @returns {string | null} */
+  const ownLabel = (/** @type {any} */ row) => {
+    const printed = strip(row["項目名"] ?? "");
+    if (printed) return OWN_REVENUE_LABEL.test(printed) ? printed : null;
+    const lastYear = rows.find((r) => r["要素ID"] === row["要素ID"] && r["コンテキストID"] === `Prior1YearDuration${suffix}` && r["単位"] === "円");
+    return (lastYear && annual.find((f) => f.revenue !== null && f.revenue === Number(lastYear["値"]))?.revenueLabel) || null;
+  };
   for (const context of wanted) {
     const found = rows.filter((r) => {
       const [prefix, element] = String(r["要素ID"] ?? "").split(":");
-      return /-ssr_|-q\dr_/.test(prefix) && OWN_REVENUE_ELEMENTS.includes(element) && (r["コンテキストID"] ?? "") === context && r["単位"] === "円" && Number.isFinite(Number(r["値"])) && OWN_REVENUE_LABEL.test(strip(r["項目名"] ?? ""));
+      return /-ssr_|-q\dr_/.test(prefix) && OWN_REVENUE_ELEMENTS.includes(element) && (r["コンテキストID"] ?? "") === context && r["単位"] === "円" && Number.isFinite(Number(r["値"])) && ownLabel(r) !== null;
     });
     if (found.length > 1) return null;
-    if (found.length === 1) return { value: Number(found[0]["値"]), label: strip(found[0]["項目名"]), element: found[0]["要素ID"], period: isoDates(found[0]["期間・時点"]) };
+    if (found.length === 1) return { value: Number(found[0]["値"]), label: ownLabel(found[0]), element: found[0]["要素ID"], period: isoDates(found[0]["期間・時点"]) };
   }
   return null;
 }
@@ -130,9 +142,11 @@ function dei(rows, element, name) {
 /**
  * The half-year figures of one 半期報告書, from its CSV rows: the current half (CurrentYTDDuration) and the
  * same half of the previous year (Prior1YTDDuration), each cited to this filing.
+ * @param {any[]} rows
+ * @param {{ docID: string, sourceId: string, annual?: { revenue: number | null, revenueLabel: string }[] }} filing annual: the entry's full years, to recognise a top line the CSV does not name
  * @returns {{ current: object, prior: object | null, docID: string } | null} null when no top line is tagged
  */
-export function extractInterim(rows, { docID, sourceId }) {
+export function extractInterim(rows, { docID, sourceId, annual = [] }) {
   const consolidated = dei(rows, "WhetherConsolidatedFinancialStatementsArePreparedDEI", "連結決算の有無、DEI");
   const nonConsolidated = /^false$/i.test(consolidated);
   const standard = STANDARD[dei(rows, "AccountingStandardsDEI", "会計基準、DEI")] ?? null;
@@ -141,7 +155,7 @@ export function extractInterim(rows, { docID, sourceId }) {
   const periodStart = dei(rows, "CurrentFiscalYearStartDateDEI", "当事業年度開始日、DEI");
 
   const column = (contexts, start, end) => {
-    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated) ?? pickOwnRevenue(rows, contexts, nonConsolidated);
+    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated) ?? pickOwnRevenue(rows, contexts, nonConsolidated, annual);
     if (!revenue) return null;
     const profit = pick(rows, PROFIT_ELEMENTS, contexts, nonConsolidated);
     const net = pick(rows, NET_INCOME_ELEMENTS, contexts, nonConsolidated);
@@ -355,7 +369,7 @@ export async function refreshInterim(id, { apply, newest, today, root = process.
     try {
       const zip = await downloadDocument(item.docID, 5);
       rows = readCsvRows(zip);
-      extracted = extractInterim(rows, { docID: item.docID, sourceId: "pending" });
+      extracted = extractInterim(rows, { docID: item.docID, sourceId: "pending", annual: entry.financials ?? [] });
     } catch (error) {
       failures.push(`読み取れない: ${String(error?.message ?? error).slice(0, 200)}`);
       continue;

@@ -66,6 +66,11 @@ describe("extractInterim", () => {
     expect(extract(own("売上総利益、経営指標等"), { docID: "S100TEST", sourceId: "s" })).toBeNull();
     expect(extract(own("収益、経営指標等", "RevenueOfOneSegment"), { docID: "S100TEST", sourceId: "s" })).toBeNull();
     expect(extract([...own("収益、経営指標等"), ...own("売上高、経営指標等", "NetSalesIFRSKeyFinancialData")], { docID: "S100TEST", sourceId: "s" })).toBeNull();
+    // Named nowhere, it is the top line only when its last full year is the revenue already registered.
+    const unnamed = [...own(""), row("jpcrp040300-ssr_E05410-000:RevenueRevOAKeyFinancialData", "Prior1YearDuration", 13_000_000_000, "")];
+    const annual = [{ revenue: 13_000_000_000, revenueLabel: "収益" }];
+    expect((extractInterim(unnamed, { docID: "S100TEST", sourceId: "s", annual }) as Extracted).current).toMatchObject({ revenue: 7_000_000_000, revenueLabel: "収益" });
+    expect(extractInterim(unnamed, { docID: "S100TEST", sourceId: "s", annual: [{ revenue: 12_999_000_000, revenueLabel: "収益" }] })).toBeNull();
     // A shared element, where there is one, is still the one read.
     expect(extract([...rows, ...own("収益、経営指標等")], { docID: "S100TEST", sourceId: "s" })!.current.revenue).toBe(5_000_000_000);
   });
