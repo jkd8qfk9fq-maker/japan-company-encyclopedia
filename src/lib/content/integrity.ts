@@ -208,6 +208,12 @@ export function checkCompany(company: Company, context: ContentContext): string[
     else if (record.revenue !== null && r.amount >= record.revenue) e.push(`${where}: 売上高以上になっています`);
     e.push(...yenErrors([r.amount], where), ...citationErrors(r.sourceIds, src, where), ...noWikipedia(r.sourceIds, where));
   }
+  if (company.interestBearingDebt) {
+    const d = company.interestBearingDebt;
+    const where = `有利子負債「${d.fiscalYear}」`;
+    if (!company.financials.some((f) => f.fiscalYear === d.fiscalYear && f.periodEnd === d.periodEnd)) e.push(`${where}: 財務レコードにある年度でなければなりません`);
+    e.push(...yenErrors([d.borrowings.opening, d.borrowings.closing, d.bonds.opening, d.bonds.closing], where), ...citationErrors(d.sourceIds, src, where), ...noWikipedia(d.sourceIds, where));
+  }
   if (company.regionalRevenueAbsence) {
     const r = company.regionalRevenueAbsence;
     const where = `地域別の売上がない理由「${r.fiscalYear}」`;

@@ -356,7 +356,10 @@ export function affiliatesOf(/** @type {string} */ html) {
       const rawName = spanned(row.map((c) => c.replace(NOTE_REF, "")), cols.name);
       // A bracketed label not in RELATIONS (持分法適用会社) still ends the group above it: the rows under it get none.
       const fiveEmpty = [...cols.address, ...cols.capital, ...cols.business, ...cols.voting].every((i) => !row[i]);
-      if (rawName && fiveEmpty && (relationLabel(rawName) || /^[(（〔【].+[)）〕】]$/.test(rawName.trim()))) {
+      // The other columns can still print something beside a label: the segment (「(国内事業)」), 「（被所有）」, or — when
+      // they span the label's row and the company's — the company's own values. A name that is only a label is a label.
+      const bracketed = rawName !== null && /^[(（〔【].+[)）〕】]$/.test(rawName.trim());
+      if (rawName && (relationLabel(rawName) || (bracketed && fiveEmpty))) {
         current = relationLabel(rawName);
         stats.labelRows++;
         continue;
@@ -389,6 +392,29 @@ export function affiliatesOf(/** @type {string} */ html) {
     }
   }
   return { value: out.length ? out : null, stats };
+}
+
+const escaped = (/** @type {unknown} */ s) => String(s).replace(/\n/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const withoutSpace = (/** @type {string} */ s) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, "");
+/** One affiliate as printed, without the spaces: where a cell breaks a line differs between the two readings. */
+const printedRow = (/** @type {any} */ a) => withoutSpace(JSON.stringify([a.name, a.address, a.capital, a.business, a.voting.map((/** @type {any} */ v) => v.printed)]));
+
+/**
+ * The affiliates of a filing dump read again from the table it keeps as printed (notes.affiliates), so a correction of
+ * the reader needs no second download (JCE-405). A row that was read before keeps its text and takes only its group from
+ * the new reading. Null when a company read before is not in the new reading: nothing is then changed.
+ * @param {any[]} before @param {any[]} blocks
+ */
+export function rereadAffiliates(before, blocks) {
+  const cell = (/** @type {any} */ c) => (Array.isArray(c) ? `<td colspan="${c[1]}" rowspan="${c[2]}">${escaped(c[0])}</td>` : `<td>${escaped(c)}</td>`);
+  const html = blocks.map((b) => (b.type === "table" ? `<table>${b.rows.map((/** @type {any[]} */ r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</table>` : `<p>${escaped(b.text)}</p>`)).join("");
+  const again = affiliatesOf(html).value ?? [];
+  const left = before.filter((a) => !relationLabel(a.name));
+  const out = again.flatMap((a) => {
+    const i = left.findIndex((b) => printedRow(b) === printedRow(a));
+    return i < 0 ? [] : [{ ...left.splice(i, 1)[0], relation: a.relation, relationLabel: a.relationLabel }];
+  });
+  return left.length > 0 ? null : out;
 }
 
 // ----------------------------------------------------------------------------------------------------------- driver

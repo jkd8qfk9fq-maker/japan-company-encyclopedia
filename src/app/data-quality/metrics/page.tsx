@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { T } from "@/components/i18n/t";
+import { changesOf, REPORT_CHANGES, versionOf } from "@/lib/metric-changes";
 import { companyRepository, industryRepository } from "@/lib/repositories";
 import { coverage, FIELD_IDS, FIELDS, FIELDS_EN, isMore, withMore, type FieldId } from "@/lib/screening";
 import { buildScreeningIndex } from "@/lib/screening-index";
@@ -44,18 +45,32 @@ export default async function MetricsPage() {
               const why = { ja: isMore(f) ? "計算に使う行が印字されていないか、同じ基準で比べられる前の期がない" : ja.missing, en: isMore(f) ? "a line it needs is not printed, or there is no earlier year on the same basis" : en.missing };
               return (
                 <div key={f} id={f} className="scroll-mt-24 border-t border-border py-3 text-sm leading-6">
-                  <dt className="font-medium"><T m={{ ja: ja.label, en: en.label }} /></dt>
+                  <dt className="font-medium"><T m={{ ja: ja.label, en: en.label }} /><span className="ml-2 text-xs font-normal text-muted-foreground"><T m={{ ja: `第${versionOf(f)}版`, en: `version ${versionOf(f)}` }} /></span></dt>
                   <dd className="mt-1"><T m={{ ja: ja.formula ?? "有価証券報告書の印字のまま", en: en.formula ?? "as printed in the annual securities report" }} /></dd>
                   <dd className="mt-1 text-xs leading-5 text-muted-foreground">
                     <T m={{ ja: `単位：${ja.unit}　数値がある会社：${counts[f].toLocaleString("ja-JP")}社　数値を出さない場合：${why.ja}`, en: `Unit: ${en.unit} · Companies with a figure: ${counts[f].toLocaleString("en-US")} · No figure when: ${why.en}` }} />
                   </dd>
+                  {changesOf(f).map((c) => (
+                    <dd key={c.on} className="mt-1 text-xs leading-5"><T m={{ ja: `${c.on.replaceAll("-", "/")} 変更：${c.what.ja}`, en: `Changed ${c.on}: ${c.what.en}` }} /></dd>
+                  ))}
                 </div>
               );
             })}
           </dl>
         </section>
       ))}
-      <p className="mt-10 text-xs leading-6 text-muted-foreground"><T m={{ ja: "この一覧は、画面の計算に使っている定義そのものから作っています。定義を変えるときは、理由と日付を記録してから変えます。", en: "This list is made from the very definitions the pages compute with. A definition is changed only with its reason and date recorded." }} /></p>
+      <section className="mt-10" aria-labelledby="report-changes-heading">
+        <h2 id="report-changes-heading" className="font-serif text-xl font-semibold"><T m={{ ja: "ほかの計算の変更", en: "Changes to other figures" }} /></h2>
+        <dl className="mt-3">
+          {REPORT_CHANGES.map((c) => (
+            <div key={`${c.on}-${c.name.ja}`} className="border-t border-border py-3 text-sm leading-6">
+              <dt className="font-medium"><T m={c.name} /></dt>
+              <dd className="mt-1 text-xs leading-5"><T m={{ ja: `${c.on.replaceAll("-", "/")} 変更：${c.what.ja}`, en: `Changed ${c.on}: ${c.what.en}` }} /></dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <p className="mt-10 text-xs leading-6 text-muted-foreground"><T m={{ ja: "この一覧は、画面の計算に使っている定義そのものから作っています。計算のしかたを変えると版の番号が上がり、変えた日と内容がここに残ります。", en: "This list is made from the very definitions the pages compute with. When the way a figure is computed changes, its version number goes up and the date and the change stay here." }} /></p>
     </div>
   );
 }

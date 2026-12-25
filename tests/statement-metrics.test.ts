@@ -73,6 +73,22 @@ describe("statement metrics", () => {
     expect(read(company([year(2024), year(2025)]), "roa")).toBeNull();
   });
 
+  it("computes ROIC and net debt from the two schedules, and nothing where they were not read (JCE-407)", () => {
+    const is = { "income-before-income-taxes": 100, "income-taxes": 30 };
+    const debt = (periodEnd: string) => ({ interestBearingDebt: { fiscalYear: "f", periodEnd, borrowings: { opening: 200 * M, closing: 250 * M }, bonds: { opening: 100 * M, closing: 50 * M }, sourceIds: ["d"] } });
+    const base = company([year(2025), year(2026, { is, cf: { depreciation: 20 } })]);
+    const c = { ...base, ...debt("2026-03-31") } as Company;
+    expect(read(c, "roic")).toBeCloseTo(70 / 1000);
+    expect(read(c, "interest-bearing-debt")).toBe(300 * M);
+    expect(read(c, "net-debt")).toBe(0);
+    expect(read(c, "debt-to-ebitda")).toBeCloseTo(300 / 120);
+    expect(STATEMENT_METRICS.find((m) => m.key === "roic")!.read(c)!.sourceIds).toEqual(["s", "d"]);
+    for (const other of [base, { ...base, ...debt("2025-03-31") } as Company, { ...c, industries: [{ industryId: "finance", primary: true }] } as Company])
+      for (const key of ["roic", "interest-bearing-debt", "net-debt", "debt-to-ebitda", "borrowing-cost"]) expect(read(other, key), key).toBeNull();
+    const oneOff = { ...company([year(2025), year(2026, { is: { ...is, "income-taxes": 90 } })]), ...debt("2026-03-31") } as Company;
+    expect(read(oneOff, "roic")).toBeNull();
+  });
+
   it("does not call a part of a balance the whole of it (JCE-393)", () => {
     const named = (label: string, extra: unknown[] = [], total = 260) => {
       const y = [year(2025), year(2026)];

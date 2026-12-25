@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
-import { entryNamed, type CompanyFilingTables } from "@/lib/filing-tables-data";
+import { entryNamed } from "@/lib/entry-named";
+import type { CompanyFilingTables } from "@/lib/filing-tables-data";
 import { foldNameEn } from "@/lib/names-en-index";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
-import type { FilingHolding } from "@/types/filing-tables";
+import type { FilingHolding, OfficerCategory } from "@/types/filing-tables";
 import { CompanySection } from "./company-section";
 import { RegistrationGate } from "./registration-gate";
 
@@ -257,7 +258,7 @@ const REPAID_AFTER = [
 ];
 
 /** 借入金等明細表 (JCE-388): balances, interest and due dates as printed. No ratio, no judgment of how heavy the debt is. */
-export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
+export function BorrowingsSection({ tables, bonds }: { tables: CompanyFilingTables; bonds?: { opening: number; closing: number } }) {
   const own = tables.own;
   if (!own?.borrowings) return null;
   const { items, total, repayments } = own.borrowings;
@@ -268,7 +269,7 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
       id="borrowings"
       eyebrow="Borrowings"
       title={<T m={{ ja: "借入金と返済の予定", en: "Borrowings and when they fall due" }} />}
-      lead={<T m={{ ja: "銀行などから借りているお金の残高と利率、返す時期です（有価証券報告書の「借入金等明細表」）。社債は別の表に書かれるので、ここには含みません。", en: "What the company owes to banks and other lenders, the interest rate and when it is due (the “schedule of borrowings” in the annual securities report). Bonds are listed in a separate schedule and are not included." }} />}
+      lead={<T m={{ ja: "銀行などから借りているお金の残高と利率、返す時期です（有価証券報告書の「借入金等明細表」）。社債は別の表に書かれるので、合計には含みません。", en: "What the company owes to banks and other lenders, the interest rate and when it is due (the “schedule of borrowings” in the annual securities report). Bonds are listed in a separate schedule and are not in the total." }} />}
     >
       <div className="grid gap-10 md:grid-cols-2 [&>*]:min-w-0">
         <Rows
@@ -293,6 +294,8 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
               ],
             })),
             { key: "total", cells: [<T key="t" m={{ ja: "合計", en: "Total" }} />, yen(total.closing), yen(total.opening)] },
+            // From the schedule of bonds (JCE-407): outside the total above, and said so in the lead.
+            ...(bonds && bonds.opening + bonds.closing > 0 ? [{ key: "bonds", cells: [<T key="b" m={{ ja: "（別の表）社債", en: "Bonds (separate schedule)" }} />, yen(bonds.closing), yen(bonds.opening)] }] : []),
           ]}
           note={<T m={{ ja: "平均利率は、会社が期末の残高などをもとに計算して印字した値です。「－」は有報に「－」と印字された項目です。", en: "The average rate is the company’s own figure, based on balances such as those at year-end. “－” is as printed." }} />}
         />
@@ -305,6 +308,71 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
           />
         )}
       </div>
+      <Source tables={own} />
+    </CompanySection>
+  );
+}
+
+const OFFICERS: Record<OfficerCategory, { ja: string; en: string }> = {
+  DirectorsExcludingOutsideDirectorsMember: { ja: "取締役（社外取締役を除く）", en: "Directors (excluding outside directors)" },
+  DirectorsExcludingAuditAndSupervisoryCommitteeMembersAndOutsideDirectorsMember: { ja: "取締役（監査等委員・社外取締役を除く）", en: "Directors (excluding audit and supervisory committee members and outside directors)" },
+  DirectorsAppointedAsAuditAndSupervisoryCommitteeMembersExcludingOutsideDirectorsMember: { ja: "監査等委員である取締役（社外取締役を除く）", en: "Audit and supervisory committee members (excluding outside directors)" },
+  CorporateAuditorsExcludingOutsideCorporateAuditorsMember: { ja: "監査役（社外監査役を除く）", en: "Corporate auditors (excluding outside auditors)" },
+  ExecutiveOfficersMember: { ja: "執行役", en: "Executive officers" },
+  OutsideDirectorsMember: { ja: "社外取締役", en: "Outside directors" },
+  OutsideCorporateAuditorsMember: { ja: "社外監査役", en: "Outside corporate auditors" },
+  OutsideDirectorsAndOtherOfficersMember: { ja: "社外役員", en: "Outside officers" },
+};
+
+/** 役員と監査 (JCE-410): counts and amounts as filed. No average per person, no comparison, no view of whether they are right. */
+export function GovernanceSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  if (!own?.governance) return null;
+  const { officers, pay, audit } = own.governance;
+  const people = (n: number | null) => (n === null ? "－" : <T m={{ ja: `${n}人`, en: `${n}` }} />);
+  return (
+    <CompanySection
+      id="governance"
+      eyebrow="Officers and audit"
+      title={<T m={{ ja: "役員の人数・報酬と監査の費用", en: "Officers, their pay and the cost of the audit" }} />}
+      lead={<T m={{ ja: "会社を経営する役員と、決算書を外から点検する監査法人（公認会計士）についての数字です。有価証券報告書の記載を写しています。", en: "Figures on the officers who run the company and on the audit firm that checks its accounts, copied from the annual securities report." }} />}
+    >
+      <div className="grid gap-10 md:grid-cols-2 [&>*]:min-w-0">
+        {pay && (
+          <Rows
+            caption={<T m={{ ja: "役員の報酬（区分ごとの総額）", en: "Officers’ pay, total for each group" }} />}
+            heads={[<T key="c" m={{ ja: "区分", en: "Group" }} />, <T key="n" m={{ ja: "人数", en: "People" }} />, <T key="a" m={{ ja: "総額", en: "Total" }} />]}
+            rows={pay.map((p) => ({ key: p.category, cells: [<T key="c" m={OFFICERS[p.category]} />, people(p.people), yen(p.amount)] }))}
+            note={<T m={{ ja: "人数は、その期に報酬を受けた役員の数です。期の途中で退いた人を含むことがあります。社外役員は、会社の外から選ばれた取締役と監査役です。", en: "The number of officers paid during the year, which can include those who left during it. Outside officers are directors and auditors chosen from outside the company." }} />}
+          />
+        )}
+        <div>
+          {officers && (
+            <Rows
+              caption={<T m={{ ja: "役員の男女別の人数（有報の提出日時点）", en: "Officers by gender, on the day the report was filed" }} />}
+              heads={[<span key="g" className="sr-only"><T m={{ ja: "性別", en: "Gender" }} /></span>, <T key="n" m={{ ja: "人数", en: "People" }} />]}
+              rows={[
+                { key: "men", cells: [<T key="m" m={{ ja: "男性", en: "Men" }} />, people(officers.men)] },
+                { key: "women", cells: [<T key="w" m={{ ja: "女性", en: "Women" }} />, people(officers.women)] },
+              ]}
+            />
+          )}
+          {audit && (
+            <div className={officers ? "mt-10" : undefined}>
+              <Rows
+                caption={<T m={{ ja: "監査法人に払った報酬（連結子会社の分を含む）", en: "Fees paid to the audit firm, consolidated subsidiaries included" }} />}
+                heads={[<T key="k" m={{ ja: "種類", en: "Kind" }} />, <T key="c" m={{ ja: "当期", en: "This year" }} />, ...(audit.previous ? [<T key="p" m={{ ja: "前期", en: "Last year" }} />] : [])]}
+                rows={[
+                  { key: "audit", cells: [<T key="a" m={{ ja: "監査の仕事", en: "Audit" }} />, yen(audit.audit), ...(audit.previous ? [yen(audit.previous.audit)] : [])] },
+                  { key: "other", cells: [<T key="o" m={{ ja: "監査以外の仕事", en: "Other work" }} />, yen(audit.other), ...(audit.previous ? [yen(audit.previous.other)] : [])] },
+                ]}
+                note={<T m={{ ja: "「－」は有報に「－」と印字された項目です。", en: "“－” is as printed." }} />}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      {!pay && <p className="mt-4 text-xs leading-5 text-muted-foreground"><T m={{ ja: "役員の報酬の表は、この会社の分をデータとして読み取れていません。下の有報で確かめられます。", en: "This company’s table of officers’ pay could not be read as data; it is in the report below." }} /></p>}
       <Source tables={own} />
     </CompanySection>
   );

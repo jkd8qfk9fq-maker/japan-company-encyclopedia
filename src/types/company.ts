@@ -145,6 +145,18 @@ export type SegmentRevenue = Sourced & {
 };
 
 /**
+ * The totals of 借入金等明細表 and 社債明細表 at the start and the end of one year (JCE-407). Present only when both were
+ * read — 0 where the filing states 「該当事項はありません」 — so an unread loan is never taken for no loan. リース債務 and the
+ * other rows of the schedule are inside 借入金等.
+ */
+export type InterestBearingDebt = Sourced & {
+  fiscalYear: string;
+  periodEnd: string;
+  borrowings: { opening: number; closing: number };
+  bonds: { opening: number; closing: number };
+};
+
+/**
  * The group's R&D expense for one filing year, as printed (JCE-110, Q3): the 研究開発活動 section's total, or the
  * IFRS note's 当期に費用認識した研究開発費, or 研究開発費 within 販売費及び一般管理費 — `label` says which.
  */
@@ -679,6 +691,7 @@ export type Company = {
   regionalRevenue?: RegionalRevenue;
   regionalRevenueAbsence?: RegionalRevenueAbsence;
   researchAndDevelopment?: ResearchAndDevelopment;
+  interestBearingDebt?: InterestBearingDebt;
   workforce?: Workforce;
   shareFacts?: ShareFacts;
   history: HistoryEvent[];
