@@ -920,3 +920,27 @@ export type SchemaAgreement = [
   Assert<Equals<z.infer<typeof indicatorSchema>, Indicator>>,
   Assert<Equals<z.infer<typeof industryIndicatorsSchema>, IndustryIndicators>>,
 ];
+
+/** 株主総会の議決の結果 (JCE-419): written by scripts/pipeline/meeting-votes.mjs only. */
+const voteCount = z.number().int().nonnegative();
+export const meetingVotesSchema = z.record(
+  z.string(),
+  z
+    .array(
+      z.strictObject({
+        docId: z.string().regex(/^S[0-9A-Z]{7}$/),
+        date: isoDate,
+        proposals: z
+          .array(
+            z.strictObject({
+              number: voteCount,
+              title: text,
+              by: z.enum(["shareholders", "both"]).optional(),
+              votes: z.array(z.strictObject({ who: text.optional(), for: voteCount, against: voteCount, abstain: voteCount.nullable(), rate: z.string().regex(/^\d{1,3}(\.\d+)?$/), passed: z.boolean() })).min(1),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1),
+);
