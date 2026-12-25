@@ -94,6 +94,8 @@ export default async function HomePage() {
 
   return (
     <>
+      {/* The page opens on search by design, with no visible title: this names it for screen readers and crawlers (JCE-390). */}
+      <h1 className="sr-only"><T m={{ ja: "日本企業百科事典：上場企業が何をしている会社かを調べる", en: "Japan Company Encyclopedia: what each listed company does" }} /></h1>
       {/* OPENING (operator spec 2026-12-06): search, then the diagnosis banner, then the visual gateway —
           parent tiles, the job/invest mode switch, comparison cards, VS and theme cards. The counts strip
           and the source line left the home page; what each figure is sits behind the gateway's ⓘ line. */}

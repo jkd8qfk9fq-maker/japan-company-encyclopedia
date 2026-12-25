@@ -38,6 +38,7 @@ const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^(\d{4})年(\d{1,2})月期$/, (m) => `FY ended ${MONTHS[Number(m[2]) - 1]} ${m[1]}`],
   [/^(\d{4})年(\d{1,2})月(\d{1,2})日$/, (m) => `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`],
   [/^(\d{4})年(\d{1,2})月$/, (m) => `${MONTHS[Number(m[2]) - 1]} ${m[1]}`],
+  [/^(\d{4})年(\d{1,2})〜(\d{1,2})月期$/, (m) => `${MONTHS[Number(m[2]) - 1]}–${MONTHS[Number(m[3]) - 1]} ${m[1]}`],
   [/^(\d{4})年$/, (m) => m[1]],
   [/^(\d{4}年\d{1,2}月期)（(\d+)か月(未満)?の決算）$/, (m) => `${figureEn(m[1])} (${m[3] ? "less than " : ""}${m[2]} ${m[2] === "1" ? "month" : "months"})`],
   [/^([\d,]+)人$/, (m) => `${m[1]} ${m[1] === "1" ? "person" : "people"}`],
