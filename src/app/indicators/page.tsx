@@ -13,12 +13,17 @@ import type { Indicator } from "@/types/indicator";
  */
 export const metadata: Metadata = {
   title: "経済指標",
-  description: "GDP・物価・雇用・為替など、企業を取り巻く環境を示す公的統計の最新値と前回値の一覧。公表した機関の値をそのまま、出典つきで収録しています。",
+  description: "GDP・物価・雇用・貿易・消費・為替など、企業を取り巻く環境を示す公的統計の最新値と前回値の一覧。公表した機関の値をそのまま、出典つきで収録しています。",
   alternates: { canonical: "/indicators" },
 };
 
+const DEMAND = /^japan-(retail|housing)-/;
+const TRADE = /^japan-(exports|imports)(-|$)/;
+
 const GROUPS = [
-  { ja: "日本", en: "Japan", has: (i: Indicator) => !i.id.startsWith("us") },
+  { ja: "日本：景気・物価・雇用・金融", en: "Japan: economy, prices, jobs and finance", has: (i: Indicator) => !i.id.startsWith("us") && !DEMAND.test(i.id) && !TRADE.test(i.id) },
+  { ja: "日本：消費と住宅", en: "Japan: consumption and housing", has: (i: Indicator) => DEMAND.test(i.id) },
+  { ja: "日本：貿易（品目・地域）", en: "Japan: trade by product and region", has: (i: Indicator) => TRADE.test(i.id) },
   { ja: "米国・為替", en: "United States and exchange rate", has: (i: Indicator) => i.id.startsWith("us") },
 ];
 

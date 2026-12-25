@@ -25,6 +25,27 @@ import japanNewLoanRate from "./japan-new-loan-rate.json";
 import japanMoneyStock from "./japan-money-stock.json";
 import bojTankanDiNonmanufacturing from "./boj-tankan-di-nonmanufacturing.json";
 import bojTankanDiSmallManufacturing from "./boj-tankan-di-small-manufacturing.json";
+import japanExportsMotorVehicles from "./japan-exports-motor-vehicles.json";
+import japanExportsVehicleParts from "./japan-exports-vehicle-parts.json";
+import japanExportsSemiconductors from "./japan-exports-semiconductors.json";
+import japanExportsSemiconductorMachinery from "./japan-exports-semiconductor-machinery.json";
+import japanExportsSteel from "./japan-exports-steel.json";
+import japanExportsChemicals from "./japan-exports-chemicals.json";
+import japanExportsAsia from "./japan-exports-asia.json";
+import japanExportsNorthAmerica from "./japan-exports-north-america.json";
+import japanExportsEurope from "./japan-exports-europe.json";
+import japanImports from "./japan-imports.json";
+import japanImportsMineralFuels from "./japan-imports-mineral-fuels.json";
+import japanImportsFood from "./japan-imports-food.json";
+import japanImportsMedicalProducts from "./japan-imports-medical-products.json";
+import japanRetailSales from "./japan-retail-sales.json";
+import japanRetailDepartmentStores from "./japan-retail-department-stores.json";
+import japanRetailSupermarkets from "./japan-retail-supermarkets.json";
+import japanRetailConvenienceStores from "./japan-retail-convenience-stores.json";
+import japanHousingStarts from "./japan-housing-starts.json";
+import japanHousingStartsOwner from "./japan-housing-starts-owner.json";
+import japanHousingStartsRental from "./japan-housing-starts-rental.json";
+import japanHousingStartsForSale from "./japan-housing-starts-for-sale.json";
 import usTreasury10y from "./us-treasury-10y.json";
 import usTreasury2y from "./us-treasury-2y.json";
 import usUnemploymentRate from "./us-unemployment-rate.json";
@@ -63,6 +84,27 @@ export const indicators: Indicator[] = [
   japanMoneyStock,
   bojTankanDiNonmanufacturing,
   bojTankanDiSmallManufacturing,
+  japanExportsMotorVehicles,
+  japanExportsVehicleParts,
+  japanExportsSemiconductors,
+  japanExportsSemiconductorMachinery,
+  japanExportsSteel,
+  japanExportsChemicals,
+  japanExportsAsia,
+  japanExportsNorthAmerica,
+  japanExportsEurope,
+  japanImports,
+  japanImportsMineralFuels,
+  japanImportsFood,
+  japanImportsMedicalProducts,
+  japanRetailSales,
+  japanRetailDepartmentStores,
+  japanRetailSupermarkets,
+  japanRetailConvenienceStores,
+  japanHousingStarts,
+  japanHousingStartsOwner,
+  japanHousingStartsRental,
+  japanHousingStartsForSale,
   usRealGdp,
   usCpi,
   usNonfarmPayroll,
