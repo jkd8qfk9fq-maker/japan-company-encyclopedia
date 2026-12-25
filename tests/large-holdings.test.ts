@@ -57,7 +57,7 @@ describe("a report of a holding over 5% (JCE-423)", () => {
 describe("the holdings on file", () => {
   it("belong to entries, newest first, within the days read", () => {
     const ids = new Set(companies.map((c) => c.id));
-    expect(Object.keys(largeHoldings).length).toBeGreaterThan(2400);
+    expect(Object.keys(largeHoldings).length).toBeGreaterThan(2600);
     const bad = Object.entries(largeHoldings).filter(([id, { reports }]) => !ids.has(id) || reports.some((r, i) => r.asOf > r.submitted || r.submitted > largeHoldingsPeriod.until || (i > 0 && r.submitted > reports[i - 1].submitted)));
     expect(bad.map(([id]) => id)).toEqual([]);
   });
