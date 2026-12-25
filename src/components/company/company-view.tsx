@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, filingTablesRepository, meetingVotesRepository, shareholderRepository, websiteRepository } from "@/lib/repositories";
+import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, filingTablesRepository, largeHoldingsRepository, meetingVotesRepository, shareholderRepository, websiteRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -38,6 +38,7 @@ import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { ShareholdersSection } from "./shareholders-section";
 import { BankFiguresSection, BorrowingsSection, DividendsSection, FacilitiesSection, FacilityPlansSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, BuybacksSection, PlansSection, ShareCountSection, TradingSection } from "./filing-tables-section";
+import { LargeHoldingsSection } from "./large-holdings-section";
 import { MeetingVotesSection } from "./meeting-votes-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
@@ -128,6 +129,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const shareholders = await shareholderRepository.get(company.id);
   // 主要な顧客・政策保有株・株価の高安 (JCE-342, JCE-369), as the newest 有報 prints them.
   const tables = await filingTablesRepository.get(company.id);
+  const largeHoldings = await largeHoldingsRepository.get(company.id);
   const meetings = await meetingVotesRepository.get(company.id);
   const hasOfficialSite = brandCatalog.length > 0 || announcements !== null;
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
@@ -142,6 +144,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(tables.own?.customers || tables.sellers.length > 0 ? [{ id: "trading", label: <T m={{ ja: "主要な顧客", en: "Main customers" }} /> }] : []),
     ...(tables.own?.holdings || tables.holders.length > 0 ? [{ id: "holdings", label: <T m={{ ja: "政策保有株", en: "Strategic shareholdings" }} /> }] : []),
     ...(shareholders ? [{ id: "shareholders", label: <T m={{ ja: "株主・グループ会社", en: "Shareholders" }} /> }] : []),
+    ...(largeHoldings ? [{ id: "large-holdings", label: <T m={{ ja: "5%を超える保有", en: "Holdings over 5%" }} /> }] : []),
     ...(meetings.length > 0 ? [{ id: "meeting-votes", label: <T m={{ ja: "株主総会の結果", en: "Shareholders’ votes" }} /> }] : []),
     ...(tables.own?.governance || tables.own?.auditMatters ? [{ id: "governance", label: <T m={{ ja: "役員と監査", en: "Officers and audit" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
@@ -453,6 +456,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       <TradingSection tables={tables} />
       <HoldingsSection tables={tables} />
       {shareholders && <ShareholdersSection data={shareholders} />}
+      {largeHoldings && <LargeHoldingsSection data={largeHoldings} />}
       <MeetingVotesSection meetings={meetings} />
       <GovernanceSection tables={tables} />
 

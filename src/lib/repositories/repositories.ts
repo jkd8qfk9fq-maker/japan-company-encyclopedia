@@ -15,7 +15,7 @@ import type { CompanyAnnouncements } from "@/types/announcement";
 import type { CompanyBusinessDetail } from "@/types/business-detail";
 import type { CompanyShareholders } from "@/types/shareholders";
 import type { CompanyFilingTables } from "@/lib/filing-tables-data";
-import type { MeetingVotes } from "@/types/filing-tables";
+import type { LargeHoldings, MeetingVotes } from "@/types/filing-tables";
 
 /**
  * The only way the UI reads content.
@@ -138,6 +138,11 @@ export interface FilingTablesRepository {
 /** 株主総会の議決の結果 (JCE-419), newest meeting first; empty when none could be read. */
 export interface MeetingVotesRepository {
   get(companyId: string): Promise<MeetingVotes[]>;
+}
+
+/** 大量保有報告書 (JCE-423) and the days they were filed between; null when none is on file. */
+export interface LargeHoldingsRepository {
+  get(companyId: string): Promise<(LargeHoldings & { since: string; until: string }) | null>;
 }
 
 /** 株主・グループ会社 as the 有報 prints them (JCE-326); read at build time only, never imported by the Worker. */
