@@ -15,6 +15,7 @@ import type { AnnouncementData } from "@/types/announcement";
 import type { BusinessDetailData } from "@/types/business-detail";
 import type { ShareholdersData } from "@/types/shareholders";
 import type { FilingTablesData } from "@/types/filing-tables";
+import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import type { Indicator, IndustryIndicators } from "@/types/indicator";
 import { STATEMENT_ITEM_ROLES, type StatementItemsData } from "@/types/statement-items";
 
@@ -621,6 +622,13 @@ export const filingTablesSchema = z.strictObject({
           items: z.array(z.strictObject({ name: text, opening: countOrDash, closing: countOrDash, rate: text.nullable(), due: text.nullable() })).min(1),
           total: z.strictObject({ opening: countOrDash, closing: countOrDash }),
           repayments: z.array(z.strictObject({ name: text, amounts: z.array(countOrDash).length(4) })).min(1).optional(),
+        })
+        .optional(),
+      governance: z
+        .strictObject({
+          officers: z.strictObject({ men: z.number().int().nonnegative(), women: z.number().int().nonnegative() }).optional(),
+          pay: z.array(z.strictObject({ category: z.enum(OFFICER_CATEGORY_IDS), people: countOrDash, amount: countOrDash })).min(1).optional(),
+          audit: z.strictObject({ audit: countOrDash, other: countOrDash, previous: z.strictObject({ audit: countOrDash, other: countOrDash }).optional() }).optional(),
         })
         .optional(),
     }),

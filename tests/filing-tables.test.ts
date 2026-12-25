@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
+import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { readBonds, readBorrowings, readCustomers, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readBonds, readBorrowings, readCustomers, readGovernance, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -206,5 +207,28 @@ describe("reading 社債明細表 (JCE-407)", () => {
     expect(readBonds(none, [])).toEqual({ value: { opening: 0, closing: 0 } });
     expect(readBonds(none, [{ role: "bonds", amount: 1 }])).toHaveProperty("reason");
     expect(readBonds(undefined, [])).toHaveProperty("reason");
+  });
+});
+
+describe("reading officers, pay and audit fees (JCE-410)", () => {
+  type Fact = [string, string, string];
+  const officers = (men: string, women: string, share: string): Fact[] => [["NumberOfMaleDirectorsAndOtherOfficers", "FilingDateInstant", men], ["NumberOfFemaleDirectorsAndOtherOfficers", "FilingDateInstant", women], ["RatioOfFemaleDirectorsAndOtherOfficers", "FilingDateInstant", share]];
+  const paid = (member: string, n: string, yen: string): Fact[] => [["NumberOfDirectorsAndOtherOfficersRemunerationEtcByCategoryOfDirectorsAndOtherOfficers", `CurrentYearDuration_${member}`, n], ["TotalAmountOfRemunerationEtcRemunerationEtcByCategoryOfDirectorsAndOtherOfficers", `CurrentYearDuration_${member}`, yen]];
+  const fees = (company: string, group: string, total: string): Fact[] => [["AuditFeesReportingCompany", "CurrentYearDuration", company], ["AuditFeesConsolidatedSubsidiaries", "CurrentYearDuration", group], ["AuditFeesTotal", "CurrentYearDuration", total], ["NonAuditFeesReportingCompany", "CurrentYearDuration", "－"]];
+
+  it("knows the same categories as the page", () => expect(OFFICER_CATEGORIES).toEqual([...OFFICER_CATEGORY_IDS]));
+
+  it("keeps the parts that agree with themselves", () => {
+    expect(readGovernance([...officers("5", "1", "0.16"), ...paid("OutsideDirectorsMember", "3", "12000000"), ...fees("30000000", "10000000", "40000000")])).toEqual({
+      value: { officers: { men: 5, women: 1 }, pay: [{ category: "OutsideDirectorsMember", people: 3, amount: 12_000_000 }], audit: { audit: 40_000_000, other: null } },
+    });
+  });
+
+  it("leaves out a share that is not the counts', a group the company named itself, and fees that miss their total", () => {
+    expect(readGovernance(officers("8", "2", "0.25"))).toHaveProperty("reason");
+    expect(readGovernance([...paid("OutsideDirectorsMember", "3", "1"), ...paid("jpcrp030000-asr_E02144-000CorporateAuditorsMember", "6", "2")])).toHaveProperty("reason");
+    expect(readGovernance(fees("30000000", "10000000", "50000000"))).toHaveProperty("reason");
+    expect(readGovernance([...officers("5", "1", "0.16"), ...officers("6", "1", "0.16")])).toHaveProperty("reason");
+    expect(readGovernance(undefined)).toHaveProperty("reason");
   });
 });

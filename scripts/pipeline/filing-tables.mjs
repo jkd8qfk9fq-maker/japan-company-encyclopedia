@@ -564,6 +564,56 @@ export function readBonds(note, balanceSheet) {
   return { value };
 }
 
+const PAY = "RemunerationEtcByCategoryOfDirectorsAndOtherOfficers";
+/** The taxonomy's own categories of 【役員の報酬等】. A category a company named itself has no wording here, so its table is left out whole. */
+export const OFFICER_CATEGORIES = ["DirectorsExcludingOutsideDirectorsMember", "DirectorsExcludingAuditAndSupervisoryCommitteeMembersAndOutsideDirectorsMember", "DirectorsAppointedAsAuditAndSupervisoryCommitteeMembersExcludingOutsideDirectorsMember", "CorporateAuditorsExcludingOutsideCorporateAuditorsMember", "ExecutiveOfficersMember", "OutsideDirectorsMember", "OutsideCorporateAuditorsMember", "OutsideDirectorsAndOtherOfficersMember"];
+
+/**
+ * Officers, their pay by category and the auditor's fees (JCE-410), from the figures the filing tags. Each of the three
+ * parts is kept only when it agrees with itself: the share of women with the two counts, the fees with their total.
+ * @param {[string, string, string][] | undefined} facts
+ */
+export function readGovernance(facts) {
+  /** @type {Map<string, Set<string>>} */
+  const values = new Map();
+  for (const [element, context, value] of facts ?? []) {
+    const key = `${element} ${context}`;
+    values.set(key, (values.get(key) ?? new Set()).add(value));
+  }
+  /** null for a printed dash, undefined when absent, unreadable or tagged with two values. @param {string} element @param {string} context */
+  const figure = (element, context) => {
+    const found = [...(values.get(`${element} ${context}`) ?? [])];
+    if (found.length !== 1) return undefined;
+    return DASH.test(found[0]) ? null : /^\d+(\.\d+)?$/.test(found[0]) ? Number(found[0]) : undefined;
+  };
+  const at = "FilingDateInstant";
+  const [men, women, share] = ["NumberOfMaleDirectorsAndOtherOfficers", "NumberOfFemaleDirectorsAndOtherOfficers", "RatioOfFemaleDirectorsAndOtherOfficers"].map((e) => figure(e, at));
+  const people = (men ?? 0) + (women ?? 0);
+  // Some filers cut the share off instead of rounding it: 1 of 6 is printed 16%.
+  const officers = men !== undefined && women !== undefined && share !== undefined && people > 0 && Math.abs((women ?? 0) / people - (share ?? 0)) < 0.01 ? { men: men ?? 0, women: women ?? 0 } : null;
+
+  const members = [...new Set((facts ?? []).filter(([e]) => e.endsWith(PAY)).map(([, c]) => c))];
+  const pay = members.map((context) => ({ category: context.replace(/^CurrentYearDuration_/, ""), people: figure(`NumberOfDirectorsAndOtherOfficers${PAY}`, context), amount: figure(`TotalAmountOfRemunerationEtc${PAY}`, context) }));
+  const payRead = pay.length > 0 && pay.every((p) => OFFICER_CATEGORIES.includes(p.category) && p.people !== undefined && p.amount !== undefined);
+
+  /** @param {string} context */
+  const fees = (context) => {
+    const kind = (/** @type {string} */ k) => {
+      const [company, group, total] = ["ReportingCompany", "ConsolidatedSubsidiaries", "Total"].map((s) => figure(`${k}${s}`, context));
+      if (company === undefined) return undefined;
+      // Each amount is rounded on its own, to millions at the coarsest.
+      if (total !== undefined && Math.abs((company ?? 0) + (group ?? 0) - (total ?? 0)) > 2_000_000) return undefined;
+      return total !== undefined ? total : group === undefined ? company : undefined;
+    };
+    const [audit, other] = [kind("AuditFees"), kind("NonAuditFees")];
+    return audit === undefined || other === undefined ? null : { audit, other };
+  };
+  const now = fees("CurrentYearDuration");
+  const before = fees("Prior1YearDuration");
+  const value = { ...(officers && { officers }), ...(payRead && { pay }), ...(now && { audit: { ...now, ...(before && { previous: before }) } }) };
+  return Object.keys(value).length > 0 ? { value } : { reason: "役員・報酬・監査の数値を読めない" };
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -575,7 +625,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -595,6 +645,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       plans: readPlans(["BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock", "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock"].map((k) => (line.sections[k] ?? []).flat())),
       borrowings: readBorrowings((line.sections.AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock ?? alone)?.flat(), balanceSheet),
       bonds: line.notes?.bonds?.scope === "company" && year.revenueBasis === undefined ? { reason: "提出会社だけの表" } : readBonds(line.notes?.bonds, balanceSheet),
+      governance: readGovernance(line.facts),
     };
     if (args.includes("--write")) {
       const debt = "value" in read.borrowings && "value" in read.bonds

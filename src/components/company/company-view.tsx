@@ -37,7 +37,7 @@ import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-secti
 import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { ShareholdersSection } from "./shareholders-section";
-import { BorrowingsSection, HoldingsSection, MarketSection, OrdersSection, PlansSection, TradingSection } from "./filing-tables-section";
+import { BorrowingsSection, GovernanceSection, HoldingsSection, MarketSection, OrdersSection, PlansSection, TradingSection } from "./filing-tables-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
@@ -140,6 +140,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(tables.own?.customers || tables.sellers.length > 0 ? [{ id: "trading", label: <T m={{ ja: "主要な顧客", en: "Main customers" }} /> }] : []),
     ...(tables.own?.holdings || tables.holders.length > 0 ? [{ id: "holdings", label: <T m={{ ja: "政策保有株", en: "Strategic shareholdings" }} /> }] : []),
     ...(shareholders ? [{ id: "shareholders", label: <T m={{ ja: "株主・グループ会社", en: "Shareholders" }} /> }] : []),
+    ...(tables.own?.governance ? [{ id: "governance", label: <T m={{ ja: "役員と監査", en: "Officers and audit" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
     ...(company.businesses.length > 0 || businessDetail ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
@@ -442,6 +443,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       <TradingSection tables={tables} />
       <HoldingsSection tables={tables} />
       {shareholders && <ShareholdersSection data={shareholders} />}
+      <GovernanceSection tables={tables} />
 
       {prediction.records.length > 0 && (
         <CompanySection

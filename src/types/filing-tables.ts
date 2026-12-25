@@ -29,7 +29,30 @@ export interface FilingTables {
    * 借入金等明細表 (JCE-388), in yen; null where the filing prints 「－」. 平均利率 and 返済期限 are the cells as printed.
    * `repayments`: due after 1–2, 2–3, 3–4 and 4–5 years; absent when the filing prints no such table or it was not read whole.
    */
+  governance?: FilingGovernance;
   borrowings?: { items: FilingBorrowing[]; total: { opening: number | null; closing: number | null }; repayments?: { name: string; amounts: (number | null)[] }[] };
+}
+
+/** The categories of 【役員の報酬等】 the taxonomy names (JCE-410). */
+export const OFFICER_CATEGORY_IDS = [
+  "DirectorsExcludingOutsideDirectorsMember",
+  "DirectorsExcludingAuditAndSupervisoryCommitteeMembersAndOutsideDirectorsMember",
+  "DirectorsAppointedAsAuditAndSupervisoryCommitteeMembersExcludingOutsideDirectorsMember",
+  "CorporateAuditorsExcludingOutsideCorporateAuditorsMember",
+  "ExecutiveOfficersMember",
+  "OutsideDirectorsMember",
+  "OutsideCorporateAuditorsMember",
+  "OutsideDirectorsAndOtherOfficersMember",
+] as const;
+export type OfficerCategory = (typeof OFFICER_CATEGORY_IDS)[number];
+
+/** Officers, their pay and the auditor's fees (JCE-410), in people and yen; null where the filing prints 「－」. */
+export interface FilingGovernance {
+  /** 役員の男女別人数, counted on the day of filing. */
+  officers?: { men: number; women: number };
+  pay?: { category: OfficerCategory; people: number | null; amount: number | null }[];
+  /** 監査公認会計士等に対する報酬, of the company and its consolidated subsidiaries together. */
+  audit?: { audit: number | null; other: number | null; previous?: { audit: number | null; other: number | null } };
 }
 
 export interface FilingBorrowing {
