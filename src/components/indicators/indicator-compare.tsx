@@ -9,6 +9,7 @@ import {
   correlate, isDifference, MIN_PAIRS, pairsOf, rolling, scanLags, toQuarters, transform, TRANSFORMS, yearAverage,
   type Point, type Series, type Transform,
 } from "@/lib/series-math";
+import { FigureImage } from "@/components/tools/figure-image";
 import { saveTable } from "@/lib/tool-csv";
 import { cn } from "@/lib/utils";
 import type { IndustryYear } from "@/lib/industry-year-growth";
@@ -197,6 +198,21 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
           ),
         )}
         {work.frequency === "quarterly" && a.frequency !== b.frequency && <p className="text-xs leading-5 text-muted-foreground">{t("片方が四半期の指標なので、月次の指標は3か月の平均にそろえています。", "One of the two is quarterly, so the monthly one is averaged over each quarter.")}</p>}
+        {(work.pa.length > 1 || work.pb.length > 1) && (
+          <FigureImage
+            name={`indicators-${a.id}-${b.id}`}
+            make={() => ({
+              title: same ? nameOf(a) : t(`${nameOf(a)}と${nameOf(b)}`, `${nameOf(a)} and ${nameOf(b)}`),
+              subtitle: `${t(HOW[state.how][0], HOW[state.how][1])}${t("、", ", ")}${period(work.dates[0]!)}–${period(work.dates.at(-1)!)}`,
+              lines: (same ? [[a, work.pa] as const] : [[a, work.pa] as const, [b, work.pb] as const]).filter(([, points]) => points.length > 1).map(([s, points]) => ({ name: nameOf(s), unit: unitText(s, state.how, l), points })),
+              notes: [
+                t("図ごとに目盛りが違います。並べて見えることは、一方が他方の原因であることを示しません。", "Each panel has its own scale. Moving together does not show that one causes the other."),
+                t(`出典：${[...new Set([a.source, b.source])].join("、")}`, `Source: ${[...new Set([a.sourceEn, b.sourceEn])].join("; ")}`),
+              ],
+              site: t("日本企業百科事典 kigyo-hyakka.com/indicators/compare/", "Encyclopedia of Japanese Companies, kigyo-hyakka.com/indicators/compare/"),
+            })}
+          />
+        )}
       </section>
 
       {!same && (

@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RegistrationGate } from "@/components/company/registration-gate";
 import { useEnglish } from "@/hooks/use-english";
+import { FigureImage } from "@/components/tools/figure-image";
 import { trackEvent } from "@/lib/analytics/runtime";
 import {
   barShares,
@@ -155,6 +156,7 @@ export function CompareTool() {
   const [ids, setIds] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<CompareMode>("general");
+  const [pictured, setPictured] = useState<CompareMetricKey>("revenue");
   const plan = usePlan();
   const registered = useRegistration();
   const limit = plan || registered ? COMPARE_LIMITS.registered : COMPARE_LIMITS.guest;
@@ -240,6 +242,8 @@ export function CompareTool() {
   const lightById = new Map(light.rows.map((r) => [r.id, r]));
   const picks = (ids ?? []).map((id) => ({ id, name: byId.get(id)?.name ?? lightById.get(id)?.name ?? id }));
   const canAdd = picks.length < limit;
+  const pictureKeys = shown.length < 2 ? [] : visibleCompareMetrics(mode, shown).filter((key) => shown.some((r) => r[key] !== null));
+  const drawn = pictureKeys.includes(pictured) ? pictured : (pictureKeys[0] ?? "revenue");
 
   return (
     <div className="space-y-8">
@@ -430,6 +434,34 @@ export function CompareTool() {
               </button>
             ))}
           </p>
+          {pictureKeys.length > 0 && (
+            <>
+              <label className="mt-4 block max-w-md text-sm">
+                <span className="font-medium">{t("図にする数値", "Figure to draw")}</span>
+                <select className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm" value={drawn} onChange={(e) => setPictured(e.target.value as CompareMetricKey)}>
+                  {pictureKeys.map((key) => <option key={key} value={key}>{t(METRICS[key].label, METRICS[key].en)}</option>)}
+                </select>
+              </label>
+              <FigureImage
+                name={`compare-${shown.map((r) => r.id).join("-")}-${drawn}`}
+                make={() => {
+                  const m = METRICS[drawn];
+                  const without = shown.filter((r) => r[drawn] === null);
+                  return {
+                    title: t(m.label, m.en),
+                    subtitle: t("各社の最新期の有価証券報告書から", "From each company’s latest annual securities report"),
+                    bars: shown.map((r) => ({ label: nameOf(r), note: r.fiscalYear ? f(r.fiscalYear) + (r.months === undefined ? "" : t(`・${oddPeriodNote(r.months).ja}`, `, ${oddPeriodNote(r.months).en}`)) : undefined, value: r[drawn], text: r[drawn] === null ? "" : f(m.format(r[drawn]!, r)) })),
+                    notes: [
+                      ...(without.length > 0 ? [t(`数値がなく図に入れていない会社：${without.map(nameOf).join("、")}`, `Not drawn, no figure: ${without.map(nameOf).join(", ")}`)] : []),
+                      t(`${noteOf(m)}。決算期・会計基準・集計範囲が会社によって違うことがあります。`, `${noteOf(m)}. Year-ends, accounting standards and scope can differ between companies.`),
+                      t(`出典：各社の有価証券報告書（EDINET）。${light.asOf}時点の掲載データ`, `Source: annual securities reports (EDINET), as listed on ${light.asOf}`),
+                    ],
+                    site: t("日本企業百科事典 kigyo-hyakka.com/compare/", "Encyclopedia of Japanese Companies, kigyo-hyakka.com/compare/"),
+                  };
+                }}
+              />
+            </>
+          )}
           <p className="py-4 text-xs leading-6 text-muted-foreground">{t(METRIC_DEFINITIONS[mode], METRIC_DEFINITIONS_EN[mode])}</p>
         </section>
       )}

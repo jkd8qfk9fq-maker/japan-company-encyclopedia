@@ -17,12 +17,15 @@ import {
   isMore,
   MAX_RULES,
   PRESETS,
+  relaxed,
   REVENUE_BANDS,
   SAVED_CONDITIONS_LIMITS,
   sortRows,
+  valueOf,
   withMore,
   type Conditions,
   type FieldId,
+  type Relaxed,
   type Rule,
   type ScreeningIndex,
   type SortDirection,
@@ -32,6 +35,9 @@ import { oddPeriodNote } from "@/lib/fiscal-period";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { savedScreeningsStore } from "@/lib/storage/stores";
 import { CSV_MAX_ROWS, saveTable, screeningTable } from "@/lib/tool-csv";
+import { FigureImage } from "@/components/tools/figure-image";
+import { drawnBars, type FigureSize } from "@/lib/figure-image";
+import { displayCompanyName } from "@/lib/company-name";
 import { cn } from "@/lib/utils";
 import { FieldOptions, fieldsOf, figure, reasonText, type English } from "./field-text";
 
@@ -73,6 +79,10 @@ function summary(c: Conditions, names: Map<string, string>, l: English): string 
   return parts.join(t("・", ", ")) || t("条件なし", "No conditions");
 }
 
+/** One condition in words: the summary of a set that holds nothing else. */
+const conditionText = (o: Relaxed, c: Conditions, names: Map<string, string>, l: English) =>
+  o.key === "rule" ? ruleText(c.rules![o.rule!]!, l) : summary({ ...EMPTY_CONDITIONS, [o.key]: c[o.key] }, names, l);
+
 export function ScreeningTool() {
   const l = useEnglish();
   const { t, f: fig, company, label } = l;
@@ -110,6 +120,8 @@ export function ScreeningTool() {
   const result = useMemo(() => (index ? applyConditions(index.rows, c) : null), [index, c]);
   const sorted = useMemo(() => (result ? sortRows(result.matches, sort, direction) : []), [result, sort, direction]);
   const counts = useMemo(() => (index ? coverage(index.rows) : null), [index]);
+  // Only a short result asks which condition made it short.
+  const relax = useMemo(() => (index && result && result.matches.length < 10 ? relaxed(index.rows, c) : []), [index, result, c]);
 
   const set = <K extends keyof Conditions>(key: K, value: Conditions[K]) => {
     setC((prev) => ({ ...prev, [key]: value }));
@@ -150,6 +162,23 @@ export function ScreeningTool() {
 
   if (failed) return <p className="text-sm text-muted-foreground">{t("データを読み込めませんでした。通信状態を確かめて、もう一度開いてください。", "The data could not be loaded. Check your connection and open the page again.")}</p>;
   if (!index || !result || !counts) return <p className="text-sm text-muted-foreground">{t("読み込んでいます…", "Loading…")}</p>;
+
+  const picture = (size: FigureSize) => {
+    const bars = sorted.map((r) => ({ label: displayCompanyName(company(r.id, r.name)), note: r.fiscalYear ? fig(r.fiscalYear) : undefined, value: valueOf(r, sort), text: figure(r, sort, l) }));
+    const n = drawnBars(bars, size).length;
+    const order = direction === "desc" ? t("大きい順", "largest first") : t("小さい順", "smallest first");
+    return {
+      title: fields[sort].label,
+      subtitle: t(`条件：${summary(c, names, l)}。当てはまる${sorted.length.toLocaleString("ja-JP")}社のうち、${order}に${n}社`, `Conditions: ${summary(c, names, l)}. ${n} of ${sorted.length.toLocaleString("ja-JP")} matching companies, ${order}`),
+      bars,
+      notes: [
+        ...(fields[sort].formula ? [t(`計算値：${fields[sort].formula}`, `Computed: ${fields[sort].formula}`)] : []),
+        t("並びは数値の順で、会社の良し悪しではありません。数値のない会社は含みません。", "The order is by the figure, not a judgment of the companies. Companies without the figure are not included."),
+        t(`出典：各社の最新の有価証券報告書（EDINET）、${index.asOf}時点の掲載`, `Source: annual securities reports (EDINET); each company’s latest year, as listed on ${index.asOf}`),
+      ],
+      site: t("日本企業百科事典 kigyo-hyakka.com/screening/", "Encyclopedia of Japanese Companies, kigyo-hyakka.com/screening/"),
+    };
+  };
 
   return (
     <div className="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -329,6 +358,21 @@ export function ScreeningTool() {
             <p className="mt-1">{t("記載なし＝有価証券報告書を読んだが書かれていない。対象外＝会計基準や業種の様式に、その行がない。未取得＝このサイトがまだ持っていない。計算できない＝計算に使う行が印字されていないか、同じ基準で比べられる前の期がない。", "Not stated: we read the filing and it does not print it. Not applicable: the accounting standard or industry format has no such line. Not yet collected: this site does not have it yet. Cannot be computed: a line it needs is not printed, or there is no earlier year on the same basis.")}</p>
           </details>
         )}
+        {relax.length > 1 && (
+          <div className="border-b border-border py-3 text-sm">
+            <p className="font-medium">{t("条件を1つ外すと、何社になるか", "How many match with one condition taken off")}</p>
+            <ul className="mt-1">
+              {relax.map((o, i) => (
+                <li key={i}>
+                  <button type="button" onClick={() => { setC(o.without); setShown(PAGE); setShared(null); }} className="flex min-h-11 w-full items-center justify-between gap-3 text-left underline-offset-2 hover:underline">
+                    <span className="min-w-0">{t(`「${conditionText(o, c, names, l)}」を外す`, `Take off “${conditionText(o, c, names, l)}”`)}</span>
+                    <span className="figures shrink-0">{o.count.toLocaleString("ja-JP")}{t("社", "")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <details className="border-b border-border py-2 text-xs">
           <summary className="cursor-pointer text-muted-foreground">{t(`表示する数値を選ぶ（${visible.length}）`, `Choose the figures to show (${visible.length})`)}</summary>
           <div className="mt-2 flex flex-wrap gap-1.5 pb-2">
@@ -389,6 +433,7 @@ export function ScreeningTool() {
               : t(`${sorted.length}社と、表示中の数値。`, `${sorted.length} companies, with the figures shown.`)}
           </p>
         )}
+        {sorted.some((r) => valueOf(r, sort) !== null) && <FigureImage name={`screening-${index.asOf}`} make={picture} />}
         <p className="mt-6 text-xs leading-6 text-muted-foreground">
           {t(
             `数値は各社の有価証券報告書の最新期（${index.asOf} 時点の掲載データ）。計算値: 純利益率＝純利益 ÷ 売上高、海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計、5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高、営業利益率＝営業利益 ÷ 売上高、自己資本比率＝純資産 ÷ 総資産（いずれも最新期）。連続増収＝最新期から数えて、会計基準・売上高の行の名前・集計範囲が同じまま前の期を上回った期の数（基準が変わった所で数え終えます）。平均年間給与は提出会社のもので、連結ではありません。${visible.filter(isMore).map((f) => `${fields[f].short}＝${fields[f].formula}。`).join("")}銀行・保険・証券などの経常収益や保険料等収入は、売上高とは別の収益なので、売上高の条件や並べ替えには使わず、その名前で示します。並びは数値の順で、良し悪しではありません。`,
