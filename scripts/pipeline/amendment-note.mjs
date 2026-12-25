@@ -14,3 +14,9 @@ export function sectionNames(/** @type {string[]} */ elements) {
 export function amendedSectionsNote(/** @type {string} */ docID, /** @type {string[]} */ elements) {
   return `訂正有価証券報告書（EDINET文書番号 ${docID}）が提出され、${sectionNames(elements)}の記載が訂正されています。このページの説明文は、この訂正より前に提出された書類をもとに書いています。`;
 }
+
+/**
+ * The notes with the new ones added, none twice. The daily run meets the same correction every day until a person deals
+ * with it, and added its note and a revision each time (kaihan, wintest, primo-global-holdings, 2026-12-24 to 25).
+ */
+export const withNotes = (/** @type {string[]} */ held, /** @type {string[]} */ added) => [...new Set([...held, ...added])];

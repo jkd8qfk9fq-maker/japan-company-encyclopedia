@@ -37,7 +37,7 @@ import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-secti
 import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { ShareholdersSection } from "./shareholders-section";
-import { BorrowingsSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, PlansSection, TradingSection } from "./filing-tables-section";
+import { BorrowingsSection, FacilityPlansSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, PlansSection, TradingSection } from "./filing-tables-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
 import { CompanyAnnouncements, companyAnnouncementsAnnotations } from "./company-announcements";
@@ -140,7 +140,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(tables.own?.customers || tables.sellers.length > 0 ? [{ id: "trading", label: <T m={{ ja: "主要な顧客", en: "Main customers" }} /> }] : []),
     ...(tables.own?.holdings || tables.holders.length > 0 ? [{ id: "holdings", label: <T m={{ ja: "政策保有株", en: "Strategic shareholdings" }} /> }] : []),
     ...(shareholders ? [{ id: "shareholders", label: <T m={{ ja: "株主・グループ会社", en: "Shareholders" }} /> }] : []),
-    ...(tables.own?.governance ? [{ id: "governance", label: <T m={{ ja: "役員と監査", en: "Officers and audit" }} /> }] : []),
+    ...(tables.own?.governance || tables.own?.auditMatters ? [{ id: "governance", label: <T m={{ ja: "役員と監査", en: "Officers and audit" }} /> }] : []),
     ...(prediction.records.length > 0 ? [{ id: "training", label: <T m={{ ja: "学ぶ", en: "Learn" }} /> }] : []),
     ...(company.businesses.length > 0 || businessDetail ? [{ id: "business", label: <T m={{ ja: "事業の詳細", en: "Business in detail" }} /> }] : []),
     ...(chain || company.businessModel ? [{ id: "value-chain", label: <T m={{ ja: "モノとお金", en: "Goods and money" }} /> }] : []),
@@ -150,6 +150,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
     ...(tables.own?.orders ? [{ id: "orders", label: <T m={{ ja: "受注", en: "Orders" }} /> }] : []),
     ...(tables.own?.regionalAssets ? [{ id: "regional-assets", label: <T m={{ ja: "設備がある地域", en: "Where assets stand" }} /> }] : []),
+    ...(tables.own?.facilityPlans ? [{ id: "facility-plans", label: <T m={{ ja: "設備の計画", en: "Planned investment" }} /> }] : []),
     ...(tables.own?.borrowings ? [{ id: "borrowings", label: <T m={{ ja: "借入と返済", en: "Borrowings" }} /> }] : []),
     ...(tables.own?.plans ? [{ id: "plans", label: <T m={{ ja: "目標と実績", en: "Targets" }} /> }] : []),
     ...(tables.own?.price ? [{ id: "market", label: <T m={{ ja: "市場", en: "Market" }} /> }] : []),
@@ -565,6 +566,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
 
       <OrdersSection tables={tables} />
       <RegionalAssetsSection tables={tables} />
+      <FacilityPlansSection tables={tables} />
       <BorrowingsSection tables={tables} bonds={company.interestBearingDebt?.bonds} />
       <PlansSection tables={tables} />
       <MarketSection tables={tables} />

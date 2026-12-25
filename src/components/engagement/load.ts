@@ -1,5 +1,6 @@
 "use client";
 
+import type { AuditMattersData } from "@/lib/audit-matters";
 import type { ConnectionAmounts, ConnectionsData, QuizQuestion, UpdatesData } from "@/lib/engagement-data";
 import type { LearnStep } from "@/lib/learn-course";
 import type { MicroUnit, MicroQuestion, SectorTrack } from "@/lib/micro-lessons";
@@ -26,6 +27,7 @@ function load<T>(path: string): Promise<T> {
 
 export const loadConnections = () => load<ConnectionsData>("/connections.json");
 export const loadConnectionAmounts = () => load<ConnectionAmounts>("/connection-amounts.json");
+export const loadAuditMatters = () => load<AuditMattersData>("/audit-matters.json");
 export const loadUpdates = () => load<UpdatesData>("/updates.json");
 export const loadQuiz = () => load<QuizQuestion[]>("/quiz.json");
 export const loadLearn = () => load<LearnStep[]>("/learn.json");

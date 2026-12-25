@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMPANY_TABS, tabForPanel, visibleCompanyTabs } from "@/lib/company-tabs";
@@ -23,6 +23,16 @@ describe("company seven-tab integration", () => {
     ]) {
       expect(tabForPanel(panel), panel).toBeDefined();
     }
+  });
+
+  // 役員と監査 (JCE-410) and 設備がある地域 (JCE-414) were written, reviewed and tested, and stayed hidden: no tab held them.
+  it("holds every section the company page draws", () => {
+    const dir = join(process.cwd(), "src/components/company");
+    const drawn = readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".tsx"))
+      .flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/<CompanySection\s+id="([a-z-]+)"|data-tab-panel="([a-z-]+)"/g)].map((m) => m[1] ?? m[2]));
+    expect(drawn.length).toBeGreaterThan(20);
+    expect(drawn.filter((id) => tabForPanel(id) === undefined)).toEqual([]);
   });
 
   it("keeps old anchors opening the tab that contains the section", () => {

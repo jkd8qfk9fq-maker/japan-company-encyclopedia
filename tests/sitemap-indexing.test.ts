@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 /**
  * App-shell indexing (JCE-162): the interactive tools whose server-rendered HTML is
  * navigation around a client-side app (/discover, /quiz, /explore, /network,
- * /compare, /screening, /filing-search) stay usable but are not indexable content — they are out
+ * /compare, /screening, /filing-search, /audit-matters) stay usable but are not indexable content — they are out
  * of the sitemap and carry noindex, so query variants (e.g. /screening?…,
  * /compare?ids=…) inherit the same treatment from the page itself.
  */
-const APP_SHELLS = ["discover", "quiz", "explore", "network", "compare", "screening", "filing-search"] as const;
+const APP_SHELLS = ["discover", "quiz", "explore", "network", "compare", "screening", "filing-search", "audit-matters"] as const;
 
 describe("app shells are excluded from indexing", () => {
   const sitemap = readFileSync("src/app/sitemap.ts", "utf8");

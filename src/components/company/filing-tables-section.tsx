@@ -348,6 +348,49 @@ export function RegionalAssetsSection({ tables }: { tables: CompanyFilingTables 
   );
 }
 
+/** 設備の新設計画 (JCE-415): what the company says it will build or buy, in its own rows. No sum and no progress rate. */
+export function FacilityPlansSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  const plans = own?.facilityPlans;
+  if (!own || !plans) return null;
+  const paid = plans.some((p) => p.paid !== null);
+  return (
+    <CompanySection
+      id="facility-plans"
+      eyebrow="Planned investment"
+      title={<T m={{ ja: "これからつくる・買う設備", en: "What it plans to build or buy" }} />}
+      lead={<T m={{ ja: "工場・店舗・システムなど、会社が有価証券報告書に書いた設備投資の計画です。書いた時点の予定なので、金額や時期は後から変わることがあります。", en: "Planned investment in plants, shops, systems and other equipment, as the company wrote it in its annual securities report. Amounts and dates were plans at that time and can change." }} />}
+    >
+      <div className="max-w-3xl">
+        <Rows
+          caption={<T m={{ ja: "設備の新設計画", en: "New facilities planned" }} />}
+          heads={[<T key="w" m={{ ja: "設備と場所", en: "Facility and place" }} />, <T key="t" m={{ ja: "予定の総額", en: "Planned total" }} />, ...(paid ? [<T key="p" m={{ ja: "支払済み", en: "Paid so far" }} />] : [])]}
+          rows={plans.map((p, i) => ({
+            key: `${i}`,
+            cells: [
+              <>
+                <L s={p.what ?? p.where ?? "－"} />
+                {p.what && p.where && <span className="block text-xs leading-5 text-muted-foreground"><L s={p.where} /></span>}
+                {(p.start || p.end) && (
+                  <span className="block text-xs leading-5 text-muted-foreground">
+                    {p.start && <><T m={{ ja: "着手 ", en: "Start: " }} /><F s={p.start} /></>}
+                    {p.start && p.end && "　"}
+                    {p.end && <><T m={{ ja: "完了予定 ", en: "Due: " }} /><F s={p.end} /></>}
+                  </span>
+                )}
+              </>,
+              yen(p.total),
+              ...(paid ? [yen(p.paid)] : []),
+            ],
+          }))}
+          note={<T m={{ ja: "「－」は、有報に「－」や「未定」と印字された項目です。設備の名前と場所は有報の表記のままです。", en: "“－” is where the report prints “－” or “undecided”. Names and places are as printed, in Japanese." }} />}
+        />
+      </div>
+      <Source tables={own} />
+    </CompanySection>
+  );
+}
+
 const OFFICERS: Record<OfficerCategory, { ja: string; en: string }> = {
   DirectorsExcludingOutsideDirectorsMember: { ja: "取締役（社外取締役を除く）", en: "Directors (excluding outside directors)" },
   DirectorsExcludingAuditAndSupervisoryCommitteeMembersAndOutsideDirectorsMember: { ja: "取締役（監査等委員・社外取締役を除く）", en: "Directors (excluding audit and supervisory committee members and outside directors)" },
@@ -362,8 +405,8 @@ const OFFICERS: Record<OfficerCategory, { ja: string; en: string }> = {
 /** 役員と監査 (JCE-410): counts and amounts as filed. No average per person, no comparison, no view of whether they are right. */
 export function GovernanceSection({ tables }: { tables: CompanyFilingTables }) {
   const own = tables.own;
-  if (!own?.governance) return null;
-  const { officers, pay, audit } = own.governance;
+  if (!own?.governance && !own?.auditMatters) return null;
+  const { officers, pay, audit } = own.governance ?? {};
   const people = (n: number | null) => (n === null ? "－" : <T m={{ ja: `${n}人`, en: `${n}` }} />);
   return (
     <CompanySection
@@ -407,7 +450,23 @@ export function GovernanceSection({ tables }: { tables: CompanyFilingTables }) {
           )}
         </div>
       </div>
-      {!pay && <p className="mt-4 text-xs leading-5 text-muted-foreground"><T m={{ ja: "役員の報酬の表は、この会社の分をデータとして読み取れていません。下の有報で確かめられます。", en: "This company’s table of officers’ pay could not be read as data; it is in the report below." }} /></p>}
+      {own.auditMatters && (
+        <div className="mt-10 max-w-3xl">
+          <h3 className="text-xs font-semibold tracking-[0.12em] text-muted-foreground"><T m={{ ja: "監査法人がとくに重要と判断して確かめた点（監査上の主要な検討事項）", en: "What the audit firm judged most significant to check (key audit matters)" }} /></h3>
+          {own.auditMatters.length > 0 ? (
+            <ul className="mt-2 divide-y divide-border border-y border-border text-sm">
+              {own.auditMatters.map((m) => <li key={m} lang="ja" className="py-2 leading-6">{m}</li>)}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm leading-7"><T m={{ ja: "監査報告書に、書くべき点はないと記載されています。", en: "The audit report states that there is none to report." }} /></p>
+          )}
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            <T m={{ ja: "見積もりや判断が大きく入る項目が選ばれます。問題があったという意味ではありません。", en: "These are usually items that rest on estimates and judgement. Being listed does not mean that something was wrong. Titles are shown in Japanese, as printed." }} />{" "}
+            <Link href="/audit-matters" className="link-ink"><T m={{ ja: "ほかの会社の検討事項を探す", en: "Search other companies’ matters" }} /></Link>
+          </p>
+        </div>
+      )}
+      {own.governance && !pay && <p className="mt-4 text-xs leading-5 text-muted-foreground"><T m={{ ja: "役員の報酬の表は、この会社の分をデータとして読み取れていません。下の有報で確かめられます。", en: "This company’s table of officers’ pay could not be read as data; it is in the report below." }} /></p>}
       <Source tables={own} />
     </CompanySection>
   );

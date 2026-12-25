@@ -29,7 +29,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amendedSectionsNote, sectionNames } from "./amendment-note.mjs";
+import { amendedSectionsNote, sectionNames, withNotes } from "./amendment-note.mjs";
 import { amendmentIdentity, diffTextBlocks, entryMismatches, financialsDifferences } from "../research/amendments.mjs";
 import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { PROSE_ELEMENTS, fiveYearFiguresDated, indicatorsTextOf, packFor } from "../research/evidence-pack.mjs";
@@ -147,7 +147,7 @@ if (update && basis.length > 0) {
   flagNotes.push(`訂正有価証券報告書（docID ${amend.effectiveDocID}）で財務系列の前提が変わった（${basis.join("／")}）。解説が訂正前の前提の数値に依拠している可能性があるため、原本との差分を確認すること`);
 }
 if (flagNotes.length > 0 && (tier === "published" || tier === "needs-attention")) {
-  nextStatus = { state: "needs-attention", notes: [...(tier === "needs-attention" ? entry.status.notes : []), ...flagNotes] };
+  nextStatus = { state: "needs-attention", notes: withNotes(tier === "needs-attention" ? entry.status.notes : [], flagNotes) };
 }
 const statusChanged = JSON.stringify(nextStatus) !== JSON.stringify(entry.status);
 if (plan.driftOnly) {

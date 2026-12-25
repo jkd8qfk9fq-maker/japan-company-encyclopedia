@@ -631,6 +631,11 @@ export const filingTablesSchema = z.strictObject({
           z.strictObject({ state: z.literal("none-abroad") }),
         ])
         .optional(),
+      auditMatters: z.array(text.max(160)).max(12).optional(),
+      facilityPlans: z
+        .array(z.strictObject({ where: text.nullable(), what: text.nullable(), total: countOrDash, paid: countOrDash, start: text.nullable(), end: text.nullable() }))
+        .min(1)
+        .optional(),
       governance: z
         .strictObject({
           officers: z.strictObject({ men: z.number().int().nonnegative(), women: z.number().int().nonnegative() }).optional(),

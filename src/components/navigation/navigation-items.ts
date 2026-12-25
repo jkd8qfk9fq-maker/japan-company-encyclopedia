@@ -48,6 +48,7 @@ export const MENU_ITEMS: { href: string; label: Message; note: Message }[] = [
   { href: "/screening", label: { ja: "財務で探す", en: "Screener" }, note: { ja: "条件で絞り込む", en: "Filter by financials" } },
   { href: "/notebook", label: { ja: "分析ノート", en: "Notebook" }, note: { ja: "自分の会社リストと計算式", en: "Your own list and formulas" } },
   { href: "/filing-search", label: { ja: "有報の本文を検索", en: "Filing search" }, note: { ja: "リスクや課題を言葉で探す", en: "Find words in the filings" } },
+  { href: "/audit-matters", label: { ja: "監査の重点", en: "Key audit matters" }, note: { ja: "監査法人がとくに確かめた点", en: "What auditors checked most" } },
   { href: "/prefectures", label: { ja: "都道府県", en: "Prefectures" }, note: { ja: "本社所在地から", en: "By head office" } },
   { href: "/features", label: { ja: "特集", en: "Features" }, note: { ja: "読みもの", en: "Articles" } },
   { href: "/articles", label: { ja: "記事", en: "Articles hub" }, note: { ja: "週の決算情報と特集の一覧", en: "Weekly earnings and features" } },
