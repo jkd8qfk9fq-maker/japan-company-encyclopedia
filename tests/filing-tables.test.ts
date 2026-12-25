@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -312,5 +312,31 @@ describe("reading the year's dividends (JCE-417)", () => {
   it("is left out when it does not add up to the year's dividend per share on file", () => {
     expect(readDividends(note(interim), "2026-03-31", 45.5)).toHaveProperty("reason");
     expect(readDividends(note(interim), "2026-03-31", null)).toHaveProperty("reason");
+  });
+});
+
+describe("reading how the number of shares changed (JCE-418)", () => {
+  const HEAD = ["年月日", "発行済株式\n総数増減数\n(株)", "発行済株式\n総数残高\n(株)", "資本金増減額\n(百万円)"];
+  const p = (text: string) => ({ type: "paragraph", text });
+  const note = (rows: string[][], ...texts: string[]) => ({ blocks: [{ type: "table", rows: [HEAD, ...rows] }, ...texts.map(p)] });
+
+  it("takes the reason from the note the row cites, and only one that fits the direction", () => {
+    const rows = [["2021年4月1日(注)１", "1,000,000", "2,000,000", "－"], ["2022年7月29日(注)２", "△500,000", "1,500,000", "－"], ["2023年4月1日(注)３", "－", "1,500,000", "△10"]];
+    expect(readShareHistory(note(rows, "(注) １　2021年4月1日付で普通株式1株につき2株の割合で株式分割を行っております。", "２　第三者割当で取得した自己株式の消却によるものであります。", "３　資本金の額の減少によるものであります。"), 1_500_000)).toEqual({
+      value: { items: [{ when: "2021年4月1日", change: 1_000_000, total: 2_000_000, reasons: ["split"] }, { when: "2022年7月29日", change: -500_000, total: 1_500_000, reasons: ["cancellation"] }], total: 1_500_000 },
+    });
+  });
+
+  it("gives no reason when the note names none", () => {
+    const read = readShareHistory(note([["2025年5月1日(注)", "100", "1,500,100", "－"]], "(注) 新株式の発行によるものであります。"), 1_500_100);
+    expect(read).toEqual({ value: { items: [{ when: "2025年5月1日", change: 100, total: 1_500_100 }], total: 1_500_100 } });
+  });
+
+  it("is left out when a row does not follow from the last, or the end is not the number on file", () => {
+    const rows = [["2021年4月1日", "100", "1,234", "－"], ["2022年4月1日", "100", "1,534", "－"]];
+    expect(readShareHistory(note(rows), 1534)).toHaveProperty("reason");
+    expect(readShareHistory(note(rows.slice(0, 1)), 1234)).toHaveProperty("value");
+    expect(readShareHistory(note(rows.slice(0, 1)), 1233)).toHaveProperty("reason");
+    expect(readShareHistory(note([["2021年4月1日", "Ａ種優先株式 100", "普通株式 900\nＡ種優先株式 100", "－"]]), 1000)).toHaveProperty("reason");
   });
 });

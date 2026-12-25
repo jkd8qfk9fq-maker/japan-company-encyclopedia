@@ -7,7 +7,7 @@ import { entryNamed } from "@/lib/entry-named";
 import type { CompanyFilingTables } from "@/lib/filing-tables-data";
 import { foldNameEn } from "@/lib/names-en-index";
 import { formatDateJa, formatYen } from "@/lib/utils/format";
-import type { FilingHolding, OfficerCategory } from "@/types/filing-tables";
+import type { FilingHolding, OfficerCategory, ShareChangeReason } from "@/types/filing-tables";
 import { CompanySection } from "./company-section";
 import { RegistrationGate } from "./registration-gate";
 
@@ -380,6 +380,59 @@ export function DividendsSection({ tables }: { tables: CompanyFilingTables }) {
           note={<T m={{ ja: "効力発生日は、配当が払われ始める日です。有報の提出後の株主総会で決める予定の配当を含むことがあります。", en: "The effective date is when payment starts. Some may still have been awaiting a shareholders’ vote when the report was filed." }} />}
         />
       </div>
+      <Source tables={own} />
+    </CompanySection>
+  );
+}
+
+const SHARE_REASONS: Record<ShareChangeReason, { ja: string; en: string }> = {
+  split: { ja: "株式分割", en: "Stock split" },
+  consolidation: { ja: "株式併合", en: "Share consolidation" },
+  cancellation: { ja: "自社株の消却", en: "Cancellation of own shares" },
+  warrants: { ja: "新株予約権の行使", en: "Exercise of share options" },
+  "third-party": { ja: "第三者割当", en: "Allotment to a third party" },
+  "public-offering": { ja: "公募", en: "Public offering" },
+  "restricted-stock": { ja: "役員・従業員への株式報酬", en: "Stock compensation" },
+  exchange: { ja: "株式交換・株式交付", en: "Share exchange" },
+  merger: { ja: "合併", en: "Merger" },
+  "class-conversion": { ja: "種類株式の取得・転換", en: "Conversion of class shares" },
+};
+
+/** 発行済株式総数の推移 (JCE-418): newest first. The reason is what the company's own note names. */
+export function ShareCountSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  const history = own?.shareHistory;
+  if (!own || !history) return null;
+  const shares = (n: number) => <T m={{ ja: `${n.toLocaleString("ja-JP")}株`, en: n.toLocaleString("en-US") }} />;
+  return (
+    <CompanySection
+      id="share-count"
+      eyebrow="Share count"
+      title={<T m={{ ja: "株式の数はどう変わったか", en: "How the number of shares has changed" }} />}
+      lead={<T m={{ ja: "会社が発行した株式の総数の増減です。株式分割では、1株が何株かに分かれるだけで、株主が持つ会社の割合は変わりません。新しい株式を発行すると、もとの株主の割合は下がります。", en: "Changes in the total number of shares issued. A split only divides each share, so each holder’s part of the company stays the same. Issuing new shares lowers the part that existing holders have." }} />}
+    >
+      {history.items.length === 0 ? (
+        <p className="text-sm leading-7"><T m={{ ja: `発行済株式の総数は${history.total.toLocaleString("ja-JP")}株です。有価証券報告書の表に、株式数の増減は書かれていません。`, en: `${history.total.toLocaleString("en-US")} shares are issued. The report’s table shows no change in the number.` }} /></p>
+      ) : (
+        <div className="max-w-3xl">
+          <Rows
+            caption={<T m={{ ja: "発行済株式の総数の増減（新しい順）", en: "Changes in shares issued, newest first" }} />}
+            heads={[<T key="w" m={{ ja: "時期と理由", en: "When and why" }} />, <T key="c" m={{ ja: "増減", en: "Change" }} />, <T key="t" m={{ ja: "変わった後の総数", en: "Total after" }} />]}
+            rows={[...history.items].reverse().map((i, n) => ({
+              key: `${n}`,
+              cells: [
+                <>
+                  <F s={i.when} />
+                  {i.reasons && <span className="block text-xs leading-5 text-muted-foreground">{i.reasons.map((r, k) => <span key={r}>{k > 0 && <T m={{ ja: "・", en: ", " }} />}<T m={SHARE_REASONS[r]} /></span>)}</span>}
+                </>,
+                <span key="c">{i.change > 0 ? "+" : "−"}{shares(Math.abs(i.change))}</span>,
+                shares(i.total),
+              ],
+            }))}
+            note={<T m={{ ja: "理由は、会社が表の注記に書いた言葉から分けています。理由のない行は、有価証券報告書の注記で確かめてください。期末の後の増減は含みません。", en: "Reasons are taken from the company’s own notes to the table. For a row without one, see the report. Changes after the year-end are not included." }} />}
+          />
+        </div>
+      )}
       <Source tables={own} />
     </CompanySection>
   );

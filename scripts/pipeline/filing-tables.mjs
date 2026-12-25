@@ -726,6 +726,77 @@ export function readDividends(note, periodEnd, annual) {
   return { value: [...found.values()].sort((a, b) => a.record.localeCompare(b.record)) };
 }
 
+/** What a note can say changed the number of shares, and which way it can change it. */
+const SHARE_REASONS = /** @type {const} */ ([
+  ["split", /株式分割|株式の分割|株に分割|割合をもって分割/, 1],
+  ["consolidation", /株式併合|株式の併合|株に併合/, -1],
+  ["cancellation", /消却/, -1],
+  ["warrants", /新株予約権.{0,30}行使|ストック・?オプション.{0,20}行使|転換社債.{0,30}(行使|転換)/, 1],
+  ["third-party", /第三者割当/, 1],
+  ["public-offering", /公募|一般募集|ブックビルディング/, 1],
+  ["restricted-stock", /譲渡制限付(普通)?株式|業績連動型株式報酬|株式報酬/, 1],
+  ["exchange", /株式交換|株式交付|株式移転/, 1],
+  ["merger", /合併/, 1],
+  ["class-conversion", /種類株式.{0,60}(取得|転換)|優先株式.{0,60}(取得|転換)/, 0],
+]);
+/**
+ * 発行済株式総数、資本金等の推移 (JCE-418): each change in the number of shares, kept when every row leads to the next and the
+ * last one is the number on file. `reasons` are the kinds of change the row's own note names, never inferred from the figures.
+ * @param {{ blocks: any[] } | undefined} note @param {number | null | undefined} issued
+ */
+export function readShareHistory(note, issued) {
+  if (!note) return { reason: "項目がない" };
+  if (!issued) return { reason: "株式数の登録がない" };
+  const tables = note.blocks.filter((b) => b.type === "table").map((b) => gridOf(b.rows)).filter((g) => g[0]?.some((c) => /総数(増減|増加)/.test(plain(c))));
+  if (tables.length !== 1) return { reason: "表を特定できない" };
+  const [head, ...rows] = tables[0];
+  const heads = head.map(plain);
+  const [change, balance] = [heads.flatMap((h, x) => (/総数(増減|増加)/.test(h) ? [x] : [])), heads.flatMap((h, x) => (/総数残高/.test(h) ? [x] : []))];
+  if (change.length !== 1 || balance.length !== 1) return { reason: "列を特定できない" };
+  const unit = (/** @type {number} */ x) => (/千株/.test(heads[x]) ? 1000 : 1);
+  /** @param {unknown} cell @param {number} x */
+  const count = (cell, x) => {
+    // 「普通株式 7,711,400」 is one number; two kinds of share in one cell are not.
+    const s = plain(cell).replace(/[(\[](注|※)[^)\]]*[)\]]\d*/g, "").replace(/^普通株式/, "");
+    if (DASH.test(s)) return 0;
+    const m = /^([△▲-]?)(\d{1,3}(?:,\d{3})*|\d+)株?$/.exec(s);
+    return m ? (m[1] ? -1 : 1) * Number(m[2].replaceAll(",", "")) * unit(x) : undefined;
+  };
+  // Notes 「(注)1．…」「2．…」 in their printed order; the text up to the next number belongs to the note.
+  /** @type {Map<number, string>} */
+  const notes = new Map();
+  let at = 0;
+  for (const line of note.blocks.flatMap((b) => (b.type === "table" ? (gridOf(b.rows)[0]?.some((c) => /総数/.test(plain(c))) ? [] : gridOf(b.rows).map((r) => [...new Set(r.map(tidy))].join(" "))) : [tidy(b.text)]))) {
+    const m = /^(?:[(\[]? ?注 ?[)\]]?)? ?[(※*]*(\d{1,2})(?![\d,年月株])[).．、:]? ?(.*)$/.exec(line);
+    if (m && Number(m[1]) === at + 1) notes.set(++at, m[2]);
+    else if (/^([(\[]? ?注|※)/.test(line) && at === 0) notes.set(0, line);
+    else if (notes.has(at)) notes.set(at, notes.get(at) + line);
+  }
+  const items = [];
+  /** @type {number | undefined} */
+  let last;
+  for (const r of rows) {
+    if (r.every((c) => plain(c) === "")) continue;
+    const [delta, total] = [count(r[change[0]], change[0]), count(r[balance[0]], balance[0])];
+    if (delta === undefined || total === undefined) return { reason: "株式数を読めない欄がある" };
+    if (last !== undefined && Math.abs(last + delta - total) > unit(balance[0])) return { reason: "増減と残高がつながらない" };
+    const before = last ?? total - delta;
+    last = total;
+    if (delta === 0) continue;
+    const printed = tidy(r[0]);
+    const when = printed.replace(/[(\[]?\s*(注|※).*$/, "").replace(/\s+/g, "").trim();
+    if (!/\d年/.test(when)) return { reason: "時期を読めない" };
+    const cited = [.../(?:注|※)(.*)$/.exec(plain(printed))?.[1].matchAll(/\d{1,2}/g) ?? []].map((m) => Number(m[0]));
+    const text = cited.length > 0 ? cited.map((n) => notes.get(n) ?? "").join("") : /注|※/.test(printed) && notes.size === 1 ? [...notes.values()][0] : (notes.get(0) ?? "");
+    const reasons = SHARE_REASONS.filter(([kind, words, way]) => words.test(plain(text)) && (way === 0 || Math.sign(delta) === way) && (kind !== "split" || (before > 0 && delta / before >= 0.05))).map(([kind]) => kind);
+    items.push({ when, change: delta, total, ...(reasons.length > 0 ? { reasons } : {}) });
+  }
+  if (last === undefined) return { reason: "行がない" };
+  // The number on file may be printed in thousands, or the table's own be.
+  if (Math.abs(last - issued) >= (last % 1000 === 0 || issued % 1000 === 0 ? 1000 : 1)) return { reason: "株式数の登録と合わない" };
+  return { value: { items, total: last } };
+}
+
 const MATTER = /^[((【]?監査上の主要な検討事項の内容(及び|および|、|と)/;
 /**
  * 監査上の主要な検討事項 (JCE-415): what the auditor names each matter, from the line above 「…の内容及び決定理由」. An empty
@@ -824,7 +895,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -847,6 +918,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       governance: readGovernance(line.facts),
       regionalAssets: readRegionalAssets(line.notes?.["assets-by-region"]),
       auditMatters: readAuditMatters(line.notes?.["key-audit-matters"]),
+      shareHistory: readShareHistory(line.notes?.shares, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.issuedShares : undefined),
       dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),
       facilityPlans: readFacilityPlans(line.notes?.["facility-plans"]),
     };

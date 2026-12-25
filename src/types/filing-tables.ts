@@ -35,6 +35,8 @@ export interface FilingTables {
   auditMatters?: string[];
   /** 配当に関する事項 (JCE-417): the dividends whose 基準日 falls in the year. `total` in yen; `perShare` in yen as printed. */
   dividends?: { kind: string | null; record: string; effective: string; total: number; perShare: string }[];
+  /** 発行済株式総数の推移 (JCE-418), oldest first. `reasons`: the kinds of change the row's own note names; absent when it names none known. */
+  shareHistory?: { items: { when: string; change: number; total: number; reasons?: ShareChangeReason[] }[]; total: number };
   /** 設備の新設計画 (JCE-415), in yen; null where the filing prints 「－」 or 「未定」. `where`, `start` and `end` as printed. */
   facilityPlans?: FilingFacilityPlan[];
   borrowings?: { items: FilingBorrowing[]; total: { opening: number | null; closing: number | null }; repayments?: { name: string; amounts: (number | null)[] }[] };
@@ -48,6 +50,9 @@ export type FilingRegionalAssets =
   | { state: "listed"; items: { name: string; amount: number }[]; total: number }
   | { state: "mostly-japan" }
   | { state: "none-abroad" };
+
+export const SHARE_CHANGE_REASONS = ["split", "consolidation", "cancellation", "warrants", "third-party", "public-offering", "restricted-stock", "exchange", "merger", "class-conversion"] as const;
+export type ShareChangeReason = (typeof SHARE_CHANGE_REASONS)[number];
 
 export interface FilingFacilityPlan {
   where: string | null;
