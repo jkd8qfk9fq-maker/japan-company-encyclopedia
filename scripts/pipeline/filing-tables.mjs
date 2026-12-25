@@ -16,6 +16,7 @@
  * A table that fails a check is left out and counted by reason, never repaired. Nothing here is computed: amounts are
  * the printed number times the printed unit.
  */
+import { readCapital, readLoanClasses } from "./bank-figures.mjs";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -1008,7 +1009,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {}, buybacks: {}, facilities: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {}, buybacks: {}, facilities: {}, capitalRatio: {}, loanClasses: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -1020,11 +1021,12 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
     // The filing company's own schedule stands for the group only where there is no group: 「該当なし」 of one says nothing of the other.
     const own = line.sections.AnnexedDetailedScheduleOfBorrowingsFinancialStatementsTextBlock;
     const alone = year.revenueBasis !== undefined || own?.flat().some((/** @type {any} */ b) => b.type === "table") ? own : undefined;
+    const discussion = line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat() ?? [];
     const read = {
       price: readPrice(line.sections.sharePriceTable, line.periodEnd),
       customers: readCustomers(line.sections.InformationForEachOfMainCustomersTextBlock, year.revenue),
       holdings: readHoldings(line.facts),
-      orders: readOrdersOrWork(line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat(), year.revenue, line.periodEnd),
+      orders: readOrdersOrWork(discussion, year.revenue, line.periodEnd),
       plans: readPlans(["BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock", "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock"].map((k) => (line.sections[k] ?? []).flat())),
       borrowings: readBorrowings((line.sections.AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock ?? alone)?.flat(), balanceSheet),
       bonds: line.notes?.bonds?.scope === "company" && year.revenueBasis === undefined ? { reason: "提出会社だけの表" } : readBonds(line.notes?.bonds, balanceSheet),
@@ -1033,6 +1035,8 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       auditMatters: readAuditMatters(line.notes?.["key-audit-matters"]),
       facilities: readFacilities(line.notes?.facilities, year.totalAssets),
       buybacks: readBuybacks(line.notes?.buybacks),
+      capitalRatio: readCapital(discussion, line.periodEnd),
+      loanClasses: readLoanClasses(discussion, line.periodEnd, year.totalAssets),
       shareHistory: readShareHistory(line.notes?.shares, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.issuedShares : undefined),
       dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),
       facilityPlans: readFacilityPlans(line.notes?.["facility-plans"]),

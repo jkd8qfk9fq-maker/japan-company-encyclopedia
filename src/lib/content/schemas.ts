@@ -650,6 +650,22 @@ export const filingTablesSchema = z.strictObject({
           count: z.number().int().positive(),
         })
         .optional(),
+      capitalRatio: z
+        .strictObject({
+          scope: z.enum(["連結", "単体"]),
+          basis: z.enum(["国内基準", "国際統一基準"]),
+          periods: z.array(z.strictObject({ date: isoDate, ratio: z.string().regex(/^\d{1,3}\.\d+$/), tier1: z.string().regex(/^\d{1,3}\.\d+$/).optional(), cet1: z.string().regex(/^\d{1,3}\.\d+$/).optional() })).min(1),
+        })
+        .optional(),
+      loanClasses: z
+        .array(
+          z.strictObject({
+            bank: text.optional(),
+            periods: z.array(z.strictObject({ date: isoDate, bankrupt: z.number().nonnegative(), doubtful: z.number().nonnegative(), special: z.number().nonnegative(), normal: z.number().nonnegative() })).min(1),
+          }),
+        )
+        .min(1)
+        .optional(),
       facilityPlans: z
         .array(z.strictObject({ where: text.nullable(), what: text.nullable(), total: countOrDash, paid: countOrDash, start: text.nullable(), end: text.nullable() }))
         .min(1)

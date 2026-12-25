@@ -41,6 +41,10 @@ export interface FilingTables {
   buybacks?: FilingBuyback[];
   /** 主要な設備の状況 (JCE-421): the sites with the largest book value, in yen, of the `count` the tables list. `company` is the group company that holds it. */
   facilities?: { items: { company: string | null; where: string; what: string | null; book: number; employees: number | null }[]; count: number };
+  /** 銀行の自己資本比率 (JCE-422), in % as printed; tier1 and cet1 under 国際統一基準 only. */
+  capitalRatio?: { scope: "連結" | "単体"; basis: "国内基準" | "国際統一基準"; periods: { date: string; ratio: string; tier1?: string; cet1?: string }[] };
+  /** 資産の査定 (JCE-422), in yen: each bank by itself (単体). `bank` where the filing company holds banks and names them. */
+  loanClasses?: { bank?: string; periods: { date: string; bankrupt: number; doubtful: number; special: number; normal: number }[] }[];
   /** 設備の新設計画 (JCE-415), in yen; null where the filing prints 「－」 or 「未定」. `where`, `start` and `end` as printed. */
   facilityPlans?: FilingFacilityPlan[];
   borrowings?: { items: FilingBorrowing[]; total: { opening: number | null; closing: number | null }; repayments?: { name: string; amounts: (number | null)[] }[] };
