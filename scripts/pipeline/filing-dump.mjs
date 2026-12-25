@@ -46,7 +46,7 @@ export const SECTIONS = [
 ];
 
 /** Tagged rows taken as they are: the policy shareholdings and the filing's own per-share and return figures. */
-const FACT = /SpecifiedInvestment|TotalShareholderReturn|TotalReturnOnSharePriceIndex|(PayoutRatio|EarningsLossPerShare|NetAssetsPerShare|EquityToAssetRatio|RateOfReturnOnEquity|DividendPaidPerShare)\w*SummaryOfBusinessResults$|^(Non)?AuditFees(ReportingCompany|ConsolidatedSubsidiaries|Total)$|^(NumberOf(Fem|M)ale|RatioOfFemale)DirectorsAndOtherOfficers$|^(TotalAmountOfRemunerationEtc|NumberOfDirectorsAndOtherOfficers)RemunerationEtcByCategoryOfDirectorsAndOtherOfficers$|^NumberOfIssuedSharesAsOfFiscalYearEndIssuedSharesTotalNumberOfSharesEtc$/;
+const FACT = /SpecifiedInvestment|TotalShareholderReturn|TotalReturnOnSharePriceIndex|(PayoutRatio|EarningsLossPerShare|NetAssetsPerShare|EquityToAssetRatio|RateOfReturnOnEquity|DividendPaidPerShare|(Operating|Investing|Financing)Activities|CashAndCashEquivalents)\w*SummaryOfBusinessResults$|^(Non)?AuditFees(ReportingCompany|ConsolidatedSubsidiaries|Total)$|^(NumberOf(Fem|M)ale|RatioOfFemale)DirectorsAndOtherOfficers$|^(TotalAmountOfRemunerationEtc|NumberOfDirectorsAndOtherOfficers)RemunerationEtcByCategoryOfDirectorsAndOtherOfficers$|^NumberOfIssuedSharesAsOfFiscalYearEndIssuedSharesTotalNumberOfSharesEtc$/;
 
 const attribute = (tag, name) => new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1] ?? null;
 
