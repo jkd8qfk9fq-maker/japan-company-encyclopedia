@@ -49,6 +49,21 @@ export function FilingSearch({ industries }: { industries: { id: string; name: s
     }
   };
 
+  useEffect(() => {
+    // A link from 「経済の動きと業界」 carries the word, section and industry after the #, which no server is sent.
+    const link = new URLSearchParams(window.location.hash.slice(1));
+    const word = link.get("q");
+    if (!word) return;
+    void Promise.resolve().then(() => {
+      const section = link.get("section") as FilingSection | null;
+      if (section && section in FILING_SECTIONS) setSections(new Set([section]));
+      const wanted = link.get("industry");
+      if (wanted && industries.some((x) => x.id === wanted)) setIndustry(wanted);
+      return search(word.slice(0, 60));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
+  }, []);
+
   const hits = meta && found ? hitsOf(meta, found.numbers, sections, industry) : null;
   const toggle = (id: FilingSection) => {
     const next = new Set(sections);

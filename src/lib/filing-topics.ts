@@ -1,0 +1,36 @@
+import { z } from "zod";
+import data from "@/data/filing-topics.json";
+import { INDUSTRY_IDS, type IndustryId } from "@/types/company";
+import { parseContent } from "@/lib/content/schemas";
+
+/** Who writes about an economic topic in 事業等のリスク (JCE-397): counts made by scripts/filing-text/topics.mjs. */
+const counts = z.partialRecord(z.enum(INDUSTRY_IDS), z.number().int().positive());
+const schema = z.object({
+  companies: z.number().int().positive(),
+  periods: z.object({ from: z.string(), to: z.string() }),
+  base: counts,
+  topics: z.array(z.object({ id: z.string(), term: z.string().min(1), indicators: z.array(z.string()), companies: counts })).min(1),
+});
+
+export const filingTopics = parseContent(schema, data, "src/data/filing-topics.json");
+
+/** English of the words counted; the word searched stays Japanese, because the filings are. */
+export const TOPIC_EN: Record<string, string> = {
+  "exchange-rate": "Exchange rates", "raw-materials": "Raw materials", "crude-oil": "Crude oil", metals: "Steel", "interest-rates": "Interest rates",
+  "labour-costs": "Labour costs", "labour-shortage": "Labour shortage", "logistics-costs": "Logistics costs", tariffs: "Tariffs", semiconductors: "Semiconductors",
+  "consumer-spending": "Consumer spending", "public-works": "Public works spending", "housing-starts": "Housing starts", inbound: "Inbound tourism", china: "China",
+};
+
+export type TopicShare = { industryId: IndustryId; mentions: number; companies: number };
+
+/** Industries by the share of their companies that mention the topic; the count stands beside every share. */
+export function topicShares(topicId: string): TopicShare[] {
+  const topic = filingTopics.topics.find((t) => t.id === topicId);
+  if (!topic) return [];
+  return INDUSTRY_IDS.flatMap((id) => (filingTopics.base[id] ? [{ industryId: id, mentions: topic.companies[id] ?? 0, companies: filingTopics.base[id] }] : [])).sort(
+    (a, b) => b.mentions / b.companies - a.mentions / a.companies || b.mentions - a.mentions,
+  );
+}
+
+export const topicSearch = (term: string, industryId?: IndustryId): string =>
+  `/filing-search#${new URLSearchParams({ q: term, section: "risks", ...(industryId ? { industry: industryId } : {}) })}`;

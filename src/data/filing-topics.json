@@ -1,0 +1,407 @@
+{
+ "companies": 3702,
+ "periods": {
+  "from": "2022-03-31",
+  "to": "2026-09-30"
+ },
+ "base": {
+  "pharmaceuticals": 145,
+  "retail": 314,
+  "construction": 253,
+  "electronics": 226,
+  "real-estate": 148,
+  "machinery": 287,
+  "funeral-memorial": 8,
+  "energy": 67,
+  "it": 549,
+  "entertainment": 144,
+  "human-resources": 131,
+  "telecommunications": 28,
+  "chemicals": 349,
+  "finance": 195,
+  "trading": 166,
+  "media": 149,
+  "food": 250,
+  "automotive": 133,
+  "semiconductors": 51,
+  "transportation": 109
+ },
+ "topics": [
+  {
+   "id": "exchange-rate",
+   "term": "為替",
+   "indicators": [
+    "usd-jpy",
+    "japan-real-effective-exchange-rate"
+   ],
+   "companies": {
+    "pharmaceuticals": 80,
+    "real-estate": 34,
+    "machinery": 199,
+    "retail": 154,
+    "entertainment": 75,
+    "telecommunications": 18,
+    "chemicals": 250,
+    "finance": 139,
+    "electronics": 162,
+    "it": 195,
+    "trading": 106,
+    "food": 148,
+    "automotive": 102,
+    "transportation": 50,
+    "construction": 98,
+    "media": 38,
+    "semiconductors": 41,
+    "funeral-memorial": 2,
+    "human-resources": 21,
+    "energy": 48
+   }
+  },
+  {
+   "id": "raw-materials",
+   "term": "原材料",
+   "indicators": [
+    "japan-import-prices",
+    "japan-cgpi"
+   ],
+   "companies": {
+    "pharmaceuticals": 73,
+    "construction": 107,
+    "machinery": 199,
+    "funeral-memorial": 4,
+    "chemicals": 247,
+    "electronics": 136,
+    "trading": 55,
+    "retail": 107,
+    "food": 168,
+    "real-estate": 30,
+    "automotive": 92,
+    "telecommunications": 9,
+    "it": 30,
+    "semiconductors": 24,
+    "media": 32,
+    "finance": 11,
+    "human-resources": 5,
+    "entertainment": 20,
+    "transportation": 22,
+    "energy": 12
+   }
+  },
+  {
+   "id": "crude-oil",
+   "term": "原油",
+   "indicators": [
+    "us-wti-crude-oil",
+    "japan-import-energy-prices"
+   ],
+   "companies": {
+    "chemicals": 126,
+    "machinery": 52,
+    "retail": 36,
+    "food": 42,
+    "automotive": 24,
+    "electronics": 30,
+    "trading": 20,
+    "finance": 6,
+    "transportation": 46,
+    "pharmaceuticals": 9,
+    "semiconductors": 4,
+    "media": 11,
+    "construction": 27,
+    "energy": 28,
+    "it": 8,
+    "real-estate": 8,
+    "entertainment": 9,
+    "telecommunications": 1,
+    "human-resources": 1
+   }
+  },
+  {
+   "id": "metals",
+   "term": "鋼材",
+   "indicators": [
+    "japan-import-metal-prices"
+   ],
+   "companies": {
+    "chemicals": 22,
+    "machinery": 48,
+    "automotive": 12,
+    "construction": 31,
+    "real-estate": 3,
+    "trading": 4,
+    "energy": 1,
+    "telecommunications": 1,
+    "electronics": 4,
+    "media": 1,
+    "retail": 2,
+    "it": 1,
+    "transportation": 2,
+    "pharmaceuticals": 1
+   }
+  },
+  {
+   "id": "interest-rates",
+   "term": "金利",
+   "indicators": [
+    "japan-new-loan-rate",
+    "us-treasury-10y"
+   ],
+   "companies": {
+    "real-estate": 112,
+    "entertainment": 47,
+    "finance": 142,
+    "electronics": 52,
+    "machinery": 75,
+    "retail": 100,
+    "automotive": 49,
+    "construction": 84,
+    "trading": 63,
+    "media": 29,
+    "food": 70,
+    "it": 65,
+    "chemicals": 107,
+    "pharmaceuticals": 30,
+    "transportation": 67,
+    "human-resources": 19,
+    "energy": 33,
+    "telecommunications": 9,
+    "semiconductors": 14,
+    "funeral-memorial": 2
+   }
+  },
+  {
+   "id": "labour-costs",
+   "term": "人件費",
+   "indicators": [],
+   "companies": {
+    "retail": 75,
+    "it": 126,
+    "human-resources": 44,
+    "machinery": 25,
+    "finance": 15,
+    "electronics": 30,
+    "transportation": 17,
+    "media": 34,
+    "pharmaceuticals": 17,
+    "chemicals": 21,
+    "food": 68,
+    "construction": 23,
+    "entertainment": 29,
+    "real-estate": 26,
+    "trading": 12,
+    "automotive": 19,
+    "semiconductors": 10,
+    "energy": 6,
+    "telecommunications": 9,
+    "funeral-memorial": 1
+   }
+  },
+  {
+   "id": "labour-shortage",
+   "term": "人手不足",
+   "indicators": [],
+   "companies": {
+    "trading": 13,
+    "chemicals": 13,
+    "transportation": 14,
+    "construction": 15,
+    "food": 23,
+    "retail": 23,
+    "media": 5,
+    "human-resources": 8,
+    "real-estate": 8,
+    "it": 13,
+    "entertainment": 9,
+    "finance": 6,
+    "energy": 5,
+    "pharmaceuticals": 2,
+    "telecommunications": 2,
+    "machinery": 7,
+    "electronics": 3,
+    "semiconductors": 3,
+    "automotive": 1
+   }
+  },
+  {
+   "id": "logistics-costs",
+   "term": "物流費",
+   "indicators": [
+    "japan-services-producer-prices"
+   ],
+   "companies": {
+    "electronics": 13,
+    "food": 27,
+    "chemicals": 21,
+    "trading": 8,
+    "machinery": 8,
+    "retail": 9,
+    "pharmaceuticals": 3,
+    "media": 8,
+    "real-estate": 4,
+    "construction": 5,
+    "automotive": 7,
+    "energy": 1
+   }
+  },
+  {
+   "id": "tariffs",
+   "term": "関税",
+   "indicators": [
+    "japan-export-prices"
+   ],
+   "companies": {
+    "machinery": 63,
+    "retail": 14,
+    "electronics": 44,
+    "chemicals": 51,
+    "automotive": 48,
+    "transportation": 9,
+    "it": 17,
+    "entertainment": 7,
+    "media": 2,
+    "food": 26,
+    "finance": 2,
+    "pharmaceuticals": 10,
+    "energy": 5,
+    "trading": 25,
+    "semiconductors": 21,
+    "telecommunications": 2,
+    "construction": 7,
+    "human-resources": 1
+   }
+  },
+  {
+   "id": "semiconductors",
+   "term": "半導体",
+   "indicators": [],
+   "companies": {
+    "electronics": 62,
+    "chemicals": 44,
+    "semiconductors": 46,
+    "food": 3,
+    "trading": 22,
+    "machinery": 37,
+    "construction": 6,
+    "it": 28,
+    "media": 5,
+    "telecommunications": 4,
+    "transportation": 2,
+    "entertainment": 3,
+    "human-resources": 2,
+    "automotive": 18,
+    "energy": 3,
+    "retail": 3,
+    "finance": 1
+   }
+  },
+  {
+   "id": "consumer-spending",
+   "term": "個人消費",
+   "indicators": [],
+   "companies": {
+    "entertainment": 19,
+    "finance": 11,
+    "retail": 65,
+    "it": 20,
+    "media": 10,
+    "electronics": 13,
+    "chemicals": 17,
+    "food": 27,
+    "automotive": 4,
+    "machinery": 11,
+    "trading": 10,
+    "real-estate": 14,
+    "semiconductors": 4,
+    "energy": 2,
+    "construction": 11,
+    "transportation": 7,
+    "human-resources": 1,
+    "funeral-memorial": 1
+   }
+  },
+  {
+   "id": "public-works",
+   "term": "公共投資",
+   "indicators": [],
+   "companies": {
+    "construction": 55,
+    "human-resources": 1,
+    "chemicals": 11,
+    "machinery": 20,
+    "energy": 2,
+    "electronics": 5,
+    "trading": 7,
+    "retail": 3,
+    "automotive": 3,
+    "it": 2,
+    "finance": 1,
+    "entertainment": 1
+   }
+  },
+  {
+   "id": "housing-starts",
+   "term": "住宅着工",
+   "indicators": [],
+   "companies": {
+    "construction": 28,
+    "electronics": 1,
+    "machinery": 11,
+    "real-estate": 1,
+    "trading": 11,
+    "chemicals": 6,
+    "retail": 1,
+    "finance": 2,
+    "human-resources": 1,
+    "automotive": 1
+   }
+  },
+  {
+   "id": "inbound",
+   "term": "インバウンド",
+   "indicators": [],
+   "companies": {
+    "retail": 17,
+    "it": 12,
+    "transportation": 8,
+    "media": 8,
+    "chemicals": 2,
+    "pharmaceuticals": 2,
+    "food": 9,
+    "real-estate": 4,
+    "machinery": 2,
+    "entertainment": 9,
+    "trading": 2,
+    "human-resources": 2,
+    "telecommunications": 2,
+    "finance": 2
+   }
+  },
+  {
+   "id": "china",
+   "term": "中国",
+   "indicators": [],
+   "companies": {
+    "retail": 78,
+    "chemicals": 114,
+    "media": 12,
+    "entertainment": 19,
+    "food": 31,
+    "electronics": 90,
+    "machinery": 78,
+    "semiconductors": 19,
+    "automotive": 51,
+    "transportation": 15,
+    "construction": 18,
+    "it": 40,
+    "trading": 46,
+    "human-resources": 5,
+    "finance": 11,
+    "pharmaceuticals": 23,
+    "real-estate": 9,
+    "energy": 7,
+    "telecommunications": 4,
+    "funeral-memorial": 1
+   }
+  }
+ ]
+}
