@@ -7,9 +7,11 @@ import { parseContent } from "@/lib/content/schemas";
 const counts = z.partialRecord(z.enum(INDUSTRY_IDS), z.number().int().positive());
 const schema = z.object({
   companies: z.number().int().positive(),
+  /** Companies whose report could be compared with the one a year earlier (JCE-401). */
+  compared: z.number().int().nonnegative(),
   periods: z.object({ from: z.string(), to: z.string() }),
   base: counts,
-  topics: z.array(z.object({ id: z.string(), term: z.string().min(1), indicators: z.array(z.string()), companies: counts })).min(1),
+  topics: z.array(z.object({ id: z.string(), term: z.string().min(1), indicators: z.array(z.string()), companies: counts, added: z.array(z.string()), dropped: z.array(z.string()) })).min(1),
 });
 
 export const filingTopics = parseContent(schema, data, "src/data/filing-topics.json");

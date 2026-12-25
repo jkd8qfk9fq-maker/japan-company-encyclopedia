@@ -246,7 +246,7 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
                       <span className={cn("text-muted-foreground", x.lag === 0 && "font-semibold text-foreground")}>{lagText(x.lag)}</span>
                       <span className="relative block h-3 border-x border-border" aria-hidden>
                         <span className="absolute inset-y-0 left-1/2 w-px bg-muted-foreground" />
-                        <span className="absolute inset-y-0 rounded-[3px] bg-navy" style={{ left: `${50 + Math.min(0, x.r) * 50}%`, width: `${Math.abs(x.r) * 50}%` }} />
+                        <span className="absolute inset-y-0 rounded-sm bg-navy" style={{ left: `${50 + Math.min(0, x.r) * 50}%`, width: `${Math.abs(x.r) * 50}%` }} />
                       </span>
                       <span className="figures text-right">{signed(x.r)}</span>
                     </li>

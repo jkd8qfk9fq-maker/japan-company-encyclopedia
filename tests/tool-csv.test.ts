@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CompareRow } from "@/lib/compare";
 import { toCsv, toJson } from "@/lib/csv";
@@ -11,6 +12,11 @@ const row = (id: string, extra: Partial<ScreeningRow> = {}) =>
   ({ id, name: id, industries: ["food"], prefecture: "東京都", fiscalYear: "2026年3月期", revenue: 123456789, growth5y: 1.2, netMargin: null, overseas: null, employees: 10, topLine: null, operatingMargin: null, equityRatio: null, operatingCashFlow: null, growthStreak: null, salary: null, ...extra }) as ScreeningRow;
 
 describe("tool downloads", () => {
+  it("has no way to a quarterly figure: nothing that builds or writes these files reads one", () => {
+    const built = ["src/lib/tool-csv.ts", "src/lib/csv.ts", "src/lib/screening.ts", "src/lib/screening-more.ts", "src/lib/screening-figures.ts", "src/lib/screening-index.ts", "src/lib/compare.ts", "src/lib/compare-index.ts", "src/lib/figure-image.ts", "src/lib/financial-summary.ts"];
+    for (const file of built) expect(readFileSync(file, "utf8"), file).not.toMatch(/quarterlyEarnings/);
+  });
+
   it("quotes what a CSV must quote and never starts a formula from text", () => {
     const csv = toCsv([['a,"b"\n', "=1+1", -5, null]]);
     expect(csv).toBe('\uFEFF"a,""b""\n",\'=1+1,-5,\r\n');

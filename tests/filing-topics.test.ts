@@ -16,6 +16,15 @@ describe("counting topics", () => {
     expect(r.topics.find((t) => t.id === "exchange-rate")!.companies).toEqual({ retail: 1 });
   });
 
+  it("finds who began or stopped writing a word, only against the report one year earlier (JCE-401)", () => {
+    const industries = new Map([["a", "retail"], ["b", "retail"], ["c", "retail"]]);
+    const was = (periodEnd: string, ...topics: string[]) => ({ periodEnd, topics: new Set(topics) });
+    const now = [line("a", ["関税の引き上げにより費用が増える可能性があります。"]), line("b", ["天候が売上に影響する可能性があります。"]), line("c", ["関税の引き上げにより費用が増える可能性があります。"])];
+    const r = countTopics(now, industries, new Map([["a", was("2025-03-31")], ["b", was("2025-03-31", "tariffs")], ["c", was("2023-03-31")]]));
+    expect(r.compared).toBe(2);
+    expect(r.topics.find((t) => t.id === "tariffs")).toMatchObject({ added: ["a"], dropped: ["b"] });
+  });
+
   it("holds the published counts together", () => {
     expect(filingTopics.topics.map((t) => [t.id, t.term, t.indicators])).toEqual(TOPICS.map((t) => [t.id, t.term, t.indicators]));
     expect(Object.values(filingTopics.base).reduce((a, n) => a + n, 0)).toBe(filingTopics.companies);

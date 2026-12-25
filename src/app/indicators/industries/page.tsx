@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
+import { displayCompanyName } from "@/lib/company-name";
+import { foldNameEn } from "@/lib/names-en-index";
 import { getIndicator } from "@/lib/indicators";
 import { filingTopics, TOPIC_EN, topicSearch, topicShares } from "@/lib/filing-topics";
+import { companyRepository } from "@/lib/repositories";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 
 export const metadata: Metadata = {
@@ -15,7 +18,21 @@ export const metadata: Metadata = {
 const percent = (n: number, of: number) => `${Math.round((n / of) * 100)}%`;
 
 /** 経済の動き → 業界 → 会社 (JCE-397). Static: every share is a count of filings, and every row opens the filings counted. */
-export default function TopicsPage() {
+export default async function TopicsPage() {
+  const byId = new Map((await companyRepository.list()).map((c) => [c.id, c]));
+  /** JCE-401: who began or stopped writing the word, against the report a year earlier. */
+  const changed = (ids: string[], what: { ja: string; en: string }) => {
+    const companies = ids.flatMap((id) => byId.get(id) ?? []);
+    if (companies.length === 0) return null;
+    return (
+      <details>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm underline underline-offset-4"><T m={{ ja: `${what.ja} ${companies.length}社`, en: `${what.en}: ${companies.length}` }} /></summary>
+        <ul className="grid grid-cols-2 gap-x-6 pb-3">
+          {companies.map((c) => <li key={c.id}><Link href={`/companies/${c.id}`} className="inline-flex min-h-11 items-center text-sm underline-offset-4 hover:underline"><T m={{ ja: displayCompanyName(c.name), en: c.nameEn ? foldNameEn(c.nameEn) : displayCompanyName(c.name) }} /></Link></li>)}
+        </ul>
+      </details>
+    );
+  };
   return (
     <div className="mx-auto max-w-3xl px-5 pt-5 pb-16 md:px-8">
       <p className="text-sm"><Link href="/indicators" className="inline-flex min-h-11 items-center text-muted-foreground underline underline-offset-4 hover:text-foreground"><T m={{ ja: "← 経済指標の一覧へ", en: "← All economic indicators" }} /></Link></p>
@@ -36,7 +53,7 @@ export default function TopicsPage() {
           const inside = (
             <>
               <span className="min-w-0"><T m={{ ja: label.name, en: label.nameEn }} /></span>
-              <span className="block h-2.5 rounded-[4px] bg-muted" aria-hidden><span className="block h-full rounded-[4px] bg-navy" style={{ width: percent(s.mentions, s.companies) }} /></span>
+              <span className="block h-2.5 rounded-sm bg-muted" aria-hidden><span className="block h-full rounded-sm bg-navy" style={{ width: percent(s.mentions, s.companies) }} /></span>
               <span className="figures text-right">{percent(s.mentions, s.companies)} <span className="block text-xs text-muted-foreground sm:inline"><T m={{ ja: `${s.mentions}/${s.companies}社`, en: `${s.mentions}/${s.companies}` }} /></span></span>
             </>
           );
@@ -49,13 +66,15 @@ export default function TopicsPage() {
             <p className="mt-1 text-sm text-muted-foreground"><T m={{ ja: `全体では${total.toLocaleString("ja-JP")}社、${percent(total, filingTopics.companies)}`, en: `${total.toLocaleString("en-US")} companies overall, ${percent(total, filingTopics.companies)}` }} /></p>
             <ul className="mt-2">{first.map(row)}</ul>
             <details><summary className="flex min-h-11 cursor-pointer items-center text-sm underline underline-offset-4"><T m={{ ja: `ほかの${rest.length}業界`, en: `${rest.length} more industries` }} /></summary><ul>{rest.map(row)}</ul></details>
+            {changed(topic.added, { ja: "前年の有報にはなく、今回書いた会社", en: "Companies that wrote it this time but not the year before" })}
+            {changed(topic.dropped, { ja: "前年の有報にはあり、今回は書いていない会社", en: "Companies that wrote it the year before but not this time" })}
             {topic.indicators.length > 0 && (
               <p className="mt-2 text-sm leading-6"><T m={{ ja: "数値で見る：", en: "In figures: " }} />{topic.indicators.map((id, i) => <span key={id}>{i > 0 && <T m={{ ja: "、", en: ", " }} />}<Link href={`/indicators/${id}`} className="link-ink"><L s={getIndicator(id)!.name} /></Link></span>)}</p>
             )}
           </section>
         );
       })}
-      <p className="mt-10 border-t border-border pt-5 text-xs leading-6 text-muted-foreground"><T m={{ ja: "出典：各社の有価証券報告書（EDINET、金融庁）。表の中の文字は数えていません。文字が同じものを数えるため、「中国」には「中国地方」なども入ります。業界は、このサイトの主たる業界の分類です。", en: "Source: annual securities reports (EDINET, Financial Services Agency of Japan). Words inside tables are not counted. The same characters are counted wherever they appear, so 中国 (China) also catches the Chugoku region of Japan. Industries are this site’s primary classification." }} /></p>
+      <p className="mt-10 border-t border-border pt-5 text-xs leading-6 text-muted-foreground"><T m={{ ja: `出典：各社の有価証券報告書（EDINET、金融庁）。表の中の文字は数えていません。前年との比べは、1年前の有報も読めた${filingTopics.compared.toLocaleString("ja-JP")}社が対象です。書き方を変えただけのこともあり、リスクが生まれた・なくなったという意味ではありません。文字が同じものを数えるため、「中国」には「中国地方」なども入ります。業界は、このサイトの主たる業界の分類です。`, en: `Source: annual securities reports (EDINET, Financial Services Agency of Japan). Words inside tables are not counted. The comparison covers the ${filingTopics.compared.toLocaleString("en-US")} companies whose report of the year before could also be read; a change may be one of wording only and does not mean a risk appeared or went away. The same characters are counted wherever they appear, so 中国 (China) also catches the Chugoku region of Japan. Industries are this site’s primary classification.` }} /></p>
     </div>
   );
 }
