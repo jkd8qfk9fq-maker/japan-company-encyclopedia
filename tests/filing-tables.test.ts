@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilities, readFacilityPlans, readBuybacks, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -312,5 +312,71 @@ describe("reading the year's dividends (JCE-417)", () => {
   it("is left out when it does not add up to the year's dividend per share on file", () => {
     expect(readDividends(note(interim), "2026-03-31", 45.5)).toHaveProperty("reason");
     expect(readDividends(note(interim), "2026-03-31", null)).toHaveProperty("reason");
+  });
+});
+
+describe("reading how the number of shares changed (JCE-418)", () => {
+  const HEAD = ["年月日", "発行済株式\n総数増減数\n(株)", "発行済株式\n総数残高\n(株)", "資本金増減額\n(百万円)"];
+  const p = (text: string) => ({ type: "paragraph", text });
+  const note = (rows: string[][], ...texts: string[]) => ({ blocks: [{ type: "table", rows: [HEAD, ...rows] }, ...texts.map(p)] });
+
+  it("takes the reason from the note the row cites, and only one that fits the direction", () => {
+    const rows = [["2021年4月1日(注)１", "1,000,000", "2,000,000", "－"], ["2022年7月29日(注)２", "△500,000", "1,500,000", "－"], ["2023年4月1日(注)３", "－", "1,500,000", "△10"]];
+    expect(readShareHistory(note(rows, "(注) １　2021年4月1日付で普通株式1株につき2株の割合で株式分割を行っております。", "２　第三者割当で取得した自己株式の消却によるものであります。", "３　資本金の額の減少によるものであります。"), 1_500_000)).toEqual({
+      value: { items: [{ when: "2021年4月1日", change: 1_000_000, total: 2_000_000, reasons: ["split"] }, { when: "2022年7月29日", change: -500_000, total: 1_500_000, reasons: ["cancellation"] }], total: 1_500_000 },
+    });
+  });
+
+  it("gives no reason when the note names none", () => {
+    const read = readShareHistory(note([["2025年5月1日(注)", "100", "1,500,100", "－"]], "(注) 新株式の発行によるものであります。"), 1_500_100);
+    expect(read).toEqual({ value: { items: [{ when: "2025年5月1日", change: 100, total: 1_500_100 }], total: 1_500_100 } });
+  });
+
+  it("is left out when a row does not follow from the last, or the end is not the number on file", () => {
+    const rows = [["2021年4月1日", "100", "1,234", "－"], ["2022年4月1日", "100", "1,534", "－"]];
+    expect(readShareHistory(note(rows), 1534)).toHaveProperty("reason");
+    expect(readShareHistory(note(rows.slice(0, 1)), 1234)).toHaveProperty("value");
+    expect(readShareHistory(note(rows.slice(0, 1)), 1233)).toHaveProperty("reason");
+    expect(readShareHistory(note([["2021年4月1日", "Ａ種優先株式 100", "普通株式 900\nＡ種優先株式 100", "－"]]), 1000)).toHaveProperty("reason");
+  });
+});
+
+describe("reading the buybacks a company decided on (JCE-420)", () => {
+  const table = (label: string, limit: string[], before: string[], year: string[], left: string[]) => ({
+    blocks: [{ type: "table", rows: [["区分", "株式数（株）", "価額の総額（千円）"], [label, ...limit], ["当事業年度前における取得自己株式", ...before], ["当事業年度における取得自己株式", ...year], ["残存決議株式の総数及び価額の総額", ...left]] }],
+  });
+  const LABEL = "取締役会（2025年７月11日）での決議状況\n（取得期間　2025年７月31日～2026年１月31日）";
+
+  it("keeps a decision whose purchases and remainder add up to its limit", () => {
+    expect(readBuybacks(table(LABEL, ["（上限）600,000", "（上限）1,000,000"], ["－", "－"], ["502,800", "999,950"], ["97,200", "49"]))).toEqual({
+      value: [{ by: "board", decided: "2025-07-11", from: "2025-07-31", to: "2026-01-31", limit: { shares: 600_000, yen: 1_000_000_000 }, before: { shares: 0, yen: 0 }, year: { shares: 502_800, yen: 999_950_000 } }],
+    });
+  });
+
+  it("takes 「－」 for the remainder as a closed decision, but never more than the limit", () => {
+    expect(readBuybacks(table(LABEL, ["600,000", "1,000,000"], ["－", "－"], ["500,000", "900,000"], ["－", "－"]))).toHaveProperty("value");
+    expect(readBuybacks(table(LABEL, ["600,000", "1,000,000"], ["－", "－"], ["700,000", "900,000"], ["－", "－"]))).toHaveProperty("reason");
+  });
+
+  it("is left out when the sums or the period do not hold", () => {
+    expect(readBuybacks(table(LABEL, ["800,000", "1,000,000"], ["－", "－"], ["800,000", "900,000"], ["800,000", "100,000"]))).toHaveProperty("reason");
+    expect(readBuybacks(table("取締役会（2025年10月30日）での決議状況（取得期間2026年10月31日～2025年3月31日）", ["10", "10"], ["－", "－"], ["10", "10"], ["－", "－"]))).toHaveProperty("reason");
+  });
+});
+
+describe("reading the main sites (JCE-421)", () => {
+  const HEAD = [[["事業所名\n(所在地)", 1, 2], ["設備の内容", 1, 2], ["帳簿価額(百万円)", 3, 1], ["従業員数\n(名)", 1, 2]], ["建物", "土地\n(面積㎡)", "合計"]];
+  const note = (...rows: unknown[][]) => ({ blocks: [{ type: "table", rows: [...HEAD, ...rows] }] });
+
+  it("orders the sites by book value and leaves areas, totals and wrapped addresses out of the way", () => {
+    expect(readFacilities(note(["本社\n(東京都\n千代田区)", "事務所", "100", "－\n(－)", "100", "387\n(60)"], ["燕工場\n(新潟県燕市)", "〃", "300", "85\n(257,967)", "386", "－"], ["合計", "", "400", "85", "486", "387"]), 1_000_000_000)).toEqual({
+      value: { items: [{ company: null, where: "燕工場 (新潟県燕市)", what: "事務所", book: 386_000_000, employees: null }, { company: null, where: "本社 (東京都千代田区)", what: "事務所", book: 100_000_000, employees: 387 }], count: 2 },
+    });
+  });
+
+  it("is left out when a row does not add up, exceeds the total assets, or holds a rent", () => {
+    expect(readFacilities(note(["本社", "事務所", "100", "50", "250", "1"]), 1_000_000_000)).toHaveProperty("reason");
+    expect(readFacilities(note(["本社", "事務所", "100", "50", "150", "1"]), 100_000_000)).toHaveProperty("reason");
+    expect(readFacilities(note(["本社", "事務所 (年間賃借料 150百万円)", "100", "50", "150", "1"]), 1_000_000_000)).toHaveProperty("reason");
   });
 });

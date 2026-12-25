@@ -726,6 +726,127 @@ export function readDividends(note, periodEnd, annual) {
   return { value: [...found.values()].sort((a, b) => a.record.localeCompare(b.record)) };
 }
 
+/**
+ * 取締役会・株主総会の決議による自己株式の取得 (JCE-420): one item per decision. Kept only when, for every decision of the note, the
+ * shares and the yen bought before the year, bought in it and left over add up to the limit the company printed (or, where it prints
+ * nothing left over, stay within it).
+ * @param {{ blocks: any[] } | undefined} note
+ */
+export function readBuybacks(note) {
+  if (!note) return { reason: "項目がない" };
+  /** @typedef {{ shares: number, yen: number }} Bought */
+  /** @type {{ by: "board" | "meeting", decided: string, from: string, to: string, limit: Bought, before: Bought, year: Bought }[]} */
+  const items = [];
+  for (const b of note.blocks) {
+    if (b.type !== "table") continue;
+    const grid = gridOf(b.rows);
+    if (!grid.some((r) => /決議状況/.test(plain(r[0])))) continue;
+    const head = grid[0].map(plain);
+    const [shares, amount] = [head.findIndex((h) => /^株式数/.test(h)), head.findIndex((h) => /^価[額格]の?総額/.test(h))];
+    const unit = BORROWING_UNIT.exec(head[amount] ?? "")?.[1];
+    if (shares < 1 || amount < 1 || !unit) return { reason: "列を特定できない" };
+    const scale = UNIT[/** @type {keyof typeof UNIT} */ (unit)];
+    /** @param {string[]} r @returns {[number, number] | null} */
+    const pair = (r) => {
+      const [n, y] = [r[shares], r[amount]].map((c) => {
+        const t = plain(c).replace(/[(\[]?上限[)\]]?|以内/g, "").replace(/[(\[](注|※)[^)\]]*[)\]]\d*|※\d*/g, "");
+        return DASH.test(t) ? 0 : /^(\d{1,3}(,\d{3})*|\d+)(株|円|千円|百万円)?$/.test(t) ? Number(t.replace(/[^\d]/g, "")) : NaN;
+      });
+      return Number.isNaN(n) || Number.isNaN(y) ? null : [n * (/千株/.test(head[shares]) ? 1000 : 1), y * scale];
+    };
+    const starts = grid.flatMap((r, y) => (/決議状況/.test(plain(r[0])) ? [y] : []));
+    for (const [n, y] of starts.entries()) {
+      const rows = grid.slice(y, starts[n + 1] ?? grid.length);
+      const row = (/** @type {RegExp} */ re) => { const found = rows.filter((r) => re.test(plain(r[0]))); return found.length === 1 ? pair(found[0]) : null; };
+      const label = plain(rows[0][0]);
+      const days = [...label.matchAll(/(?:\d{4}|令和(?:\d+|元))年\d{1,2}月\d{1,2}日/g)].map((m) => eraDate(m[0]));
+      const [limit, before, year, left] = [pair(rows[0]), row(/^当該?(連結)?(事業|会計)年度前(まで)?における取得/), row(/^当該?(連結)?(事業|会計)年度における取得/), row(/^残存決議株式/)];
+      // 「取得日」 and a period of one day name a single day.
+      if (days.length === 2) days.push(days[1]);
+      if (days.length !== 3 || days.some((d) => !d || d < "2000") || !/取得(期間|日)/.test(label) || String(days[1]) > String(days[2])) return { reason: "決議日と取得期間を読めない" };
+      if (!limit || !before || !year || !left || limit[0] === 0 || limit[1] === 0) return { reason: "読めない欄がある" };
+      // Each of the four amounts may have been cut to the unit it is printed in.
+      const rest = [limit[0] - before[0] - year[0], limit[1] - before[1] - year[1]];
+      // 「－」 for what is left says the decision is over (or not begun): then nothing may exceed the limit.
+      const closed = left[0] === 0 && left[1] === 0 && rest[0] >= 0 && rest[1] >= -3 * scale;
+      if (!closed && (rest[0] !== left[0] || Math.abs(rest[1] - left[1]) > (scale === 1 ? 0 : 3 * scale))) return { reason: "取得と残りの合計が上限と合わない" };
+      items.push({ by: /株主総会/.test(label.split("決議状況")[0]) ? "meeting" : "board", decided: /** @type {string} */ (days[0]), from: /** @type {string} */ (days[1]), to: /** @type {string} */ (days[2]), limit: { shares: limit[0], yen: limit[1] }, before: { shares: before[0], yen: before[1] }, year: { shares: year[0], yen: year[1] } });
+    }
+  }
+  return items.length === 0 ? { reason: "決議による取得がない" } : { value: items.sort((a, b) => a.decided.localeCompare(b.decided)) };
+}
+
+/** What a note can say changed the number of shares, and which way it can change it. */
+const SHARE_REASONS = /** @type {const} */ ([
+  ["split", /株式分割|株式の分割|株に分割|割合をもって分割/, 1],
+  ["consolidation", /株式併合|株式の併合|株に併合/, -1],
+  ["cancellation", /消却/, -1],
+  ["warrants", /新株予約権.{0,30}行使|ストック・?オプション.{0,20}行使|転換社債.{0,30}(行使|転換)/, 1],
+  ["third-party", /第三者割当/, 1],
+  ["public-offering", /公募|一般募集|ブックビルディング/, 1],
+  ["restricted-stock", /譲渡制限付(普通)?株式|業績連動型株式報酬|株式報酬/, 1],
+  ["exchange", /株式交換|株式交付|株式移転/, 1],
+  ["merger", /合併/, 1],
+  ["class-conversion", /種類株式.{0,60}(取得|転換)|優先株式.{0,60}(取得|転換)/, 0],
+]);
+/**
+ * 発行済株式総数、資本金等の推移 (JCE-418): each change in the number of shares, kept when every row leads to the next and the
+ * last one is the number on file. `reasons` are the kinds of change the row's own note names, never inferred from the figures.
+ * @param {{ blocks: any[] } | undefined} note @param {number | null | undefined} issued
+ */
+export function readShareHistory(note, issued) {
+  if (!note) return { reason: "項目がない" };
+  if (!issued) return { reason: "株式数の登録がない" };
+  const tables = note.blocks.filter((b) => b.type === "table").map((b) => gridOf(b.rows)).filter((g) => g[0]?.some((c) => /総数(増減|増加)/.test(plain(c))));
+  if (tables.length !== 1) return { reason: "表を特定できない" };
+  const [head, ...rows] = tables[0];
+  const heads = head.map(plain);
+  const [change, balance] = [heads.flatMap((h, x) => (/総数(増減|増加)/.test(h) ? [x] : [])), heads.flatMap((h, x) => (/総数残高/.test(h) ? [x] : []))];
+  if (change.length !== 1 || balance.length !== 1) return { reason: "列を特定できない" };
+  const unit = (/** @type {number} */ x) => (/千株/.test(heads[x]) ? 1000 : 1);
+  /** @param {unknown} cell @param {number} x */
+  const count = (cell, x) => {
+    // 「普通株式 7,711,400」 is one number; two kinds of share in one cell are not.
+    const s = plain(cell).replace(/[(\[](注|※)[^)\]]*[)\]]\d*/g, "").replace(/^普通株式/, "");
+    if (DASH.test(s)) return 0;
+    const m = /^([△▲-]?)(\d{1,3}(?:,\d{3})*|\d+)株?$/.exec(s);
+    return m ? (m[1] ? -1 : 1) * Number(m[2].replaceAll(",", "")) * unit(x) : undefined;
+  };
+  // Notes 「(注)1．…」「2．…」 in their printed order; the text up to the next number belongs to the note.
+  /** @type {Map<number, string>} */
+  const notes = new Map();
+  let at = 0;
+  for (const line of note.blocks.flatMap((b) => (b.type === "table" ? (gridOf(b.rows)[0]?.some((c) => /総数/.test(plain(c))) ? [] : gridOf(b.rows).map((r) => [...new Set(r.map(tidy))].join(" "))) : [tidy(b.text)]))) {
+    const m = /^(?:[(\[]? ?注 ?[)\]]?)? ?[(※*]*(\d{1,2})(?![\d,年月株])[).．、:]? ?(.*)$/.exec(line);
+    if (m && Number(m[1]) === at + 1) notes.set(++at, m[2]);
+    else if (/^([(\[]? ?注|※)/.test(line) && at === 0) notes.set(0, line);
+    else if (notes.has(at)) notes.set(at, notes.get(at) + line);
+  }
+  const items = [];
+  /** @type {number | undefined} */
+  let last;
+  for (const r of rows) {
+    if (r.every((c) => plain(c) === "")) continue;
+    const [delta, total] = [count(r[change[0]], change[0]), count(r[balance[0]], balance[0])];
+    if (delta === undefined || total === undefined) return { reason: "株式数を読めない欄がある" };
+    if (last !== undefined && Math.abs(last + delta - total) > unit(balance[0])) return { reason: "増減と残高がつながらない" };
+    const before = last ?? total - delta;
+    last = total;
+    if (delta === 0) continue;
+    const printed = tidy(r[0]);
+    const when = printed.replace(/[(\[]?\s*(注|※).*$/, "").replace(/\s+/g, "").trim();
+    if (!/\d年/.test(when)) return { reason: "時期を読めない" };
+    const cited = [.../(?:注|※)(.*)$/.exec(plain(printed))?.[1].matchAll(/\d{1,2}/g) ?? []].map((m) => Number(m[0]));
+    const text = cited.length > 0 ? cited.map((n) => notes.get(n) ?? "").join("") : /注|※/.test(printed) && notes.size === 1 ? [...notes.values()][0] : (notes.get(0) ?? "");
+    const reasons = SHARE_REASONS.filter(([kind, words, way]) => words.test(plain(text)) && (way === 0 || Math.sign(delta) === way) && (kind !== "split" || (before > 0 && delta / before >= 0.05))).map(([kind]) => kind);
+    items.push({ when, change: delta, total, ...(reasons.length > 0 ? { reasons } : {}) });
+  }
+  if (last === undefined) return { reason: "行がない" };
+  // The number on file may be printed in thousands, or the table's own be.
+  if (Math.abs(last - issued) >= (last % 1000 === 0 || issued % 1000 === 0 ? 1000 : 1)) return { reason: "株式数の登録と合わない" };
+  return { value: { items, total: last } };
+}
+
 const MATTER = /^[((【]?監査上の主要な検討事項の内容(及び|および|、|と)/;
 /**
  * 監査上の主要な検討事項 (JCE-415): what the auditor names each matter, from the line above 「…の内容及び決定理由」. An empty
@@ -813,6 +934,69 @@ export function readFacilityPlans(note) {
   return { value: items };
 }
 
+/** Rows shown at most; the rest are counted. */
+const FACILITIES = 20;
+/**
+ * 主要な設備の状況 (JCE-421): the sites with the largest book value. Every row of every table that prints a 合計 must equal the sum of
+ * its parts, and all together may not exceed the total assets on file: that is what shows columns and unit were read right.
+ * @param {{ blocks: any[] } | undefined} note @param {number | null | undefined} totalAssets
+ */
+export function readFacilities(note, totalAssets) {
+  if (!note) return { reason: "項目がない" };
+  if (!totalAssets) return { reason: "総資産の登録がない" };
+  const tables = note.blocks.filter((b) => b.type === "table");
+  const around = plain(note.blocks.map((b) => (b.type === "table" ? b.rows.filter((/** @type {any[]} */ r) => r.length <= 2).flat(2).join(" ") : b.text)).join(" "));
+  const outside = new Set([...around.matchAll(/単位[::](円|千円|百万円|億円)/g)].map((m) => m[1]));
+  /** @type {{ company: string | null, where: string, what: string | null, book: number, employees: number | null }[]} */
+  const items = [];
+  for (const t of tables) {
+    const grid = gridOf(t.rows);
+    const y = grid.findIndex((r) => r.some((c) => /^(合計|計)$/.test(plain(c))));
+    if (y < 0 || y > 3) continue;
+    const head = grid[y].map((_, x) => [...new Set(grid.slice(0, y + 1).map((r) => plain(r[x])))].join(""));
+    const find = (/** @type {RegExp} */ re) => head.flatMap((h, x) => (re.test(h) ? [x] : []));
+    const booked = find(/帳簿|価額/);
+    const total = booked.filter((x) => /^(合計|計)$/.test(plain(grid[y][x])));
+    const [place, company, address, what, staff] = [find(/事業所|店舗名|工場名|施設名|物件名|名称.*所在地/).filter((x) => !booked.includes(x)), find(/^(子)?会社名(?!.*(事業所|所在))/), find(/^所在地|^会社名.*所在/), find(/設備の?内容/), find(/従業員/)];
+    // One amount or head count over several rows would be counted once for each.
+    const spanned = t.rows.some((/** @type {any[]} */ r) => r.some((c) => Array.isArray(c) && c[2] > 1 && /^\d[\d,]*/.test(plain(c[0]))));
+    // A table by segment, not by site.
+    if (place.length + company.length + address.length === 0) continue;
+    // A yearly rent printed among the amounts is not a book value (アドバンスクリエイト).
+    if (/賃借料|リース料/.test(booked.map((x) => head[x]).join("")) || grid.some((r) => what.some((x) => /賃借料/.test(plain(r[x]))))) return { reason: "賃借料が混じる" };
+    if (spanned) return { reason: "数行にまたがる数字がある" };
+    if (total.length !== 1) return { reason: "合計の列を特定できない" };
+    const parts = booked.filter((x) => x !== total[0]);
+    const unit = BORROWING_UNIT.exec(head[total[0]])?.[1] ?? /(百万円|千円|億円)/.exec(head[total[0]])?.[1] ?? (outside.size === 1 ? [...outside][0] : undefined);
+    if (!unit || parts.length === 0) return { reason: "単位か内訳を特定できない" };
+    // Land carries its area, and leased parts their rent, in brackets beside the amount.
+    const amount = (/** @type {unknown} */ c) => { const s = tidy(tidy(c).replace(/[(\[<〔《【][^)\]>〕》】]*[)\]>〕》】]/g, " ").replace(/※\d*/g, "")); return DASH.test(plain(s)) ? 0 : /^(\d{1,3}(,\d{3})+|\d+)$/.test(s) ? Number(s.replaceAll(",", "")) : NaN; };
+    // A break inside a bracketed address or a company's name is the column's width, not a space.
+    const unbroken = (/** @type {string} */ s) => s.replace(/(?<=[^\x00-\x7f]) (?=[^\x00-\x7f])/g, "");
+    const words = (/** @type {string[]} */ r, /** @type {number[]} */ xs) => [...new Set(xs.map((x) => tidy(r[x])).filter((c) => !DASH.test(plain(c))))].join(" ").replace(/\([^()]*\)/g, unbroken);
+    /** @type {string[]} */
+    let above = [];
+    for (const printed of grid.slice(y + 1)) {
+      const r = printed.map((c, x) => (/^(〃|同上)$/.test(plain(c)) ? (above[x] ?? c) : c));
+      above = r;
+      if (r.every((c) => plain(c) === "")) continue;
+      const [sum, book] = [parts.reduce((n, x) => n + amount(r[x]), 0), amount(r[total[0]])];
+      if (Number.isNaN(sum) || Number.isNaN(book)) return { reason: "読めない欄がある" };
+      // Each part is cut to the unit.
+      if (Math.abs(sum - book) > parts.length) return { reason: "内訳と合計が合わない" };
+      if (r.some((c) => /^(合計|計|小計|総計)$/.test(plain(c))) || book === 0) continue;
+      const where = words(r, [...place, ...address].sort((a, b) => a - b));
+      const owner = unbroken(words(r, company));
+      if (!where && !owner) return { reason: "場所の名前がない" };
+      const people = staff.length === 1 ? amount(r[staff[0]]) : NaN;
+      items.push({ company: where && owner ? owner : null, where: where || owner, what: words(r, what) || null, book: book * UNIT[/** @type {keyof typeof UNIT} */ (unit)], employees: Number.isNaN(people) || DASH.test(plain(r[staff[0]])) ? null : people });
+    }
+  }
+  if (items.length === 0) return { reason: "設備の表がない" };
+  if (items.reduce((n, i) => n + i.book, 0) > totalAssets) return { reason: "合計が総資産を超える" };
+  return { value: { items: [...items].sort((a, b) => b.book - a.book).slice(0, FACILITIES), count: items.length } };
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -824,7 +1008,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {}, buybacks: {}, facilities: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -847,6 +1031,9 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       governance: readGovernance(line.facts),
       regionalAssets: readRegionalAssets(line.notes?.["assets-by-region"]),
       auditMatters: readAuditMatters(line.notes?.["key-audit-matters"]),
+      facilities: readFacilities(line.notes?.facilities, year.totalAssets),
+      buybacks: readBuybacks(line.notes?.buybacks),
+      shareHistory: readShareHistory(line.notes?.shares, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.issuedShares : undefined),
       dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),
       facilityPlans: readFacilityPlans(line.notes?.["facility-plans"]),
     };

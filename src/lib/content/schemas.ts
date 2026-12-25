@@ -15,7 +15,7 @@ import type { AnnouncementData } from "@/types/announcement";
 import type { BusinessDetailData } from "@/types/business-detail";
 import type { ShareholdersData } from "@/types/shareholders";
 import type { FilingTablesData } from "@/types/filing-tables";
-import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
+import { OFFICER_CATEGORY_IDS, SHARE_CHANGE_REASONS } from "@/types/filing-tables";
 import type { Indicator, IndustryIndicators } from "@/types/indicator";
 import { STATEMENT_ITEM_ROLES, type StatementItemsData } from "@/types/statement-items";
 
@@ -590,6 +590,7 @@ export const businessDetailSchema = z.strictObject({
   ),
 });
 
+const sharesAndYen = z.strictObject({ shares: z.number().int().nonnegative(), yen: z.number().int().nonnegative() });
 const countOrDash = z.number().int().nonnegative().nullable();
 /** 株価の推移, 主要な顧客 and 特定投資株式 of the newest 有報 (src/types/filing-tables.ts). */
 export const filingTablesSchema = z.strictObject({
@@ -633,6 +634,22 @@ export const filingTablesSchema = z.strictObject({
         .optional(),
       auditMatters: z.array(text.max(160)).max(12).optional(),
       dividends: z.array(z.strictObject({ kind: text.nullable(), record: isoDate, effective: isoDate, total: z.number().int().nonnegative(), perShare: z.string().regex(/^\d[\d,]*(\.\d+)?$/) })).min(1).optional(),
+      shareHistory: z
+        .strictObject({
+          items: z.array(z.strictObject({ when: text, change: z.number().int(), total: z.number().int().positive(), reasons: z.array(z.enum(SHARE_CHANGE_REASONS)).min(1).optional() })),
+          total: z.number().int().positive(),
+        })
+        .optional(),
+      buybacks: z
+        .array(z.strictObject({ by: z.enum(["board", "meeting"]), decided: isoDate, from: isoDate, to: isoDate, limit: sharesAndYen, before: sharesAndYen, year: sharesAndYen }))
+        .min(1)
+        .optional(),
+      facilities: z
+        .strictObject({
+          items: z.array(z.strictObject({ company: text.nullable(), where: text, what: text.nullable(), book: z.number().int().positive(), employees: countOrDash })).min(1),
+          count: z.number().int().positive(),
+        })
+        .optional(),
       facilityPlans: z
         .array(z.strictObject({ where: text.nullable(), what: text.nullable(), total: countOrDash, paid: countOrDash, start: text.nullable(), end: text.nullable() }))
         .min(1)
