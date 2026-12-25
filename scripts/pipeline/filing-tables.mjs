@@ -670,6 +670,149 @@ export function readGovernance(facts) {
   return Object.keys(value).length > 0 ? { value } : { reason: "役員・報酬・監査の数値を読めない" };
 }
 
+const eraDate = (/** @type {unknown} */ s) => {
+  const m = /(令和)?(\d{1,4}|元)年(\d{1,2})月(\d{1,2})日/.exec(plain(s));
+  if (m) m.splice(1, 2, String(m[1] ? 2018 + (m[2] === "元" ? 1 : Number(m[2])) : m[2]));
+  return m && m[1].length === 4 ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : undefined;
+};
+/**
+ * 配当に関する事項 (JCE-417): each dividend whose 基準日 falls in the year, so the year's own dividends stand together whether
+ * they were paid in it or after it. Left out whole when one of the year's rows cannot be read, or when the 普通株式 rows do
+ * not add up to the year's 1株当たり配当額 on file: a split within the year, or a row the table does not carry.
+ * @param {{ blocks: any[] } | undefined} note @param {string} periodEnd @param {number | null | undefined} annual
+ */
+export function readDividends(note, periodEnd, annual) {
+  if (!note) return { reason: "項目がない" };
+  if (annual === null || annual === undefined) return { reason: "1株配当の登録がない" };
+  // By month: a year from 28 February starts after 29 February of a leap year.
+  const start = `${Number(periodEnd.slice(0, 4)) - 1}${periodEnd.slice(4, 7)}`;
+  const bare = (/** @type {unknown} */ c) => plain(c).replace(/[(\[](注|※)[^)\]]*[)\]]\d*|※\d*/g, "");
+  const around = plain(note.blocks.filter((b) => b.type !== "table").map((b) => b.text).join(" "));
+  const outside = new Set([...around.matchAll(/単位[::](円|千円|百万円|億円)/g)].map((m) => m[1]));
+  /** @type {Map<string, { kind: string | null, record: string, effective: string, total: number, perShare: string }>} */
+  const found = new Map();
+  let tables = 0;
+  for (const b of note.blocks) {
+    if (b.type !== "table") continue;
+    const grid = gridOf(b.rows);
+    const y = grid.findIndex((r) => r.some((c) => plain(c) === "基準日") && r.some((c) => /効力発生日/.test(plain(c))));
+    if (y < 0) continue;
+    tables++;
+    const head = grid[y].map(plain);
+    // A table laid out with empty columns repeats nothing: each heading stands once.
+    const at = (/** @type {RegExp} */ re) => { const xs = head.flatMap((c, x) => (re.test(c) ? [x] : [])); return new Set(xs.map((x) => grid.slice(y + 1).map((r) => plain(r[x])).join())).size === 1 ? xs[0] : undefined; };
+    const [total, share, record, effective, kind] = [at(/総額/), at(/1株当たり|1株あたり/), at(/^基準日$/), at(/効力発生日/), at(/株式の種類/)];
+    if (total === undefined || share === undefined || record === undefined || effective === undefined) return { reason: "列を特定できない" };
+    const unit = BORROWING_UNIT.exec(head[total])?.[1] ?? (outside.size === 1 ? [...outside][0] : undefined);
+    for (const r of grid.slice(y + 1)) {
+      if (r.every((c) => plain(c) === "")) continue;
+      const day = eraDate(r[record]);
+      if (!day) return { reason: "基準日を読めない" };
+      if (day.slice(0, 7) <= start || day > periodEnd) continue;
+      const cell = /^(\d{1,3}(?:,\d{3})*|\d+)(百万円|千円|億円|円)?$/.exec(bare(r[total]));
+      const own = cell?.[2] ?? unit;
+      const sen = /^([\d,]+)円(\d{1,2})銭$/.exec(bare(r[share]));
+      const per = sen ? [sen[0], `${sen[1]}.${sen[2].padStart(2, "0")}`] : /^(\d[\d,]*(?:\.\d+)?)(円)?$/.exec(bare(r[share]));
+      const paid = eraDate(r[effective]);
+      if (!cell || !own || !per || !paid) return { reason: "読めない欄がある" };
+      const item = { kind: kind === undefined ? null : tidy(r[kind]) || null, record: day, effective: paid, total: Number(cell[1].replaceAll(",", "")) * UNIT[/** @type {keyof typeof UNIT} */ (own)], perShare: per[1] };
+      found.set(JSON.stringify([item.kind, day, paid, item.total, item.perShare]), item);
+    }
+  }
+  if (tables === 0) return { reason: "表がない" };
+  if (found.size === 0) return { reason: "当期の配当がない" };
+  const common = [...found.values()].filter((d) => d.kind === null || /普通/.test(d.kind)).reduce((sum, d) => sum + Number(d.perShare.replaceAll(",", "")), 0);
+  if (Math.abs(common - annual) > 0.011) return { reason: "1株配当の登録と合わない" };
+  return { value: [...found.values()].sort((a, b) => a.record.localeCompare(b.record)) };
+}
+
+const MATTER = /^[((【]?監査上の主要な検討事項の内容(及び|および|、|と)/;
+/**
+ * 監査上の主要な検討事項 (JCE-415): what the auditor names each matter, from the line above 「…の内容及び決定理由」. An empty
+ * list is a report that says there is none to name.
+ * @param {{ blocks: any[] } | undefined} note
+ */
+export function readAuditMatters(note) {
+  if (!note) return { reason: "項目がない" };
+  /** Every printed line in order: a table row whose cells are one text over several columns is one line. */
+  const lines = note.blocks.flatMap((b) => (b.type === "table" ? gridOf(b.rows).map((r) => [...new Set(r.map(tidy).filter(Boolean))]) : [[tidy(b.text)]])).filter((l) => l.length > 0 && l[0] !== "");
+  /** @type {string[]} */
+  const titles = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].some((c) => MATTER.test(plain(c)))) continue;
+    const above = lines[i - 1];
+    if (above?.length !== 1) return { reason: "表題の行を特定できない" };
+    // Some auditors add where the matter is noted: 「のれんの評価 ・【注記事項】（…）」.
+    const title = above[0].replace(/\s+・?\s*[【((].{0,3}(注記事項|連結財務諸表注記).*$/, "").trim();
+    if (title.length > 160 || /^監査上の主要な検討事項/.test(title) || /。$/.test(title)) return { reason: "表題として読めない" };
+    titles.push(title);
+  }
+  if (titles.length > 0) return { value: [...new Set(titles)] };
+  return /報告すべき(その他の)?監査上の主要な検討事項は(ない|存在しない|ありません)/.test(plain(lines.flat().join(""))) ? { value: [] } : { reason: "表題の行がない" };
+}
+
+const PLAN_COLUMNS = { what: /内容/, total: /総額|予定(金)?額|予算(金)?額|計画(金)?額|投資額/, paid: /既支払|支払済/, start: /着手|着工|開始/, end: /完了|完成予定|完成年月|完成$|竣工|開店予定|稼[働動]予定/, place: /会社名|事業所|所在地|店舗名|工場名|物件名|設備所在/, segment: /セグメント|事業部門/ };
+/**
+ * 設備の新設計画 (JCE-415): what, where, the amount and when, as the company prints it. A company whose table has an amount
+ * that is not yen, or one amount over several rows, is left out whole: part of a plan would read as all of it.
+ * @param {{ blocks: any[] } | undefined} note
+ */
+export function readFacilityPlans(note) {
+  if (!note) return { reason: "項目がない" };
+  const tables = note.blocks.filter((b) => b.type === "table");
+  if (tables.length === 0) return { reason: "表がない" };
+  const around = plain(note.blocks.map((b) => (b.type === "table" ? b.rows.filter((/** @type {any[]} */ r) => r.length <= 2).flat(2).join(" ") : b.text)).join(" "));
+  const outside = new Set([...around.matchAll(/単位[::](円|千円|百万円|億円)/g)].map((m) => m[1]));
+  const items = [];
+  for (const t of tables) {
+    const grid = gridOf(t.rows);
+    let heads = 0;
+    grid.slice(0, 5).forEach((r, y) => { if (r.some((c) => /内容|総額|予定(金)?額|着手|着工|既支払|セグメント/.test(plain(c))) && !r.some((c) => /^\d[\d,]*$/.test(plain(c)))) heads = y + 1; });
+    if (heads === 0) continue;
+    const head = grid[0].map((_, x) => [...new Set(grid.slice(0, heads).map((r) => plain(r[x])))].join(""));
+    const at = (/** @type {keyof typeof PLAN_COLUMNS} */ k) => head.flatMap((c, x) => (PLAN_COLUMNS[k].test(c) ? [x] : []));
+    const paid = at("paid");
+    const total = at("total").filter((x) => !paid.includes(x) && !/増加|今後|収益|売上/.test(head[x]));
+    const named = at("what").filter((x) => !total.includes(x));
+    // Retailers print 「区分」 (新設・改装) where others describe the equipment.
+    const what = named.length > 0 ? named : head.flatMap((c, x) => (/^(設備の)?区分$/.test(c) ? [x] : []));
+    if (total.length === 0 && what.length === 0) continue;
+    // A list of disposals has no amount to be invested.
+    if (/除却|売却|廃却/.test(head.join("")) && total.length === 0) continue;
+    if (total.length !== 1 || what.length !== 1 || paid.length > 1) return { reason: "列を特定できない" };
+    const unitOf = (/** @type {number} */ x) => { const own = BORROWING_UNIT.exec(head[x])?.[1] ?? /(百万円|千円|億円)/.exec(head[x])?.[1]; return own ?? (outside.size === 1 ? [...outside][0] : undefined); };
+    const unit = unitOf(total[0]);
+    if (!unit) return { reason: "単位を特定できない" };
+    if (t.rows.some((/** @type {any[]} */ r) => r.some((c) => Array.isArray(c) && c[2] > 1 && /^\d[\d,]*$/.test(plain(c[0]))))) return { reason: "数行にまたがる金額がある" };
+    /** @param {unknown} cell @param {string} u */
+    const amount = (cell, u) => {
+      // Not plain(): it would join two amounts printed on two lines of one cell into one (ケル, 四電工).
+      const s = tidy(cell);
+      if (DASH.test(plain(s)) || /^(未定|未確定)$/.test(plain(s))) return null;
+      return /^(\d{1,3}(,\d{3})+|\d+)$/.test(s) ? Number(s.replaceAll(",", "")) * UNIT[/** @type {keyof typeof UNIT} */ (u)] : undefined;
+    };
+    const [start, end, place, segment] = [at("start"), at("end"), at("place"), at("segment")];
+    // 「着手及び完了予定年月」 over 「着手」「完了」: the lower heading tells the two apart.
+    const low = (/** @type {number} */ x) => plain(grid[heads - 1][x]);
+    const from = start.length > 1 ? start.filter((x) => PLAN_COLUMNS.start.test(low(x)) && !PLAN_COLUMNS.end.test(low(x))) : start;
+    const until = end.length > 1 ? end.filter((x) => PLAN_COLUMNS.end.test(low(x))) : end;
+    const cellsAt = (/** @type {string[]} */ r, /** @type {number[]} */ xs) => [...new Set(xs.map((x) => tidy(r[x])).filter((c) => !DASH.test(c)))].join(" ");
+    for (const r of grid.slice(heads)) {
+      if (r.every((c) => plain(c) === "")) continue;
+      if (r.some((c) => /^(合計|計|小計|総計)$/.test(plain(c)))) continue;
+      const cost = amount(r[total[0]], unit);
+      const sofar = paid.length ? amount(r[paid[0]], unitOf(paid[0]) ?? unit) : null;
+      if (cost === undefined || sofar === undefined) return { reason: "円でない金額か、読めない欄がある" };
+      const name = tidy(r[what[0]]);
+      const described = name !== "" && !DASH.test(name);
+      if (!described && cost === null && sofar === null) continue; // a heading inside the table
+      items.push({ where: cellsAt(r, place.length ? place : segment) || null, what: described ? name : null, total: cost, paid: sofar, start: (from.length === 1 && cellsAt(r, from)) || null, end: (until.length === 1 && cellsAt(r, until)) || null });
+    }
+  }
+  if (items.length === 0) return { reason: "計画の行がない" };
+  return { value: items };
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -681,7 +824,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -703,6 +846,9 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       bonds: line.notes?.bonds?.scope === "company" && year.revenueBasis === undefined ? { reason: "提出会社だけの表" } : readBonds(line.notes?.bonds, balanceSheet),
       governance: readGovernance(line.facts),
       regionalAssets: readRegionalAssets(line.notes?.["assets-by-region"]),
+      auditMatters: readAuditMatters(line.notes?.["key-audit-matters"]),
+      dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),
+      facilityPlans: readFacilityPlans(line.notes?.["facility-plans"]),
     };
     if (args.includes("--write")) {
       const debt = "value" in read.borrowings && "value" in read.bonds

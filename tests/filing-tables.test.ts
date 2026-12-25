@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilityPlans, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -255,5 +255,62 @@ describe("reading where the property, plant and equipment stands (JCE-414)", () 
     expect(readRegionalAssets({ blocks: [p("本邦以外に所在している有形固定資産がないため、該当事項はありません。")] })).toEqual({ value: { state: "none-abroad" } });
     expect(readRegionalAssets({ blocks: [p("本邦以外に所在している有形固定資産の金額は、重要性が乏しいため、記載を省略しております。")] })).toHaveProperty("reason");
     expect(readRegionalAssets({ blocks: [p("該当事項はありません。")] })).toHaveProperty("reason");
+  });
+});
+
+describe("reading what the auditor checked and what is to be built (JCE-415)", () => {
+  const p = (text: string) => ({ type: "paragraph", text });
+  const table = (...rows: unknown[][]) => ({ type: "table", rows });
+  const HEAD = ["監査上の主要な検討事項の\n内容及び決定理由", "監査上の対応"];
+
+  it("takes the line above 「内容及び決定理由」 as the title, without where it is noted", () => {
+    expect(readAuditMatters({ blocks: [table([["のれんの評価", 2, 1]], HEAD, ["会社は…", "当監査法人は…"]), table([["固定資産の減損 ・【注記事項】（重要な会計上の見積り）2．", 2, 1]], HEAD, ["…", "…"])] })).toEqual({ value: ["のれんの評価", "固定資産の減損"] });
+    expect(readAuditMatters({ blocks: [p("棚卸資産の評価"), p("監査上の主要な検討事項の内容及び決定理由"), p("会社は…")] })).toEqual({ value: ["棚卸資産の評価"] });
+  });
+
+  it("tells a report that names none from one it cannot read", () => {
+    expect(readAuditMatters({ blocks: [p("監査報告書において報告すべき監査上の主要な検討事項はないと判断している。")] })).toEqual({ value: [] });
+    expect(readAuditMatters({ blocks: [p("以下の二点を監査上の主要な検討事項とした。")] })).toHaveProperty("reason");
+    expect(readAuditMatters({ blocks: [table(["会社は当期に売上を計上している。"], HEAD)] })).toHaveProperty("reason");
+  });
+
+  const HEADS = [[["事業所名\n(所在地)", 1, 2], ["設備の内容", 1, 2], ["投資予定額", 2, 1], ["着手及び完了予定年月", 2, 1]], ["総額\n(百万円)", "既支払額\n(百万円)", "着手", "完了"]];
+  it("reads a plan with its unit, and leaves out the printed sum", () => {
+    expect(readFacilityPlans({ blocks: [table(...HEADS, ["本社工場\n(千葉県富津市)", "新工場建設", "1,200", "－", "2025年12月", "2027年12月"], ["合計", "", "1,200", "－", "", ""])] })).toEqual({
+      value: [{ where: "本社工場 (千葉県富津市)", what: "新工場建設", total: 1_200_000_000, paid: null, start: "2025年12月", end: "2027年12月" }],
+    });
+  });
+
+  it("leaves the company out for an amount in another currency, two amounts in one cell, or a list of disposals", () => {
+    const row = (amount: string) => ({ blocks: [table(...HEADS, ["工場", "設備", amount, "－", "", ""])] });
+    expect(readFacilityPlans(row("60百万USドル"))).toHaveProperty("reason");
+    expect(readFacilityPlans(row("177,400\n324,615"))).toHaveProperty("reason");
+    expect(readFacilityPlans({ blocks: [table(["事業所名", "設備の内容", "売却時期"], ["工場", "建物", "2026年7月"])] })).toHaveProperty("reason");
+  });
+});
+
+describe("reading the year's dividends (JCE-417)", () => {
+  const HEAD = ["決議", "株式の種類", "配当金の総額\n(百万円)", "1株当たり配当額\n(円)", "基準日", "効力発生日"];
+  const note = (...rows: string[][]) => ({ blocks: [{ type: "table", rows: [HEAD, ...rows] }] });
+  const last = ["2025年6月20日\n定時株主総会", "普通株式", "9,376", "22", "2025年3月31日", "2025年6月23日"];
+  const interim = ["2025年10月29日\n取締役会", "普通株式", "8,524\n(注)1", "20", "2025年9月30日", "2025年11月17日"];
+  const final = ["令和8年6月18日\n定時株主総会", "普通株式", "10,655", "25円50銭", "令和8年3月31日", "令和8年6月19日"];
+
+  it("keeps the dividends of the year, not the one paid in it for the year before", () => {
+    expect(readDividends(note(last, interim, final), "2026-03-31", 45.5)).toEqual({
+      value: [
+        { kind: "普通株式", record: "2025-09-30", effective: "2025-11-17", total: 8_524_000_000, perShare: "20" },
+        { kind: "普通株式", record: "2026-03-31", effective: "2026-06-19", total: 10_655_000_000, perShare: "25.50" },
+      ],
+    });
+  });
+
+  it("does not take a leap day's dividend into the next year", () => {
+    expect(readDividends(note(["", "普通株式", "10", "5", "2024年2月29日", "2024年5月7日"], ["", "普通株式", "10", "5", "2025年2月28日", "2025年5月7日"]), "2025-02-28", 5)).toMatchObject({ value: [{ record: "2025-02-28" }] });
+  });
+
+  it("is left out when it does not add up to the year's dividend per share on file", () => {
+    expect(readDividends(note(interim), "2026-03-31", 45.5)).toHaveProperty("reason");
+    expect(readDividends(note(interim), "2026-03-31", null)).toHaveProperty("reason");
   });
 });
