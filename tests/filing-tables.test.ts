@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
-import { entryNamed, filingTables, filingTablesOf, legalNameKey, registeredTableCount } from "@/lib/filing-tables-data";
+import { entryNamed, legalNameKey } from "@/lib/entry-named";
+import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
 import { readBonds, readBorrowings, readCustomers, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });

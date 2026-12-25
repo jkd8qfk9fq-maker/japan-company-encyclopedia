@@ -19,7 +19,8 @@ export default function NetworkPage() {
       <div className="mt-8">
         <NetworkStage />
       </div>
-      <p className="mt-8 text-sm text-muted-foreground">
+      <p className="mt-8 text-sm"><Link href="/network/listed-parents" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 font-medium hover:border-foreground"><T m={{ ja: "親会社も上場している会社の一覧", en: "Listed companies with a listed parent" }} /></Link></p>
+      <p className="mt-4 text-sm text-muted-foreground">
         <T m={{ ja: "文で読みたいときは ", en: "To read the connections as text, see " }} /><Link href="/explore" className="underline underline-offset-2 hover:text-foreground"><T m={{ ja: "つながりをたどる", en: "Follow connections" }} /></Link><T m={{ ja: "、1社ずつ出会いたいときは ", en: "; to meet companies one at a time, go to " }} />
         <Link href="/discover" className="underline underline-offset-2 hover:text-foreground"><T m={{ ja: "発見", en: "Discover" }} /></Link><T m={{ ja: " へ。", en: "." }} />
       </p>
