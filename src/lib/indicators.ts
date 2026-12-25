@@ -1,6 +1,8 @@
 import { indicators } from "@/data/indicators";
+import revisionsData from "@/data/indicators/revisions.json";
 import industryIndicatorsData from "@/data/industry-indicators.json";
 import { industryIndicatorsSchema, parseContent } from "@/lib/content/schemas";
+import { z } from "zod";
 import type { Indicator, IndustryIndicatorLink } from "@/types/indicator";
 import type { IndustryId } from "@/types/company";
 import type { IndexSeries } from "@/lib/industry-figures";
@@ -49,6 +51,41 @@ export function observationPeriodLabel(indicator: Indicator, date: string): stri
   const [year, month] = date.split("-").map(Number);
   if (indicator.frequency === "monthly") return `${year}年${month}月`;
   return `${year}年${month}〜${month! + 2}月期`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function observationPeriodLabelEn(indicator: Indicator, date: string): string {
+  const [year, month] = date.split("-").map(Number);
+  return indicator.frequency === "monthly" ? `${MONTHS[month! - 1]} ${year}` : `${MONTHS[month! - 1]}–${MONTHS[month! + 1]} ${year}`;
+}
+
+export type IndicatorChange = { kind: "percent" | "points" | "difference"; value: number };
+
+/**
+ * The latest value against the one before it (JCE-402). A rate or a DI moves by points — 2.0％ → 2.1％ is not "+5％" — and a
+ * balance that has been at or below zero has no meaningful percentage, so it is given as the plain difference.
+ */
+export function changeFromPrevious(indicator: Indicator): IndicatorChange | null {
+  const [latest, previous] = [latestObservation(indicator), previousObservation(indicator)];
+  if (!latest || !previous) return null;
+  if (/％/.test(indicator.unit)) return { kind: "points", value: latest.value - previous.value };
+  if (indicator.observations.some((o) => o.value <= 0)) return { kind: "difference", value: latest.value - previous.value };
+  return { kind: "percent", value: (latest.value / previous.value - 1) * 100 };
+}
+
+export type IndicatorRevision = { date: string; before: number; after: number; seenOn: string };
+
+/** Values the publisher changed after this site first held them (JCE-402), written by scripts/indicators/validate-indicator-update.py. */
+const revisions = parseContent(
+  z.record(z.string(), z.array(z.object({ date: z.iso.date(), before: z.number(), after: z.number(), seenOn: z.iso.date() }))),
+  revisionsData,
+  "src/data/indicators/revisions.json",
+);
+
+/** Newest first. */
+export function revisionsOf(id: string): IndicatorRevision[] {
+  return [...(revisions[id] ?? [])].sort((a, b) => b.seenOn.localeCompare(a.seenOn) || b.date.localeCompare(a.date));
 }
 
 /** Snapshot values as printed by the publisher: thousands grouped, no rounding beyond two decimals. */

@@ -30,7 +30,9 @@ Anomalies (exit 1, no pull request):
 
 Everything else is reported for the pull request body: new observations and
 the publisher's own revisions to recent periods, old value -> new value.
-`updatedAt` is ignored: the fetchers stamp it on every run, so a run whose
+The revisions of a run without anomalies are also appended to
+src/data/indicators/revisions.json (JCE-402), so a reader can see the value
+as first published here. `updatedAt` is ignored: the fetchers stamp it on every run, so a run whose
 only diff is the stamp is reported as no change.
 
 Usage:
@@ -97,6 +99,7 @@ FRED_IDS = [
     "us-wti-crude-oil",
 ]
 
+REVISIONS = DATA_DIR / "revisions.json"
 DEEP_CHANGE_MONTHS = 37
 MASS_CHANGE_RATIO = 0.10
 
@@ -218,6 +221,21 @@ def validate_series(
     return anomalies, report
 
 
+def record_revisions(log: dict, revised: dict[str, list], seen_on: str) -> dict:
+    """Add each changed value to the log: what it was, what it became, and the day this site saw it."""
+    for indicator_id, changes in revised.items():
+        entries = log.setdefault(indicator_id, [])
+        # A run repeated on the same base must not count one revision twice.
+        known = {(e["date"], e["before"], e["after"]) for e in entries if e["seenOn"] == seen_on}
+        entries.extend(
+            {"date": day, "before": before, "after": after, "seenOn": seen_on}
+            for day, before, after in changes
+            if (day, before, after) not in known
+        )
+        entries.sort(key=lambda e: (e["seenOn"], e["date"]))
+    return {k: v for k, v in sorted(log.items()) if v}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="HEAD")
@@ -229,7 +247,7 @@ def main() -> int:
     all_ids = PRIMARY_IDS + FRED_IDS
 
     expected_files = {f"{indicator_id}.json" for indicator_id in all_ids}
-    present_files = {p.name for p in DATA_DIR.glob("*.json")}
+    present_files = {p.name for p in DATA_DIR.glob("*.json")} - {REVISIONS.name}
     problems: list[str] = []
     if present_files != expected_files:
         problems.append(
@@ -264,6 +282,12 @@ def main() -> int:
         for indicator_id, report in series_reports.items()
         if report["added"] or report["revised"]
     }
+
+    revised_series = {k: r["revised"] for k, r in changed_series.items() if r["revised"]}
+    if revised_series and not anomalies:
+        log = json.loads(REVISIONS.read_text(encoding="utf-8")) if REVISIONS.exists() else {}
+        log = record_revisions(log, revised_series, today.isoformat())
+        REVISIONS.write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     lines: list[str] = ["## 経済指標スナップショットの更新", ""]
     if anomalies:
