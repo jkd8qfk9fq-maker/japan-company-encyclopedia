@@ -37,7 +37,7 @@ import { QuarterlySection, quarterlySectionAnnotations } from "./quarterly-secti
 import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { ShareholdersSection } from "./shareholders-section";
-import { BorrowingsSection, DividendsSection, FacilitiesSection, FacilityPlansSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, BuybacksSection, PlansSection, ShareCountSection, TradingSection } from "./filing-tables-section";
+import { BankFiguresSection, BorrowingsSection, DividendsSection, FacilitiesSection, FacilityPlansSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, BuybacksSection, PlansSection, ShareCountSection, TradingSection } from "./filing-tables-section";
 import { MeetingVotesSection } from "./meeting-votes-section";
 import { HistoryTimeline, historyTimelineAnnotations } from "./history-timeline";
 import { BrandCatalog, brandCatalogAnnotations } from "./brand-catalog";
@@ -153,6 +153,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
     ...(company.industries.length > 0 ? [{ id: "industry", label: <T m={{ ja: "業界", en: "Industry" }} /> }] : []),
     ...(tables.own?.orders ? [{ id: "orders", label: <T m={{ ja: "受注", en: "Orders" }} /> }] : []),
     ...(tables.own?.regionalAssets ? [{ id: "regional-assets", label: <T m={{ ja: "設備がある地域", en: "Where assets stand" }} /> }] : []),
+    ...(tables.own?.capitalRatio || tables.own?.loanClasses ? [{ id: "bank-figures", label: <T m={{ ja: "銀行の数字", en: "Bank figures" }} /> }] : []),
     ...(tables.own?.facilities ? [{ id: "facilities", label: <T m={{ ja: "主な設備と拠点", en: "Main sites" }} /> }] : []),
     ...(tables.own?.facilityPlans ? [{ id: "facility-plans", label: <T m={{ ja: "設備の計画", en: "Planned investment" }} /> }] : []),
     ...(tables.own?.borrowings ? [{ id: "borrowings", label: <T m={{ ja: "借入と返済", en: "Borrowings" }} /> }] : []),
@@ -572,6 +573,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
         </CompanySection>
       )}
 
+      <BankFiguresSection tables={tables} />
       <OrdersSection tables={tables} />
       <RegionalAssetsSection tables={tables} />
       <FacilitiesSection tables={tables} />

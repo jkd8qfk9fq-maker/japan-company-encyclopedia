@@ -520,6 +520,56 @@ export function FacilitiesSection({ tables }: { tables: CompanyFilingTables }) {
   );
 }
 
+const LOAN_CLASSES = [
+  { key: "bankrupt", ja: "破産更生債権など", en: "Bankrupt or in effect bankrupt", noteJa: "倒産した、または実質的に倒産している相手への貸出", noteEn: "Borrowers that have failed or are in effect failed" },
+  { key: "doubtful", ja: "危険債権", en: "Doubtful", noteJa: "倒産はしていないが、元本や利息を受け取れない可能性が高い貸出", noteEn: "Not failed, but full repayment is unlikely" },
+  { key: "special", ja: "要管理債権", en: "Needs special attention", noteJa: "3か月以上の延滞や、返済条件をゆるめた貸出", noteEn: "Three months or more overdue, or with eased terms" },
+  { key: "normal", ja: "正常債権", en: "Normal", noteJa: "上の3つに当たらない貸出", noteEn: "None of the above" },
+] as const;
+
+/** 銀行の自己資本比率と資産の査定 (JCE-422): figures only a bank's filing has. Never ranked, and never called safe or unsafe. */
+export function BankFiguresSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  const capital = own?.capitalRatio;
+  const loans = own?.loanClasses;
+  if (!own || (!capital && !loans)) return null;
+  const ratios = [
+    { key: "ratio" as const, m: capital?.basis === "国際統一基準" ? { ja: "総自己資本比率", en: "Total capital ratio" } : { ja: "自己資本比率", en: "Capital ratio" } },
+    { key: "tier1" as const, m: { ja: "Tier1比率", en: "Tier 1 ratio" } },
+    { key: "cet1" as const, m: { ja: "普通株式等Tier1比率", en: "Common equity Tier 1 ratio" } },
+  ].filter(({ key }) => capital?.periods.some((p) => p[key] !== undefined));
+  const on = (date: string) => <F key={date} s={formatDateJa(date)} />;
+  return (
+    <CompanySection
+      id="bank-figures"
+      eyebrow="Bank figures"
+      title={<T m={{ ja: "銀行ならではの数字", en: "Figures specific to a bank" }} />}
+      lead={<T m={{ ja: "銀行は、預かったお金を貸して利息を得ます。貸したお金が返らないときの備えがどれだけあるか（自己資本比率）と、貸したお金がどんな状態か（資産の査定）を、国の決まりにそって公表しています。", en: "A bank lends the money it takes in and earns interest. Under Japanese rules it reports how much capital it holds against losses (the capital ratio) and what condition its loans are in (loan classification)." }} />}
+    >
+      <div className="max-w-3xl space-y-8">
+        {capital && (
+          <Rows
+            caption={<T m={{ ja: `${capital.scope}・${capital.basis}`, en: `${capital.scope === "連結" ? "Consolidated" : "Bank alone"}, ${capital.basis === "国内基準" ? "domestic standard" : "international standard"}` }} />}
+            heads={[<T key="i" m={{ ja: "比率", en: "Ratio" }} />, ...capital.periods.map((p) => on(p.date))]}
+            rows={ratios.map(({ key, m }) => ({ key, cells: [<T key="m" m={m} />, ...capital.periods.map((p) => (p[key] === undefined ? "－" : `${p[key]}%`))] }))}
+            note={<T m={{ ja: `銀行の決まりで計算する比率で、貸借対照表から計算する「自己資本比率」とは別のものです。最低の水準は、${capital.basis === "国内基準" ? "主に国内だけで営業する銀行の「国内基準」で4%" : "主に海外にも営業拠点を持つ銀行の「国際統一基準」で8%（総自己資本比率）"}です。基準が違う銀行とは、そのまま比べられません。`, en: `Calculated under banking rules; it differs from the equity ratio taken from the balance sheet. The minimum is ${capital.basis === "国内基準" ? "4% under the domestic standard, mainly for banks operating only in Japan" : "8% (total capital ratio) under the international standard, mainly for banks with overseas branches"}. Ratios under different standards are not directly comparable.` }} />}
+          />
+        )}
+        {loans?.map((bank, i) => (
+          <Rows
+            key={bank.bank ?? i}
+            caption={<>{bank.bank && <><L s={bank.bank} /><T m={{ ja: "　", en: ": " }} /></>}<T m={{ ja: "貸出などの状態（銀行単体）", en: "Condition of loans (bank alone)" }} /></>}
+            heads={[<T key="c" m={{ ja: "区分", en: "Class" }} />, ...bank.periods.map((p) => on(p.date))]}
+            rows={LOAN_CLASSES.map((c) => ({ key: c.key, cells: [<><T m={{ ja: c.ja, en: c.en }} /><span className="block text-xs leading-5 text-muted-foreground"><T m={{ ja: c.noteJa, en: c.noteEn }} /></span></>, ...bank.periods.map((p) => yen(p[c.key]))] }))}
+            note={i === loans.length - 1 ? <T m={{ ja: "金額は、会社が書いた単位（億円や百万円）で丸められています。0は、その単位に満たない場合も含みます。", en: "Amounts are rounded to the unit the company uses (¥100 million or ¥1 million). Zero includes amounts smaller than that unit." }} /> : undefined}
+          />
+        ))}
+      </div>
+      <Source tables={own} />
+    </CompanySection>
+  );
+}
+
 /** 設備の新設計画 (JCE-415): what the company says it will build or buy, in its own rows. No sum and no progress rate. */
 export function FacilityPlansSection({ tables }: { tables: CompanyFilingTables }) {
   const own = tables.own;
