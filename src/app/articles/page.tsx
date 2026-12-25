@@ -52,7 +52,7 @@ export default async function ArticlesPage() {
       <div className="mx-auto max-w-[1120px] px-6 pb-[110px]">
         <div className="pt-[72px] max-md:pt-11">
           <p className="text-[30px] leading-[1.2] font-semibold tracking-[0.22em] text-[#1c1c1c] md:text-[44px]">ARTICLES</p>
-          <p className="mt-2.5 text-sm tracking-[0.3em] text-[#1c1c1c]">記事</p>
+          <h1 className="mt-2.5 text-sm tracking-[0.3em] text-[#1c1c1c]">記事</h1>
           <p className="mt-[22px] max-w-[620px] text-sm leading-[1.8]">
             週の決算情報と、数字から読む傾向の記事。特集とあわせて、企業と業界を一つの問いから読み解きます。数字はすべて、各社の開示と有価証券報告書の印字値に基づきます。
           </p>

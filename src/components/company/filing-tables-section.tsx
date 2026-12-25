@@ -12,7 +12,7 @@ import { RegistrationGate } from "./registration-gate";
 
 /*
  * What the newest 有報 prints in its tables (JCE-342, JCE-369, JCE-370, JCE-377): who buys, whose shares it holds, the
- * orders it took, and the year's highest and lowest share price. The filing's own words and amounts; nothing is estimated, and a table that is
+ * orders it took, what it has borrowed and when it repays (JCE-388), and the year's highest and lowest share price. The filing's own words and amounts; nothing is estimated, and a table that is
  * not on file is not drawn, so its absence is never shown as zero. Server Components: the layer stays out of the client.
  */
 
@@ -229,6 +229,83 @@ export function OrdersSection({ tables }: { tables: CompanyFilingTables }) {
         />
         <Source tables={own} />
       </div>
+    </CompanySection>
+  );
+}
+
+/** The rows the form prescribes, in English; a row a company worded itself stays as printed. */
+function debtNameEn(name: string): string | null {
+  const s = name.normalize("NFKC");
+  const current = /^1年以?内/.test(s);
+  if (/リース(債務|負債)/.test(s)) return current ? "Lease obligations due within a year" : "Lease obligations (excluding those due within a year)";
+  if (/^短期借入金/.test(s)) return "Short-term borrowings";
+  if (/^1年以?内.*長期借入金/.test(s)) return "Long-term borrowings due within a year";
+  if (/^長期借入金/.test(s)) return "Long-term borrowings (excluding those due within a year)";
+  if (/コマーシャル・?ペーパー/.test(s)) return "Commercial paper";
+  if (/^その他(の)?有利子負債$/.test(s)) return "Other interest-bearing debt";
+  return null;
+}
+/** 「長期借入金（１年以内に返済予定のものを除く。）」 heads a narrow column; the table beside it prints the whole name. */
+const withoutScope = (name: string) => name.replace(/\s*[(（].*$/, "");
+const DebtName = ({ name }: { name: string }) => <T m={{ ja: name, en: debtNameEn(name) ?? name }} />;
+
+const REPAID_AFTER = [
+  { ja: "1年超2年以内", en: "1–2 years" },
+  { ja: "2年超3年以内", en: "2–3 years" },
+  { ja: "3年超4年以内", en: "3–4 years" },
+  { ja: "4年超5年以内", en: "4–5 years" },
+];
+
+/** 借入金等明細表 (JCE-388): balances, interest and due dates as printed. No ratio, no judgment of how heavy the debt is. */
+export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  if (!own?.borrowings) return null;
+  const { items, total, repayments } = own.borrowings;
+  // A row printed 「－」 in both years says only that the form has such a line.
+  const rows = items.filter((r) => r.opening !== null || r.closing !== null);
+  return (
+    <CompanySection
+      id="borrowings"
+      eyebrow="Borrowings"
+      title={<T m={{ ja: "借入金と返済の予定", en: "Borrowings and when they fall due" }} />}
+      lead={<T m={{ ja: "銀行などから借りているお金の残高と利率、返す時期です（有価証券報告書の「借入金等明細表」）。社債は別の表に書かれるので、ここには含みません。", en: "What the company owes to banks and other lenders, the interest rate and when it is due (the “schedule of borrowings” in the annual securities report). Bonds are listed in a separate schedule and are not included." }} />}
+    >
+      <div className="grid gap-10 md:grid-cols-2 [&>*]:min-w-0">
+        <Rows
+          caption={<T m={{ ja: "期末の残高", en: "Balance at year-end" }} />}
+          heads={[<T key="n" m={{ ja: "区分", en: "Kind" }} />, <T key="c" m={{ ja: "当期末", en: "This year" }} />, <T key="o" m={{ ja: "前期末", en: "Last year" }} />]}
+          rows={[
+            ...rows.map((r, i) => ({
+              key: `${i}`,
+              cells: [
+                <>
+                  <DebtName name={r.name} />
+                  {(r.rate || r.due) && (
+                    <span className="figures block text-xs leading-5 text-muted-foreground">
+                      {r.rate && <T m={{ ja: `平均利率 ${r.rate}%`, en: `Average rate ${r.rate}%` }} />}
+                      {r.rate && r.due && " / "}
+                      {r.due && <><T m={{ ja: "返済期限 ", en: "Due " }} />{r.due.normalize("NFKC").split(/\s*~\s*/).map((d, i) => <span key={i}>{i > 0 && "～"}<F s={d} /></span>)}</>}
+                    </span>
+                  )}
+                </>,
+                yen(r.closing),
+                yen(r.opening),
+              ],
+            })),
+            { key: "total", cells: [<T key="t" m={{ ja: "合計", en: "Total" }} />, yen(total.closing), yen(total.opening)] },
+          ]}
+          note={<T m={{ ja: "平均利率は、会社が期末の残高などをもとに計算して印字した値です。「－」は有報に「－」と印字された項目です。", en: "The average rate is the company’s own figure, based on balances such as those at year-end. “－” is as printed." }} />}
+        />
+        {repayments && (
+          <Rows
+            caption={<T m={{ ja: "返済の予定（期末から数えた年数）", en: "Repayments due, counted from the year-end" }} />}
+            heads={[<T key="y" m={{ ja: "時期", en: "When" }} />, ...repayments.map((r, i) => <span key={i} className="whitespace-normal"><T m={{ ja: withoutScope(r.name), en: withoutScope(debtNameEn(r.name) ?? r.name) }} /></span>)]}
+            rows={REPAID_AFTER.map((y, i) => ({ key: `${i}`, cells: [<T key="y" m={y} />, ...repayments.map((r) => yen(r.amounts[i]))] }))}
+            note={<T m={{ ja: "1年以内に返す分と、5年を超えて返す分は、この表にはありません。", en: "Amounts due within a year or after five years are not in this table." }} />}
+          />
+        )}
+      </div>
+      <Source tables={own} />
     </CompanySection>
   );
 }

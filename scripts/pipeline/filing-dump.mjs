@@ -37,6 +37,9 @@ export const SECTIONS = [
   "DividendPolicyTextBlock",
   "InformationForEachOfMainCustomersTextBlock",
   "InformationAboutMajorCustomersIFRSTextBlock",
+  // 借入金等明細表 (JCE-388): of the group, or of the 提出会社 where it files no 連結財務諸表. IFRS filers print a note instead.
+  "AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock",
+  "AnnexedDetailedScheduleOfBorrowingsFinancialStatementsTextBlock",
 ];
 
 /** Tagged rows taken as they are: the policy shareholdings and the filing's own per-share and return figures. */
