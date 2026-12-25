@@ -62,6 +62,9 @@ jobs:
         run: npm run build:static
         env:
           SITE_URL: https://kigyo-hyakka.com
+          # Cookieless page counts (JCE-036). Public: every page that is counted prints it. It was set only in Workers
+          # Builds, so the counts stopped when this workflow took over (JCE-389).
+          NEXT_PUBLIC_CF_ANALYTICS_TOKEN: af946a50ea864d93a86cff0458d37540
       - name: Split the export into Worker slices
         run: node scripts/partition-static.mjs
       - name: Report the disk space left on the runner
