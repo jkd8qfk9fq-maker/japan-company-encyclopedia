@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companies } from "@/data/companies";
 import { entryNamed, filingTables, filingTablesOf, legalNameKey, registeredTableCount } from "@/lib/filing-tables-data";
-import { readCustomers, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { readBorrowings, readCustomers, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -141,5 +141,41 @@ describe("reading 目標と実績 (JCE-377)", () => {
     expect(read([["", "2025年度", "2027年度"], ["", "実績", "目標"], sales])).toHaveProperty("reason");
     expect(read([head, ["売上高", "100", "120"]])).toHaveProperty("reason");
     expect(read([head, ["売上高", "100", "120"]], "（単位：億円）")).toHaveProperty("value");
+  });
+});
+
+describe("reading 借入金等明細表 (JCE-388)", () => {
+  const head = ["区分", "当期首残高\n(千円)", "当期末残高\n(千円)", "平均利率\n(％)", "返済期限"];
+  const short = ["短期借入金", "―", "―", "―", "―"];
+  const current = ["１年以内に返済予定の長期借入金", "185,964", "377,603", "1.81", "―"];
+  const long = ["長期借入金(１年以内に返済予定の\nものを除く。)", "813,372", "519,672", "1.99", "2027年～2030年"];
+  const total = ["合計", "999,336", "897,275", "―", "―"];
+  const later = table([["区分", "１年超２年以内\n(千円)", "２年超３年以内\n(千円)", "３年超４年以内\n(千円)", "４年超５年以内\n(千円)"], ["長期借入金", "175,748", "239,604", "－", "100,000"]]);
+  const sheet = [{ role: "long-term-borrowings", amount: 519_672_000 }];
+
+  it("reads balances in yen, the rate and due date as printed, and the repayments", () => {
+    expect(readBorrowings([table([head, short, current, long, total]), later], sheet)).toEqual({
+      value: {
+        items: [
+          { name: "短期借入金", opening: null, closing: null, rate: null, due: null },
+          { name: "１年以内に返済予定の長期借入金", opening: 185_964_000, closing: 377_603_000, rate: "1.81", due: null },
+          { name: "長期借入金(１年以内に返済予定のものを除く。)", opening: 813_372_000, closing: 519_672_000, rate: "1.99", due: "2027年～2030年" },
+        ],
+        total: { opening: 999_336_000, closing: 897_275_000 },
+        repayments: [{ name: "長期借入金", amounts: [175_748_000, 239_604_000, null, 100_000_000] }],
+      },
+    });
+  });
+
+  it("refuses a table that does not add up, or is not the balance sheet's", () => {
+    expect(readBorrowings([table([head, current, long, total.with(2, "900,000")])], sheet)).toEqual({ reason: "行の合計が印字の合計と合わない" });
+    expect(readBorrowings([table([head, current, long, total])], [{ role: "long-term-borrowings", amount: 519_672_000_000 }])).toEqual({ reason: "貸借対照表の借入金と合わない" });
+    expect(readBorrowings([table([head, current, long, total])], [])).toHaveProperty("reason");
+    expect(readBorrowings([table([head.map((h) => h.replace(/\n.*/, "")), current, long, total])], sheet)).toEqual({ reason: "単位を特定できない" });
+  });
+
+  it("leaves out a repayment table it cannot read whole, and keeps the balances", () => {
+    const broken = table([later.rows[0], later.rows[1].with(2, "239,604※")]);
+    expect(readBorrowings([table([head, current, long, total]), broken], sheet)).not.toHaveProperty("value.repayments");
   });
 });
