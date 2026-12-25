@@ -607,6 +607,13 @@ export const filingTablesSchema = z.strictObject({
         .min(1)
         .max(6)
         .optional(),
+      borrowings: z
+        .strictObject({
+          items: z.array(z.strictObject({ name: text, opening: countOrDash, closing: countOrDash, rate: text.nullable(), due: text.nullable() })).min(1),
+          total: z.strictObject({ opening: countOrDash, closing: countOrDash }),
+          repayments: z.array(z.strictObject({ name: text, amounts: z.array(countOrDash).length(4) })).min(1).optional(),
+        })
+        .optional(),
     }),
   ),
 });

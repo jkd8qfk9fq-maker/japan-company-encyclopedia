@@ -25,6 +25,19 @@ export interface FilingTables {
    * heading. `omitted` counts the rows left out because 不変条件4 keeps their measure off this section.
    */
   plans?: { lead: string[]; rows: string[][]; omitted?: number }[];
+  /**
+   * 借入金等明細表 (JCE-388), in yen; null where the filing prints 「－」. 平均利率 and 返済期限 are the cells as printed.
+   * `repayments`: due after 1–2, 2–3, 3–4 and 4–5 years; absent when the filing prints no such table or it was not read whole.
+   */
+  borrowings?: { items: FilingBorrowing[]; total: { opening: number | null; closing: number | null }; repayments?: { name: string; amounts: (number | null)[] }[] };
+}
+
+export interface FilingBorrowing {
+  name: string;
+  opening: number | null;
+  closing: number | null;
+  rate: string | null;
+  due: string | null;
 }
 
 export interface FilingOrders {

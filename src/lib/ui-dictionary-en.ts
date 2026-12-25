@@ -21,7 +21,7 @@ export const UI_DICTIONARY_EN: Record<string, string> = {
   "100億円未満": "Under ¥10 billion",
   "100円以上": "¥100 or more",
   "10億ドル（2017年連鎖価格・季節調整済年率）": "Billions of dollars (chained 2017 dollars, seasonally adjusted annual rate)",
-  "10億円（2015年連鎖価格・季節調整済）": "¥10 billion (chained 2015 prices, seasonally adjusted)",
+  "10億円（2015年連鎖価格・季節調整済）": "Billions of yen (chained 2015 prices, seasonally adjusted)",
   "10円以上50円未満": "¥10 to under ¥50",
   "10円未満": "Under ¥10",
   "1人あたり売上": "Revenue per employee",

@@ -6,6 +6,7 @@
  *   customers  主要な顧客ごとの情報: the customers the filing names, with the revenue from each (JCE-369)
  *   holdings   特定投資株式 (政策保有株): shares held and the amount on the balance sheet, this year and last (JCE-369)
  *   orders     受注実績: 受注高・受注残高 by segment (JCE-370)
+ *   borrowings 借入金等明細表: 期首・期末残高, 平均利率, 返済期限 and the repayments of the next five years (JCE-388)
  *
  *   node scripts/pipeline/filing-tables.mjs --dump <dir> [--write]
  *
@@ -400,6 +401,82 @@ export function titlePeriodEnd(title) {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
+const BORROWING_UNIT = /[((](円|千円|百万円|億円)[))]/;
+const REPAYMENT_YEARS = ["1年超2年以内", "2年超3年以内", "3年超4年以内", "4年超5年以内"];
+
+/**
+ * 借入金等明細表 (JCE-388). Kept only when its rows add up to the printed total and its 短期・長期借入金 are those of the
+ * balance sheet on file, which also proves the unit and that the table is the group's (or the 提出会社's) own.
+ * @param {any[] | undefined} blocks
+ * @param {{ role: string, amount: number }[] | undefined} balanceSheet of the same year
+ */
+export function readBorrowings(blocks, balanceSheet) {
+  if (!blocks) return { reason: "表がない" };
+  const tables = blocks.filter((b) => b.type === "table");
+  const main = tables.find((t) => t.rows[0]?.some((/** @type {string} */ c) => /期首残高/.test(plain(c))));
+  if (!main) return { reason: "期首・期末残高の表がない" };
+  const outside = plain(blocks.filter((b) => b.type !== "table").map((b) => b.text).join(" "));
+  /** @param {any[]} head */
+  const unitOf = (head) => {
+    const own = [...new Set(head.flatMap((c) => BORROWING_UNIT.exec(plain(c))?.[1] ?? []))];
+    const around = [...new Set([...outside.matchAll(/単位[::](円|千円|百万円|億円)/g)].map((m) => m[1]))];
+    const found = own.length > 0 ? own : around;
+    return found.length === 1 ? UNIT[/** @type {keyof typeof UNIT} */ (found[0])] : null;
+  };
+  /** @param {unknown} cell @param {number} unit @returns {number | null | undefined} undefined: not a printed amount */
+  const amount = (cell, unit) => {
+    const s = plain(cell);
+    if (s !== "" && DASH.test(s)) return null;
+    return /^\d[\d,]*$/.test(s) ? Number(s.replaceAll(",", "")) * unit : undefined;
+  };
+  const head = main.rows[0].map(plain);
+  const at = (/** @type {RegExp} */ re) => head.findIndex((/** @type {string} */ c) => re.test(c));
+  const [opening, closing, rate, due] = [at(/期首残高/), at(/期末残高/), at(/利率/), at(/返済期限/)];
+  const unit = unitOf(main.rows[0]);
+  if (closing < 0 || rate < 0 || due < 0) return { reason: "列を特定できない" };
+  if (!unit) return { reason: "単位を特定できない" };
+  if (main.rows.some((/** @type {string[]} */ r) => r.length !== head.length)) return { reason: "列数が違う行がある" };
+  const printed = (/** @type {unknown} */ c) => (DASH.test(plain(c)) ? null : String(c).replace(/\s+/g, " ").trim());
+  /** The row's name as printed, without line breaks and reference marks. */
+  const named = (/** @type {unknown} */ c) => String(c ?? "").replace(/\s+/g, "").replace(/[(（][注※][\d０-９]*[)）]?|※[\d０-９]*/g, "");
+  const rows = [];
+  for (const r of main.rows.slice(1)) {
+    const [o, c] = [amount(r[opening], unit), amount(r[closing], unit)];
+    // A heading row such as 「その他有利子負債」 above its own items carries no amount at all.
+    if (plain(r[opening]) === "" && plain(r[closing]) === "") continue;
+    if (o === undefined || c === undefined) return { reason: "金額として読めない欄がある" };
+    rows.push({ name: named(r[0]), opening: o, closing: c, rate: printed(r[rate]), due: printed(r[due]) });
+  }
+  const total = rows.at(-1);
+  if (!total || !/^(合計|計)$/.test(total.name)) return { reason: "合計の行がない" };
+  const items = rows.slice(0, -1);
+  if (items.length === 0 || items.some((r) => !r.name)) return { reason: "名前のない行がある" };
+  for (const k of /** @type {const} */ (["opening", "closing"])) {
+    const sum = items.reduce((s, r) => s + (r[k] ?? 0), 0);
+    // Each printed amount is cut to its unit, so the sum may miss the total by less than one unit a row.
+    if (Math.abs(sum - (total[k] ?? 0)) > items.length * unit) return { reason: "行の合計が印字の合計と合わない" };
+  }
+  if ((total.opening ?? 0) === 0 && (total.closing ?? 0) === 0) return { reason: "残高がない" };
+  const onSheet = (/** @type {string} */ role) => balanceSheet?.find((l) => l.role === role)?.amount;
+  const inTable = (/** @type {RegExp} */ re) => items.filter((r) => re.test(plain(r.name))).reduce((s, r) => s + (r.closing ?? 0), 0);
+  let agreed = 0;
+  for (const [role, re] of /** @type {const} */ ([["short-term-borrowings", /^短期借入金/], ["long-term-borrowings", /^長期借入金/]])) {
+    const sheet = onSheet(role);
+    if (sheet === undefined) continue;
+    if (Math.abs(sheet - inTable(re)) >= unit) return { reason: "貸借対照表の借入金と合わない" };
+    agreed++;
+  }
+  if (agreed === 0) return { reason: "貸借対照表に照らせる借入金がない" };
+  const later = tables.find((t) => t !== main && REPAYMENT_YEARS.every((y, i) => plain(t.rows[0]?.[t.rows[0].length - 4 + i]).startsWith(y)));
+  const laterUnit = later && unitOf(later.rows[0]);
+  const repayments = later && laterUnit
+    ? later.rows.slice(1).map((/** @type {string[]} */ r) => ({ name: named(r[0]), amounts: r.slice(-4).map((c) => amount(c, laterUnit)) }))
+    : [];
+  // The schedule is the smaller half: read whole or left out, without taking the balances with it.
+  const whole = repayments.length > 0 && later.rows.every((/** @type {string[]} */ r) => r.length === 5) && repayments.every((/** @type {any} */ r) => r.name && !r.amounts.includes(undefined));
+  return { value: { items, total: { opening: total.opening, closing: total.closing }, ...(whole ? { repayments } : {}) } };
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -411,7 +488,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -425,6 +502,10 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       holdings: readHoldings(line.facts),
       orders: readOrdersOrWork(line.sections.ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock?.flat(), year.revenue, line.periodEnd),
       plans: readPlans(["BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock", "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock"].map((k) => (line.sections[k] ?? []).flat())),
+      borrowings: readBorrowings(
+        (line.sections.AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock ?? line.sections.AnnexedDetailedScheduleOfBorrowingsFinancialStatementsTextBlock)?.flat(),
+        entry.financialStatements?.find((/** @type {any} */ s) => s.periodEnd === line.periodEnd)?.balanceSheet,
+      ),
     };
     const kept = Object.fromEntries(Object.entries(read).flatMap(([k, r]) => ("value" in r ? [[k, r.value]] : [])));
     for (const [k, r] of Object.entries(read)) {
