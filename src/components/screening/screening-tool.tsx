@@ -79,7 +79,7 @@ function figure(row: ScreeningRow, field: FieldId, { t, f }: English): string {
   if (isMore(field)) {
     if (isYen(field)) return f(formatYen(value));
     const { unit } = FIELDS[field];
-    return unit === "%" ? `${value.toLocaleString("ja-JP")}%` : unit === "ポイント" ? t(`${value}pt`, `${value} pts`) : unit === "期" && value === 0 ? t("なし", "None") : unit === "月" ? t(`${value}月`, `month ${value}`) : f(`${value.toLocaleString("ja-JP")}${unit}`);
+    return unit === "%" ? `${value.toLocaleString("ja-JP")}%` : unit === "ポイント" ? t(`${value}pt`, `${value} pts`) : unit === "期" && value === 0 ? t("なし", "None") : unit === "月" ? t(`${value}月`, `month ${value}`) : unit === "点" ? value.toLocaleString("ja-JP") : f(`${value.toLocaleString("ja-JP")}${unit}`);
   }
   return `${value}%`;
 }
