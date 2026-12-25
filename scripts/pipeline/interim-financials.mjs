@@ -54,6 +54,12 @@ const REVENUE_ELEMENTS = [
   "BusinessRevenueKeyFinancialData",
   "OperatingRevenuesKeyFinancialData",
 ];
+/**
+ * Top lines some filers tag with an element of their own (JCE-413: インフロニア, 博報堂DY, Jトラスト, ファンペップ). Read after
+ * every shared element, and only under one of these printed names: an own element's meaning is what its label says.
+ */
+const OWN_REVENUE_ELEMENTS = ["NetSalesIFRSKeyFinancialData", "OperatingRevenueIFRSSummaryOfBusinessResults", "RevenueRevOAKeyFinancialData", "BusinessRevenueSummaryOfBusinessResults"];
+const OWN_REVENUE_LABEL = /^(売上高|売上収益|営業収益|事業収益|収益)([（(]IFRS[）)])?$/;
 const PROFIT_ELEMENTS = [
   "OrdinaryIncomeLossSummaryOfBusinessResults",
   "ProfitLossBeforeTaxIFRSSummaryOfBusinessResults",
@@ -87,6 +93,20 @@ function pick(rows, elements, contexts, nonConsolidated) {
   return null;
 }
 
+/** The same, for a filer's own element. Two of its elements fitting would leave which is the top line open: null. */
+function pickOwnRevenue(rows, contexts, nonConsolidated) {
+  const wanted = contexts.map((c) => (nonConsolidated ? `${c}_NonConsolidatedMember` : c));
+  for (const context of wanted) {
+    const found = rows.filter((r) => {
+      const [prefix, element] = String(r["要素ID"] ?? "").split(":");
+      return /-ssr_|-q\dr_/.test(prefix) && OWN_REVENUE_ELEMENTS.includes(element) && (r["コンテキストID"] ?? "") === context && r["単位"] === "円" && Number.isFinite(Number(r["値"])) && OWN_REVENUE_LABEL.test(strip(r["項目名"] ?? ""));
+    });
+    if (found.length > 1) return null;
+    if (found.length === 1) return { value: Number(found[0]["値"]), label: strip(found[0]["項目名"]), element: found[0]["要素ID"], period: isoDates(found[0]["期間・時点"]) };
+  }
+  return null;
+}
+
 /**
  * The context names of the half and of the same half a year earlier. The 半期報告書 of 2024 onwards names them
  * InterimDuration / Prior1InterimDuration; the quarterly report it replaced used CurrentYTDDuration /
@@ -97,7 +117,7 @@ const PRIOR_CONTEXTS = ["Prior1InterimDuration", "Prior1YTDDuration"];
 
 /** What a filing's summary rows are tagged with, for a failure message a person can act on. */
 export function summaryContexts(rows) {
-  const seen = new Set(rows.filter((r) => /(SummaryOfBusinessResults|KeyFinancialData)$/.test(r["要素ID"] ?? "") && /(NetSales|Revenue)/.test(r["要素ID"] ?? "")).map((r) => `${(r["要素ID"] ?? "").replace(/^jpcrp_cor:/, "")}@${r["コンテキストID"] ?? ""}#${r["単位"] ?? ""}`));
+  const seen = new Set(rows.filter((r) => /(SummaryOfBusinessResults|KeyFinancialData)$/.test(r["要素ID"] ?? "") && /(NetSales|Revenue)/.test(r["要素ID"] ?? "")).map((r) => `${(r["要素ID"] ?? "").replace(/^jpcrp_cor:/, "")}@${r["コンテキストID"] ?? ""}#${r["単位"] ?? ""}${/^jpcrp_cor:/.test(r["要素ID"]) ? "" : `「${strip(r["項目名"] ?? "")}」`}`));
   return [...seen].slice(0, 8);
 }
 
@@ -121,7 +141,7 @@ export function extractInterim(rows, { docID, sourceId }) {
   const periodStart = dei(rows, "CurrentFiscalYearStartDateDEI", "当事業年度開始日、DEI");
 
   const column = (contexts, start, end) => {
-    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated);
+    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated) ?? pickOwnRevenue(rows, contexts, nonConsolidated);
     if (!revenue) return null;
     const profit = pick(rows, PROFIT_ELEMENTS, contexts, nonConsolidated);
     const net = pick(rows, NET_INCOME_ELEMENTS, contexts, nonConsolidated);

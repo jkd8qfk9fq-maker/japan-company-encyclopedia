@@ -54,6 +54,22 @@ describe("extractInterim", () => {
     expect(x.current).not.toHaveProperty("note");
   });
 
+  it("reads a filer's own top-line element only under a known printed name, and never picks between two (JCE-413)", () => {
+    const own = (label: string, element = "RevenueRevOAKeyFinancialData") => [
+      ...rows.filter((r) => !r.要素ID.includes("NetSales")),
+      row(`jpcrp040300-ssr_E05410-000:${element}`, "InterimDuration", 7_000_000_000, label),
+      row(`jpcrp040300-ssr_E05410-000:${element}`, "Prior1InterimDuration", 6_000_000_000, label),
+    ];
+    const x = extract(own("収益、経営指標等"), { docID: "S100TEST", sourceId: "s" })!;
+    expect(x.current).toMatchObject({ revenue: 7_000_000_000, revenueLabel: "収益", periodEnd: "2025-09-30" });
+    expect(x.prior).toMatchObject({ revenue: 6_000_000_000, periodEnd: "2024-09-30" });
+    expect(extract(own("売上総利益、経営指標等"), { docID: "S100TEST", sourceId: "s" })).toBeNull();
+    expect(extract(own("収益、経営指標等", "RevenueOfOneSegment"), { docID: "S100TEST", sourceId: "s" })).toBeNull();
+    expect(extract([...own("収益、経営指標等"), ...own("売上高、経営指標等", "NetSalesIFRSKeyFinancialData")], { docID: "S100TEST", sourceId: "s" })).toBeNull();
+    // A shared element, where there is one, is still the one read.
+    expect(extract([...rows, ...own("収益、経営指標等")], { docID: "S100TEST", sourceId: "s" })!.current.revenue).toBe(5_000_000_000);
+  });
+
   it("falls back to the parent-company table only when the filer has no consolidated statements", () => {
     const solo = rows.map((r) => (r.要素ID.endsWith("ArePreparedDEI") ? { ...r, 値: "false" } : r));
     const x = extract(solo, { docID: "S100TEST", sourceId: "s" })!;
