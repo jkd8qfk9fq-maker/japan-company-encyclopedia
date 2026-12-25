@@ -67,6 +67,20 @@ export interface FilingBuyback {
   year: SharesAndYen;
 }
 
+/** 株主総会の議決の結果 (JCE-419), from the 臨時報告書 `docId`. `by` is set where the company was not alone in putting the proposal. */
+export interface MeetingVotes {
+  docId: string;
+  date: string;
+  proposals: {
+    /** 第N号議案; 0 for a meeting's only 議案. */
+    number: number;
+    title: string;
+    by?: "shareholders" | "both";
+    /** One per candidate (`who`) where the proposal elects several. `rate`: 賛成率 as printed, in %. */
+    votes: { who?: string; for: number; against: number; abstain: number | null; rate: string; passed: boolean }[];
+  }[];
+}
+
 export const SHARE_CHANGE_REASONS = ["split", "consolidation", "cancellation", "warrants", "third-party", "public-offering", "restricted-stock", "exchange", "merger", "class-conversion"] as const;
 export type ShareChangeReason = (typeof SHARE_CHANGE_REASONS)[number];
 

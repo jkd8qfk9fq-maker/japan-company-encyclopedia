@@ -495,7 +495,7 @@ export function readBorrowings(blocks, balanceSheet) {
 }
 
 /** Rows with every spanning cell repeated over the columns and rows it covers. @param {any[][]} rows */
-function gridOf(rows) {
+export function gridOf(rows) {
   /** @type {string[][]} */
   const grid = [];
   rows.forEach((row, y) => {
@@ -670,7 +670,7 @@ export function readGovernance(facts) {
   return Object.keys(value).length > 0 ? { value } : { reason: "役員・報酬・監査の数値を読めない" };
 }
 
-const eraDate = (/** @type {unknown} */ s) => {
+export const eraDate = (/** @type {unknown} */ s) => {
   const m = /(令和)?(\d{1,4}|元)年(\d{1,2})月(\d{1,2})日/.exec(plain(s));
   if (m) m.splice(1, 2, String(m[1] ? 2018 + (m[2] === "元" ? 1 : Number(m[2])) : m[2]));
   return m && m[1].length === 4 ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : undefined;
