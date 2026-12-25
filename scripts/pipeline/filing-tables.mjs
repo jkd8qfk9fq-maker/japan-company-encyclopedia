@@ -564,6 +564,62 @@ export function readBonds(note, balanceSheet) {
   return { value };
 }
 
+/**
+ * 地域ごとの情報（有形固定資産） (JCE-414): the year's property, plant and equipment by where it stands, kept when the regions
+ * add up to the printed total. Two answers without a table are kept as what they say: over 90% stands in Japan, so the
+ * filing leaves the table out; or none stands abroad.
+ * @param {{ blocks: any[] } | undefined} note
+ */
+export function readRegionalAssets(note) {
+  if (!note) return { reason: "項目がない" };
+  const text = plain(note.blocks.filter((b) => b.type !== "table").map((b) => b.text).join(" "));
+  const tables = [];
+  let heading = "";
+  for (const b of note.blocks) {
+    if (b.type !== "table") { heading = plain(b.text); continue; }
+    const grid = gridOf(b.rows).filter((r) => r.some((c) => plain(c) !== "" && !/^[((]?単位[::].*$/.test(plain(c))));
+    if (grid.some((r) => r.some((c) => /^[\d,]+$/.test(plain(c))))) tables.push({ grid, heading });
+  }
+  if (tables.length === 0) {
+    const ABROAD = "(?:(?:本邦|日本|国内)以外(?:の国又は地域)?|海外)";
+    if (new RegExp(`${ABROAD}(?:に(?:所在|存在|保有|所有)?(?:している|する)?|の)(?:有形)?固定資産(?:の金額|額)?(?:が|は|を)(?:ない|無い|ありません|存在しない|有していない)`).test(text) || /有形固定資産は、?(全て|すべて)(本邦|日本|国内)に(所在|存在)/.test(text)) return { value: { state: "none-abroad" } };
+    if (/(本邦|日本|国内)に(所在|存在)(している|する)有形固定資産(の金額|の額|の残高|の割合|額)?(が|は).{0,40}(90|9割).{0,8}超/.test(text)) return { value: { state: "mostly-japan" } };
+    return { reason: "表も決まった文もない" };
+  }
+  const now = tables.length === 1 ? tables : tables.filter((t) => /当(連結)?(会計|事業)年度|当期/.test(t.heading) && !/前(連結)?(会計|事業)年度/.test(t.heading));
+  if (now.length !== 1) return { reason: "当期の表を特定できない" };
+  const { grid } = now[0];
+  const units = new Set([...plain(JSON.stringify(note.blocks)).matchAll(/[((](?:単位[::])?(円|千円|百万円|億円)[))]|単位[::](円|千円|百万円|億円)/g)].map((m) => m[1] ?? m[2]));
+  if (units.size !== 1) return { reason: "単位を特定できない" };
+  const unit = UNIT[/** @type {keyof typeof UNIT} */ ([...units][0])];
+  const isAmount = (/** @type {unknown} */ c) => /^\d[\d,]*$/.test(plain(c));
+  const values = grid.filter((r) => r.some(isAmount));
+  if (values.length !== 1 || grid.at(-1) !== values[0]) return { reason: "金額の行が1つでない" };
+  /** @type {Map<string, number>} */
+  const columns = new Map();
+  for (let x = 0; x < values[0].length; x++) {
+    const heads = [...new Set(grid.slice(0, -1).map((r) => tidy(r[x]).replace(/ /g, "")).filter((c) => c && !/単位[::]|^[((](千|百万|億)?円[))]$|^([((]\d[))])?有形固定資産$/.test(c)))];
+    const cell = plain(values[0][x]);
+    // The row's own name, or an empty column.
+    if (heads.length === 0) { if (isAmount(cell)) return { reason: "見出しのない金額がある" }; continue; }
+    // 「うち韓国」 is a part of the region beside it, already counted there.
+    if (/^[((]?(うち|内)/.test(/** @type {string} */ (heads.at(-1)))) continue;
+    if (!isAmount(cell) && !(cell !== "" && DASH.test(cell))) return { reason: "金額として読めない欄がある" };
+    const amount = isAmount(cell) ? Number(cell.replaceAll(",", "")) * unit : 0;
+    const name = heads.join("／");
+    // One region over two columns prints its amount once.
+    if (columns.has(name) && columns.get(name) !== amount) return { reason: "同じ見出しに2つの金額がある" };
+    columns.set(name, amount);
+  }
+  const totals = ["合計", "総計", "連結合計", "計"].filter((n) => columns.has(n));
+  if (totals.length === 0) return { reason: "合計がない" };
+  const total = /** @type {number} */ (columns.get(totals[0]));
+  const items = [...columns].filter(([n]) => !/^(合計|総計|連結合計|計|小計)$/.test(n)).map(([name, amount]) => ({ name, amount })).filter((i) => !(i.amount === 0 && /調整|消去/.test(i.name)));
+  if (items.length < 2) return { reason: "地域が1つしかない" };
+  if (Math.abs(items.reduce((s, i) => s + i.amount, 0) - total) > items.length * unit) return { reason: "地域の合計が印字の合計と合わない" };
+  return { value: { state: "listed", items, total } };
+}
+
 const PAY = "RemunerationEtcByCategoryOfDirectorsAndOtherOfficers";
 /** The taxonomy's own categories of 【役員の報酬等】. A category a company named itself has no wording here, so its table is left out whole. */
 export const OFFICER_CATEGORIES = ["DirectorsExcludingOutsideDirectorsMember", "DirectorsExcludingAuditAndSupervisoryCommitteeMembersAndOutsideDirectorsMember", "DirectorsAppointedAsAuditAndSupervisoryCommitteeMembersExcludingOutsideDirectorsMember", "CorporateAuditorsExcludingOutsideCorporateAuditorsMember", "ExecutiveOfficersMember", "OutsideDirectorsMember", "OutsideCorporateAuditorsMember", "OutsideDirectorsAndOtherOfficersMember"];
@@ -625,7 +681,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -646,6 +702,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       borrowings: readBorrowings((line.sections.AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock ?? alone)?.flat(), balanceSheet),
       bonds: line.notes?.bonds?.scope === "company" && year.revenueBasis === undefined ? { reason: "提出会社だけの表" } : readBonds(line.notes?.bonds, balanceSheet),
       governance: readGovernance(line.facts),
+      regionalAssets: readRegionalAssets(line.notes?.["assets-by-region"]),
     };
     if (args.includes("--write")) {
       const debt = "value" in read.borrowings && "value" in read.bonds

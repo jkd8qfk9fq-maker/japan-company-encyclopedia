@@ -313,6 +313,41 @@ export function BorrowingsSection({ tables, bonds }: { tables: CompanyFilingTabl
   );
 }
 
+/** 有形固定資産の所在地 (JCE-414): the regions as the company divides them, in its own order. */
+export function RegionalAssetsSection({ tables }: { tables: CompanyFilingTables }) {
+  const own = tables.own;
+  const assets = own?.regionalAssets;
+  if (!own || !assets) return null;
+  return (
+    <CompanySection
+      id="regional-assets"
+      eyebrow="Where assets stand"
+      title={<T m={{ ja: "工場・店舗・設備がある地域", en: "Where its plants, shops and equipment stand" }} />}
+      lead={<T m={{ ja: "土地・建物・機械など、形のある長く使う資産（有形固定資産）を、ある場所で分けた金額です。売上を地域で分けた金額とは別のものです。", en: "Property, plant and equipment — land, buildings, machines — divided by where it stands. This is not the same as sales by region." }} />}
+    >
+      {assets.state === "listed" ? (
+        <div className="max-w-xl">
+          <Rows
+            caption={<T m={{ ja: "地域別の有形固定資産", en: "Property, plant and equipment by region" }} />}
+            heads={[<T key="r" m={{ ja: "地域（会社の区分のまま）", en: "Region, as the company divides them" }} />, <T key="a" m={{ ja: "金額", en: "Amount" }} />]}
+            rows={[
+              ...assets.items.map((i) => ({ key: i.name, cells: [i.name.split("／").map((n, k) => <span key={n}>{k > 0 && "／"}<L s={n} /></span>), yen(i.amount)] })),
+              { key: "total", cells: [<T key="t" m={{ ja: "合計", en: "Total" }} />, yen(assets.total)] },
+            ]}
+          />
+        </div>
+      ) : (
+        <p className="text-sm leading-7">
+          {assets.state === "mostly-japan"
+            ? <T m={{ ja: "有形固定資産の90％超が日本にあるため、地域別の金額は有報に載っていません。", en: "More than 90% stands in Japan, so the report leaves out the amounts by region." }} />
+            : <T m={{ ja: "日本の外に有形固定資産はないと、有報に書かれています。", en: "The report says that none of it stands outside Japan." }} />}
+        </p>
+      )}
+      <Source tables={own} />
+    </CompanySection>
+  );
+}
+
 const OFFICERS: Record<OfficerCategory, { ja: string; en: string }> = {
   DirectorsExcludingOutsideDirectorsMember: { ja: "取締役（社外取締役を除く）", en: "Directors (excluding outside directors)" },
   DirectorsExcludingAuditAndSupervisoryCommitteeMembersAndOutsideDirectorsMember: { ja: "取締役（監査等委員・社外取締役を除く）", en: "Directors (excluding audit and supervisory committee members and outside directors)" },

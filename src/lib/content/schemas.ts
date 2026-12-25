@@ -624,6 +624,13 @@ export const filingTablesSchema = z.strictObject({
           repayments: z.array(z.strictObject({ name: text, amounts: z.array(countOrDash).length(4) })).min(1).optional(),
         })
         .optional(),
+      regionalAssets: z
+        .discriminatedUnion("state", [
+          z.strictObject({ state: z.literal("listed"), items: z.array(z.strictObject({ name: text, amount: z.number().int().nonnegative() })).min(2), total: z.number().int().nonnegative() }),
+          z.strictObject({ state: z.literal("mostly-japan") }),
+          z.strictObject({ state: z.literal("none-abroad") }),
+        ])
+        .optional(),
       governance: z
         .strictObject({
           officers: z.strictObject({ men: z.number().int().nonnegative(), women: z.number().int().nonnegative() }).optional(),

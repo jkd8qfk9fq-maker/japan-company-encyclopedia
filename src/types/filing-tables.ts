@@ -30,8 +30,18 @@ export interface FilingTables {
    * `repayments`: due after 1–2, 2–3, 3–4 and 4–5 years; absent when the filing prints no such table or it was not read whole.
    */
   governance?: FilingGovernance;
+  regionalAssets?: FilingRegionalAssets;
   borrowings?: { items: FilingBorrowing[]; total: { opening: number | null; closing: number | null }; repayments?: { name: string; amounts: (number | null)[] }[] };
 }
+
+/**
+ * 有形固定資産の所在地 (JCE-414): the printed regions and their amounts in yen, or what the filing says instead of a table —
+ * over 90% stands in Japan and the breakdown is left out, or none stands abroad.
+ */
+export type FilingRegionalAssets =
+  | { state: "listed"; items: { name: string; amount: number }[]; total: number }
+  | { state: "mostly-japan" }
+  | { state: "none-abroad" };
 
 /** The categories of 【役員の報酬等】 the taxonomy names (JCE-410). */
 export const OFFICER_CATEGORY_IDS = [

@@ -35,7 +35,7 @@ export function FilingChanges({ companyId }: { companyId: string }) {
     return (
       <div className="mt-5">
         {state !== "none" && (
-          <button type="button" onClick={open} disabled={state === "loading"} className="min-h-11 rounded-full border border-border px-5 text-sm hover:border-foreground">
+          <button type="button" onClick={open} disabled={state === "loading"} className="min-h-11 rounded-full border border-border px-5 py-2 text-sm hover:border-foreground">
             {state === "loading" ? t("読み込んでいます…", "Loading…") : t("前年の有報から変わった文を見る", "See what changed from last year’s report")}
           </button>
         )}

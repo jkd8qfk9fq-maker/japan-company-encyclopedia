@@ -54,6 +54,12 @@ const REVENUE_ELEMENTS = [
   "BusinessRevenueKeyFinancialData",
   "OperatingRevenuesKeyFinancialData",
 ];
+/**
+ * Top lines some filers tag with an element of their own (JCE-413: インフロニア, 博報堂DY, Jトラスト, ファンペップ). Read after
+ * every shared element, and only under one of these printed names: an own element's meaning is what its label says.
+ */
+const OWN_REVENUE_ELEMENTS = ["NetSalesIFRSKeyFinancialData", "OperatingRevenueIFRSSummaryOfBusinessResults", "RevenueRevOAKeyFinancialData", "BusinessRevenueSummaryOfBusinessResults"];
+const OWN_REVENUE_LABEL = /^(売上高|売上収益|営業収益|事業収益|収益)([（(]IFRS[）)])?$/;
 const PROFIT_ELEMENTS = [
   "OrdinaryIncomeLossSummaryOfBusinessResults",
   "ProfitLossBeforeTaxIFRSSummaryOfBusinessResults",
@@ -88,6 +94,32 @@ function pick(rows, elements, contexts, nonConsolidated) {
 }
 
 /**
+ * The same, for a filer's own element. Two of its elements fitting would leave which is the top line open: null. The CSV
+ * leaves the name of an own element blank for most filers; then it is the top line only if its figure for the last full
+ * year is the revenue already registered for that year, whose printed label it takes.
+ */
+function pickOwnRevenue(rows, contexts, nonConsolidated, annual) {
+  const suffix = nonConsolidated ? "_NonConsolidatedMember" : "";
+  const wanted = contexts.map((c) => `${c}${suffix}`);
+  /** @returns {string | null} */
+  const ownLabel = (/** @type {any} */ row) => {
+    const printed = strip(row["項目名"] ?? "");
+    if (printed) return OWN_REVENUE_LABEL.test(printed) ? printed : null;
+    const lastYear = rows.find((r) => r["要素ID"] === row["要素ID"] && r["コンテキストID"] === `Prior1YearDuration${suffix}` && r["単位"] === "円");
+    return (lastYear && annual.find((f) => f.revenue !== null && f.revenue === Number(lastYear["値"]))?.revenueLabel) || null;
+  };
+  for (const context of wanted) {
+    const found = rows.filter((r) => {
+      const [prefix, element] = String(r["要素ID"] ?? "").split(":");
+      return /-ssr_|-q\dr_/.test(prefix) && OWN_REVENUE_ELEMENTS.includes(element) && (r["コンテキストID"] ?? "") === context && r["単位"] === "円" && Number.isFinite(Number(r["値"])) && ownLabel(r) !== null;
+    });
+    if (found.length > 1) return null;
+    if (found.length === 1) return { value: Number(found[0]["値"]), label: ownLabel(found[0]), element: found[0]["要素ID"], period: isoDates(found[0]["期間・時点"]) };
+  }
+  return null;
+}
+
+/**
  * The context names of the half and of the same half a year earlier. The 半期報告書 of 2024 onwards names them
  * InterimDuration / Prior1InterimDuration; the quarterly report it replaced used CurrentYTDDuration /
  * Prior1YTDDuration, which a filer may still carry. Both are accepted, the half-year names first.
@@ -97,7 +129,7 @@ const PRIOR_CONTEXTS = ["Prior1InterimDuration", "Prior1YTDDuration"];
 
 /** What a filing's summary rows are tagged with, for a failure message a person can act on. */
 export function summaryContexts(rows) {
-  const seen = new Set(rows.filter((r) => /(SummaryOfBusinessResults|KeyFinancialData)$/.test(r["要素ID"] ?? "") && /(NetSales|Revenue)/.test(r["要素ID"] ?? "")).map((r) => `${(r["要素ID"] ?? "").replace(/^jpcrp_cor:/, "")}@${r["コンテキストID"] ?? ""}#${r["単位"] ?? ""}`));
+  const seen = new Set(rows.filter((r) => /(SummaryOfBusinessResults|KeyFinancialData)$/.test(r["要素ID"] ?? "") && /(NetSales|Revenue)/.test(r["要素ID"] ?? "")).map((r) => `${(r["要素ID"] ?? "").replace(/^jpcrp_cor:/, "")}@${r["コンテキストID"] ?? ""}#${r["単位"] ?? ""}${/^jpcrp_cor:/.test(r["要素ID"]) ? "" : `「${strip(r["項目名"] ?? "")}」`}`));
   return [...seen].slice(0, 8);
 }
 
@@ -110,9 +142,11 @@ function dei(rows, element, name) {
 /**
  * The half-year figures of one 半期報告書, from its CSV rows: the current half (CurrentYTDDuration) and the
  * same half of the previous year (Prior1YTDDuration), each cited to this filing.
+ * @param {any[]} rows
+ * @param {{ docID: string, sourceId: string, annual?: { revenue: number | null, revenueLabel: string }[] }} filing annual: the entry's full years, to recognise a top line the CSV does not name
  * @returns {{ current: object, prior: object | null, docID: string } | null} null when no top line is tagged
  */
-export function extractInterim(rows, { docID, sourceId }) {
+export function extractInterim(rows, { docID, sourceId, annual = [] }) {
   const consolidated = dei(rows, "WhetherConsolidatedFinancialStatementsArePreparedDEI", "連結決算の有無、DEI");
   const nonConsolidated = /^false$/i.test(consolidated);
   const standard = STANDARD[dei(rows, "AccountingStandardsDEI", "会計基準、DEI")] ?? null;
@@ -121,7 +155,7 @@ export function extractInterim(rows, { docID, sourceId }) {
   const periodStart = dei(rows, "CurrentFiscalYearStartDateDEI", "当事業年度開始日、DEI");
 
   const column = (contexts, start, end) => {
-    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated);
+    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated) ?? pickOwnRevenue(rows, contexts, nonConsolidated, annual);
     if (!revenue) return null;
     const profit = pick(rows, PROFIT_ELEMENTS, contexts, nonConsolidated);
     const net = pick(rows, NET_INCOME_ELEMENTS, contexts, nonConsolidated);
@@ -335,7 +369,7 @@ export async function refreshInterim(id, { apply, newest, today, root = process.
     try {
       const zip = await downloadDocument(item.docID, 5);
       rows = readCsvRows(zip);
-      extracted = extractInterim(rows, { docID: item.docID, sourceId: "pending" });
+      extracted = extractInterim(rows, { docID: item.docID, sourceId: "pending", annual: entry.financials ?? [] });
     } catch (error) {
       failures.push(`読み取れない: ${String(error?.message ?? error).slice(0, 200)}`);
       continue;
