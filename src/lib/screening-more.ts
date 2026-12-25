@@ -57,7 +57,7 @@ const SPECS = {
   operatingProfitYears: { group: "shape", unit: YEARS, ja: ["営業黒字が続く期数（掲載している財務諸表の範囲）", "営業黒字の期数", "最新期から数えた、営業利益がプラスの期の数（最大6期）"], en: ["Years in a row with operating profit (within the statements held)", "Op. profit years", "years back from the latest with positive operating income (up to six)"] },
   freeCashYears: { group: "shape", unit: YEARS, ja: ["フリーCFのプラスが続く期数（掲載している財務諸表の範囲）", "フリーCF黒字の期数", "最新期から数えた、営業CF＋投資CFがプラスの期の数（最大6期）"], en: ["Years in a row with positive free cash flow (within the statements held)", "Positive FCF years", "years back from the latest with operating + investing CF above zero (up to six)"] },
   largestSegment: { group: "shape", unit: PCT, ja: ["最大の事業の売上構成比", "最大事業の比率", "最も大きい事業の売上 ÷ 事業別の売上の合計"], en: ["Largest segment’s share of revenue", "Largest segment", "largest segment’s revenue ÷ total of the segments"] },
-  segmentConcentration: { group: "shape", unit: ["", ""], ja: ["事業の集中度（HHI、最大10,000）", "事業の集中度", "事業ごとの構成比（%）の2乗の合計"], en: ["Business concentration (HHI, up to 10,000)", "Segment HHI", "sum of the squared shares (%) of the segments"] },
+  segmentConcentration: { group: "shape", unit: ["点", "points"], ja: ["事業の集中度（HHI、最大10,000）", "事業の集中度", "事業ごとの構成比（%）の2乗の合計"], en: ["Business concentration (HHI, up to 10,000)", "Segment HHI", "sum of the squared shares (%) of the segments"] },
   closingMonth: { group: "shape", unit: ["月", "(month)"], ja: ["決算月", "決算月", "最新期の末日の月"], en: ["Closing month of the fiscal year", "Closing month", "month in which the latest year ends"] },
 } satisfies Record<string, Spec>;
 
