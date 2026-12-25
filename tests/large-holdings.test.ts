@@ -22,6 +22,17 @@ describe("a report of a holding over 5% (JCE-423)", () => {
     expect(readHolding(filing("S1000001", "2026-04-10", [day("2026-04-02"), ...holder(1, "甲", "30", "1000", "0.0500"), ...holder(2, "乙", "40", "1000", "0.0400"), ...figures(T, "70", "1000", "0.0700")]))).toHaveProperty("reason");
   });
 
+  it("counts the potential shares of all joint holders where the form does", () => {
+    const group = (n: number): Fact => ["jplvh_cor:NumberOfResidualStocksEtcHeldByFilersAndJointHolders", `${T}_x000FilerLargeVolumeHolder${n}Member`, "200"];
+    const read = readHolding(filing("S1000001", "2026-06-10", [day("2026-06-02"), ...holder(1, "甲", "120", "1000", "0.1000", "100"), group(1), ...holder(2, "乙", "120", "1000", "0.1000", "100"), group(2), ...figures(T, "240", "1000", "0.2000", "200")]));
+    expect(read).toMatchObject({ value: { ratio: "20.00", holders: [{ ratio: "10.00" }, { ratio: "10.00" }] } });
+  });
+
+  it("reads a joint holder below zero, whom the total counts as none", () => {
+    const read = readHolding(filing("S1000001", "2026-04-10", [day("2026-04-02"), ...holder(1, "甲", "70", "1000", "0.0700"), ...holder(2, "乙", "-20", "1000", "-0.0200"), ...figures(T, "70", "1000", "0.0700")]));
+    expect(read).toMatchObject({ value: { ratio: "7.00", holders: [{ ratio: "7.00" }, { name: "乙", ratio: "-2.00" }] } });
+  });
+
   const one = (ratio: string, held: string, asOf: string) => [day(asOf), ...holder(1, "甲", held, "1000", ratio)];
 
   it("shows only the newest report of a filer, as corrected", () => {
