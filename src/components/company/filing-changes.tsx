@@ -7,7 +7,7 @@ import { useEnglish } from "@/hooks/use-english";
 import { FILING_SECTIONS, loadChanges, type FilingChanges as Changes, type FilingSection } from "@/lib/filing-search";
 import { formatDateJa } from "@/lib/utils/format";
 
-const ORDER: FilingSection[] = ["risks", "issues", "business", "analysis", "research"];
+const ORDER: FilingSection[] = ["risks", "issues", "business", "analysis", "research", "contracts"];
 const pdf = (id: string) => `https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${id}.pdf`;
 
 /** The part of two wordings between their common beginning and end: what to mark, without claiming more. */

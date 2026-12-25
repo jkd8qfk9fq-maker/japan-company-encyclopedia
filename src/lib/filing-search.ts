@@ -4,13 +4,14 @@ import { bucketOf, fold, pairs, readPair } from "@/lib/filing-text-format";
  * Searching the text of the annual securities reports in the reader's browser (JCE-372). The files are static
  * (scripts/filing-text/build.mjs) and no server sees the words: the browser asks only for numbered index files.
  */
-export type FilingSection = "business" | "issues" | "risks" | "analysis" | "research";
+export type FilingSection = "business" | "issues" | "risks" | "analysis" | "research" | "contracts";
 export const FILING_SECTIONS: Record<FilingSection, { ja: string; en: string }> = {
   business: { ja: "事業の内容", en: "Business" },
   issues: { ja: "経営方針と課題", en: "Policy and issues" },
   risks: { ja: "リスク", en: "Risks" },
   analysis: { ja: "経営成績の分析", en: "Management analysis" },
   research: { ja: "研究開発", en: "R&D" },
+  contracts: { ja: "重要な契約等", en: "Material contracts" },
 };
 export type FilingMeta = {
   sections: FilingSection[];

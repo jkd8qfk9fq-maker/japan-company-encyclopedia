@@ -11,7 +11,7 @@
  * in EDINET's day indexes by EDINETコード and period; nothing is registered from it as a new filing.
  *
  * Out: `dump-<n>.jsonl.gz`, one line per company — { id, docId, periodEnd, sections: { <element>: blocks }, facts: [...],
- * shareholders }. `shareholders` is the same proposal extract-shareholders.mjs makes (JCE-326; no addresses).
+ * notes, shareholders }. `notes`: the disclosures of notes.mjs with merged cells kept, for showing as printed (JCE-392). `shareholders` is the same proposal extract-shareholders.mjs makes (JCE-326; no addresses).
  * `sections` keep the filing's own paragraphs and table cells (type=1); `facts` are tagged rows (type=5) as filed.
  * The type=1 zips are not kept: together they are several GB, and everything asked of them is in the dump.
  */
@@ -22,6 +22,7 @@ import { gzipSync } from "node:zlib";
 import { cacheDir, documentsOn, downloadDocument, eachDate, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { extractShareholders } from "./shareholders/extract-shareholders.mjs";
 import { titlePeriodEnd } from "./filing-tables.mjs";
+import { NOTES, chooseBlocks } from "../filing-text/notes.mjs";
 import { htmlToBlocks } from "./filing-texts/extract-filing-texts.mjs";
 
 /** The sections read, by the local name of their text block. */
@@ -31,6 +32,8 @@ export const SECTIONS = [
   "BusinessPolicyBusinessEnvironmentIssuesToAddressEtcTextBlock",
   "BusinessRisksTextBlock",
   "ManagementAnalysisOfFinancialPositionOperatingResultsAndCashFlowsTextBlock",
+  // The name filings use now; ForOperation is the older one (JCE-392: only 49 filings still had it).
+  "CriticalContractsTextBlock",
   "CriticalContractsForOperationTextBlock",
   "ResearchAndDevelopmentActivitiesTextBlock",
   "OverviewOfCapitalExpendituresEtcTextBlock",
@@ -43,7 +46,7 @@ export const SECTIONS = [
 ];
 
 /** Tagged rows taken as they are: the policy shareholdings and the filing's own per-share and return figures. */
-const FACT = /SpecifiedInvestment|TotalShareholderReturn|TotalReturnOnSharePriceIndex|(PayoutRatio|EarningsLossPerShare|NetAssetsPerShare|EquityToAssetRatio|RateOfReturnOnEquity|DividendPaidPerShare)\w*SummaryOfBusinessResults$/;
+const FACT = /SpecifiedInvestment|TotalShareholderReturn|TotalReturnOnSharePriceIndex|(PayoutRatio|EarningsLossPerShare|NetAssetsPerShare|EquityToAssetRatio|RateOfReturnOnEquity|DividendPaidPerShare)\w*SummaryOfBusinessResults$|^(Non)?AuditFees(ReportingCompany|ConsolidatedSubsidiaries|Total)$|^(NumberOf(Fem|M)ale|RatioOfFemale)DirectorsAndOtherOfficers$|^(TotalAmountOfRemunerationEtc|NumberOfDirectorsAndOtherOfficers)RemunerationEtcByCategoryOfDirectorsAndOtherOfficers$|^NumberOfIssuedSharesAsOfFiscalYearEndIssuedSharesTotalNumberOfSharesEtc$/;
 
 const attribute = (tag, name) => new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1] ?? null;
 
@@ -56,10 +59,38 @@ export function textBlocks(html) {
       const started = open.pop();
       if (started) blocks.push({ ...started, html: html.slice(started.from, m.index) });
     } else if (!m[3].endsWith("/")) {
-      open.push({ name: attribute(m[0], "name"), id: attribute(m[0], "id"), next: attribute(m[0], "continuedAt"), from: m.index + m[0].length });
+      open.push({ name: attribute(m[0], "name"), context: attribute(m[0], "contextRef"), id: attribute(m[0], "id"), next: attribute(m[0], "continuedAt"), from: m.index + m[0].length });
     }
   }
   return blocks;
+}
+
+/** The disclosures shown as printed (JCE-392), each with the blocks chooseBlocks keeps. @param {string[]} htmls */
+export function notesOf(htmls) {
+  // Continuation ids are unique within one document of the zip only, so each is read by itself.
+  const found = htmls.flatMap((html) => {
+    const blocks = textBlocks(html);
+    const byId = new Map(blocks.filter((b) => !b.name && b.id).map((b) => [b.id, b]));
+    return blocks.filter((b) => b.name).map((b) => ({ ...b, element: b.name.split(":").pop(), context: b.context ?? "", html: joined(b, byId) }));
+  });
+  /** @type {Record<string, { scope: "company" | null; blocks: any[] }>} */
+  const notes = {};
+  for (const [key, pattern] of Object.entries(NOTES)) {
+    const { scope, blocks } = chooseBlocks(found.filter((b) => pattern.test(b.element)));
+    if (blocks.length > 0) notes[key] = { scope, blocks: blocks.flatMap((b) => htmlToBlocks(b.html.replace(/<\/?ix:[^>]*>/gi, ""), { spans: true }).blocks) };
+  }
+  return notes;
+}
+
+/** A block's HTML followed by the continuations it names in turn. */
+function joined(block, byId) {
+  let html = block.html;
+  const seen = new Set();
+  for (let next = block.next; next && byId.has(next) && !seen.has(next); next = byId.get(next).next) {
+    seen.add(next);
+    html += byId.get(next).html;
+  }
+  return html;
 }
 
 /** One section's full HTML: the block, then the continuations it names in turn (the Inline XBRL rule, not a guess). */
@@ -68,21 +99,13 @@ export function sectionHtml(blocks, element) {
   if (first.length === 0) return null;
   const byId = new Map(blocks.filter((b) => !b.name && b.id).map((b) => [b.id, b]));
   // 主要な顧客 is printed for this year and the last, as two blocks: both are kept, in the filing's order.
-  return first.map((block) => {
-    let html = block.html;
-    const seen = new Set();
-    for (let next = block.next; next && byId.has(next) && !seen.has(next); next = byId.get(next).next) {
-      seen.add(next);
-      html += byId.get(next).html;
-    }
-    return html;
-  });
+  return first.map((block) => joined(block, byId));
 }
 
 function readZip(zip) {
   const names = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8", maxBuffer: 64 << 20 }).split("\n");
   return names
-    .filter((n) => /^XBRL\/PublicDoc\/.*honbun.*ixbrl\.htm$/.test(n))
+    .filter((n) => /^XBRL\/(PublicDoc\/.*honbun|AuditDoc\/).*ixbrl\.htm$/.test(n))
     .sort()
     .map((n) => execFileSync("unzip", ["-p", zip, n], { maxBuffer: 256 << 20 }).toString("utf8"));
 }
@@ -130,11 +153,16 @@ async function one(entry, filings) {
   const previous = filings && previousFiling(filings.get(entry.edinetCode) ?? [], latest.periodEnd);
   const docId = filings ? previous?.docID : (source?.docId ?? /S[0-9A-Z]{7}/.exec(source?.url ?? "")?.[0]);
   /** @type {any} */
-  const line = { id: entry.id, docId: docId ?? null, periodEnd: previous?.periodEnd ?? titlePeriodEnd(source?.title) ?? latest.periodEnd, sections: {}, facts: [], shareholders: null, problems: [] };
+  const line = { id: entry.id, docId: docId ?? null, periodEnd: previous?.periodEnd ?? titlePeriodEnd(source?.title) ?? latest.periodEnd, sections: {}, notes: {}, facts: [], shareholders: null, problems: [] };
   if (!docId) return { ...line, problems: [filings ? "前年の有報が見つからない" : "書類IDがない"] };
   try {
     const zip = await downloadDocument(docId, 1);
-    if (zip) line.sections = sectionsOf(readZip(zip));
+    if (zip) {
+      const htmls = readZip(zip);
+      line.sections = sectionsOf(htmls);
+      line.notes = notesOf(htmls);
+      line.elements = [...new Set(htmls.flatMap((h) => [...h.matchAll(/\bname="[\w-]+:(\w+TextBlock)"/g)].map((m) => m[1])))];
+    }
   } catch (error) {
     line.problems.push(`type=1: ${error.message}`);
   }
@@ -169,6 +197,8 @@ async function main() {
   const filings = args.includes("--previous") ? await annualReports() : null;
   const SIZE = 400;
   const counts = { companies: files.length, problems: 0 };
+  /** @type {Record<string, number>} How many filings use each text block: what notes.mjs does not collect must be seen, not guessed. */
+  const elements = {};
   for (let n = 0; n * SIZE < files.length; n++) {
     const part = files.slice(n * SIZE, (n + 1) * SIZE);
     const lines = [];
@@ -177,13 +207,16 @@ async function main() {
       for (let file = part.shift(); file; file = part.shift()) lines.push(await one(JSON.parse(readFileSync(join(dir, file), "utf8")), filings));
     }));
     for (const l of lines) {
+      for (const e of l.elements ?? []) elements[e] = (elements[e] ?? 0) + 1;
+      delete l.elements;
       if (l.problems.length > 0) counts.problems++;
       if (l.shareholders?.majorShareholders) counts.majorShareholders = (counts.majorShareholders ?? 0) + 1;
-      for (const k of Object.keys(l.sections)) counts[k] = (counts[k] ?? 0) + 1;
+      for (const k of [...Object.keys(l.sections), ...Object.keys(l.notes).map((n) => `notes: ${n}`)]) counts[k] = (counts[k] ?? 0) + 1;
     }
     writeFileSync(join(out, `dump-${n}.jsonl.gz`), gzipSync(lines.sort((a, b) => a.id.localeCompare(b.id)).map((l) => JSON.stringify(l)).join("\n")));
     console.log(`${Math.min((n + 1) * SIZE, files.length)} / ${files.length}`);
   }
+  writeFileSync(join(out, "elements.json"), JSON.stringify(Object.fromEntries(Object.entries(elements).sort((a, b) => b[1] - a[1])), null, 1));
   writeFileSync(join(out, "summary.md"), `## ${filings ? "前年の" : ""}有報の本文と表の読み出し（JCE-365、登録はしない）\n\n${Object.entries(counts).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n`);
 }
 

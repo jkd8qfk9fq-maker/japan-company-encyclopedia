@@ -12,6 +12,7 @@ import { PageAnnotations, type AnnotationGroup} from "@/components/annotations/p
 import { StackedRows, shortFiscalYear} from "@/components/company/stacked-rows";
 import { DisclosureTimeline} from "@/components/company/disclosure-timeline";
 import { FilingChanges} from "@/components/company/filing-changes";
+import { FilingNotes } from "@/components/company/filing-notes";
 import { RegistrationGate} from "@/components/company/registration-gate";
 import { useRegistration} from "@/lib/plan";
 import { tabForPanel, visibleCompanyTabs, type CompanyTabId} from "@/lib/company-tabs";
@@ -1733,6 +1734,7 @@ className={styles.photoFill}
 </div>
 ))}
 </dl>
+<FilingNotes companyId={data.id} />
 <FilingChanges companyId={data.id} />
 <DetailDisclosure id="detail-filings-detail" label={B("出典・対象期の詳細を見る", "Sources and periods in detail")} labelText="出典・対象期の詳細を見る">
 {data.filings.sources.length > 0 && (
