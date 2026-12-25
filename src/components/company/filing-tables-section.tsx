@@ -245,6 +245,8 @@ function debtNameEn(name: string): string | null {
   if (/^その他(の)?有利子負債$/.test(s)) return "Other interest-bearing debt";
   return null;
 }
+/** 「長期借入金（１年以内に返済予定のものを除く。）」 heads a narrow column; the table beside it prints the whole name. */
+const withoutScope = (name: string) => name.replace(/\s*[(（].*$/, "");
 const DebtName = ({ name }: { name: string }) => <T m={{ ja: name, en: debtNameEn(name) ?? name }} />;
 
 const REPAID_AFTER = [
@@ -268,7 +270,7 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
       title={<T m={{ ja: "借入金と返済の予定", en: "Borrowings and when they fall due" }} />}
       lead={<T m={{ ja: "銀行などから借りているお金の残高と利率、返す時期です（有価証券報告書の「借入金等明細表」）。社債は別の表に書かれるので、ここには含みません。", en: "What the company owes to banks and other lenders, the interest rate and when it is due (the “schedule of borrowings” in the annual securities report). Bonds are listed in a separate schedule and are not included." }} />}
     >
-      <div className="grid gap-10 md:grid-cols-2">
+      <div className="grid gap-10 md:grid-cols-2 [&>*]:min-w-0">
         <Rows
           caption={<T m={{ ja: "期末の残高", en: "Balance at year-end" }} />}
           heads={[<T key="n" m={{ ja: "区分", en: "Kind" }} />, <T key="c" m={{ ja: "当期末", en: "This year" }} />, <T key="o" m={{ ja: "前期末", en: "Last year" }} />]}
@@ -282,7 +284,7 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
                     <span className="figures block text-xs leading-5 text-muted-foreground">
                       {r.rate && <T m={{ ja: `平均利率 ${r.rate}%`, en: `Average rate ${r.rate}%` }} />}
                       {r.rate && r.due && " / "}
-                      {r.due && <><T m={{ ja: "返済期限 ", en: "Due " }} /><F s={r.due} /></>}
+                      {r.due && <><T m={{ ja: "返済期限 ", en: "Due " }} />{r.due.normalize("NFKC").split(/\s*~\s*/).map((d, i) => <span key={i}>{i > 0 && "～"}<F s={d} /></span>)}</>}
                     </span>
                   )}
                 </>,
@@ -297,7 +299,7 @@ export function BorrowingsSection({ tables }: { tables: CompanyFilingTables }) {
         {repayments && (
           <Rows
             caption={<T m={{ ja: "返済の予定（期末から数えた年数）", en: "Repayments due, counted from the year-end" }} />}
-            heads={[<T key="y" m={{ ja: "時期", en: "When" }} />, ...repayments.map((r, i) => <DebtName key={i} name={r.name} />)]}
+            heads={[<T key="y" m={{ ja: "時期", en: "When" }} />, ...repayments.map((r, i) => <span key={i} className="whitespace-normal"><T m={{ ja: withoutScope(r.name), en: withoutScope(debtNameEn(r.name) ?? r.name) }} /></span>)]}
             rows={REPAID_AFTER.map((y, i) => ({ key: `${i}`, cells: [<T key="y" m={y} />, ...repayments.map((r) => yen(r.amounts[i]))] }))}
             note={<T m={{ ja: "1年以内に返す分と、5年を超えて返す分は、この表にはありません。", en: "Amounts due within a year or after five years are not in this table." }} />}
           />
