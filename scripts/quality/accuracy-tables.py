@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 The PDF check of accuracy-sample.py (JCE-367) for the tables beside the five-year figures (JCE-382): 大株主の状況,
-従業員の状況 (提出会社) and 地域ごとの売上高. Same companies, same rule: a value is `match` only when what names it and
+従業員の状況 (提出会社), 地域ごとの売上高, the rows of the 損益計算書 and 貸借対照表, and 事業別の売上高 (JCE-387). Same companies, same rule: a value is `match` only when what names it and
 the number both agree on the page; what the layout does not let the script read is `unread`, never counted as right.
 
   python3 scripts/quality/accuracy-tables.py --pdf-dir <dir> --out <file.json> [--size 300] [--seed 20261226] [--ids a,b] [--write]
@@ -115,6 +115,8 @@ def workforce(pdf, record):
             if at_company:
                 lines.append((page, t, ws))
     centre = lambda w: (w[0] + w[2]) / 2
+    # A correction prints the table twice, 訂正前 and 訂正後: only the second counts.
+    lines = lines[max((i for i, x in enumerate(lines) if re.fullmatch(r"[（(<＜]?訂正後[）)>＞]?", x[1])), default=0):]
     for i, (page, t, ws) in enumerate(lines):
         around = [w for _, _, row in lines[max(0, i - 1): i + 2] for w in row]
         if not re.search("平均年[齢令]", t) or not any("平均勤続" in nfkc(w[4]) for w in around):
@@ -189,12 +191,113 @@ def regions(pdf, record):
     return [("match", best[1], i["region"]) for i in items] if best and best[0] == len(items) else [("unread", None, i["region"]) for i in items]
 
 
-HOLDERS = {}
+NOTE_MARK = re.compile(r"(?:注?[※＊][０-９]+[、,，・ ]*)+|^[（(]注[０-９]*[）)]")
+AMOUNT = re.compile(r"^[△▲\-−]?\d[\d,]*$")
+# IFRS filers print what is subtracted with △; the entry keeps its size, and its role says it is a cost.
+COST = re.compile(r"cost|expense|loss|tax")
+STATEMENT_UNIT = re.compile(r"単位:?(百万円|千円|円)")
+signed = lambda s: int(re.sub(r"[^\d]", "", s)) * (-1 if s[0] in "△▲-−" else 1)
+
+
+# 「営業利益又は営業損失(△)」 and 「当期純損失(△)」 are the same row in a year of profit and one of loss.
+result = lambda s: re.sub(r"又は.*$", "", s)
+
+
+def statements(pdf, record, solo, previous):
+    """損益計算書 and 貸借対照表 of the newest year on file: each row under its own name, in the last column — or the one
+    before it, when the filing is the next year's and prints that year beside its own."""
+    title = re.compile(r"【((?:要約)?(?:四半期)?(連結)?[^】]*(?:損益|包括利益|貸借対照表|財政状態)[^】]*)】")
+    out, pages = [], []
+    unit, inside = None, False
+    # A statement ends where the next heading starts; the 提出会社's own statements stand under titles without 連結.
+    for page in pdf.pages(len(pdf) // 4):
+        kept = []
+        for _, ws in lines_of(page):
+            s = nfkc("".join(w[4] for w in ws))
+            head = title.search(s)
+            if head:
+                inside = bool(head[2]) != solo
+            elif "【" in s:
+                inside = False
+            unit = m[1] if (m := STATEMENT_UNIT.search(s)) else unit
+            if inside:
+                kept.append((s, ws))
+        if kept:
+            pages.append((page.number + 1, unit, kept))
+    rows = []
+    for number, unit, lines in pages:
+        if not unit:
+            continue
+        for s, ws in lines:
+            # A note's number is glued to the amount, ※１47,692,294, and only its full-width digits tell the two apart.
+            tokens = [(w, unicodedata.normalize("NFKC", NOTE_MARK.sub("", w[4])).strip()) for w in ws]
+            amounts = [(w, x) for w, x in tokens if AMOUNT.match(x) and w[0] > 200]
+            if amounts:
+                name = "".join(x for w, x in tokens if w[2] <= amounts[0][0][0] and not re.match(r"^[※*]\d*", x))
+                rows.append((fold(re.sub(r"[※*]\d*(,\d+)*", "", name)), signed(amounts[-2 if previous and len(amounts) > 1 else -1][1]) * base.FACTOR[unit], number))
+    for block in ("incomeStatement", "balanceSheet"):
+        for item in record.get(block) or []:
+            if item.get("amount") is None:
+                continue
+            # The breakdown of 販売費及び一般管理費 is printed in a note, not in the statement.
+            if item["role"] == "sga-item":
+                continue
+            name = fold(item["label"])
+            # A subtotal is printed as 「…合計」, and 税引前利益 of a group as 税金等調整前.
+            names = {name, name + "合計", name.replace("税引前", "税金等調整前", 1)}
+            # 「電子記録債権、流動資産」 is one standard name for a row printed 「電子記録債権」 under 流動資産.
+            # Without its section the name may be another row's, so it can agree with an amount but never disagree.
+            head = fold(re.sub(r"、[^、]+$", "", item["label"]))
+            named = [r for r in rows if r[0] in names or result(r[0]) in names]
+            hit = [r for r in rows if (r in named or r[0] == head) and ( r[1] == item["amount"] or COST.search(item["role"]) and r[1] == -item["amount"])]
+            if hit:
+                out.append(("match", hit[0][2], item["label"]))
+            # 「その他」 stands in several places: only a name printed on one row alone can disagree.
+            elif len(named) == 1:
+                out.append(("differs", list(named[0]), [item["label"], item["amount"]]))
+            else:
+                out.append(("unread", None, item["label"]))
+    return out
+
+
+def segments(pdf, record, names):
+    """事業別の売上高: every segment's amount on one row, each under the segment's own name."""
+    items = [i for i in record["items"] if i.get("amount") is not None]
+    # The table's heading often leaves out the 「事業」 that the prose uses for the same segment.
+    plain = lambda s: fold(s).replace("事業", "")
+    best = None
+    for page in pdf.pages(len(pdf) // 4):
+        text = nfkc(page.get_text())
+        if "セグメント" not in text or not STATEMENT_UNIT.search(text):
+            continue
+        factor = base.FACTOR[STATEMENT_UNIT.search(text)[1]]
+        lines = lines_of(page)
+        want = {f"{i['amount'] // factor:,}": i for i in items if i["amount"] % factor == 0}
+        for at, (y, ws) in enumerate(lines):
+            here = {nfkc(w[4]): w for w in ws if AMOUNT.match(nfkc(w[4]))}
+            hits = [k for k in want if k in here]
+            if not hits:
+                continue
+            centre = lambda w: (w[0] + w[2]) / 2
+            numbers = sorted(centre(w) for w in here.values())
+            gap = min((b - a for a, b in zip(numbers, numbers[1:]) if b - a > 15), default=70)
+            got = 0
+            for k in hits:
+                name = plain(names.get(want[k]["businessId"], ""))
+                above = "".join(w[4] for yy, l in lines[:at] if y - yy < 160 for w in l if abs(centre(w) - centre(here[k])) < gap / 2 and not AMOUNT.match(nfkc(w[4])))
+                left = "".join(w[4] for w in ws if w[2] < here[k][0])
+                got += bool(name) and (name in plain(above) or name in plain(left))
+            if best is None or got > best[0]:
+                best = (got, page.number + 1)
+    return [("match", best[1], i["businessId"]) for i in items] if best and best[0] == len(items) else [("unread", None, i["businessId"]) for i in items]
+
+
+TABLES = ("shareholders", "workforce", "regional", "statements", "segments")
 
 
 def one(args):
     c, folder, holders = args
-    out = {"id": c["id"], "shareholders": [], "workforce": [], "regional": []}
+    out = {"id": c["id"], "shareholders": [], "workforce": [], "regional": [], "statements": [], "segments": []}
     docs = {s["id"]: s.get("docId") for s in c["sources"]}
     jobs = []
     if holders and holders.get("majorShareholders", {}).get("rows"):
@@ -203,6 +306,14 @@ def one(args):
         jobs.append(("workforce", docs.get(c["workforce"]["sourceIds"][0]), lambda p: workforce(p, c["workforce"])))
     if c.get("regionalRevenue"):
         jobs.append(("regional", docs.get(c["regionalRevenue"]["sourceIds"][0]), lambda p: regions(p, c["regionalRevenue"])))
+    if c.get("financialStatements"):
+        latest = max(c["financialStatements"], key=lambda f: f["periodEnd"])
+        newest = max(r["periodEnd"] for r in c["financials"])
+        solo = any(r["periodEnd"] == latest["periodEnd"] and str(r.get("revenueBasis", "")).startswith("提出会社単体") for r in c["financials"])
+        jobs.append(("statements", latest.get("docId"), lambda p: statements(p, latest, solo, latest["periodEnd"] < newest)))
+    if c.get("segmentRevenue"):
+        names = {b["id"]: b["name"] for b in c.get("businesses", [])}
+        jobs.append(("segments", docs.get(c["segmentRevenue"]["sourceIds"][0]), lambda p: segments(p, c["segmentRevenue"], names)))
     for name, doc, read in jobs:
         if not doc:
             continue
@@ -234,11 +345,11 @@ def main():
         companies = list(pool.map(one, [(x[1], args.pdf_dir, holders.get(x[1]["id"])) for x in chosen], chunksize=4))
     misread = 0
     for e in companies:
-        for table in ("shareholders", "workforce", "regional"):
+        for table in TABLES:
             if f"{e['id']}:{table}" in args.misread.split(","):
                 misread += sum(v[0] == "differs" for v in e[table])
                 e[table] = [("unread", v[1], v[2]) if v[0] == "differs" else v for v in e[table]]
-    counts = {t: dict(collections.Counter(v[0] for e in companies for v in e[t])) for t in ("shareholders", "workforce", "regional")}
+    counts = {t: dict(collections.Counter(v[0] for e in companies for v in e[t])) for t in TABLES}
     json.dump({"seed": args.seed, "population": total, "counts": counts, "companies": companies}, open(args.out, "w"), ensure_ascii=False, indent=1)
     if args.write:
         shown = {"measuredAt": datetime.date.today().isoformat(), "companies": len(companies), "misread": misread,

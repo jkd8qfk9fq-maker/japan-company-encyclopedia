@@ -25,7 +25,8 @@
  * does not touch `updatedAt`; the batch is recorded in docs/decisions.md instead. Each company
  * prints one machine-readable result line (BULK-RESULT …) for the batch log.
  *
- * `--write --bulk --missing --fetch` (JCE-353): the same mode over every entry that holds no statements, reading the
+ * `--write --bulk --missing --fetch` (JCE-353): the same mode over every entry that holds no statements, or none for its
+ * newest year (JCE-387: only that year is added, and what is on file stays as it is), reading the
  * filing each entry already cites when the cache lacks it. Started by hand with backfill_statements in refresh-financials.yml.
  *
  * History extension (JCE-223): `--extend-history` adds the older years of the five-year record
@@ -1015,6 +1016,18 @@ async function extendHistory(ids, write, scanFrom, scanTo) {
   }
 }
 
+/** An entry whose newest financial year has no statements on file, whether or not older years have them. Pure. */
+export function lacksNewestStatements(entry) {
+  const newest = (/** @type {any[]} */ rows) => rows.map((r) => r.periodEnd).sort().at(-1) ?? "";
+  return newest(entry.financialStatements ?? []) < newest(entry.financials ?? []);
+}
+
+/** The blocks on file with the years they lack; a year already on file is never replaced. Pure. */
+export function addMissingYears(have, built) {
+  const held = new Set(have.map((b) => b.periodEnd));
+  return [...have, ...built.filter((b) => !held.has(b.periodEnd))].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const write = args.includes("--write");
@@ -1038,7 +1051,7 @@ async function main() {
     ids = readdirSync(join(root, "src/data/companies"))
       .filter((f) => f.endsWith(".json"))
       .map((f) => f.slice(0, -5))
-      .filter((id) => !JSON.parse(readFileSync(join(root, "src/data/companies", `${id}.json`), "utf8")).financialStatements)
+      .filter((id) => lacksNewestStatements(JSON.parse(readFileSync(join(root, "src/data/companies", `${id}.json`), "utf8"))))
       .sort();
   }
   if (ids.length === 0) throw new Error("company id を1つ以上指定してください");
@@ -1061,7 +1074,7 @@ async function main() {
   for (const id of ids) {
     const entryPath = join(root, "src/data/companies", `${id}.json`);
     const entry = JSON.parse(readFileSync(entryPath, "utf8"));
-    if (bulk && entry.financialStatements) {
+    if (bulk && !lacksNewestStatements(entry)) {
       console.log(`BULK-RESULT ${id} already-has-statements`);
       continue;
     }
@@ -1144,9 +1157,15 @@ async function main() {
       continue;
     }
     if (bulk) {
+      const next = addMissingYears(entry.financialStatements ?? [], built);
+      // The newest year is what an entry with older statements was picked for; its reason is printed above.
+      if (entry.financialStatements && next.at(-1).periodEnd < latest.periodEnd) {
+        console.log(`BULK-RESULT ${id} newest-year-unusable standard=${latest.accountingStandard}`);
+        continue;
+      }
       // JCE-098 bulk mode: the field only — no updatedAt change, no per-company revision
       // (the JCE-097 backfill precedent; the batch is recorded in docs/decisions.md).
-      writeFileSync(entryPath, `${JSON.stringify({ ...entry, financialStatements: built }, null, 2)}\n`);
+      writeFileSync(entryPath, `${JSON.stringify({ ...entry, financialStatements: next }, null, 2)}\n`);
       console.log(`BULK-RESULT ${id} written years=${built.map((b) => b.fiscalYear).join("|")} standard=${latest.accountingStandard}`);
       continue;
     }
