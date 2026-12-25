@@ -1,12 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
-import type { CompanyShareholders } from "../src/types/shareholders";
-
-/** The shards read from disk: imported beside every company, they do not fit in a test worker. shareholders-data.test.ts checks their shape. */
-vi.mock("../src/lib/shareholders-data", () => {
-  const all: Record<string, CompanyShareholders> = Object.assign({}, ...readdirSync("src/data").filter((f) => /^shareholders-\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(`src/data/${f}`, "utf8")).companies));
-  return { shareholdersOf: (id: string) => all[id] };
-});
+import { describe, expect, it } from "vitest";
 import { byOwner, listedOwners, votesHeldIn, withoutNote } from "../src/lib/listed-parents";
 
 describe("listed parents (JCE-409)", () => {
