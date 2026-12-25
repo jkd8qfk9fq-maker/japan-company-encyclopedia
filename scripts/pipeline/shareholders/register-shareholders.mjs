@@ -29,6 +29,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readDump } from "../filing-tables.mjs";
+import { rereadAffiliates } from "./extract-shareholders.mjs";
 import { shareholdersFileSchema } from "./schema.mjs";
 
 /** The source class every registered block carries: read from the 有価証券報告書 itself (EDINET), not company-published. */
@@ -114,6 +115,13 @@ export function sharesConflict(rows, issued) {
   return times < 0.15 || times > 7;
 }
 
+/** The proposal with each affiliate's group read again from the printed table the dump keeps (JCE-405). @param {any} l */
+export function regrouped(l) {
+  const { affiliates } = l.shareholders;
+  const again = affiliates && l.notes?.affiliates?.blocks ? rereadAffiliates(affiliates, l.notes.affiliates.blocks) : null;
+  return again ? { ...l.shareholders, affiliates: again.length > 0 ? again : null } : l.shareholders;
+}
+
 const isMain = process.argv[1]?.endsWith("register-shareholders.mjs");
 if (isMain) {
   const args = process.argv.slice(2);
@@ -145,7 +153,7 @@ if (isMain) {
   let proposals;
   if (dumpDir) {
     const previous = new Map(opt("--previous-dump") ? readDump(opt("--previous-dump")).map((/** @type {any} */ l) => [l.id, l.shareholders]) : []);
-    proposals = readDump(dumpDir).filter((/** @type {any} */ l) => l.shareholders).map((/** @type {any} */ l) => ({ id: l.id, proposal: l.shareholders, previous: previousMajor(previous.get(l.id)) }));
+    proposals = readDump(dumpDir).filter((/** @type {any} */ l) => l.shareholders).map((/** @type {any} */ l) => ({ id: l.id, proposal: regrouped(l), previous: previousMajor(previous.get(l.id)) }));
   } else {
     proposals = readdirSync(/** @type {string} */ (inputDir)).filter((f) => f.endsWith(".json")).sort().map((f) => ({ id: f.replace(/\.json$/, ""), proposal: readJson(join(/** @type {string} */ (inputDir), f)) }));
   }
