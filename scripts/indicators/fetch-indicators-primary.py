@@ -44,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date
@@ -597,7 +598,40 @@ def boj_tankan_di() -> None:
     )
 
 
-SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di]
+# The central bank's other series (JCE-394), one row each: id, database, series code, quarterly, words the
+# publisher's own series name must contain, name, source, unit.
+BOJ_SERIES = [
+    ("japan-real-effective-exchange-rate", "FM09", "FX180110002", False, "実質実効為替レート指数", "実質実効為替レート（円）", "日本銀行 実効為替レート", "指数（2020年=100）"),
+    ("japan-import-prices", "PR01", "PRCG20_2600000000", False, "総平均", "輸入物価指数（日本・円ベース）", "日本銀行 企業物価指数", "指数（2020年=100）"),
+    ("japan-import-energy-prices", "PR01", "PRCG20_2600520001", False, "石油・石炭・天然ガス", "輸入物価指数・石油・石炭・天然ガス（日本・円ベース）", "日本銀行 企業物価指数", "指数（2020年=100）"),
+    ("japan-import-metal-prices", "PR01", "PRCG20_2600320001", False, "金属・同製品", "輸入物価指数・金属・同製品（日本・円ベース）", "日本銀行 企業物価指数", "指数（2020年=100）"),
+    ("japan-export-prices", "PR01", "PRCG20_2400000000", False, "総平均", "輸出物価指数（日本・円ベース）", "日本銀行 企業物価指数", "指数（2020年=100）"),
+    ("japan-services-producer-prices", "PR02", "PRCS20_5200000000", False, "総平均", "企業向けサービス価格指数（日本）", "日本銀行 企業向けサービス価格指数", "指数（2020年=100）"),
+    ("japan-new-loan-rate", "IR04", "DLLR2CIDBNL1", False, "新規/総合/国内銀行", "貸出約定平均金利（新規・国内銀行）", "日本銀行 貸出約定平均金利", "％（年率）"),
+    ("japan-money-stock", "MD02", "MAM1NAM2M2MO", False, "Ｍ２", "マネーストック・M2（日本・平均残高）", "日本銀行 マネーストック", "億円"),
+    ("boj-tankan-di-nonmanufacturing", "CO", "TK99F2000601GCQ01000", True, "業況/大企業/非製造業", "業況判断DI（日銀短観・大企業非製造業）", "日本銀行 短観（全国企業短期経済観測調査）", "％ポイント"),
+    ("boj-tankan-di-small-manufacturing", "CO", "TK99F1000601GCQ03000", True, "業況/中小企業/製造業", "業況判断DI（日銀短観・中小企業製造業）", "日本銀行 短観（全国企業短期経済観測調査）", "％ポイント"),
+]
+
+
+def boj_series(row: tuple):
+    indicator_id, db, code, quarterly, expected, name, source, unit = row
+
+    def series() -> None:
+        time.sleep(1)  # the API asks callers not to come in bursts
+        result, observations = boj_observations(db, code, quarterly)
+        if result.get("SERIES_CODE") != code or expected not in str(result.get("NAME_OF_TIME_SERIES_J", "")):
+            raise SystemExit(f"BOJ {db} {code}: series name mismatch")
+        write_snapshot(
+            {"id": indicator_id, "name": name, "source": {"name": source, "url": BOJ_SITE}, "unit": unit, "frequency": "quarterly" if quarterly else "monthly"},
+            observations,
+        )
+
+    series.__name__ = indicator_id
+    return series
+
+
+SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES)]
 
 
 def main() -> int:

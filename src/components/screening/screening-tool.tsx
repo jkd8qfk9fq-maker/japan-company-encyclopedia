@@ -14,33 +14,32 @@ import {
   EMPTY_CONDITIONS,
   encodeView,
   FIELD_IDS,
-  FIELDS,
-  FIELDS_EN,
-  figureOf,
   isMore,
   MAX_RULES,
   PRESETS,
+  relaxed,
   REVENUE_BANDS,
   SAVED_CONDITIONS_LIMITS,
-  reasonOf,
   sortRows,
+  valueOf,
   withMore,
   type Conditions,
   type FieldId,
-  type Reason,
+  type Relaxed,
   type Rule,
   type ScreeningIndex,
-  type ScreeningRow,
   type SortDirection,
 } from "@/lib/screening";
-import { groupOf, isYen, MORE_GROUPS, type MoreGroup } from "@/lib/screening-more";
+import { encodeNotebook, NOTEBOOK_LIMITS } from "@/lib/notebook";
 import { oddPeriodNote } from "@/lib/fiscal-period";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
 import { savedScreeningsStore } from "@/lib/storage/stores";
-import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
 import { CSV_MAX_ROWS, saveTable, screeningTable } from "@/lib/tool-csv";
-import { formatYen } from "@/lib/utils/format";
+import { FigureImage } from "@/components/tools/figure-image";
+import { drawnBars, type FigureSize } from "@/lib/figure-image";
+import { displayCompanyName } from "@/lib/company-name";
 import { cn } from "@/lib/utils";
+import { FieldOptions, fieldsOf, figure, reasonText, type English } from "./field-text";
 
 const PREFECTURES = ["北海道","青森県","岩手県","宮城県","秋田県","山形県","福島県","茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","新潟県","富山県","石川県","福井県","山梨県","長野県","岐阜県","静岡県","愛知県","三重県","滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県","鳥取県","島根県","岡山県","広島県","山口県","徳島県","香川県","愛媛県","高知県","福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県","沖縄県"];
 
@@ -53,8 +52,6 @@ const STEPS = {
 
 const PAGE = 50;
 const select = "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
-type English = ReturnType<typeof useEnglish>;
-const fieldsOf = (l: English) => (l.en ? FIELDS_EN : FIELDS);
 const DEFAULT_COLUMNS: FieldId[] = ["revenue", "growth5y", "netMargin", "overseas", "employees"];
 
 function ruleText(rule: Rule, l: English): string {
@@ -63,41 +60,6 @@ function ruleText(rule: Rule, l: English): string {
   if (!l.en) return `${field.short}${value}${field.unit}${rule.op === "gte" ? "以上" : "以下"}${rule.not ? "を除く" : ""}`;
   const amount = field.unit.startsWith("¥ ") ? `¥${value} ${field.unit.slice(2)}` : field.unit === "%" || field.unit === "×" ? `${value}${field.unit}` : `${value} ${field.unit}`;
   return `${rule.not ? "not " : ""}${field.short} ${rule.op === "gte" ? "≥" : "≤"} ${amount}`;
-}
-
-const reasonText = (reason: Reason, t: English["t"]) =>
-  reason === "absent" ? t("記載なし", "Not stated") : reason === "na" ? t("対象外", "Not applicable") : reason === "uncomputed" ? t("計算できない", "Cannot be computed") : t("未取得", "Not yet collected");
-
-/** A figure as the row prints it; what is missing stays a word, never a zero or a dash that could read as one. */
-function figure(row: ScreeningRow, field: FieldId, { t, f }: English): string {
-  const value = figureOf(row, field);
-  if (value === null) return field === "overseas" && row.overseasAbsence ? t(REGIONAL_ABSENCE[row.overseasAbsence].short, REGIONAL_ABSENCE[row.overseasAbsence].shortEn) : reasonText(reasonOf(row, field), t);
-  if (field === "revenue" || field === "operatingCashFlow" || field === "salary" || field === "backlog") return f(formatYen(value));
-  if (field === "growth5y") return f(`${value.toFixed(2)}倍`);
-  if (field === "employees") return f(`${value.toLocaleString("ja-JP")}人`);
-  if (field === "growthStreak") return value === 0 ? t("なし", "None") : f(`${value}期`);
-  if (isMore(field)) {
-    if (isYen(field)) return f(formatYen(value));
-    const { unit } = FIELDS[field];
-    return unit === "%" ? `${value.toLocaleString("ja-JP")}%` : unit === "ポイント" ? t(`${value}pt`, `${value} pts`) : unit === "期" && value === 0 ? t("なし", "None") : unit === "月" ? t(`${value}月`, `month ${value}`) : unit === "点" ? value.toLocaleString("ja-JP") : f(`${value.toLocaleString("ja-JP")}${unit}`);
-  }
-  return `${value}%`;
-}
-
-/** The picker and the order list: the page's first figures, then the statement figures by subject. */
-function FieldOptions({ text, l }: { text: (f: FieldId) => string; l: English }) {
-  return (
-    <>
-      <optgroup label={l.t("基本", "Basics")}>
-        {FIELD_IDS.filter((f) => !isMore(f)).map((f) => <option key={f} value={f}>{text(f)}</option>)}
-      </optgroup>
-      {(Object.keys(MORE_GROUPS) as MoreGroup[]).map((g) => (
-        <optgroup key={g} label={l.t(MORE_GROUPS[g].ja, MORE_GROUPS[g].en)}>
-          {FIELD_IDS.filter((f) => isMore(f) && groupOf(f) === g).map((f) => <option key={f} value={f}>{text(f)}</option>)}
-        </optgroup>
-      ))}
-    </>
-  );
 }
 
 function summary(c: Conditions, names: Map<string, string>, l: English): string {
@@ -116,6 +78,10 @@ function summary(c: Conditions, names: Map<string, string>, l: English): string 
   ].filter(Boolean);
   return parts.join(t("・", ", ")) || t("条件なし", "No conditions");
 }
+
+/** One condition in words: the summary of a set that holds nothing else. */
+const conditionText = (o: Relaxed, c: Conditions, names: Map<string, string>, l: English) =>
+  o.key === "rule" ? ruleText(c.rules![o.rule!]!, l) : summary({ ...EMPTY_CONDITIONS, [o.key]: c[o.key] }, names, l);
 
 export function ScreeningTool() {
   const l = useEnglish();
@@ -154,6 +120,8 @@ export function ScreeningTool() {
   const result = useMemo(() => (index ? applyConditions(index.rows, c) : null), [index, c]);
   const sorted = useMemo(() => (result ? sortRows(result.matches, sort, direction) : []), [result, sort, direction]);
   const counts = useMemo(() => (index ? coverage(index.rows) : null), [index]);
+  // Only a short result asks which condition made it short.
+  const relax = useMemo(() => (index && result && result.matches.length < 10 ? relaxed(index.rows, c) : []), [index, result, c]);
 
   const set = <K extends keyof Conditions>(key: K, value: Conditions[K]) => {
     setC((prev) => ({ ...prev, [key]: value }));
@@ -194,6 +162,23 @@ export function ScreeningTool() {
 
   if (failed) return <p className="text-sm text-muted-foreground">{t("データを読み込めませんでした。通信状態を確かめて、もう一度開いてください。", "The data could not be loaded. Check your connection and open the page again.")}</p>;
   if (!index || !result || !counts) return <p className="text-sm text-muted-foreground">{t("読み込んでいます…", "Loading…")}</p>;
+
+  const picture = (size: FigureSize) => {
+    const bars = sorted.map((r) => ({ label: displayCompanyName(company(r.id, r.name)), note: r.fiscalYear ? fig(r.fiscalYear) : undefined, value: valueOf(r, sort), text: figure(r, sort, l) }));
+    const n = drawnBars(bars, size).length;
+    const order = direction === "desc" ? t("大きい順", "largest first") : t("小さい順", "smallest first");
+    return {
+      title: fields[sort].label,
+      subtitle: t(`条件：${summary(c, names, l)}。当てはまる${sorted.length.toLocaleString("ja-JP")}社のうち、${order}に${n}社`, `Conditions: ${summary(c, names, l)}. ${n} of ${sorted.length.toLocaleString("ja-JP")} matching companies, ${order}`),
+      bars,
+      notes: [
+        ...(fields[sort].formula ? [t(`計算値：${fields[sort].formula}`, `Computed: ${fields[sort].formula}`)] : []),
+        t("並びは数値の順で、会社の良し悪しではありません。数値のない会社は含みません。", "The order is by the figure, not a judgment of the companies. Companies without the figure are not included."),
+        t(`出典：各社の最新の有価証券報告書（EDINET）、${index.asOf}時点の掲載`, `Source: annual securities reports (EDINET); each company’s latest year, as listed on ${index.asOf}`),
+      ],
+      site: t("日本企業百科事典 kigyo-hyakka.com/screening/", "Encyclopedia of Japanese Companies, kigyo-hyakka.com/screening/"),
+    };
+  };
 
   return (
     <div className="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -373,6 +358,21 @@ export function ScreeningTool() {
             <p className="mt-1">{t("記載なし＝有価証券報告書を読んだが書かれていない。対象外＝会計基準や業種の様式に、その行がない。未取得＝このサイトがまだ持っていない。計算できない＝計算に使う行が印字されていないか、同じ基準で比べられる前の期がない。", "Not stated: we read the filing and it does not print it. Not applicable: the accounting standard or industry format has no such line. Not yet collected: this site does not have it yet. Cannot be computed: a line it needs is not printed, or there is no earlier year on the same basis.")}</p>
           </details>
         )}
+        {relax.length > 1 && (
+          <div className="border-b border-border py-3 text-sm">
+            <p className="font-medium">{t("条件を1つ外すと、何社になるか", "How many match with one condition taken off")}</p>
+            <ul className="mt-1">
+              {relax.map((o, i) => (
+                <li key={i}>
+                  <button type="button" onClick={() => { setC(o.without); setShown(PAGE); setShared(null); }} className="flex min-h-11 w-full items-center justify-between gap-3 text-left underline-offset-2 hover:underline">
+                    <span className="min-w-0">{t(`「${conditionText(o, c, names, l)}」を外す`, `Take off “${conditionText(o, c, names, l)}”`)}</span>
+                    <span className="figures shrink-0">{o.count.toLocaleString("ja-JP")}{t("社", "")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <details className="border-b border-border py-2 text-xs">
           <summary className="cursor-pointer text-muted-foreground">{t(`表示する数値を選ぶ（${visible.length}）`, `Choose the figures to show (${visible.length})`)}</summary>
           <div className="mt-2 flex flex-wrap gap-1.5 pb-2">
@@ -425,16 +425,21 @@ export function ScreeningTool() {
                 {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
               </button>
             ))}
+            <a href={`/notebook/${encodeNotebook({ name: "", companies: sorted.slice(0, NOTEBOOK_LIMITS.companies).map((r) => r.id), fields: visible.slice(0, NOTEBOOK_LIMITS.fields), formulas: [] })}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-foreground hover:border-foreground">
+              {t(`上から${Math.min(sorted.length, NOTEBOOK_LIMITS.companies)}社を分析ノートで開く`, `Open the first ${Math.min(sorted.length, NOTEBOOK_LIMITS.companies)} in an analysis notebook`)}
+            </a>
             {sorted.length > CSV_MAX_ROWS
               ? t(`いまの並びの上から${CSV_MAX_ROWS}社と、表示中の数値。`, `The first ${CSV_MAX_ROWS} companies in this order, with the figures shown.`)
               : t(`${sorted.length}社と、表示中の数値。`, `${sorted.length} companies, with the figures shown.`)}
           </p>
         )}
+        {sorted.some((r) => valueOf(r, sort) !== null) && <FigureImage name={`screening-${index.asOf}`} make={picture} />}
         <p className="mt-6 text-xs leading-6 text-muted-foreground">
           {t(
             `数値は各社の有価証券報告書の最新期（${index.asOf} 時点の掲載データ）。計算値: 純利益率＝純利益 ÷ 売上高、海外売上高比率＝国内以外の地域の売上 ÷ 地域別の売上の合計、5期の売上高の伸び＝最新期の売上高 ÷ 5期前の売上高、営業利益率＝営業利益 ÷ 売上高、自己資本比率＝純資産 ÷ 総資産（いずれも最新期）。連続増収＝最新期から数えて、会計基準・売上高の行の名前・集計範囲が同じまま前の期を上回った期の数（基準が変わった所で数え終えます）。平均年間給与は提出会社のもので、連結ではありません。${visible.filter(isMore).map((f) => `${fields[f].short}＝${fields[f].formula}。`).join("")}銀行・保険・証券などの経常収益や保険料等収入は、売上高とは別の収益なので、売上高の条件や並べ替えには使わず、その名前で示します。並びは数値の順で、良し悪しではありません。`,
             `Figures are from each company's latest annual securities report (as listed on this site on ${index.asOf}). Computed figures: net profit margin = net income ÷ revenue; overseas sales ratio = revenue from regions other than Japan ÷ total revenue by region; five-year revenue growth = latest year's revenue ÷ revenue at the start of the five years; operating margin = operating income ÷ revenue; equity ratio = net assets ÷ total assets (all for the latest year). Growth streak = the number of years, counted back from the latest, in which revenue exceeded the year before on the same accounting standard, revenue line and scope (the count stops where the basis changes). Average annual salary is for the filing company, not the group. ${visible.filter(isMore).map((f) => `${fields[f].short} = ${fields[f].formula}. `).join("")}The ordinary revenue, insurance premiums and similar income of banks, insurers and securities firms are a different kind of income from sales, so they are shown under their own names and not used in revenue conditions or sorting. The order is by the figure; it is not a judgment of better or worse.`,
           )}
+          {" "}<Link href="/data-quality/metrics" className="underline underline-offset-2 hover:text-foreground">{t("すべての数値の定義", "All definitions")}</Link>
         </p>
       </section>
     </div>

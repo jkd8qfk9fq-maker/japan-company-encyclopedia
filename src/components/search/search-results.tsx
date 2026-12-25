@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { T } from "@/components/i18n/t";
 import { searchEntries, type SearchEntry, type SearchKind } from "@/lib/search/search";
 import { cn } from "@/lib/utils";
 import { displayCompanyName } from "@/lib/company-name";
@@ -124,6 +125,14 @@ export function SearchResults({ entries }: { entries: SearchEntry[] }) {
                 ))}
             </div>
           </div>
+        )}
+        {/* Product and brand names a company page does not list are often in the filing itself (JCE-399). A plain link: the word goes after the #. */}
+        {deferred.trim() !== "" && (
+          <p className="mt-6 text-sm">
+            <a href={`/filing-search/#q=${encodeURIComponent(deferred.trim())}`} className="inline-flex min-h-11 items-center underline underline-offset-4">
+              <T m={{ ja: `商品名・ブランド名などで見つからないときは、「${deferred.trim()}」を有価証券報告書の本文で探す`, en: `Looking for a product or brand? Search the filings’ own text for “${deferred.trim()}”` }} />
+            </a>
+          </p>
         )}
       </div>
     </div>

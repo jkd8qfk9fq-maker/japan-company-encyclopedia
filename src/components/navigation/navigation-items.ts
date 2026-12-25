@@ -46,6 +46,7 @@ export const MENU_ITEMS: { href: string; label: Message; note: Message }[] = [
   { href: "/disclosures", label: { ja: "直近の開示", en: "Recent filings" }, note: { ja: "EDINETに出た新しい書類から", en: "Newest EDINET filings" } },
   { href: "/rankings", label: { ja: "ランキング", en: "Rankings" }, note: { ja: "業界ごとの規模の順", en: "By size within each industry" } },
   { href: "/screening", label: { ja: "財務で探す", en: "Screener" }, note: { ja: "条件で絞り込む", en: "Filter by financials" } },
+  { href: "/notebook", label: { ja: "分析ノート", en: "Notebook" }, note: { ja: "自分の会社リストと計算式", en: "Your own list and formulas" } },
   { href: "/filing-search", label: { ja: "有報の本文を検索", en: "Filing search" }, note: { ja: "リスクや課題を言葉で探す", en: "Find words in the filings" } },
   { href: "/prefectures", label: { ja: "都道府県", en: "Prefectures" }, note: { ja: "本社所在地から", en: "By head office" } },
   { href: "/features", label: { ja: "特集", en: "Features" }, note: { ja: "読みもの", en: "Articles" } },

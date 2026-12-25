@@ -115,13 +115,13 @@ export const figureOf = (row: ScreeningRow, field: FieldId): number | null => (i
 type FieldText = { label: string; short: string; unit: string; scale: number; missing: string; formula?: string };
 export const FIELDS: Record<FieldId, FieldText> = {
   revenue: { label: "売上高", short: "売上高", unit: "億円", scale: 1e8, missing: "売上高の行がない（銀行・保険などの経常収益・保険料等収入は売上高として扱わない）か、最新期の数値が未登録" },
-  growth5y: { label: "5期の売上高の伸び", short: "5期の伸び", unit: "倍", scale: 1, missing: "5期分の数値がそろっていない" },
-  growthStreak: { label: "連続増収", short: "連続増収", unit: "期", scale: 1, missing: "同じ基準で比べられる前の期がない" },
-  netMargin: { label: "純利益率", short: "純利益率", unit: "%", scale: 1, missing: "最新期の売上高か純利益が未登録" },
-  operatingMargin: { label: "営業利益率", short: "営業利益率", unit: "%", scale: 1, missing: "最新期の財務諸表が未登録か、営業利益の行がない" },
-  equityRatio: { label: "自己資本比率（純資産 ÷ 総資産）", short: "自己資本比率", unit: "%", scale: 1, missing: "最新期の純資産か総資産が未登録" },
+  growth5y: { label: "5期の売上高の伸び", short: "5期の伸び", unit: "倍", scale: 1, missing: "5期分の数値がそろっていない", formula: "最新期の売上高 ÷ 5期前の売上高" },
+  growthStreak: { label: "連続増収", short: "連続増収", unit: "期", scale: 1, missing: "同じ基準で比べられる前の期がない", formula: "最新期から数えて、同じ基準で前の期を上回った期の数" },
+  netMargin: { label: "純利益率", short: "純利益率", unit: "%", scale: 1, missing: "最新期の売上高か純利益が未登録", formula: "純利益 ÷ 売上高" },
+  operatingMargin: { label: "営業利益率", short: "営業利益率", unit: "%", scale: 1, missing: "最新期の財務諸表が未登録か、営業利益の行がない", formula: "営業利益 ÷ 売上高" },
+  equityRatio: { label: "自己資本比率（純資産 ÷ 総資産）", short: "自己資本比率", unit: "%", scale: 1, missing: "最新期の純資産か総資産が未登録", formula: "純資産 ÷ 総資産" },
   operatingCashFlow: { label: "営業キャッシュ・フロー", short: "営業CF", unit: "億円", scale: 1e8, missing: "最新期のキャッシュ・フロー計算書が未登録" },
-  overseas: { label: "海外売上高比率", short: "海外", unit: "%", scale: 1, missing: "有価証券報告書が地域別の売上の記載を省略しているか、このサイトに未登録" },
+  overseas: { label: "海外売上高比率", short: "海外", unit: "%", scale: 1, missing: "有価証券報告書が地域別の売上の記載を省略しているか、このサイトに未登録", formula: "国内以外の地域の売上 ÷ 地域別の売上の合計" },
   employees: { label: "従業員数（連結）", short: "従業員", unit: "人", scale: 1, missing: "最新期の従業員数が未登録" },
   salary: { label: "平均年間給与（提出会社）", short: "平均年間給与", unit: "万円", scale: 1e4, missing: "平均年間給与が未登録" },
   backlog: { label: "受注残高", short: "受注残高", unit: "億円", scale: 1e8, missing: "有価証券報告書に受注残高の記載がないか、表を読み取れていない" },
@@ -131,13 +131,13 @@ export const FIELDS: Record<FieldId, FieldText> = {
 /** The same in English (JCE-355), with the units an English reader types in; a rule stores the plain figure, so both read it alike. */
 export const FIELDS_EN: Record<FieldId, FieldText> = {
   revenue: { label: "Revenue", short: "Revenue", unit: "¥ billion", scale: 1e9, missing: "The filing has no sales line (ordinary revenue of banks and insurers is not treated as sales), or the latest year's figure is not registered" },
-  growth5y: { label: "Five-year revenue growth", short: "5-year growth", unit: "×", scale: 1, missing: "Figures for all five years are not available" },
-  growthStreak: { label: "Consecutive years of revenue growth", short: "Growth streak", unit: "years", scale: 1, missing: "No earlier year on the same basis to compare with" },
-  netMargin: { label: "Net profit margin", short: "Net margin", unit: "%", scale: 1, missing: "The latest year's revenue or net income is not registered" },
-  operatingMargin: { label: "Operating margin", short: "Operating margin", unit: "%", scale: 1, missing: "The latest year's financial statements are not registered, or have no operating income line" },
-  equityRatio: { label: "Equity ratio (net assets ÷ total assets)", short: "Equity ratio", unit: "%", scale: 1, missing: "The latest year's net assets or total assets are not registered" },
+  growth5y: { label: "Five-year revenue growth", short: "5-year growth", unit: "×", scale: 1, missing: "Figures for all five years are not available", formula: "latest year's revenue ÷ revenue at the start of the five years" },
+  growthStreak: { label: "Consecutive years of revenue growth", short: "Growth streak", unit: "years", scale: 1, missing: "No earlier year on the same basis to compare with", formula: "years counted back from the latest in which revenue exceeded the year before on the same basis" },
+  netMargin: { label: "Net profit margin", short: "Net margin", unit: "%", scale: 1, missing: "The latest year's revenue or net income is not registered", formula: "net income ÷ revenue" },
+  operatingMargin: { label: "Operating margin", short: "Operating margin", unit: "%", scale: 1, missing: "The latest year's financial statements are not registered, or have no operating income line", formula: "operating income ÷ revenue" },
+  equityRatio: { label: "Equity ratio (net assets ÷ total assets)", short: "Equity ratio", unit: "%", scale: 1, missing: "The latest year's net assets or total assets are not registered", formula: "net assets ÷ total assets" },
   operatingCashFlow: { label: "Operating cash flow", short: "Operating CF", unit: "¥ billion", scale: 1e9, missing: "The latest year's cash flow statement is not registered" },
-  overseas: { label: "Overseas sales ratio", short: "Overseas", unit: "%", scale: 1, missing: "The annual securities report omits revenue by region, or it is not registered on this site" },
+  overseas: { label: "Overseas sales ratio", short: "Overseas", unit: "%", scale: 1, missing: "The annual securities report omits revenue by region, or it is not registered on this site", formula: "revenue from regions other than Japan ÷ total revenue by region" },
   employees: { label: "Employees (consolidated)", short: "Employees", unit: "people", scale: 1, missing: "The latest year's number of employees is not registered" },
   salary: { label: "Average annual salary (filing company)", short: "Average salary", unit: "¥ million", scale: 1e6, missing: "The average annual salary is not registered" },
   backlog: { label: "Order backlog", short: "Backlog", unit: "¥ billion", scale: 1e9, missing: "The filing states no order backlog, or its table could not be read" },
@@ -209,6 +209,21 @@ export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningR
     return true;
   });
   return { matches, withoutData, missing };
+}
+
+/**
+ * What each condition costs (JCE-398): the number of companies left when that one alone is taken off. A reader with no
+ * result sees which condition emptied it instead of guessing. `rule` is its place in the list.
+ */
+export type Relaxed = { key: "industries" | "prefecture" | "revenueBand" | "growthMin" | "marginMin" | "overseasMin" | "employeesMin" | "rule"; rule?: number; without: Conditions; count: number };
+export function relaxed(rows: ScreeningRow[], c: Conditions): Relaxed[] {
+  const keys = (["industries", "prefecture", "revenueBand", "growthMin", "marginMin", "overseasMin", "employeesMin"] as const).filter((key) => (key === "industries" ? c.industries.length > 0 : c[key] !== null));
+  const options: Omit<Relaxed, "count">[] = [
+    ...keys.map((key) => ({ key, without: { ...c, [key]: EMPTY_CONDITIONS[key] } })),
+    // Under OR, taking a rule off narrows the result, except when it is the only one.
+    ...(c.join === "any" && (c.rules?.length ?? 0) > 1 ? [] : (c.rules ?? []).map((_, i) => ({ key: "rule" as const, rule: i, without: { ...c, rules: c.rules!.filter((__, j) => j !== i) } }))),
+  ];
+  return options.map((o) => ({ ...o, count: applyConditions(rows, o.without).matches.length })).sort((a, b) => b.count - a.count);
 }
 
 /** By the figure, in either direction; a company without it goes last both ways, then by name, so the order is stable. */

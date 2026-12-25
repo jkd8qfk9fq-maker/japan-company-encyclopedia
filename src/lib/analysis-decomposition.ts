@@ -1,5 +1,6 @@
 import { median } from "@/lib/industry-figures";
 import { industryPosition, PEER_WINDOW_DAYS, profitLineKind, type IndustryPosition } from "@/lib/report-metrics";
+import { statementChanges } from "@/lib/statement-metrics";
 import { remember } from "@/lib/utils/per-company";
 import type { Company, FinancialRecord, FinancialStatements, IndustryId, StatementRole } from "@/types/company";
 import type { AnalysisGroup, AnalysisPerspectiveId, AnalysisRow } from "@/lib/company-analysis";
@@ -1683,9 +1684,135 @@ const f1: DecompModuleDef = {
   },
 };
 
+/* ---------- cash-flow pattern and what moved apart (JCE-396) ---------- */
+
+const CASH_LINES = [
+  ["operatingCashFlow", "営業活動によるキャッシュ・フロー"],
+  ["investingCashFlow", "投資活動によるキャッシュ・フロー"],
+  ["financingCashFlow", "財務活動によるキャッシュ・フロー"],
+] as const;
+
+/** What a sign says happened, never what it is worth: a company investing beyond its cash can be growing or short. */
+const CASH_SIGNS: [plus: string, minus: string][] = [
+  ["営業活動ではお金が入り", "営業活動ではお金が出ていき"],
+  ["投資活動でもお金が入り（資産の売却や投資の回収が、買った分を上回った）", "投資活動ではお金が出ていき（設備や会社、証券などを買った分が、売った分を上回った）"],
+  ["財務活動ではお金が入った（借入や株式の発行などが、返済や配当などを上回った）", "財務活動ではお金が出ていった（返済・配当・自己株式の取得などが、新しい調達を上回った）"],
+];
+
+const c3: DecompModuleDef = {
+  id: "c3",
+  version: 1,
+  title: "お金の流れの型",
+  perspectives: ["stability"],
+  kind: "calculated",
+  run: (company, ctx) => {
+    if (ctx.finance) return suppressed("金融業では、預金や貸出が営業活動に含まれ、型の意味が違います");
+    const latest = latestOf(company);
+    const amounts = CASH_LINES.flatMap(([key]) => latest?.[key] || []);
+    if (!latest || amounts.length !== CASH_LINES.length) return suppressed("3つのキャッシュ・フローがそろっていません");
+    return {
+      status: "ok",
+      group: {
+        id: "c3",
+        title: "お金の流れの型",
+        rows: CASH_LINES.map(([key, title], i): AnalysisRow => ({ key: `c3-${key}`, title, formula: "有価証券報告書の経営指標等の表に印字された値", kind: "printed", unit: "yen", value: amounts[i]!, fiscalYear: latest.fiscalYear, sourceIds: latest.sourceIds, industry: null })),
+        note: `この期は、${amounts.map((v, i) => CASH_SIGNS[i]![v > 0 ? 0 : 1]).join("、")}形です。同じ型でも理由は会社ごとに違い、型だけで良し悪しは決まりません。`,
+      },
+    };
+  },
+};
+
+/** Lines that usually move with sales, beside how far sales moved: a gap is a question for the notes, not a finding. */
+const c4: DecompModuleDef = {
+  id: "c4",
+  version: 1,
+  title: "売上の動きとの差",
+  perspectives: ["profitability"],
+  kind: "calculated",
+  run: (company, ctx) => {
+    if (ctx.finance) return suppressed("金融業では、売上債権や棚卸資産を売上と比べられません");
+    const latest = latestOf(company);
+    const s = company.financialStatements?.find((x) => x.periodEnd === latest?.periodEnd);
+    const change = statementChanges(company);
+    if (!latest || !s || change.revenue === null) return suppressed("比べられる前期がありません");
+    const sales = change.revenue;
+    const gap = (key: string, name: string, value: number | null): AnalysisRow[] =>
+      value === null || value > 2 ? [] : [{ key: `c4-${key}`, title: `${name}の伸びと売上高の伸びの差`, formula: `${name}の前期比 − 売上高の前期比`, kind: "computed", unit: "points", value: value - sales, fiscalYear: latest.fiscalYear, sourceIds: s.sourceIds, industry: null }];
+    const rows = [...gap("receivables", "売上債権", change.receivables), ...gap("inventories", "棚卸資産", change.inventories), ...gap("employees", "従業員数", change.employees)];
+    return rows.length === 0
+      ? suppressed("売上と比べられる行がありません")
+      : {
+          status: "ok",
+          group: {
+            id: "c4",
+            title: "売上の動きとの差",
+            rows,
+            note: "前期の3倍を超えた行は、もとの額が小さく率が意味を持たないため出していません。差が大きいことは、問題があるという意味ではありません。新しい取引先、買収、期末の日付、仕入れの時期などでも動きます。理由は、有価証券報告書の経営者による分析や注記で確かめられます。",
+          },
+        };
+  },
+};
+
 /* ---------- registry and entry point ---------- */
 
-export const DECOMP_MODULES: DecompModuleDef[] = [a1, aFull, a2, a3, a4, a5, a6, b1, b2, c1, c2, e1, f2, f3, d1, d2, f1];
+/**
+ * Sales as 100 yen (JCE-400): where each 100 yen went, in whole yen that add up to 100. Only where the printed rows close —
+ * 売上高 − 売上原価 − 販管費 = 営業利益 — so a filing with 営業総利益, その他の収益 or an unread row says nothing.
+ */
+const c5Values = remember((c: Company): { cost: number; sga: number; operating: number; net: number } | null => {
+  const latest = latestOf(c);
+  const s = c.financialStatements?.find((x) => x.periodEnd === latest?.periodEnd);
+  if (!latest || !s || latest.netIncome === null) return null;
+  const only = (role: string) => {
+    const rows = s.incomeStatement.filter((l) => l.role === role);
+    return rows.length === 1 ? rows[0]!.amount : null;
+  };
+  const [revenue, cost, sga, operating] = [only("revenue"), only("cost-of-sales"), only("selling-general-and-administrative-expenses"), only("operating-income")];
+  if (revenue === null || cost === null || sga === null || operating === null || revenue <= 0) return null;
+  // Rows printed in millions, each cut off below: three of them can miss by three units.
+  if (Math.abs(revenue - cost - sga - operating) > Math.min(3_000_000, revenue * 0.002)) return null;
+  const per = (v: number) => (v / revenue) * 100;
+  // The largest item takes the rounding, so the three whole numbers always make 100.
+  const parts = [per(cost), per(sga), per(operating)].map(Math.round) as [number, number, number];
+  const big = per(cost) >= per(sga) ? 0 : 1;
+  parts[big] += 100 - (parts[0] + parts[1] + parts[2]);
+  return { cost: parts[0], sga: parts[1], operating: parts[2], net: Math.round(per(latest.netIncome)) };
+});
+
+const c5: DecompModuleDef = {
+  id: "c5",
+  version: 1,
+  title: "売上高を100円とすると",
+  perspectives: ["profitability"],
+  kind: "calculated",
+  run: (company, ctx) => {
+    if (ctx.finance) return suppressed("金融業には、売上原価にあたる行がありません");
+    const latest = latestOf(company);
+    const values = c5Values(company);
+    if (!latest || !values) return suppressed("売上高から営業利益までの行がそろっていません");
+    // Before sales begin, as at a drug developer, 100 yen of revenue stands against thousands of yen of cost.
+    if (values.sga > 300 || values.cost > 300) return suppressed("費用が売上高の3倍を超え、100円に置き換えると読み違えやすくなります");
+    const s = company.financialStatements!.find((x) => x.periodEnd === latest.periodEnd)!;
+    const sourceIds = [...new Set([...s.sourceIds, ...latest.sourceIds])];
+    const row = (key: keyof typeof values, title: string, formula: string): AnalysisRow => ({ key: `c5-${key}`, title, formula, kind: "computed", unit: "yen", value: values[key], fiscalYear: latest.fiscalYear, sourceIds, industry: position(values[key], ctx.peers, (c) => c5Values(c)?.[key] ?? null) });
+    return {
+      status: "ok",
+      group: {
+        id: "c5",
+        title: "売上高を100円とすると",
+        rows: [
+          row("cost", "売ったものにかかった費用（売上原価）", "売上原価 ÷ 売上高 × 100"),
+          row("sga", "販売と管理にかかった費用（販管費）", "販売費及び一般管理費 ÷ 売上高 × 100"),
+          row("operating", "本業で残った利益（営業利益）", "営業利益 ÷ 売上高 × 100"),
+          row("net", "利息・特別な損益・税金などのあとに残った利益（純利益）", "純利益 ÷ 売上高 × 100"),
+        ],
+        note: "上の3つを足すと100円です。円未満を丸めています。利益は、手元に残った現金とは違います。原価と販管費のどちらに入れるかは会社によって違うため、内訳だけで費用のかけ方の上手下手は決まりません。",
+      },
+    };
+  },
+};
+
+export const DECOMP_MODULES: DecompModuleDef[] = [c5, a1, aFull, a2, a3, a4, a5, a6, b1, b2, c1, c2, c3, c4, e1, f2, f3, d1, d2, f1];
 
 function runDef(def: DecompModuleDef, company: Company, companies: Company[]): DecompResult {
   const peers = comparablePeers(company, companies);

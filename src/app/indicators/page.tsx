@@ -40,6 +40,8 @@ export default function IndicatorsPage() {
           en: `A company’s sales and costs move within an environment of prices, jobs and exchange rates. These are the latest and previous values of ${indicators.length} public statistics that describe it, as published and updated monthly. They do not predict results or future movements.`,
         }} />
       </p>
+      <p className="mt-4 flex flex-wrap gap-2"><Link href="/indicators/compare" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "2つの指標を比べる（変化率・時差・相関）", en: "Compare two indicators (change, time lag, correlation)" }} /></Link>
+        <Link href="/indicators/industries" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "経済の動きに触れている業界と会社", en: "Industries and companies that write about it" }} /></Link></p>
       {GROUPS.map((group) => (
         <section key={group.en} className="mt-10">
           <h2 className="font-serif text-xl font-semibold"><T m={group} /></h2>

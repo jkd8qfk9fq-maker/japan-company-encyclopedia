@@ -3,6 +3,7 @@ import { addPrediction, type Prediction } from "@/lib/predictions";
 import { scheduleReview, type ReviewState } from "@/lib/review-queue";
 import { applyConceptAnswer, conceptOfQuestion, type ConceptState } from "@/lib/review-concepts";
 import { isConditions, type Conditions } from "@/lib/screening";
+import { parseNotebooks, type Notebook } from "@/lib/notebook";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n";
 
 /**
@@ -602,6 +603,8 @@ function parseSavedScreenings(value: unknown): SavedScreening[] | null {
   if (!Array.isArray(value)) return null;
   return value.filter((v): v is SavedScreening => !!v && typeof v === "object" && typeof (v as SavedScreening).name === "string" && isConditions((v as SavedScreening).conditions));
 }
+
+export const notebooksStore = createStore<Notebook[]>(STORAGE_KEYS.notebooks, [], parseNotebooks);
 
 export const savedScreeningsStore = createStore<SavedScreening[]>(STORAGE_KEYS.screeningSaved, [], parseSavedScreenings);
 
