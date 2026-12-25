@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { cacheDir, documentsOn, downloadDocument, eachDate, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { extractShareholders } from "./shareholders/extract-shareholders.mjs";
+import { titlePeriodEnd } from "./filing-tables.mjs";
 import { htmlToBlocks } from "./filing-texts/extract-filing-texts.mjs";
 
 /** The sections read, by the local name of their text block. */
@@ -126,7 +127,7 @@ async function one(entry, filings) {
   const previous = filings && previousFiling(filings.get(entry.edinetCode) ?? [], latest.periodEnd);
   const docId = filings ? previous?.docID : (source?.docId ?? /S[0-9A-Z]{7}/.exec(source?.url ?? "")?.[0]);
   /** @type {any} */
-  const line = { id: entry.id, docId: docId ?? null, periodEnd: previous?.periodEnd ?? latest.periodEnd, sections: {}, facts: [], shareholders: null, problems: [] };
+  const line = { id: entry.id, docId: docId ?? null, periodEnd: previous?.periodEnd ?? titlePeriodEnd(source?.title) ?? latest.periodEnd, sections: {}, facts: [], shareholders: null, problems: [] };
   if (!docId) return { ...line, problems: [filings ? "前年の有報が見つからない" : "書類IDがない"] };
   try {
     const zip = await downloadDocument(docId, 1);

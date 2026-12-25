@@ -596,6 +596,7 @@ export const filingTablesSchema = z.strictObject({
         .optional(),
       orders: z
         .strictObject({
+          work: z.enum(["company", "whole"]).optional(),
           segments: z.array(z.strictObject({ name: text, orders: z.number().int().nullable(), backlog: countOrDash })),
           total: z.strictObject({ orders: z.number().int().nullable(), backlog: countOrDash }).nullable(),
         })

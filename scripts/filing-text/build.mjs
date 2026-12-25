@@ -16,7 +16,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadCoverageInput } from "../pipeline/coverage-audit.mjs";
-import { readDump } from "../pipeline/filing-tables.mjs";
+import { readDump, titlePeriodEnd } from "../pipeline/filing-tables.mjs";
 import { compareParagraphs } from "./changes.mjs";
 import { BUCKETS, bucketOf, encodeBucket, encodeList, fold, pairs } from "../../src/lib/filing-text-format.ts";
 
@@ -71,7 +71,7 @@ export function buildFilingText(dump, entryOf) {
         n++;
       }
     }
-    companies.push({ id: line.id, name: entry.name, industry: entry.industries.find((/** @type {any} */ i) => i.primary)?.industryId ?? null, docId: line.docId, pdf: original ?? line.docId, periodEnd: line.periodEnd, starts });
+    companies.push({ id: line.id, name: entry.name, industry: entry.industries.find((/** @type {any} */ i) => i.primary)?.industryId ?? null, docId: line.docId, pdf: original ?? line.docId, periodEnd: titlePeriodEnd(cited.title) ?? line.periodEnd, starts });
     texts.set(line.id, sections);
   }
   return { meta: { sections: Object.keys(SECTIONS), paragraphs: n, companies }, texts, lists };

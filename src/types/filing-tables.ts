@@ -16,8 +16,10 @@ export interface FilingTables {
    * 受注実績 of the year (JCE-370), in yen; null where the filing prints 「－」. `segments` is empty when the rows do not
    * add up to the printed total by themselves, and `total` is null when the filing prints none: neither is computed.
    * Null when the report was read and speaks of no orders on hand; absent when it does and could not be read.
+   * `work`: read from 建設業's 受注工事高・次期繰越工事高 (JCE-383), and whose they are — the filing company's alone
+   * ("company", never set beside another company's backlog) or everything the report covers ("whole").
    */
-  orders?: { segments: FilingOrders[]; total: Omit<FilingOrders, "name"> | null } | null;
+  orders?: { work?: "company" | "whole"; segments: FilingOrders[]; total: Omit<FilingOrders, "name"> | null } | null;
   /**
    * 目標・計画 beside 実績, whole tables as the company prints them (JCE-377): `lead` is the text above, the first row the
    * heading. `omitted` counts the rows left out because 不変条件4 keeps their measure off this section.
