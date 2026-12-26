@@ -65,7 +65,9 @@ export async function handleSync(request: Request, env: SyncEnv, store: SyncStor
     const cancelKey = randomKey();
     const expiresAt = now + SYNC_TTL_MS;
     await store.put(await sha256(token), await sha256(cancelKey), JSON.stringify(data), expiresAt);
-    const link = `${url.origin}/sync/#t=${token}`;
+    // Sent from the old address, the lists are on their way to the new one (JCE-426).
+    const home = url.hostname.endsWith(".workers.dev") ? "https://kigyo-hyakka.com" : url.origin;
+    const link = `${home}/sync/#t=${token}`;
     const sent = await mail(env, email, link, expiresAt);
     if (!sent) {
       await store.cancel(await sha256(cancelKey));

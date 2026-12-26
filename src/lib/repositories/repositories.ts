@@ -15,6 +15,7 @@ import type { CompanyAnnouncements } from "@/types/announcement";
 import type { CompanyBusinessDetail } from "@/types/business-detail";
 import type { CompanyShareholders } from "@/types/shareholders";
 import type { CompanyFilingTables } from "@/lib/filing-tables-data";
+import type { WorkplaceFacts } from "@/lib/content/schemas";
 import type { LargeHoldings, MeetingVotes } from "@/types/filing-tables";
 
 /**
@@ -141,6 +142,10 @@ export interface MeetingVotesRepository {
 }
 
 /** 大量保有報告書 (JCE-423) and the days they were filed between; null when none is on file. */
+export interface WorkplaceFactsRepository {
+  get(companyId: string): Promise<(WorkplaceFacts & { asOf: string }) | null>;
+}
+
 export interface LargeHoldingsRepository {
   get(companyId: string): Promise<(LargeHoldings & { since: string; until: string }) | null>;
 }

@@ -58,7 +58,7 @@ describe("other readings (JCE-404)", () => {
 });
 
 describe("features (JCE-074)", () => {
-  it("publishes the twenty editorial features", () => {
+  it("publishes the twenty-one editorial features", () => {
     expect(features.map((f) => f.id).sort()).toEqual([
       "average-salary-by-industry",
       "average-tenure-by-industry",
@@ -80,6 +80,7 @@ describe("features (JCE-074)", () => {
       "revenue-scale-distribution",
       "salary-and-tenure-by-industry",
       "segment-concentration",
+      "working-conditions",
     ]);
     for (const f of features) {
       // JCE-237: every feature carries the first-screen scope line's data — coverage

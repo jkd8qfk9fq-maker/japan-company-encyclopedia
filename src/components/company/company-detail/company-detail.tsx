@@ -707,6 +707,7 @@ id,
 label: TAB_LABELS[id],
 }));
 const [activeTab, setActiveTab] = useState<string>("overview");
+const activeTabRef = useRef<string>("overview");
 const sectionKey = sectionDefs.map((x) => x.id).join(",");
 const chipListRef = useRef<HTMLUListElement>(null);
 // Nothing is hidden on the server or before hydration: every section stays in
@@ -715,6 +716,7 @@ const chipListRef = useRef<HTMLUListElement>(null);
 const tabbed = useSyncExternalStore(() => () => {}, () => true, () => false);
 const pageRef = useRef<HTMLDivElement>(null);
 const stickyBarRef = useRef<HTMLDivElement>(null);
+const landing = useRef<HTMLElement | null>(null);
 useEffect(() => {
 if (!tabbed) return;
 const root = pageRef.current;
@@ -722,6 +724,10 @@ if (!root) return;
 for (const panel of root.querySelectorAll<HTMLElement>("[data-tab-panel]")) {
 panel.hidden = tabForPanel(panel.dataset.tabPanel ?? "") !== activeTab;
 }
+// Only now are the other tabs out of the page and the target where it stays. Scrolling before this left an iPhone
+// at the foot of the page: Safari keeps the old offset when what stood above is hidden (JCE-426).
+landing.current?.scrollIntoView();
+landing.current = null;
 }, [tabbed, activeTab]);
 // A hash pointing into a panel (#detail-human, #business, an element inside
 // one) opens that tab first and lands on the target.
@@ -734,8 +740,10 @@ const target = document.getElementById(decodeURIComponent(hash));
 const panel = target?.closest<HTMLElement>("[data-tab-panel]");
 const tabId = (panel ? tabForPanel(panel.dataset.tabPanel ?? "") : undefined) ?? (hash === "report" ? "report" : hash === "detail-top" ? "overview" : undefined);
 if (tabId && sectionDefs.some((x) => x.id === tabId)) {
+if (tabId === activeTabRef.current) target?.scrollIntoView();
+else landing.current = target;
+activeTabRef.current = tabId;
 setActiveTab(tabId);
-if (target && panel && target !== panel) requestAnimationFrame(() => target.scrollIntoView());
 }
 };
 open();
@@ -745,6 +753,7 @@ return () => window.removeEventListener("hashchange", open);
 // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [tabbed, sectionKey]);
 const selectTab = (id: string, scrollToBar = false) => {
+activeTabRef.current = id;
 setActiveTab(id);
 window.history.replaceState(null, "", `#${id === "overview" ? "detail-top" : id}`);
 if (scrollToBar) stickyBarRef.current?.scrollIntoView();

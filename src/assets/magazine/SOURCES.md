@@ -31,6 +31,7 @@ Pexels（https://www.pexels.com）の写真で、Pexels License のもとで使�
 | `feature-net-margin-and-loss-making.jpg` | 特集 | https://www.pexels.com/photo/7580861/ |
 | `feature-how-many-companies-pay-dividends.jpg` | 特集 | https://www.pexels.com/photo/8296974/ |
 | `feature-human-capital-disclosure.jpg` | 特集 | https://www.pexels.com/photo/8550655/ |
+| `feature-working-conditions.jpg` | 特集 | https://www.pexels.com/photo/8250826/ |
 | `features-hero.jpg` | 特集一覧のヘッダー帯 | https://www.pexels.com/photo/7651922/ |
 | `article-pool-01.jpg` | 記事プール | https://www.pexels.com/photo/7580827/ |
 | `article-pool-02.jpg` | 記事プール | https://www.pexels.com/photo/8297487/ |

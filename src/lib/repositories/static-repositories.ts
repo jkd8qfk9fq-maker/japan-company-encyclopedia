@@ -33,6 +33,7 @@ import type {
   BusinessDetailRepository,
   FilingTablesRepository,
   LargeHoldingsRepository,
+  WorkplaceFactsRepository,
   MeetingVotesRepository,
   ShareholderRepository,
   DisclosureRepository,
@@ -304,6 +305,14 @@ export const largeHoldingsRepository: LargeHoldingsRepository = {
     const { largeHoldings, largeHoldingsPeriod } = await import("@/lib/large-holdings-data");
     const own = largeHoldings[companyId];
     return own ? { ...own, ...largeHoldingsPeriod } : null;
+  },
+};
+
+export const workplaceFactsRepository: WorkplaceFactsRepository = {
+  async get(companyId) {
+    const { workplaceFacts } = await import("@/lib/workplace-facts-data");
+    const own = workplaceFacts.companies[companyId];
+    return own ? { ...own, asOf: workplaceFacts.asOf } : null;
   },
 };
 
