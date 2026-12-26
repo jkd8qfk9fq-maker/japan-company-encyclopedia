@@ -21,6 +21,7 @@ import { CompanyAnalysisSection, MeaningBlock, MeaningEntrance } from "./company
 import { DataProvenance } from "./data-provenance";
 import { ReportPrintButton } from "./report-print-button";
 import { ShindanContextSummary, ShindanFocusMark } from "./shindan-context";
+import { PositioningMap } from "./positioning-map";
 import { ReportChangeTracker } from "./report-change-tracker";
 import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
 import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-charts";
@@ -254,6 +255,7 @@ export function CompanyReport({
     { id: "performance", title: <T m={{ ja: "業績の推移", en: "Performance trends" }} />, shown: records.length > 0 },
     { id: "structure", title: <T m={{ ja: "事業と地域の構成", en: "Business and regional breakdown" }} />, shown: Boolean(company.segmentRevenue || company.regionalRevenue) },
     { id: "position", title: <T m={{ ja: "業界の中での位置", en: "Position within the industry" }} />, shown: layer.metrics.length > 0 },
+    { id: "map", title: <T m={{ ja: "業界のポジショニングマップ", en: "Industry positioning map" }} />, shown: Boolean(primary) },
     { id: "skill-perspectives", title: <T m={{ ja: "資格・語学の観点から読む", en: "Reading through skill and language perspectives" }} />, shown: perspectives.length > 0 },
     { id: "analysis", title: <T m={{ ja: "5観点の分析", en: "Five-perspective analysis" }} />, shown: analysis.perspectives.length > 0 },
     { id: "check", title: <T m={{ ja: "予測と答え合わせ", en: "Forecasts and results check" }} />, shown: true },
@@ -906,6 +908,19 @@ export function CompanyReport({
                 </Chapter>
               )}
           </div>
+
+          {primary && (
+            <Chapter
+              id="map"
+              number={ch("map").number}
+              title={ch("map").title}
+              lead={<T m={{ ja: "同じ業界の会社を2つの数値で並べ、この会社の立ち位置を見ます。縦軸と横軸は自由に変えられます。", en: "Companies of the same industry placed by two figures, to see where this one stands. Both axes can be changed freely." }} />}
+            >
+              <ReportChapterGate>
+                <PositioningMap companyId={company.id} />
+              </ReportChapterGate>
+            </Chapter>
+          )}
 
           {perspectives.length > 0 && (
             <Chapter
