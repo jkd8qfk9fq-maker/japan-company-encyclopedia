@@ -4,6 +4,7 @@ import { headquartersSchema, parseContent } from "@/lib/content/schemas";
 import { PREFECTURES } from "@/lib/prefectures";
 import { buildIndustryFigures, median, revenueGrowth5y } from "@/lib/industry-figures";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
+import { workplaceFacts } from "@/lib/workplace-facts-data";
 import type { Company, IndustryId } from "@/types/company";
 import type { Feature, FeatureBlock } from "@/types/feature";
 import type { Source } from "@/types/source";
@@ -2285,8 +2286,141 @@ function humanCapitalArticle(companies: Company[]): Feature {
   };
 }
 
+const SHOKUBA: Source = {
+  id: "shokuba",
+  title: "職場情報総合サイト（しょくばらぼ）",
+  publisher: "厚生労働省",
+  url: "https://shokuba.mhlw.go.jp",
+  accessedAt: "2026-12-26",
+};
+
+/**
+ * Working conditions as companies register them (JCE-425, 記事テーマ09). Medians only, within an industry or a size
+ * band, of the companies whose registration is under a year old; rows stand in the site's own industry order, not by
+ * the figure, because a short or a long one is no verdict. Leavers are not in it: 16 companies register them.
+ */
+function workingConditionsArticle(companies: Company[]): Feature {
+  const { asOf, companies: facts } = workplaceFacts;
+  const since = `${Number(asOf.slice(0, 4)) - 1}${asOf.slice(4)}`;
+  const all = companies.flatMap((c) => (facts[c.id] ? [{ industry: primaryIndustryId(c), f: facts[c.id] }] : []));
+  const recent = all.filter((x) => x.f.updated >= since);
+  type Item = "overtime" | "paidLeave" | "childcareMale" | "childcareFemale" | "femaleManagers" | "tenureMale";
+  const valuesOf = (rows: typeof recent, item: Item) => rows.flatMap((x) => (x.f[item] !== undefined ? [Number(x.f[item])] : []));
+  const hours = (rows: typeof recent) => `${median(valuesOf(rows, "overtime"))!.toFixed(1)}時間`;
+  const leave = (rows: typeof recent) => `${median(valuesOf(rows, "paidLeave"))!.toFixed(1)}%`;
+  const both = (rows: typeof recent) => `${count(valuesOf(rows, "overtime").length)}／${count(valuesOf(rows, "paidLeave").length)}`;
+  const enough = (rows: typeof recent) => valuesOf(rows, "overtime").length >= 10 && valuesOf(rows, "paidLeave").length >= 10;
+  const items: [Item, string][] = [["femaleManagers", "管理職に占める女性の割合"], ["childcareMale", "育児休業の取得率（男性）"], ["childcareFemale", "育児休業の取得率（女性）"], ["tenureMale", "平均継続勤務年数（男女別）"], ["overtime", "月平均の残業時間"], ["paidLeave", "有給休暇の取得率"]];
+  const sizes: [string, number, number][] = [["100人以下", 1, 100], ["101〜300人", 101, 300], ["301〜1,000人", 301, 1000], ["1,001人以上", 1001, Infinity]];
+  const bySize = sizes.map(([label, from, to]) => ({ label, rows: recent.filter((x) => x.f.staff !== undefined && x.f.staff >= from && x.f.staff <= to) })).filter((r) => enough(r.rows));
+  const byIndustry = (Object.keys(INDUSTRY_LABELS) as IndustryId[]).map((id) => ({ id, rows: recent.filter((x) => x.industry === id) })).filter((r) => enough(r.rows));
+  const overtime = valuesOf(recent, "overtime");
+  const paidLeave = valuesOf(recent, "paidLeave");
+  const over100 = [...valuesOf(recent, "childcareMale"), ...valuesOf(recent, "childcareFemale")].filter((v) => v > 100).length;
+  const note = "各社の値は、しょくばらぼに会社が登録したものです。中央値と会社数は計算値です。残業と有給休暇は、それぞれ登録した会社だけを対象にしています。どちらかが10社未満の区分は載せていません。";
+
+  const body: FeatureBlock[] = [
+    {
+      type: "paragraph",
+      text: `残業時間や有給休暇の取得率は、有価証券報告書に決まった欄がありません。会社が自分で登録する国のサイト「職場情報総合サイト（しょくばらぼ）」には、その数字があります。掲載企業${count(companies.length)}のうち、職場についての項目を1つでも登録している会社は${count(all.length)}でした。この特集は、そのうち登録の更新から1年以内の${count(recent.length)}を対象に集計したものです。登録のない会社は「残業がない」のではなく「分からない」ため、対象から除いています。掲載企業には、いまは上場していない会社も含みます。`,
+      sourceIds: ["shokuba"],
+    },
+    {
+      type: "paragraph",
+      text: `月平均の残業時間の中央値は${hours(recent)}（${count(overtime.length)}）、有給休暇の取得率の中央値は${leave(recent)}（${count(paidLeave.length)}）でした。中央値は計算値で、各社の値を小さい順に並べた真ん中の値です。1社の極端な値に全体が引っ張られないよう、平均は使っていません。`,
+      sourceIds: ["shokuba"],
+    },
+    { type: "heading", text: "項目によって、登録する会社の数が違う" },
+    {
+      type: "data-table",
+      title: "項目ごとの登録した会社の数",
+      columns: ["会社数（計算値）", `対象${count(recent.length)}に占める割合（計算値）`],
+      rows: items.map(([item, label]) => {
+        const n = valuesOf(recent, item).length;
+        return { label, values: [count(n), pct1(n / recent.length)], bar: n / recent.length };
+      }),
+      note: "会社数と割合は計算値です。登録の更新から1年以内の会社のうち、その項目に数字がある会社を数えています。残業時間が0時間またはマイナスで登録されている会社は、一部の人だけの値や入力の誤りと見分けられないため、残業時間の対象から除いています。",
+    },
+    {
+      type: "paragraph",
+      text: "どの項目を登録するかは会社によって違います。数字のある会社だけを並べた集計なので、登録していない会社も含めた掲載企業全体の姿とは限りません。どの会社がどんな理由で登録しなかったのかは、このデータからは分かりません。",
+    },
+    { type: "heading", text: "会社の規模で分けて見る" },
+    {
+      type: "data-table",
+      title: "企業規模別の残業時間と有給休暇の取得率（中央値）",
+      columns: ["月平均の残業時間の中央値（計算値）", "有給休暇の取得率の中央値（計算値）", "対象（残業／有給休暇）"],
+      rows: bySize.map((r) => ({ label: r.label, values: [hours(r.rows), leave(r.rows), both(r.rows)] })),
+      note: `${note}規模は、しょくばらぼに登録された企業規模の人数です。`,
+    },
+    {
+      type: "paragraph",
+      text: "規模が違うと、職種の構成も、残業を記録する対象者も変わります。大きい会社どうし、小さい会社どうしで見比べるほうが、条件の近い比べ方になります。登録された人数には、1社だけの人数の会社と、グループ全体の人数の会社があります。",
+    },
+    { type: "heading", text: "業界で分けて見る" },
+    {
+      type: "data-table",
+      title: "業界別の残業時間と有給休暇の取得率（中央値）",
+      columns: ["月平均の残業時間の中央値（計算値）", "有給休暇の取得率の中央値（計算値）", "対象（残業／有給休暇）"],
+      rows: byIndustry.map((r) => ({ label: INDUSTRY_LABELS[r.id].name, values: [hours(r.rows), leave(r.rows), both(r.rows)] })),
+      note: `${note}並びはこのサイトの業界の順で、数字の順ではありません。`,
+    },
+    {
+      type: "paragraph",
+      text: "業界の中央値は、その業界の会社がみな同じ働き方をしているという意味ではありません。同じ業界でも、店舗や工場で働く人が多い会社と、本社で働く人が多い会社では、残業の出方が違います。業界の違いと、規模や職種の違いは重なっているため、業界が残業の長さを決めているとは言えません。",
+    },
+    { type: "heading", text: "離職率は、ここでは扱っていません" },
+    {
+      type: "paragraph",
+      text: "しょくばらぼには新卒で入った人のうち辞めた人の数を登録する欄がありますが、掲載企業で登録しているのは16社だけで、離職率の欄もありませんでした。16社の人数から日本の会社の離職の多さを語ることはできないため、この特集では集計していません。",
+      sourceIds: ["shokuba"],
+    },
+    { type: "heading", text: "数字を読むときの注意" },
+    {
+      type: "paragraph",
+      text: `登録された数字は会社の自己申告です。集計の期間や、正社員だけを数えたのか全員を数えたのかは会社によって違い、このデータからは見分けられません。育児休業の取得率には100%を超える値が${over100.toLocaleString("ja-JP")}件ありました。対象になった人と取った人を数える時期がずれると起こることで、全員が取ったという意味ではありません。`,
+      sourceIds: ["shokuba"],
+    },
+    {
+      type: "paragraph",
+      text: "各社の企業ページの「職場の実態」では、会社が登録した項目を、登録の更新日と一緒に載せています。気になる会社の数字は、しょくばらぼで集計の対象を確かめ、説明会や面接で配属先の実際を聞いてから判断してください。",
+    },
+  ];
+
+  return {
+    id: "working-conditions",
+    scope: {
+      period: { ja: "登録の更新が1年以内のもの（集計の期間は会社により異なります）", en: "Registrations updated within a year (the period covered varies by company)" },
+      coverage: { ja: `残業${count(overtime.length)}・有給休暇${count(paidLeave.length)}`, en: `Overtime: ${countEn(overtime.length)}; paid leave: ${countEn(paidLeave.length)}` },
+      source: { ja: "職場情報総合サイト（しょくばらぼ）", en: "Shokuba Lab (Ministry of Health, Labour and Welfare)" },
+    },
+    topic: "働く条件",
+    keyFigures: [
+      { value: hours(recent), label: `月平均の残業時間の中央値（対象${count(overtime.length)}）` },
+      { value: leave(recent), label: `有給休暇の取得率の中央値（対象${count(paidLeave.length)}）` },
+      { value: count(recent.length), label: "1年以内に登録を更新した会社" },
+    ],
+    takeaways: [
+      `月平均の残業時間の中央値は${hours(recent)}、有給休暇の取得率の中央値は${leave(recent)}です（いずれも計算値）。`,
+      "数字は会社の自己申告で、登録した会社だけの姿です。登録のない会社は0として数えていません。",
+      "離職率は登録の欄がなく、扱っていません。",
+    ],
+    title: "残業と休みを、登録された数字で見る",
+    subtitle: "月平均の残業時間と有給休暇の取得率。会社が国のサイト「しょくばらぼ」に登録した数字を、業界と会社の規模に分けて集計しました。",
+    body,
+    relatedCompanies: [],
+    relatedIndustries: [],
+    relatedTerms: [],
+    sources: [SHOKUBA],
+    status: { state: "published" },
+    publishedAt: "2026-12-27",
+    updatedAt: "2026-12-27",
+  };
+}
+
 export function buildFeatures(companies: Company[]): Feature[] {
   return [
+    workingConditionsArticle(companies),
     humanCapitalArticle(companies),
     overseasArticle(companies),
     salaryArticle(companies),

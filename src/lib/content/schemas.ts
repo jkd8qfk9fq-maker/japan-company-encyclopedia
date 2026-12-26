@@ -961,6 +961,35 @@ export const meetingVotesSchema = z.record(
     .min(1),
 );
 
+/** 職場の実態 (JCE-425): written by scripts/pipeline/import-workplace-facts.mjs only. Figures are the publisher's, without the unit. */
+const workplaceFigure = z.string().regex(/^\d{1,3}(\.\d+)?$/).optional();
+export const workplaceFactsSchema = z.strictObject({
+  asOf: isoDate,
+  companies: z.record(
+    z.string(),
+    z.strictObject({
+      updated: isoDate,
+      overtime: workplaceFigure,
+      paidLeave: workplaceFigure,
+      paidLeaveDays: workplaceFigure,
+      childcareMale: workplaceFigure,
+      childcareFemale: workplaceFigure,
+      femaleManagers: workplaceFigure,
+      femaleOfficers: workplaceFigure,
+      wageGap: workplaceFigure,
+      tenureMale: workplaceFigure,
+      tenureFemale: workplaceFigure,
+      tenure: workplaceFigure,
+      age: workplaceFigure,
+      telework: z.boolean().optional(),
+      sideJob: z.boolean().optional(),
+      staff: z.number().int().positive().optional(),
+      certificates: z.array(z.enum(["platinum-kurumin", "kurumin", "youth-yell", "eruboshi-1", "eruboshi-2", "eruboshi-3"])).min(1).optional(),
+    }),
+  ),
+});
+export type WorkplaceFacts = z.infer<typeof workplaceFactsSchema>["companies"][string];
+
 /** 大量保有報告書 (JCE-423): written by scripts/pipeline/large-holdings.mjs only. */
 const holdingPercent = z.string().regex(/^-?\d{1,3}\.\d{2}$/);
 const edinetId = z.string().regex(/^S[0-9A-Z]{7}$/);

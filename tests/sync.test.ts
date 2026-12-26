@@ -44,6 +44,14 @@ describe("POST /api/sync/start", () => {
     expect(JSON.stringify([...store.rows])).not.toContain(tokenOf(box.sent[0]!.link));
   });
 
+  it("mails a link to today's address when asked from the old one (JCE-426)", async () => {
+    const old = "https://nihonkigyohyakka.yugenqjp.workers.dev";
+    const { sent, mail } = mailbox();
+    const request = new Request(`${old}/api/sync/start`, { method: "POST", headers: { origin: old, "content-type": "application/json" }, body: JSON.stringify({ email: "a@example.com", data }) });
+    expect((await handleSync(request, env, memorySyncStore(), NOW, mail)).status).toBe(200);
+    expect(sent[0]!.link).toMatch(/^https:\/\/kigyo-hyakka\.com\/sync\/#t=/);
+  });
+
   it("refuses a bad address, lists this site never writes, another site's page, and a missing mail service", async () => {
     const store = memorySyncStore();
     const { mail } = mailbox();

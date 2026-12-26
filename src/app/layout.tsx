@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/navigation/site-header";
 import { ScrollBars } from "@/components/navigation/scroll-bars";
 import { T } from "@/components/i18n/t";
 import { OfflineIndicator } from "@/components/pwa/offline-indicator";
+import { OldAddressNotice } from "@/components/pwa/old-address-notice";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { ANALYTICS_TOKEN, BASE_PATH, DIAGNOSIS_URL, INSTAGRAM_URL, OG_IMAGES, OPERATOR_NAME, OPERATOR_SITE_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { localeCss } from "@/lib/i18n";
@@ -129,6 +130,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ScrollBars />
         <SiteHeader />
         <OfflineIndicator />
+        <OldAddressNotice />
         <main id="main" className="flex-1">
           {children}
         </main>

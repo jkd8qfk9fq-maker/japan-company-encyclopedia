@@ -83,6 +83,10 @@ export const FEATURE_READINGS: Record<string, FeatureReading> = {
     other: { ja: "会社の数は、産業の大きさだけでなく、上場する会社が多い産業かどうかでも変わります。", en: "The number of companies depends on how often companies in an industry list, not only on the industry’s size." },
     cannot: { ja: "産業全体の市場規模は分かりません。複数の事業を持つ会社も、売上高のすべてを主たる業界の一つに数えています。", en: "It is not the size of the market. A company with several businesses has all its revenue counted in its one primary industry." },
   },
+  "working-conditions": {
+    other: { ja: "残業の短さは、仕事の少なさや、管理職・契約社員を数えるかどうかでも変わります。登録する会社は、国の認定を目指す会社や採用に力を入れる会社に偏っているかもしれません。", en: "Short overtime can also come from less work, or from whether managers and contract staff are counted. Companies that register may lean towards those seeking certification or hiring actively." },
+    cannot: { ja: "働きやすさや、辞める人の多さは分かりません。産業や規模の違いが残業の原因だとも言えません。", en: "It does not show how good a place is to work or how many people leave, nor that industry or size causes the difference in overtime." },
+  },
   "human-capital-disclosure": {
     other: { ja: "男女の賃金の差は、同じ仕事での差とは限りません。役職、勤続年数、雇用の形の構成が違うことでも生まれます。", en: "The pay gap between men and women is not necessarily a gap for the same work. It also reflects differences in position, tenure and type of employment." },
     cannot: { ja: "制度の使いやすさや職場の雰囲気は分かりません。算出方法が違う数値どうしも比べられません。", en: "It does not show how easy the schemes are to use or what a workplace is like, and figures worked out by different methods cannot be compared." },
