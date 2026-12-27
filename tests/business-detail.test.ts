@@ -375,3 +375,31 @@ describe("missing-business-detail acquisition selection (Actions)", () => {
     expect(isBusinessDetailUrl("https://example.co.jp/ir/solutions/")).toBe(false);
   });
 });
+
+describe("business-detail candidates under company/profile parents (JCE-432)", () => {
+  it("accepts business pages kept under /company/ /about/ /profile/", () => {
+    expect(isBusinessDetailUrl("https://example.co.jp/company/business/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/profile/segment/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/about/division/retail/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/profile/")).toBe(false);
+    expect(isBusinessDetailUrl("https://example.co.jp/ir/business/")).toBe(false);
+    expect(isBusinessDetailUrl("https://example.co.jp/news/business/")).toBe(false);
+  });
+
+  it("finds a 事業内容 index link under /profile/ from the top page", () => {
+    const top = `<a href="/profile/biz_and_network/index.html">事業内容</a>`;
+    const candidates = businessDetailCandidates(top, "https://example.co.jp/", []);
+    expect(candidates[0]).toEqual({
+      url: "https://example.co.jp/profile/biz_and_network/index.html",
+      probe: false,
+    });
+  });
+
+  it("reads table-cell body text as paragraphs", () => {
+    const cell = "個人のお客さまを一体で所管し、リアルとデジタルの各チャネルを通じてお客さまとの接点を広げ、生涯提供価値と顧客基盤を最大化していきます。";
+    const { paragraphs } = extractBusinessBody(
+      `<main><table><tr><td>リテール事業本部</td><td>${cell}</td></tr></table></main>`,
+    );
+    expect(paragraphs).toContain(cell);
+  });
+});

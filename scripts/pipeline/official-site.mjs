@@ -82,6 +82,23 @@ export const CATALOG_SEGMENTS = new Map([
   ["jigyo", "business"],
   ["seihin", "products"],
   ["shohin", "products"],
+  ["biz", "business"],
+  ["segment", "business"],
+  ["segments", "business"],
+  ["division", "business"],
+  ["divisions", "business"],
+  ["field", "business"],
+  ["fields", "business"],
+  ["domain", "business"],
+  ["domains", "business"],
+  ["lineup", "products"],
+  ["operations", "business"],
+  ["activities", "business"],
+  ["what-we-do", "business"],
+  ["our-business", "business"],
+  ["business-unit", "business"],
+  ["business-units", "business"],
+  ["group-business", "business"],
 ]);
 
 /** Segments that disqualify a catalog URL: news/IR/recruiting/company pages are not the line-up. */
@@ -799,14 +816,18 @@ export function selectAnnouncements(
 // ---------------------------------------------------------------------------
 // Stage 4: business detail (JCE-274). Pure helpers first, so tests can drive them.
 
+// Parent segments (company/about/profile/overview) do not disqualify a
+// business-detail URL: many official sites keep the business pages under
+// /company/business/ or /profile/biz_and_network/ (JCE-432).
+const BUSINESS_DETAIL_PARENT_OK = new Set(["company", "about", "profile", "overview"]);
 const BUSINESS_DETAIL_EXCLUDE = new Set([
-  ...CATALOG_EXCLUDE,
+  ...[...CATALOG_EXCLUDE].filter((seg) => !BUSINESS_DETAIL_PARENT_OK.has(seg)),
   "investor", "investors", "stock", "shareholder", "governance", "history",
-  "message", "philosophy", "vision", "access", "map", "outline", "profile",
-  "overview", "recruiting", "careers", "terms", "event",
+  "message", "philosophy", "vision", "access", "map", "outline",
+  "recruiting", "careers", "terms", "event", "sponsorship", "sports",
 ]);
 const BUSINESS_INDEX_LABEL =
-  /事業(紹介|内容|案内|・サービス|とサービス|領域)?$|サービス(紹介|一覧)?$|製品(情報|紹介|一覧)?$|商品(情報|紹介|一覧)?$|ブランド(紹介|一覧)?$|business|services?|products?|brands?/i;
+  /事業(紹介|内容|案内|一覧|領域|部門|本部|セグメント|ポートフォリオ|・サービス|とサービス|・製品|と製品)?$|グループ事業$|セグメント(情報|紹介)?$|製品・サービス$|サービス・製品$|サービス(紹介|一覧)?$|製品(情報|紹介|一覧)?$|商品(情報|紹介|一覧)?$|ブランド(紹介|一覧)?$|business|services?|products?|brands?|segments?|divisions?/i;
 const BUSINESS_BOILER =
   /cookie|クッキー|プライバシー|個人情報|利用規約|サイトマップ|お問い合わせ|採用情報|copyright|all rights reserved|javascript|ブラウザ|推奨環境|ニュースリリース|プレスリリース|最新ニュース|お知らせ一覧|press releases?|news releases?|ページの先頭|トップへ戻る/i;
 /** Headings that name the site furniture, not a business; dropped from tiles and cards. */
@@ -903,7 +924,7 @@ export function extractBusinessBody(html) {
     headings.push(text);
   }
   const paragraphs = [];
-  for (const match of main.matchAll(/<(?:p|li|dd)\b[^>]*>([\s\S]*?)<\/(?:p|li|dd)>/gi)) {
+  for (const match of main.matchAll(/<(?:p|li|dd|td)\b[^>]*>([\s\S]*?)<\/(?:p|li|dd|td)>/gi)) {
     const text = cleanText(match[1]);
     if (text.length < 40 || text.length > 2000) continue;
     if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
@@ -951,7 +972,7 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     })
     .filter(isBusinessDetailUrl)
     .sort((a, b) => pathSegments(a).length - pathSegments(b).length);
-  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/"].map(
+  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/", "/profile/business/", "/segment/", "/segments/", "/division/", "/field/", "/domain/", "/lineup/", "/biz/", "/operations/", "/what-we-do/", "/our-business/", "/group/business/", "/company/segment/", "/about/segment/"].map(
     (path) => new URL(path, baseUrl).href,
   );
   const candidates = [];
@@ -967,14 +988,18 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     if (seen.has(key) || key === baseKey) continue;
     seen.add(key);
     candidates.push({ url, probe });
-    if (candidates.length >= 14) break;
+    if (candidates.length >= 20) break;
   }
   return candidates;
 }
 
-/** Child business links of an index page, to extend the candidate queue. Pure. */
+/** Child business links of an index page, to extend the candidate queue. Pure.
+ * Besides business-path and business-labelled links, same-directory children
+ * of the index page count: segment pages often live beside the index under
+ * names no pattern predicts (JCE-432). Hard-excluded segments still drop. */
 export function businessChildLinks(html, pageUrl) {
   const base = new URL(pageUrl);
+  const dir = base.pathname.replace(/[^/]*$/, "");
   return anchorsIn(html, pageUrl)
     .filter((a) => {
       try {
@@ -983,7 +1008,12 @@ export function businessChildLinks(html, pageUrl) {
         return false;
       }
     })
-    .filter((a) => isBusinessDetailUrl(a.url) || BUSINESS_INDEX_LABEL.test(a.text.trim()))
+    .filter((a) => {
+      if (isBusinessDetailUrl(a.url) || BUSINESS_INDEX_LABEL.test(a.text.trim())) return true;
+      const url = new URL(a.url);
+      if (!url.pathname.startsWith(dir) || url.pathname === base.pathname) return false;
+      return !pathSegments(a.url).some((seg) => BUSINESS_DETAIL_EXCLUDE.has(seg));
+    })
     .map((a) => a.url);
 }
 
@@ -1395,7 +1425,7 @@ class CompanyCrawler {
       const rawPages = [];
       let expandedChildren = false;
       let attempts = 0;
-      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 12; i += 1) {
+      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 16; i += 1) {
         attempts += 1;
         const candidate = queue[i];
         const usableSoFar = rawPages.filter(
