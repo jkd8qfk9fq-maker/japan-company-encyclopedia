@@ -461,6 +461,9 @@ export function d1AccountStore(db: D1Like): AccountStore {
       }
     },
     async replaceDiagnosis(email, record) {
+      // migration 0016 may not have been applied by hand yet; creating the table
+      // here (idempotent) keeps saving working without a manual D1 step.
+      await db.prepare("CREATE TABLE IF NOT EXISTS account_diagnosis (email TEXT PRIMARY KEY, record TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
       await db.prepare("INSERT INTO account_diagnosis (email, record, updated_at) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at")
         .bind(email, JSON.stringify(record), record.updatedAt).run();
     },
