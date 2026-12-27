@@ -8,7 +8,8 @@ import { NavLink } from "./nav-link";
 import { T } from "@/components/i18n/t";
 import { activeHref, isTrainingPath, trainingNavigation, type NavigationItem } from "./navigation-items";
 
-const linkClass = "inline-flex min-h-11 items-center whitespace-nowrap px-3 2xl:px-4 text-[0.9375rem] font-medium text-foreground/80 transition-colors hover:text-foreground";
+// Other languages' words are longer than the Japanese ones, so their links sit closer together to fit the same row.
+const linkClass = "inline-flex min-h-11 items-center whitespace-nowrap px-3 [html[data-lang]_&]:px-2 text-[0.9375rem] font-medium text-foreground/80 transition-colors hover:text-foreground";
 const activeClass = "text-foreground underline decoration-seal decoration-2 underline-offset-[0.7rem]";
 
 export function MainNav({ items }: { items: Pick<NavigationItem, "href" | "label">[] }) {

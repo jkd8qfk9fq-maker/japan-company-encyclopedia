@@ -80,7 +80,7 @@ export function SearchSuggest({
     <form
       action={`${BASE_PATH}/search`}
       role="search"
-      className={cn("relative", variant === "hero" && "flex")}
+      className={cn("relative", variant === "hero" ? "flex" : "w-56 min-w-32 shrink lg:w-60 xl:w-52")}
       onSubmit={(e) => {
         if (shown && active >= 0) {
           e.preventDefault();
@@ -139,7 +139,7 @@ export function SearchSuggest({
           }}
           className={cn(
             "w-full border border-input bg-card pr-3 outline-offset-2 placeholder:text-muted-foreground",
-            variant === "hero" ? "h-14 pl-11 text-base" : "h-11 w-56 pl-9 text-sm lg:w-60 xl:w-52 2xl:w-72",
+            variant === "hero" ? "h-14 pl-11 text-base" : "h-11 w-full pl-9 text-sm text-ellipsis",
           )}
         />
         {shown && (
