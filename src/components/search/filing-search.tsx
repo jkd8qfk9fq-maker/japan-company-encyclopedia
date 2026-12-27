@@ -5,6 +5,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { SaveToNotebook } from "@/components/notebook/save-to-notebook";
 import { useEnglish } from "@/hooks/use-english";
 import { FILING_SECTIONS, excerpt, hitsOf, loadMeta, loadText, lookUp, searchable, termsOf, type FilingHit, type FilingMeta, type FilingSection, type FilingText } from "@/lib/filing-search";
 import { formatDateJa } from "@/lib/utils/format";
@@ -177,6 +178,11 @@ function Hit({ hit, terms, name, period, t }: { hit: FilingHit; terms: string[];
               <blockquote lang="ja" className="text-sm leading-7 break-words">
                 {p.pieces.map((x, i) => (x.mark ? <mark key={i} className="bg-accent font-medium text-inherit">{x.text}</mark> : <span key={i}>{x.text}</span>))}
               </blockquote>
+              <SaveToNotebook
+                className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                label={["引用をノートに保存", "Save this passage"]}
+                make={() => ({ kind: "quote", title: `${name}${t("：", ": ")}${t(section.ja, section.en)}`, detail: p.pieces.map((x) => x.text).join(""), href: `https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${pdf}.pdf`, source: t(`有価証券報告書（${period}期末、${pdf}）「${section.ja}」`, `Annual securities report (year ended ${period}, ${pdf}), “${section.en}”`) })}
+              />
             </li>
           );
         })}

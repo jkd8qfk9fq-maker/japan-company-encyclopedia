@@ -57,6 +57,8 @@ function formatValue(metric: Pick<ReportMetric, "unit">, value: number): string 
       return percent(value);
     case "percent-change":
       return percentChange(value);
+    case "points":
+      return `${(value * 100).toFixed(1).replace("-", "−")}pt`;
     case "times":
       return times(value);
     case "yen-per-person":
@@ -74,7 +76,7 @@ const METRIC_GROUPS: { id: MetricGroup; title: { ja: string; en: string } }[] = 
   { id: "cash", title: { ja: "お金の出入りと投資", en: "Cash flow and investment" } },
   { id: "safety", title: { ja: "支払いと負債", en: "Obligations and liabilities" } },
   { id: "turnover", title: { ja: "回転日数", en: "Turnover days" } },
-  { id: "growth", title: { ja: "売上高の年平均成長率", en: "Compound annual revenue growth" } },
+  { id: "growth", title: { ja: "長い期間の伸びとばらつき", en: "Growth and spread over the years" } },
 ];
 
 type Line = { label: React.ReactNode; pick: (r: FinancialRecord) => number | null; format: (v: number) => string; shown: boolean; unit: "oku" | "people" };

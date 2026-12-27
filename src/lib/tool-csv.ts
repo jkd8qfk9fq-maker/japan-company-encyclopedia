@@ -2,6 +2,7 @@ import type { CompareRow } from "@/lib/compare";
 import { toCsv, toJson, type CsvCell } from "@/lib/csv";
 import { oddPeriodNote } from "@/lib/fiscal-period";
 import { figureOf, type FieldId, type ScreeningRow } from "@/lib/screening";
+import { toXlsx, type Sheet } from "@/lib/xlsx";
 import { isYen, MORE_FIELD_IDS, MORE_FIELDS, MORE_FIELDS_EN } from "@/lib/screening-more";
 
 /**
@@ -86,13 +87,22 @@ export function compareTable(companies: CompareRow[], rows: { label: string; not
   ];
 }
 
-/** Hands a file to the reader; nothing is sent anywhere. */
-export function saveTable(name: string, format: "csv" | "json", table: CsvCell[][]) {
-  const [body, type] = format === "csv" ? [toCsv(table), "text/csv"] : [toJson(table), "application/json"];
-  const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
+export type TableFormat = "csv" | "json" | "xlsx";
+
+/** Hands a file to the reader; nothing is sent anywhere. `more`: further sheets, which only Excel can hold. */
+export function saveTable(name: string, format: TableFormat, table: CsvCell[][], more: Sheet[] = []) {
+  const [body, type] =
+    format === "csv" ? [toCsv(table), "text/csv;charset=utf-8"] as const
+    : format === "json" ? [toJson(table), "application/json;charset=utf-8"] as const
+    : [toXlsx([{ name, rows: table }, ...more]), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] as const;
+  const url = URL.createObjectURL(new Blob([body], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = `${name}.${format}`;
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Tabs between cells: pasted into Excel or Sheets, each figure lands in its own cell. */
+export const toTsv = (table: CsvCell[][]): string =>
+  table.map((r) => r.map((v) => (v == null ? "" : typeof v === "string" ? v.replace(/[\t\r\n]+/g, " ").replace(/^(?=[=+\-@])/, "'") : String(v))).join("\t")).join("\n");

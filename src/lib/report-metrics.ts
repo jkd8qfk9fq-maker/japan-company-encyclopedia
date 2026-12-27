@@ -16,7 +16,7 @@ import type { Company, FinancialRecord, IndustryId } from "@/types/company";
  * is built so /compare (JCE-061) can reuse the same metrics and positions rather than growing a second set.
  */
 
-export type MetricUnit = "percent" | "percent-change" | "times" | "yen-per-person" | "yen" | "days";
+export type MetricUnit = "percent" | "percent-change" | "points" | "times" | "yen-per-person" | "yen" | "days";
 
 /** "basic" rests on the five-year summary alone; the others need the statements or the longer history. */
 export type MetricGroup = "basic" | StatementMetricGroup;
@@ -68,8 +68,10 @@ export type ReportMetrics = {
 /** Below this many values a quartile is noise dressed as a distribution; the metric then stands on its own. */
 export const MIN_DISTRIBUTION = 5;
 
-export function industryPosition(own: number, values: number[]): IndustryPosition | null {
-  if (values.length < MIN_DISTRIBUTION) return null;
+export function industryPosition(own: number, unsorted: number[]): IndustryPosition | null {
+  if (unsorted.length < MIN_DISTRIBUTION) return null;
+  // Sorted once here: the three readings below each sort their own copy, which costs little on a sorted list.
+  const values = [...unsorted].sort((a, b) => a - b);
   const med = median(values);
   const q1 = quantile(values, 0.25);
   const q3 = quantile(values, 0.75);
@@ -297,7 +299,7 @@ const DEFS: Def[] = [
       return [...new Set([...(records.at(-5)?.sourceIds ?? []), ...(records.at(-1)?.sourceIds ?? [])])];
     },
   },
-  ...STATEMENT_METRICS.map((m): Def => ({
+  ...STATEMENT_METRICS.map((m) => ({ ...m, read: remember(m.read) })).map((m): Def => ({
     key: m.key,
     group: m.group,
     positioned: m.positioned,

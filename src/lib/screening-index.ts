@@ -65,6 +65,9 @@ export function screeningRow(company: Company, prefecture: string | null): Scree
   const months = oddPeriodMonths(company);
   const primary = company.industries.find((r) => r.primary)?.industryId;
   const industries = [...new Set([...(primary ? [primary] : []), ...company.industries.map((r) => r.industryId)])];
+  // The report the latest year was read from: a correction replaces the original among the year's sources.
+  const reports = company.sources.filter((s) => latest?.sourceIds.includes(s.id) && /^(訂正)?有価証券報告書/.test(s.title));
+  const filed = reports.flatMap((s) => s.publishedAt ?? []).sort().at(-1);
   const row: ScreeningRow = {
     id: company.id,
     name: company.name,
@@ -85,6 +88,8 @@ export function screeningRow(company: Company, prefecture: string | null): Scree
     growthStreak: growthStreak(company.financials),
     salary: company.workforce?.averageAnnualSalary ?? null,
     backlog: backlogOf(company.id),
+    ...(filed ? { filed } : {}),
+    ...(reports.some((s) => s.title.startsWith("訂正")) ? { amended: true as const } : {}),
   };
   // Only for the figures that are missing: the index goes to the browser.
   const why = Object.fromEntries(Object.entries(whyMissing(company, latest, statement !== undefined)).filter(([field]) => valueOf(row, field as FieldId) === null));

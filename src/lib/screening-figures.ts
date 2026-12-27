@@ -12,6 +12,9 @@ const FROM_METRICS: Partial<Record<MoreFieldId, string>> = {
   cashToIncome: "cash-to-net-income", capexRatio: "capex-to-revenue", capexToDepreciation: "capex-to-depreciation", currentRatio: "current-ratio",
   liabilitiesToEquity: "liabilities-to-equity", goodwillToNetAssets: "goodwill-to-net-assets", receivableDays: "receivable-days",
   inventoryDays: "inventory-days", cashCycle: "cash-conversion-cycle", revenueCagr3: "revenue-cagr-3y", revenueCagr10: "revenue-cagr-10y",
+  costRatio: "cost-ratio", adRatio: "advertising-ratio", ebitdaMargin: "ebitda-margin", taxRate: "tax-rate", saleGainShare: "asset-sale-gain-share",
+  exchangeGainShare: "exchange-gain-share", investedCapitalTurnover: "invested-capital-turnover", freeCash5y: "fcf-5y", quickRatio: "quick-ratio",
+  workingCapitalRatio: "working-capital-to-revenue", marginSpread10: "net-margin-spread-10y", marginVsOwn10: "net-margin-vs-10y", largestFall10: "largest-fall-10y",
 };
 const metricByKey = new Map(STATEMENT_METRICS.map((m) => [m.key, m]));
 
@@ -31,7 +34,7 @@ function figuresOf(company: Company): Partial<Record<MoreFieldId, number>> {
   for (const [id, key] of Object.entries(FROM_METRICS) as [MoreFieldId, string][]) {
     const metric = metricByKey.get(key)!;
     const value = metric.read(company)?.value;
-    put(id, value, metric.unit.startsWith("percent") ? 100 : 1, isYen(id) ? 0 : metric.unit === "times" ? 2 : 1);
+    put(id, value, metric.unit.startsWith("percent") || metric.unit === "points" ? 100 : 1, isYen(id) ? 0 : metric.unit === "times" ? 2 : 1);
   }
   const change = statementChanges(company);
   put("revenueChange", change.revenue, 100);

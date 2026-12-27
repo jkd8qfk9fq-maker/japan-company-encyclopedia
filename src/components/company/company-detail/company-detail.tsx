@@ -6,6 +6,7 @@ import { INDUSTRY_IMAGES} from "@/assets/industries";
 import { pickIndustryImage} from "@/assets/industries/variants";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode} from "react";
 import { FavoriteButton} from "@/components/company/favorite-button";
+import { SaveToNotebook } from "@/components/notebook/save-to-notebook";
 import { companyInitial} from "@/components/company/company-mark";
 import { CompanyLogoNote} from "@/components/company/company-logo-note";
 import { PageAnnotations, type AnnotationGroup} from "@/components/annotations/page-annotations";
@@ -990,6 +991,7 @@ className={styles.heroPhoto}
 {data.industryName && <p className={styles.industryLabel}>{B(data.industryName, data.industryNameEn?? data.industryName)}</p>}
 <div className={styles.headerAction}>
 <FavoriteButton companyId={data.id} companyName={data.name} appearance="editorial" />
+<SaveToNotebook companyId={data.id} label={["調査に追加", "Add to research"]} className="inline-flex items-center gap-2 rounded-full glass-button font-serif tracking-[0.04em]" />
 </div>
 </div>
 {/* JCE-320改 (案A, approved 2026-12-23): the company's own logo beside its name, for identification

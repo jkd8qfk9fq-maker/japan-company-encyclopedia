@@ -934,13 +934,13 @@ html:has(#discover-feed) {
  * class, so no other page's printout changes. The report's own print sizing lives in its CSS module.
  */
 @media print {
-  body:has(.company-report) > header,
-  body:has(.company-report) > footer,
-  body:has(.company-report) > nav {
+  body:has(.company-report, [data-print-page]) > header,
+  body:has(.company-report, [data-print-page]) > footer,
+  body:has(.company-report, [data-print-page]) > nav {
     display: none !important;
   }
 
-  body:has(.company-report) {
+  body:has(.company-report, [data-print-page]) {
     padding-bottom: 0 !important;
   }
 }
