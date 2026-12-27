@@ -1911,6 +1911,10 @@ export class CompanyCrawler {
     return (await this.fetchText(target.href, 800_000)) ?? page;
   }
 
+  /**
+   * @param {{ only?: string }} [options]
+   * @returns {Promise<{ brand: any[], announcements: any[], announcementSource: string | null, businessDetail: any[], requests: number, note: string | null, siteTitle?: string, siteUrl?: string, diag?: Record<string, any> }>}
+   */
   async crawl({ only = "both" } = {}) {
     const result = {
       brand: [],
