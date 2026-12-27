@@ -54,6 +54,16 @@ const PRIMARY_SERIES: {
   { id: "japan-housing-starts-owner", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
   { id: "japan-housing-starts-rental", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
   { id: "japan-housing-starts-for-sale", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-bank-lending", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
+  { id: "japan-nominal-gdp", frequency: "quarterly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-gdp-deflator", frequency: "quarterly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-private-consumption", frequency: "quarterly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-business-investment", frequency: "quarterly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-public-investment", frequency: "quarterly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-machinery-orders", frequency: "monthly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-business-conditions-coincident", frequency: "monthly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-business-conditions-leading", frequency: "monthly", sourceHost: "www.esri.cao.go.jp" },
+  { id: "japan-consumer-confidence", frequency: "monthly", sourceHost: "www.esri.cao.go.jp" },
 ];
 
 describe("primary-source indicator snapshots (JCE-107)", () => {
@@ -74,7 +84,7 @@ describe("primary-source indicator snapshots (JCE-107)", () => {
     ]) {
       expect(ids).toContain(id);
     }
-    expect(ids).toHaveLength(54);
+    expect(ids).toHaveLength(79);
   });
 
   it.each(PRIMARY_SERIES)(

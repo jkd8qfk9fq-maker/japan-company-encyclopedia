@@ -465,6 +465,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       <GovernanceSection tables={tables} />
 
       {prediction.records.length > 0 && (
+        <div data-learning>
         <CompanySection
           id="training"
           eyebrow="Training"
@@ -476,6 +477,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
               the ties, instead of the tail of 財務 where it sat as an afterthought. */}
           <PredictionPanel companyId={company.id} data={prediction} />
         </CompanySection>
+        </div>
       )}
 
       {(company.businesses.length > 0 || businessDetail) && (
@@ -691,7 +693,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       <FirstCourseBand companyId={company.id} />
       {/* JCE-307: the diagnosis context band — only in the browser of a reader who arrived with
           a result in the address fragment (or earlier in this visit); the server draws nothing. */}
-      <ShindanContextBand companyId={company.id} />
+      <div data-learning><ShindanContextBand companyId={company.id} /></div>
       <CompanyDetail
         data={detailData}
         actions={actions}

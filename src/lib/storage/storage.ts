@@ -36,6 +36,8 @@ export const STORAGE_KEYS = {
   pushCompanies: "push-companies",
   /** JCE-060: screening conditions the reader saved, in this browser only. */
   screeningSaved: "screening-saved-conditions",
+  /** JCE-444: the companies pinned in the research panel of プロ表示. */
+  researchCompanies: "research-companies",
   /** JCE-395: 分析ノート — the reader's own company groups, columns, formulas and notes, in this browser only. */
   notebooks: "analysis-notebooks",
   /** JCE-065: the link this browser last mailed to move its lists — the key to withdraw it, and when it ends. */

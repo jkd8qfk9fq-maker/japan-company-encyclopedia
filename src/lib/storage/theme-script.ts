@@ -14,7 +14,9 @@ import { NIGHT_PALETTE, PALETTES, STORAGE_KEYS } from "./storage";
  *
  * JCE-123: the same read sets the interface language — `data-lang` (which `localeCss` keys on) and `lang` — so a
  * reader who chose English never sees the Japanese labels flash first. Only a known locale is accepted.
+ *
+ * JCE-444: `data-pro` likewise, so a reader in プロ表示 never sees the hidden blocks flash first.
  */
 export const THEME_SCRIPT = `(function(){try{var t="light",p="kinari",s=null;try{s=JSON.parse(localStorage.getItem(${JSON.stringify(
   STORAGE_KEYS.settings,
-)})||"{}");if(s&&(s.theme==="light"||s.theme==="dark"||s.theme==="system"))t=s.theme;if(s&&${JSON.stringify(PALETTES)}.indexOf(s.palette)>=0)p=s.palette}catch(e){}var d=p===${JSON.stringify(NIGHT_PALETTE)}||t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.toggle("dark",d);r.setAttribute("data-palette",p);r.style.colorScheme=d?"dark":"light";var l=s&&s.language;if(${JSON.stringify(LOCALES.filter((l) => l !== DEFAULT_LOCALE))}.indexOf(l)>=0){r.setAttribute("data-lang",l);r.lang=l}}catch(e){}})()`;
+)})||"{}");if(s&&(s.theme==="light"||s.theme==="dark"||s.theme==="system"))t=s.theme;if(s&&${JSON.stringify(PALETTES)}.indexOf(s.palette)>=0)p=s.palette}catch(e){}var d=p===${JSON.stringify(NIGHT_PALETTE)}||t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.toggle("dark",d);r.setAttribute("data-palette",p);r.style.colorScheme=d?"dark":"light";if(s&&s.professional===true)r.setAttribute("data-pro","");var l=s&&s.language;if(${JSON.stringify(LOCALES.filter((l) => l !== DEFAULT_LOCALE))}.indexOf(l)>=0){r.setAttribute("data-lang",l);r.lang=l}}catch(e){}})()`;
