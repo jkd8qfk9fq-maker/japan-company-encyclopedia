@@ -46,18 +46,18 @@ export function SiteMenu({ hidden }: { hidden: string[] }) {
       </summary>
       <nav
         aria-label="すべてのページ"
-        className="absolute top-12 right-0 z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-border bg-popover shadow-2xl"
+        className="absolute top-12 right-0 z-50 w-[min(20rem,calc(100vw-2rem))] glass-panel overflow-hidden rounded-3xl"
       >
-        <ul className="grid grid-cols-2 gap-px bg-border">
+        <ul className="grid grid-cols-2 p-1.5">
           {items.map((item) => (
-            <li key={item.href} className="bg-popover">
+            <li key={item.href}>
               <Link
                 href={item.href}
                 onClick={() => {
                   // Same-page links do not change the pathname; close on the tap itself as well.
                   if (ref.current) ref.current.open = false;
                 }}
-                className="block min-h-14 px-3 py-2 transition-colors hover:bg-muted"
+                className="block min-h-14 rounded-2xl px-3 py-2 transition-colors hover:bg-foreground/8"
               >
                 <span className="block text-sm font-semibold"><T m={item.label} /></span>
                 <span className="block text-[0.6875rem] leading-4 text-muted-foreground"><T m={item.note} /></span>

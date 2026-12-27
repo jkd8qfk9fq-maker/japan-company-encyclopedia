@@ -12,7 +12,7 @@ export function ChartTabs({ tabs, children }: { tabs: { id: string; label: React
   const base = useId();
   return (
     <div>
-      <div role="tablist" aria-label="グラフにする数字" className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
+      <div role="tablist" aria-label="グラフにする数字" className="flex w-fit max-w-full glass-seg overflow-x-auto [scrollbar-width:none]">
         {tabs.map((tab, i) => (
           <button
             key={tab.id}
@@ -22,9 +22,7 @@ export function ChartTabs({ tabs, children }: { tabs: { id: string; label: React
             aria-selected={i === active}
             aria-controls={`${base}-panel-${i}`}
             onClick={() => setActive(i)}
-            className={`min-h-11 shrink-0 rounded-full border px-3.5 text-sm transition-colors ${
-              i === active ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:border-foreground hover:text-foreground"
-            }`}
+            className="min-h-11 shrink-0 px-3.5 text-sm"
           >
             {tab.label}
           </button>

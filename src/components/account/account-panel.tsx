@@ -146,13 +146,13 @@ export function AccountPanel() {
             placeholder="購入コード（sub_…）"
             autoComplete="off"
             spellCheck={false}
-            className="figures min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
+            className="figures min-w-0 flex-1 rounded-full border border-input bg-background px-3 py-2 text-sm"
           />
           <button
             type="submit"
             disabled={!isValidCode(code) || bindStatus === "sending"}
             data-status={bindStatus === "sending" ? "sending" : bindStatus === "done" ? "success" : bindStatus === "error" ? "error" : undefined}
-            className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+            className="rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
           >
             {bindStatus === "sending" ? <T m={{ ja: "登録中…", en: "Binding…" }} /> : <T m={{ ja: "コードをアカウントに登録", en: "Bind the code" }} />}
           </button>
@@ -174,7 +174,7 @@ export function AccountPanel() {
           <button
             type="button"
             onClick={() => void logoutAccount()}
-            className="rounded-md border border-border px-4 py-2 text-sm"
+            className="rounded-full glass-button px-4 py-2 text-sm"
           >
             <T m={{ ja: "ログアウト", en: "Sign out" }} />
           </button>
@@ -193,17 +193,17 @@ export function AccountPanel() {
                     setDeleteState("deleting");
                     deleteAccount().then(() => setDeleteState("idle"), () => setDeleteState("error"));
                   }}
-                  className="min-h-11 rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+                  className="min-h-11 rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
                 >
                   <T m={{ ja: "削除する", en: "Delete" }} />
                 </button>
-                <button type="button" onClick={() => setDeleteState("idle")} className="min-h-11 rounded-md border border-border px-4 py-2 text-sm">
+                <button type="button" onClick={() => setDeleteState("idle")} className="min-h-11 rounded-full glass-button px-4 py-2 text-sm">
                   <T m={{ ja: "やめる", en: "Cancel" }} />
                 </button>
               </p>
             </div>
           ) : (
-            <button type="button" onClick={() => setDeleteState("confirm")} className="min-h-11 rounded-md border border-border px-4 py-2 text-sm">
+            <button type="button" onClick={() => setDeleteState("confirm")} className="min-h-11 rounded-full glass-button px-4 py-2 text-sm">
               <T m={{ ja: "登録を削除する", en: "Delete the registration" }} />
             </button>
           )}
@@ -250,13 +250,13 @@ export function AccountPanel() {
               inputMode="numeric"
               autoComplete="one-time-code"
               spellCheck={false}
-              className="figures min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base tracking-[0.3em]"
+              className="figures min-w-0 flex-1 rounded-full border border-input bg-background px-3 py-2 text-base tracking-[0.3em]"
             />
             <button
               type="submit"
               disabled={loginCode.length !== 6 || codeStatus === "sending"}
               data-status={codeStatus === "sending" ? "sending" : codeStatus === "error" || codeStatus === "gone" ? "error" : undefined}
-              className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+              className="rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
             >
               {codeStatus === "sending" ? <T m={{ ja: "確認中…", en: "Checking…" }} /> : <T m={{ ja: "コードでログイン", en: "Sign in with the code" }} />}
             </button>
@@ -290,7 +290,7 @@ export function AccountPanel() {
             placeholder="メールアドレス"
             autoComplete="email"
             spellCheck={false}
-            className="figures min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base"
+            className="figures min-w-0 flex-1 rounded-full border border-input bg-background px-3 py-2 text-base"
           />
           <label className="flex min-h-11 w-full items-center gap-2 text-sm leading-6">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="h-5 w-5 shrink-0" />
@@ -311,7 +311,7 @@ export function AccountPanel() {
             type="submit"
             disabled={!EMAIL_PATTERN.test(email.trim()) || !consent || loginStatus === "sending"}
             data-status={loginStatus === "sending" ? "sending" : loginStatus === "error" ? "error" : undefined}
-            className="rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+            className="rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
           >
             {loginStatus === "sending" ? <T m={{ ja: "送信中…", en: "Sending…" }} /> : <T m={{ ja: "ログイン用のメールを送る", en: "Send the sign-in mail" }} />}
           </button>

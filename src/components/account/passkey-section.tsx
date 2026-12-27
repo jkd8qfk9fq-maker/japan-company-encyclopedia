@@ -39,7 +39,7 @@ export function PasskeyLoginButton() {
             () => setStatus("error"),
           );
         }}
-        className="min-h-11 rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+        className="min-h-11 rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
       >
         {status === "working" ? (
           <T m={{ ja: "確認しています…", en: "Checking…" }} />
@@ -102,7 +102,7 @@ export function PasskeySection() {
               </span>
               <button
                 type="button"
-                className="min-h-11 rounded-md border border-border px-3 py-1 text-sm"
+                className="min-h-11 rounded-full glass-button px-3 py-1 text-sm"
                 onClick={() => {
                   deletePasskey(p.id).then(reload, () => setStatus("error"));
                 }}
@@ -128,7 +128,7 @@ export function PasskeySection() {
                 () => setStatus("error"),
               );
             }}
-            className="min-h-11 rounded-md bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
+            className="min-h-11 rounded-full bg-foreground px-4 py-2 text-sm text-background disabled:opacity-50"
           >
             {status === "working" ? (
               <T m={{ ja: "登録しています…", en: "Registering…" }} />

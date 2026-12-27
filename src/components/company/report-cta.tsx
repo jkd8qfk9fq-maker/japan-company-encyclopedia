@@ -27,7 +27,7 @@ export function ReportCta({ companyId }: { companyId: string }) {
   return (
     <Link
       href={href}
-      className="mt-3 flex min-h-11 items-center gap-2.5 border border-border border-l-[3px] border-l-navy bg-card px-3.5 py-2 text-foreground transition-colors hover:border-foreground/40 md:gap-3 md:px-4"
+      className="mt-3 flex min-h-11 items-center gap-2.5 rounded-2xl glass-card px-4 py-2 transition-colors hover:border-foreground/40 md:gap-3 md:px-4"
     >
       <span className="shrink-0 font-serif text-sm font-semibold md:text-base"><T m={{ ja: "企業レポート", en: "Company report" }} /></span>
       <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">

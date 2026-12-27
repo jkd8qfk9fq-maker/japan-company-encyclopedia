@@ -97,7 +97,7 @@ export function ApplicationSettings() {
           type="button"
           disabled={recent.length === 0}
           onClick={() => recentlyViewedStore.clear()}
-          className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm hover:border-foreground disabled:opacity-40"
+          className="inline-flex min-h-11 items-center rounded-full glass-button px-5 text-sm hover:border-foreground disabled:opacity-40"
         >
           <T m={{ ja: "履歴を消去", en: "Clear history" }} />
         </button>
@@ -114,7 +114,7 @@ export function ApplicationSettings() {
           onClick={() => {
             if (ask("フォロー中の企業をすべて消去しますか？", "Remove every followed company?")) favoritesStore.clear();
           }}
-          className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm hover:border-foreground disabled:opacity-40"
+          className="inline-flex min-h-11 items-center rounded-full glass-button px-5 text-sm hover:border-foreground disabled:opacity-40"
         >
           <T m={{ ja: "すべて消去", en: "Clear all" }} />
         </button>
@@ -147,7 +147,7 @@ export function ApplicationSettings() {
               void pushLearningIfEntitled();
             }
           }}
-          className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm hover:border-foreground disabled:opacity-40"
+          className="inline-flex min-h-11 items-center rounded-full glass-button px-5 text-sm hover:border-foreground disabled:opacity-40"
         >
           <T m={{ ja: "すべて消去", en: "Clear all" }} />
         </button>

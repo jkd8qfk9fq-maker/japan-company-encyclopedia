@@ -61,7 +61,7 @@ export function PushCompanyToggle({ companyId, companyName }: { companyId: strin
           if (result === "on") setPushForCompany(companyId, true);
           else setMessage(FAILED[result] ?? null);
         }}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm hover:border-foreground disabled:opacity-60"
+        className="inline-flex min-h-11 items-center gap-2 rounded-full glass-button px-4 text-sm hover:border-foreground disabled:opacity-60"
       >
         {on ? <BellRing className="size-4" aria-hidden /> : <BellOff className="size-4" aria-hidden />}
         {on ? "決算の通知: オン" : "決算・更新の通知を受け取る"}

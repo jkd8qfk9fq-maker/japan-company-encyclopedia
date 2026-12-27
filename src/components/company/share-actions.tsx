@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { T } from "@/components/i18n/t";
 
 const pill =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm text-foreground transition-colors hover:border-foreground";
+  "inline-flex min-h-11 items-center gap-2 rounded-full glass-button px-4 text-sm text-foreground transition-colors hover:border-foreground";
 
 const subscribeNever = () => () => {};
 

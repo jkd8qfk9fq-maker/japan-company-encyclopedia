@@ -210,8 +210,8 @@ function PlayerRun({
         <Link href={backHref} aria-label="学習ホームに戻る" className="grid size-10 shrink-0 place-items-center rounded-full" style={{ backgroundColor: LEARN.track, color: LEARN.muted }}>
           <X className="size-5" />
         </Link>
-        <div className="h-4 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: LEARN.track }} role="progressbar" aria-valuenow={idx + 1} aria-valuemin={1} aria-valuemax={steps.length} aria-label="レッスンの進み具合">
-          <div className="h-full rounded-full transition-all duration-300" style={{ width: `${((idx + 1) / steps.length) * 100}%`, backgroundColor: LEARN.cta }} />
+        <div className="h-4 flex-1 overflow-hidden rounded-full shadow-[inset_0_1px_3px_rgb(0_0_0/0.18)]" style={{ backgroundColor: LEARN.track }} role="progressbar" aria-valuenow={idx + 1} aria-valuemin={1} aria-valuemax={steps.length} aria-label="レッスンの進み具合">
+          <div className="h-full rounded-full shadow-[inset_0_2px_1px_rgb(255_255_255/0.45),inset_0_-1px_1px_rgb(0_0_0/0.12)] transition-all duration-300" style={{ width: `${((idx + 1) / steps.length) * 100}%`, backgroundColor: LEARN.cta }} />
         </div>
         <span className="figures text-sm font-bold" style={{ color: LEARN.muted }}>
           {idx + 1} / {steps.length}
@@ -290,7 +290,7 @@ function PlayerRun({
                             type="button"
                             disabled={checked}
                             onClick={() => setOrderSel((s) => s.filter((x) => x !== id))}
-                            className="flex min-h-12 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left text-base font-medium"
+                            className="flex min-h-12 w-full items-center gap-3 rounded-2xl border-2 glass-rim px-4 py-3 text-left text-base font-medium"
                             style={{ borderColor: checked ? (correct ? LEARN.cta : LEARN.wrong) : LEARN.select, backgroundColor: LEARN.selectSoft, color: LEARN.ink }}
                           >
                             <span className="figures grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: accent.main }}>{i + 1}</span>
@@ -309,7 +309,7 @@ function PlayerRun({
                         type="button"
                         disabled={checked}
                         onClick={() => setOrderSel((s) => [...s, o.id])}
-                        className="flex min-h-12 w-full items-center rounded-2xl border-2 px-4 py-3 text-left text-base font-medium"
+                        className="flex min-h-12 w-full items-center rounded-2xl border-2 glass-rim px-4 py-3 text-left text-base font-medium"
                         style={{ borderColor: LEARN.line, backgroundColor: "#ffffff", color: LEARN.ink }}
                       >
                         {o.labelEn ? <T m={{ ja: o.label, en: o.labelEn }} /> : o.label}
@@ -331,7 +331,7 @@ function PlayerRun({
                       type="button"
                       disabled={checked}
                       onClick={() => setSelected(o.id)}
-                      className="flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3 text-left text-base font-medium"
+                      className="flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border-2 glass-rim px-4 py-3 text-left text-base font-medium"
                       style={{ borderColor: border, backgroundColor: bg, color: LEARN.ink }}
                     >
                       <span>{o.labelEn ? <T m={{ ja: o.label, en: o.labelEn }} /> : o.label}</span>
@@ -809,7 +809,7 @@ export function SectorTrackPlayer({ sectorId }: { sectorId: string }) {
                   }
                   setSelectedId(lesson.id);
                 }}
-                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left"
+                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 glass-rim px-4 py-3 text-left"
                 style={{ borderColor: done ? LEARN.line : LEARN.cta, backgroundColor: done ? "#fff" : LEARN.ctaSoft }}
               >
                 <span

@@ -59,8 +59,8 @@ export function ThemeSetting() {
             <label
               key={option.value}
               className={cn(
-                "flex min-h-12 cursor-pointer items-center gap-3 rounded-md border px-4 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink",
-                checked ? "border-foreground" : "border-border hover:border-foreground/50",
+                "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl glass-button px-4 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink",
+                checked ? "border-foreground ring-1 ring-foreground" : "hover:border-foreground/50",
               )}
             >
               <input
@@ -106,8 +106,8 @@ export function PaletteSetting() {
             <label
               key={option.value}
               className={cn(
-                "flex min-h-12 cursor-pointer items-center gap-3 rounded-md border px-4 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink",
-                checked ? "border-foreground" : "border-border hover:border-foreground/50",
+                "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl glass-button px-4 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink",
+                checked ? "border-foreground ring-1 ring-foreground" : "hover:border-foreground/50",
               )}
             >
               <input

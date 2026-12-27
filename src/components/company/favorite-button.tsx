@@ -36,11 +36,11 @@ export function FavoriteButton({
         void pushFavoritesIfEntitled();
       }}
       className={cn(
-        "inline-flex min-h-11 items-center gap-2 border px-4 text-sm transition-colors",
+        "inline-flex min-h-11 items-center gap-2 glass-button px-4 text-sm transition-colors",
         editorial
-          ? "rounded-xs font-serif tracking-[0.04em]"
+          ? "rounded-full font-serif tracking-[0.04em]"
           : "rounded-full",
-        saved ? "border-foreground bg-foreground text-background" : "border-border text-foreground hover:border-foreground",
+        saved ? "border-foreground bg-foreground text-background" : "text-foreground hover:border-foreground",
       )}
     >
       {editorial ? (

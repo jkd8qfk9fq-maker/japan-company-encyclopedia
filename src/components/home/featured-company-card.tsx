@@ -29,7 +29,7 @@ export function FeaturedCompanyCard({ company }: { company: Company }) {
     .join("。");
 
   return (
-    <article className="group relative grid grid-cols-[minmax(0,1fr)] gap-6 border border-border bg-card p-6 transition-colors hover:border-foreground md:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.15fr)] md:p-7">
+    <article className="group relative grid grid-cols-[minmax(0,1fr)] gap-6 rounded-3xl glass-card p-6 transition-colors hover:border-foreground md:grid-cols-[minmax(16rem,0.85fr)_minmax(0,1.15fr)] md:p-7">
       <div className="flex min-w-0 flex-col">
         <h3 className="font-serif text-[1.375rem] leading-snug font-semibold">
           <Link

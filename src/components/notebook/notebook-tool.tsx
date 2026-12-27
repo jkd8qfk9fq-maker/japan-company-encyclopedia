@@ -321,7 +321,7 @@ function Spread({ rows, x, y, l }: { rows: ScreeningRow[]; x: Column; y: Column;
           </g>
         ))}
       </svg>
-      <figcaption className="mt-1 min-h-10 text-xs leading-5 text-muted-foreground" aria-live="polite">
+      <figcaption className="mt-2 min-h-10 glass-card rounded-2xl px-4 py-2 text-xs leading-5" aria-live="polite">
         {now ? `${l.company(now.r.id, now.r.name)}${l.t("：", ": ")}${x.name} ${x.text(now.r)}${l.t("、", ", ")}${y.name} ${y.text(now.r)}` : l.t(`→ ${x.name}、↑ ${y.name}。点線はこの表の中央値。点を押すと会社名と数値が出ます。`, `→ ${x.name}, ↑ ${y.name}. Dotted lines: medians of this table. Press a dot for the company and its figures.`)}
       </figcaption>
     </figure>

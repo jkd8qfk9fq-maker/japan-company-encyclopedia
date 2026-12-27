@@ -37,7 +37,7 @@ export function PrefectureCompanies({ groups, prefectureName }: { groups: [strin
 
   return (
     <div>
-      <div role="search" className="sticky top-[calc(var(--header-height)+0.5rem)] z-10 -mx-1 bg-background/95 px-1 py-2 backdrop-blur">
+      <div role="search" className="sticky top-[calc(var(--header-height)+0.5rem)] z-10 -mx-1 glass-bar rounded-3xl px-2 py-2">
         <label htmlFor="prefecture-search" className="sr-only">
           {prefectureName}の企業を検索
         </label>

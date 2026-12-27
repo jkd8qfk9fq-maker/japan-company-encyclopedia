@@ -113,7 +113,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
               its own row, and the "see all companies" link is gone (the 企業 tab carries it),
               so the explanation starts inside a phone's first screen. */}
           <p className="flex items-baseline justify-between gap-4 text-xs tracking-[0.18em] text-muted-foreground">
-            <span>
+            <span className="rounded-full glass-button px-3 py-1">
               <Link href="/industries" className="hover:text-foreground hover:underline">
                 <T m={{ ja: "業界", en: "Industry" }} />
               </Link>{" "}

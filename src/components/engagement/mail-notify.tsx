@@ -78,12 +78,12 @@ export function MailNotifyPanel() {
           <fieldset>
             <legend className="text-muted-foreground">受け取る内容（フォロー中の{favorites.length}社）</legend>
             {(Object.keys(KIND_LABEL) as MailNotify["kinds"]).map((k) => (
-              <label key={k} className="mt-1 flex min-h-9 items-center gap-2">
+              <label key={k} className="mt-1 flex min-h-11 items-center gap-2">
                 <input
                   type="checkbox"
                   checked={kinds.includes(k)}
                   onChange={(e) => setKinds((now) => (e.target.checked ? [...now, k] : now.filter((x) => x !== k)))}
-                  className="size-4"
+                  className="glass-switch"
                 />
                 {KIND_LABEL[k]}
               </label>

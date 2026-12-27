@@ -247,10 +247,10 @@ export function CompareTool() {
 
   return (
     <div className="space-y-8">
-      <section aria-label={t("見比べる企業", "Companies to compare")} className="space-y-3">
+      <section aria-label={t("見比べる企業", "Companies to compare")} className="glass-card space-y-3 rounded-3xl p-4 md:p-5">
         <ul className="flex flex-wrap gap-2">
           {picks.map((r) => (
-            <li key={r.id} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border pl-4 pr-1 text-sm">
+            <li key={r.id} className="inline-flex min-h-11 items-center gap-1 rounded-full glass-button pl-4 pr-1 text-sm">
               {nameOf(r)}
               <button type="button" onClick={() => update(picks.filter((c) => c.id !== r.id).map((c) => c.id))} className="inline-flex size-9 items-center justify-center rounded-full hover:bg-muted" aria-label={t(`${displayCompanyName(r.name)}を外す`, `Remove ${nameOf(r)}`)}>
                 <X className="size-4" aria-hidden />
@@ -266,11 +266,11 @@ export function CompareTool() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("企業名で探す", "Search by company name")}
-                className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm"
+                className="mt-1 min-h-11 w-full rounded-full border border-input bg-background px-4 text-sm"
               />
             </label>
             {matches.length > 0 && (
-              <ul className="mt-1 divide-y divide-border rounded-md border border-border">
+              <ul className="mt-2 glass-panel divide-y divide-border overflow-hidden rounded-3xl">
                 {matches.map((r) => (
                   <li key={r.id}>
                     <button type="button" onClick={() => update([...picks.map((c) => c.id), r.id])} className="flex min-h-11 w-full items-center justify-between px-3 text-left text-sm hover:bg-muted">
@@ -285,7 +285,7 @@ export function CompareTool() {
               <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-xs text-muted-foreground">{t(`同じ業界（${chosen[0]!.industry}）から：`, `Same industry (${label(chosen[0]!.industry!)}):`)}</span>
                 {peers.map((r) => (
-                  <button key={r.id} type="button" onClick={() => update([...picks.map((c) => c.id), r.id])} className="min-h-9 rounded-full border border-border px-3 text-xs hover:border-foreground">
+                  <button key={r.id} type="button" onClick={() => update([...picks.map((c) => c.id), r.id])} className="min-h-9 rounded-full glass-button px-3 text-xs hover:border-foreground">
                     ＋ {nameOf(r)}
                   </button>
                 ))}
@@ -314,7 +314,7 @@ export function CompareTool() {
         <section aria-label={t("見比べ", "Comparison")} className="rounded-2xl border border-border bg-card px-4 py-2 md:px-8">
           {/* Mode switch (JCE-260): the same companies and columns, the figures re-ordered by purpose.
               Display only — no new destination; one event counts the switch. */}
-          <div role="tablist" aria-label={t("見比べのモード", "Comparison mode")} className="mt-3 grid grid-cols-3 overflow-hidden rounded-full border border-foreground">
+          <div role="tablist" aria-label={t("見比べのモード", "Comparison mode")} className="mt-3 grid glass-seg grid-cols-3">
             {MODES.map(({ mode: m, label: ja, en: english }) => (
               <button
                 key={m}
@@ -325,11 +325,7 @@ export function CompareTool() {
                   if (mode !== m) trackEvent("compare_mode_switch");
                   setMode(m);
                 }}
-                className={
-                  mode === m
-                    ? "min-h-11 bg-ink px-2 text-sm font-bold text-background"
-                    : "min-h-11 px-2 text-sm text-muted-foreground hover:text-foreground"
-                }
+                className="min-h-11 px-2 text-sm"
               >
                 {t(ja, english)}
               </button>
@@ -429,7 +425,7 @@ export function CompareTool() {
           })}
           <p className="flex flex-wrap gap-2 pt-4">
             {(["csv", "json"] as const).map((format) => (
-              <button key={format} type="button" onClick={() => download(format, light.asOf)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-xs hover:border-foreground">
+              <button key={format} type="button" onClick={() => download(format, light.asOf)} className="inline-flex min-h-11 items-center rounded-full glass-button px-4 text-xs hover:border-foreground">
                 {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
               </button>
             ))}

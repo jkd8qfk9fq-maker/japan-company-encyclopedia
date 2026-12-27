@@ -26,8 +26,8 @@ export async function SiteHeader() {
 
   return (
     <>
-    <header data-site-header className="sticky top-0 z-40 h-(--header-height) border-b border-border/70 bg-background">
-      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-1 px-4 md:gap-4 md:px-8">
+    <header data-site-header className="sticky top-0 z-40 h-(--header-height) px-2 py-1.5 md:px-3">
+      <div data-header-glass className="glass-under mx-auto flex h-full max-w-[78.5rem] items-center justify-between gap-1 rounded-full px-4 md:gap-4 md:px-5">
         <HeaderBrand siteName={SITE_NAME} siteNameEn={SITE_NAME_EN} tagline={SITE_TAGLINE} taglineEn={SITE_TAGLINE_EN} appName={TRAINING_APP_NAME} />
 
         <MainNav items={items.map(({ href, label }) => ({ href, label }))} />

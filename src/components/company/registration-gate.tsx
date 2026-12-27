@@ -38,13 +38,13 @@ export function RegistrationGate({
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link
           href="/account?from=gate"
-          className="inline-flex min-h-11 items-center rounded-md bg-foreground px-5 text-sm font-medium text-background"
+          className="inline-flex min-h-11 items-center rounded-full bg-foreground px-5 text-sm font-medium text-background"
         >
           <T m={{ ja: "無料で登録して見る", en: "Sign up free to view" }} />
         </Link>
         <Link
           href="/account?from=gate"
-          className="inline-flex min-h-11 items-center rounded-md border border-border px-5 text-sm"
+          className="inline-flex min-h-11 items-center rounded-full border border-border bg-foreground/5 px-5 text-sm"
         >
           <T m={{ ja: "登録済みの方はログイン", en: "Already registered? Log in" }} />
         </Link>
