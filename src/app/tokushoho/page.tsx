@@ -12,8 +12,8 @@ export const metadata: Metadata = {
  * The 特定商取引法 disclosure for the encyclopedia's own paid offer — the learning service's paid beta
  * (JCE-087). The operator details match the diagnosis site's existing disclosure
  * (shindan.kigyo-hyakka.com/tokushoho/): the same operator, YUGENQ, with address and phone disclosed
- * without delay on request. The 390-yen diagnosis premium plan keeps its own disclosure on the diagnosis
- * site; this page covers only the beta, and says so, so the two are never confused.
+ * without delay on request. This is the only plan on sale: the diagnosis has been free in full since
+ * 2026-11-28 (JCE-431).
  */
 const ROWS: { label: string; body: React.ReactNode }[] = [
   { label: "販売事業者", body: <p>YUGENQ</p> },
@@ -27,7 +27,7 @@ const ROWS: { label: string; body: React.ReactNode }[] = [
       <p>
         月額1,100円（税込）
         <br />
-        <span className="text-muted-foreground">学習サービス「分析訓練環境」有料βの料金です。企業タイプ診断のプレミアムプラン（月額390円）の表記は、診断サイトにあります。</span>
+        <span className="text-muted-foreground">学習サービス「分析訓練環境」有料βの料金です。企業タイプ診断は、全機能を無料で使えます。</span>
       </p>
     ),
   },

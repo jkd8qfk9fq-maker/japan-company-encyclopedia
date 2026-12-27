@@ -1916,7 +1916,7 @@ export const UI_DICTIONARY_EN: Record<string, string> = {
   "訴訟損失引当金繰入額": "Provision for litigation loss reserve",
   "訴訟関連損失": "Litigation-related losses",
   "訴訟関連費用": "Litigation-related expenses",
-  "診断の結果では、プレミアムプランで企業ごとのエントリーシートの書き方の助言も読めます。": "Based on your quiz results, the Premium plan also lets you read advice on how to write entry sheets for each company.",
+  "診断の結果では、企業ごとのエントリーシートの書き方の助言も読めます。": "The quiz results also include advice on how to write entry sheets for each company.",
   "評価・換算差額等": "Accumulated other comprehensive income",
   "評価・換算差額等の増減": "Change in valuation and translation adjustments",
   "試験研究費": "Research and testing expenses",

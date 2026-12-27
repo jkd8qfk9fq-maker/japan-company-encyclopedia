@@ -123,7 +123,7 @@ export function AccountPanel() {
             {plan.kind === "analysis" ? (
               <T m={{ ja: `プレミアム（有料β）が有効です（${untilText(plan.paidUntil)}まで）。企業レポートは、コードを入力しなくてもこのまま開けます。`, en: `Premium (paid beta) is active until ${untilText(plan.paidUntil)}. Company reports open as they are, with no code to enter.` }} />
             ) : (
-              <T m={{ ja: `企業タイプ診断のプレミアムが有効です（${untilText(plan.paidUntil)}まで）。企業レポートを開くプレミアム（有料β）とは別のプランです。`, en: `The company-type diagnosis Premium is active until ${untilText(plan.paidUntil)}. It is a separate plan from the Premium (paid beta) that opens company reports.` }} />
+              <T m={{ ja: `以前の企業タイプ診断のプランが登録されています（${untilText(plan.paidUntil)}まで）。診断はいま全機能が無料です。企業レポートを開くプレミアム（有料β）とは別のプランです。`, en: `An earlier company-type quiz plan is registered until ${untilText(plan.paidUntil)}. The quiz is now free in full. That plan is a separate plan from the Premium (paid beta) that opens company reports.` }} />
             )}
           </p>
         ) : (
