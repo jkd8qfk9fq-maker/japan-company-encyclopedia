@@ -45,7 +45,7 @@ export function EditorialLinks({ company, hasPrediction = false }: { company: Co
           }}
         />
       </p>
-      {oneQuestion ? <CompanyOneQuestion question={oneQuestion} hasPrediction={hasPrediction} /> : null}
+      {oneQuestion ? <div data-learning><CompanyOneQuestion question={oneQuestion} hasPrediction={hasPrediction} /></div> : null}
       <ul className="mt-5 grid gap-3 sm:grid-cols-2">
         {picked.map((feature) => (
           <li key={feature.id}>
@@ -75,7 +75,7 @@ export function EditorialLinks({ company, hasPrediction = false }: { company: Co
             </TrackedLink>
           </li>
         ))}
-        <li>
+        <li data-learning>
           <TrackedLink external={false} event="company_to_learn" href="/learn" className="block h-full rounded-lg border border-border p-4 transition-colors hover:border-foreground">
             <span className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">
               <T m={{ ja: "学習", en: "Learn" }} />

@@ -24,7 +24,7 @@ function runScript(stored: string | null, osDark: boolean) {
   const matchMedia = () => ({ matches: osDark });
   const document = { documentElement: root };
   new Function("localStorage", "matchMedia", "document", THEME_SCRIPT)(localStorage, matchMedia, document);
-  return { dark: classes.has("dark"), colorScheme: root.style.colorScheme, palette: root.attrs["data-palette"] };
+  return { dark: classes.has("dark"), colorScheme: root.style.colorScheme, palette: root.attrs["data-palette"], ...("data-pro" in root.attrs ? { pro: true } : {}) };
 }
 
 describe("the pre-paint theme script", () => {
@@ -55,6 +55,11 @@ describe("the pre-paint theme script", () => {
     expect(runScript(stored, false)).toEqual({ dark: true, colorScheme: "dark", palette: "konshu" });
     // A record stored before palettes existed keeps its theme and reads as palette A.
     expect(runScript(JSON.stringify({ theme: "dark", language: "ja" }), false).palette).toBe("kinari");
+  });
+
+  it("marks プロ表示 before the first paint, and only when it was chosen (JCE-444)", () => {
+    expect(runScript(JSON.stringify({ professional: true }), false)).toEqual({ dark: false, colorScheme: "light", palette: "kinari", pro: true });
+    expect(runScript(JSON.stringify({ professional: "yes" }), false)).not.toHaveProperty("pro");
   });
 
   it("accepts every palette, and shows 夜の書斎 dark whatever the theme says (JCE-349)", () => {

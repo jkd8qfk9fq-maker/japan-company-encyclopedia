@@ -32,7 +32,7 @@ export function DiagnosisBanner() {
   }, []);
 
   return (
-    <section aria-labelledby="home-course" className="mt-4 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
+    <section data-learning aria-labelledby="home-course" className="mt-4 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
       <div className="flex items-center justify-between gap-3 p-4 md:px-6 md:py-5">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.2em] text-white/60">

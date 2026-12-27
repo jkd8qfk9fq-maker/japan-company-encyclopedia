@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { RegistrationGate } from "@/components/company/registration-gate";
+import { AccountSave, ShareBox, useShares } from "@/components/notebook/notebook-account";
 import { FieldOptions, fieldsOf, figure, reasonText, type English } from "@/components/screening/field-text";
 import { useEnglish } from "@/hooks/use-english";
 import { useLocalStore } from "@/hooks/use-local-store";
@@ -12,6 +13,7 @@ import {
   decodeNotebook, encodeNotebook, encodeWhole, middleOf, newNotebook, NOTE_KEYS, NOTEBOOK_LIMITS, percentile, renewed,
   type Clip, type Notebook, type NoteKey,
 } from "@/lib/notebook";
+import { openShared, tokenIn, unshareNotebook } from "@/lib/account-notebooks";
 import { evaluate, formulaUnit, parseFormula } from "@/lib/formula";
 import { usePlan, useRegistration } from "@/lib/plan";
 import { figureOf, valueOf, withMore, type FieldId, type ScreeningIndex, type ScreeningRow } from "@/lib/screening";
@@ -46,6 +48,8 @@ export function NotebookTool() {
   const [failed, setFailed] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<Notebook | null>(null);
+  const [shared, setShared] = useState<"gone" | "error" | { on: string } | null>(null);
+  const [shares, setShares] = useShares();
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState({ name: "", text: "" });
   const [place, setPlace] = useState<"none" | "all" | "industry">("none");
@@ -54,7 +58,10 @@ export function NotebookTool() {
 
   useEffect(() => {
     // Through a promise like the download below: the address is known only in the browser.
-    void Promise.resolve(decodeNotebook(window.location.hash, `n${Date.now().toString(36)}`)).then(setIncoming);
+    const id = `n${Date.now().toString(36)}`;
+    const token = tokenIn(window.location.hash);
+    if (token) void openShared(token, id).then((r) => { if (typeof r === "string") setShared(r); else { setIncoming(r.notebook); setShared({ on: r.sharedOn }); } });
+    else void Promise.resolve(decodeNotebook(window.location.hash, id)).then(setIncoming);
     fetch("/screening.json")
       .then((r) => (r.ok ? (r.json() as Promise<ScreeningIndex>) : Promise.reject(new Error(String(r.status)))))
       .then((loaded) => setIndex(withMore(loaded)), () => setFailed(true));
@@ -69,15 +76,22 @@ export function NotebookTool() {
 
   const save = (next: Notebook) => {
     const known = notebooks.some((n) => n.id === next.id);
-    const ok = notebooksStore.set(known ? notebooks.map((n) => (n.id === next.id ? next : n)) : [next, ...notebooks].slice(0, NOTEBOOK_LIMITS.notebooks));
+    const ok = notebooksStore.set(known ? notebooks.map((n) => (n.id === next.id ? next : n)) : [next, ...notebooks]);
     setSaid(ok ? "" : t("この端末に保存できませんでした。ブラウザの設定で、サイトのデータの保存が止められている可能性があります。", "It could not be saved on this device. Your browser may be blocking site data."));
   };
-  const create = (n: Notebook) => { save(n); setCurrent(n.id); setIncoming(null); if (window.location.hash) window.history.replaceState(null, "", window.location.pathname); };
+  const create = (n: Notebook) => { save(n); setCurrent(n.id); setIncoming(null); setShared(null); if (window.location.hash) window.history.replaceState(null, "", window.location.pathname); };
   const untitled = t("名前のないノート", "Untitled notebook");
   const full = notebooks.length >= NOTEBOOK_LIMITS.notebooks;
 
+  const unopened = typeof shared === "string" && (
+    <p role="status" className="rounded-xl border border-border p-4 text-sm leading-6">{shared === "gone" ? t("このリンクのノートは、共有が終わっています。", "The notebook behind this link is no longer shared.") : t("共有されたノートを読み込めませんでした。時間をおいて、ページを開き直してください。", "The shared notebook could not be loaded. Please reopen the page after a while.")}</p>
+  );
+
   if (!book)
     return (
+      <div className="space-y-4">
+      {unopened}
+      <AccountSave />
       <div className="rounded-xl border border-border p-6">
         <p className="text-sm leading-7">{t("まだノートがありません。会社を選んで、最初の1冊を作れます。", "You have no notebook yet. Choose companies to make the first one.")}</p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -85,6 +99,7 @@ export function NotebookTool() {
           {favorites.length > 0 && <button type="button" onClick={() => create({ ...newNotebook(t("フォロー中の会社", "Companies I follow")), companies: favorites.filter((id) => rows.has(id)).slice(0, NOTEBOOK_LIMITS.companies) })} className={pill}>{t("フォロー中の会社で作る", "Start from the companies you follow")}</button>}
           <Link href="/screening" className={pill}>{t("財務で探した結果から作る", "Start from a financial search")}</Link>
         </div>
+      </div>
       </div>
     );
 
@@ -139,8 +154,10 @@ export function NotebookTool() {
     catch { setSaid(t("コピーできませんでした。Excelでダウンロードしてください。", "It could not be copied. Please download the Excel file.")); }
   };
   const removeBook = () => {
-    if (!window.confirm(t(`「${book.name || untitled}」を消します。メモも消え、元に戻せません。`, `Delete “${book.name || untitled}”? Its notes go with it, and this cannot be undone.`))) return;
+    if (!window.confirm(t(`「${book.name || untitled}」を消します。メモも消え、元に戻せません。アカウントの控えと共有も消えます。`, `Delete “${book.name || untitled}”? Its notes, its copy on your account and its share go with it, and this cannot be undone.`))) return;
     notebooksStore.set(notebooks.filter((n) => n.id !== book.id));
+    // A share outlives this device's copy unless it is withdrawn; the reader is told if that failed.
+    if (shares.some((s) => s.notebookId === book.id)) void unshareNotebook(book.id).then((left) => { if (left) setShares(left); else setSaid(t("ノートは消しましたが、共有を止められませんでした。「アカウントの控えと共有を消す」から止められます。", "The notebook was deleted, but its share could not be stopped. Use “Remove copies and shares from the account”.")); });
     setCurrent(null);
   };
   const [xAxis, yAxis] = [columns.find((c) => c.key === axes[0]) ?? columns[0], columns.find((c) => c.key === axes[1]) ?? columns[1]];
@@ -153,6 +170,8 @@ export function NotebookTool() {
         <p className="font-serif text-xl font-semibold">{book.name || untitled}</p>
         <p className="text-xs">{t(`日本企業百科事典 分析ノート（${index.asOf}時点の掲載データ）`, `Encyclopedia of Japanese Companies, analysis notebook (as listed on ${index.asOf})`)}</p>
       </div>
+      {unopened}
+      {!incoming && <AccountSave />}
       {!incoming && updates.length > 0 && (
         <details className="rounded-xl border border-border px-4 text-sm print:hidden">
           <summary className="flex min-h-11 cursor-pointer items-center">{t(`新しい決算が入った会社：${new Set(updates.flatMap((x) => x.ids)).size}社（すべてのノート）`, `Companies with a newer year: ${new Set(updates.flatMap((x) => x.ids)).size} (all notebooks)`)}</summary>
@@ -171,9 +190,10 @@ export function NotebookTool() {
       {incoming ? (
         <div className="rounded-xl border border-border p-4 text-sm leading-6">
           <p>{t("リンクから開いたノートです。保存すると、この端末の分析ノートに加わります。", "This notebook came from a link. Save it to add it to the notebooks on this device.")}</p>
+          <p className="text-xs text-muted-foreground">{t("ノートの名前・計算式・メモは、作った読者が書いたものです。当サイトの見解や、投資の助言ではありません。", "The notebook’s name, formulas and notes were written by the reader who made it. They are not this site’s views or investment advice.")}{shared && typeof shared === "object" && t(`${shared.on}時点の写しです。`, ` Copy from ${shared.on}.`)}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={full} onClick={() => create(incoming)} className="min-h-11 rounded-full bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{t("ノートに保存", "Save as a notebook")}</button>
-            <button type="button" onClick={() => { setIncoming(null); window.history.replaceState(null, "", window.location.pathname); }} className={pill}>{t("保存せずに自分のノートへ", "Go to my notebooks without saving")}</button>
+            <button type="button" onClick={() => { setIncoming(null); setShared(null); window.history.replaceState(null, "", window.location.pathname); }} className={pill}>{t("保存せずに自分のノートへ", "Go to my notebooks without saving")}</button>
           </div>
           {full && <p className="mt-2 text-xs text-muted-foreground">{t(`ノートは${NOTEBOOK_LIMITS.notebooks}冊までです。1冊消すと保存できます。`, `You can keep ${NOTEBOOK_LIMITS.notebooks} notebooks. Delete one to save this.`)}</p>}
         </div>
@@ -352,6 +372,7 @@ export function NotebookTool() {
         {held.length > 1 && <Link href={`/compare?ids=${held.slice(0, 5).map((r) => r.id).join(",")}`} className={pill}>{t("比較のページで開く", "Open in Compare")}</Link>}
         <p role="status" className="w-full text-xs leading-5 text-muted-foreground">{said}</p>
       </div>
+      {!incoming && <ShareBox key={book.id} book={book} shares={shares} setShares={setShares} />}
       <p className="text-xs leading-6 text-muted-foreground">{t(`数値は各社の有価証券報告書の最新期（${index.asOf} 時点の掲載データ）と、そこからの計算値です。各数値の計算式は「財務で探す」にあります。会社の良し悪しや投資の判断を示すものではありません。`, `Figures are from each company’s latest annual securities report (as listed on ${index.asOf}) and values computed from them; each formula is given on the Screener page. Nothing here is a judgment of a company or investment advice.`)}</p>
     </div>
   );

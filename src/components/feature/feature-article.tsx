@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { ChartTools } from "@/components/article/chart-tools";
 import { AdSlot } from "@/components/ads/ad-slot";
 import { featureCardModel, featureTags } from "@/components/article/article-view";
 import {
@@ -18,6 +19,7 @@ import type { Feature, FeatureBlock } from "@/types/feature";
 import { FEATURE_IMAGES } from "@/assets/magazine";
 import { ReadingProgress } from "./reading-progress";
 import { T } from "@/components/i18n/t";
+import { toPlainText } from "@/lib/rich-text";
 import { FEATURE_READINGS } from "@/lib/feature-readings";
 import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
@@ -76,7 +78,7 @@ async function BarRow({ row, max, hasBars, lead, rest }: { row: TableRow; max: n
   );
 }
 
-async function BarTable({ block }: { block: Extract<FeatureBlock, { type: "data-table" }> }) {
+async function BarTable({ block, title, path }: { block: Extract<FeatureBlock, { type: "data-table" }>; title: string; path: string }) {
   const lead = leadBarValue(block.rows);
   const hasBars = lead !== null;
   const max = lead ?? 0;
@@ -107,6 +109,7 @@ async function BarTable({ block }: { block: Extract<FeatureBlock, { type: "data-
         </details>
       )}
       <p className={`mt-4 text-xs leading-[1.8] ${MUTED}`}><CL s={block.note} /></p>
+      <ChartTools title={block.title ?? title} path={path} note={toPlainText(block.note)} columns={["", ...block.columns]} rows={block.rows.map((r) => [r.label, ...r.values])} bars={block.rows.map((r) => r.bar ?? null)} />
     </figure>
   );
 }
@@ -277,7 +280,7 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
                     </figure>
                   );
                 case "data-table":
-                  return <BarTable key={i} block={block} />;
+                  return <BarTable key={i} block={block} title={feature.title} path={`/features/${feature.id}`} />;
                 case "company-callout": {
                   const company = callouts.get(block.companyId);
                   if (!company) return null;

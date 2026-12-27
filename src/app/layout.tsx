@@ -3,6 +3,7 @@ import { Bodoni_Moda, Noto_Sans_JP, Noto_Serif_JP } from "next/font/google";
 import { BottomNavigation } from "@/components/navigation/bottom-navigation";
 import { SiteFooter } from "@/components/navigation/site-footer";
 import { SiteHeader } from "@/components/navigation/site-header";
+import { ResearchPanel } from "@/components/research/research-panel";
 import { ScrollBars } from "@/components/navigation/scroll-bars";
 import { T } from "@/components/i18n/t";
 import { OfflineIndicator } from "@/components/pwa/offline-indicator";
@@ -136,6 +137,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         <SiteFooter />
         <BottomNavigation />
+        <ResearchPanel />
         <ServiceWorkerRegistration />
         <PushSync />
         <MailSync />

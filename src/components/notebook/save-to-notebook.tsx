@@ -1,6 +1,6 @@
 "use client";
 
-// A Client Component: it writes the reader's own notebook, which lives in this browser only (JCE-441).
+// A Client Component: it writes the reader's own notebook, which lives in this browser (JCE-441).
 
 import { BookmarkPlus } from "lucide-react";
 import { useState } from "react";
@@ -49,7 +49,7 @@ export function SaveToNotebook({ className, label, make, companyId }: Props) {
       <PopoverContent align="start" collisionPadding={12} className="max-w-[calc(100vw-1.5rem)]">
         {said === null ? (
           <>
-            <p className="px-2 pt-1 text-xs leading-5 text-muted-foreground">{t("入れる分析ノートを選びます。この端末の中だけに残ります。", "Choose a notebook. It stays on this device only.")}</p>
+            <p className="px-2 pt-1 text-xs leading-5 text-muted-foreground">{t("入れる分析ノートを選びます。アカウントへの保存をオンにしていなければ、この端末の中だけに残ります。", "Choose a notebook. It stays on this device unless you switched on saving to your account.")}</p>
             <ul className="max-h-64 overflow-y-auto">
               {books.map((b) => (
                 <li key={b.id}>

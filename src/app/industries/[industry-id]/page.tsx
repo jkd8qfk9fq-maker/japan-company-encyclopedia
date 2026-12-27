@@ -191,6 +191,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[i
         </CompanySection>
 
         <CompanySection id="companies" eyebrow="Companies" title={`${listing.name}業界の企業`}>
+          <p className="mb-4"><a href={`/industries/compare/#c=${listing.id}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "この業界の会社を数字で比べる", en: "Compare this industry’s companies by figures" }} /></a></p>
           {/* `companies` is listByIndustry: every company related to this industry, including ones whose
               primary industry is another (the figures block below counts primary industry only). */}
           <p className="mb-4 text-xs leading-5 text-muted-foreground">

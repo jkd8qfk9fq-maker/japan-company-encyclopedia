@@ -31,7 +31,7 @@ export function FirstCourseBand({ companyId }: { companyId: string }) {
   if (!fromDiagnosis && (!course || course.completedAt)) return null;
 
   return (
-    <div className="border-b border-border bg-paper print:hidden">
+    <div data-learning className="border-b border-border bg-paper print:hidden">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5 text-xs leading-5 md:px-8">
         <p>
           <span className="font-semibold">

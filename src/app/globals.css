@@ -1471,3 +1471,29 @@ button:not(:disabled):active .arrow-icon {
 .arrow-link:active .arrow-icon {
   color: #fff;
 }
+
+/*
+ * プロ表示 (JCE-444). What teaches or entertains goes; nothing factual does. The text is smaller only from the tablet
+ * width up: on a phone the sizes are the ones a thumb and a small screen need.
+ */
+html[data-pro] [data-learning] {
+  display: none;
+}
+@media (min-width: 48rem) {
+  html[data-pro] {
+    font-size: 87.5%;
+  }
+}
+@media (min-width: 80rem) {
+  html[data-pro][data-research-open] body {
+    padding-right: 22rem;
+  }
+}
+@media print {
+  html[data-pro] {
+    font-size: 100%;
+  }
+  html[data-pro][data-research-open] body {
+    padding-right: 0;
+  }
+}

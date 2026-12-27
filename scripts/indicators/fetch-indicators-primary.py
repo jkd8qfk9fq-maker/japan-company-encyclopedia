@@ -6,7 +6,7 @@ series here are defined by docs/jce-078-analysis-saas-spec.md §4 as coming
 from Japanese primary sources, so they are read from the publisher's own
 distribution — never from a secondary aggregator:
 
-  japan-cpi                     総務省統計局 消費者物価指数 (2020年基準 CSV)
+  japan-cpi                     総務省統計局 消費者物価指数 (長期時系列・接続指数)
   japan-cgpi                    日本銀行 企業物価指数 (時系列統計データ検索 API)
   boj-tankan-di                 日本銀行 短観 業況判断DI (same API)
   japan-current-account         財務省・日本銀行 国際収支統計 (same API)
@@ -22,10 +22,9 @@ the publisher's own link-adjusted indices, not its yen amounts: the amounts
 jump where the survey's coverage was changed (2020年3月, 2025年1月).
 
 Values are stored exactly as published: no unit conversion, no aggregation,
-no seasonal adjustment of our own. Series whose publisher's current base
-period starts later than ten years ago (CPI 2020年基準, IIP 2020年基準) are
-stored from that base period's start — different base periods are never
-spliced. See docs/decisions.md JCE-107.
+no seasonal adjustment of our own. Different base periods are never spliced
+here (JCE-107): IIP is stored from the start of its 2020 base, and CPI is the
+Statistics Bureau's own linked long series (JCE-442).
 
 e-Stat file ids (statInfId) are stable for a dataset but a new annual file
 is a new dataset for the trade statistics, so ids are resolved from the
@@ -57,6 +56,7 @@ import xml.etree.ElementTree as ET
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urljoin
 
 from datetime import datetime
 
@@ -70,14 +70,16 @@ except Exception:
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "src" / "data" / "indicators"
 UPDATED_AT = TODAY.isoformat()
-START_YEAR = TODAY.year - 10
+# JCE-442: from 2000, or where the publisher's own series starts; before, the last ten years.
+START_YEAR = 2000
 MIN_OBSERVATIONS = 24
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
 BOJ_API = "https://www.stat-search.boj.or.jp/api/v1/getDataCode"
 BOJ_SITE = "https://www.stat-search.boj.or.jp/"
-CPI_CSV = "https://www.stat.go.jp/data/cpi/2020/csv/zmi2020aa.csv"
+# 長期時系列データ 品目別価格指数（1970年1月〜）: the bureau itself links the earlier bases to 2020=100 (JCE-442).
+CPI_LONG_ID = "000032103842"
 CPI_PAGE = "https://www.stat.go.jp/data/cpi/1.html"
 IIP_XLSX = "https://www.meti.go.jp/statistics/tyo/iip/xls/b2020_gsm1j.xlsx"
 IIP_PAGE = "https://www.meti.go.jp/statistics/tyo/iip/index.html"
@@ -229,22 +231,27 @@ def boj_observations(db: str, code: str, quarterly: bool) -> tuple[dict, list[tu
 
 
 # --------------------------------------------------------------------------
-# Statistics Bureau CPI (2020-base CSV, headline index is the first column)
+# Statistics Bureau CPI (the bureau's own linked long series, headline index is the first column)
 # --------------------------------------------------------------------------
 
 
 def cpi_observations() -> list[tuple[str, float]]:
-    text = fetch(CPI_CSV).decode("shift_jis")
+    rows = list(csv.reader(io.StringIO(estat_download(CPI_LONG_ID, "1").decode("cp932"))))
+    if rows[0][:2] != ["類・品目", "総合"] or rows[1][:2] != ["Group/Item", "All items"]:
+        raise SystemExit("CPI long series layout changed: 総合 is not the first column")
     observations = []
-    for row in csv.reader(io.StringIO(text)):
+    for row in rows:
         if not row or not re.fullmatch(r"\d{6}", row[0] or ""):
             continue
         year, month = int(row[0][:4]), int(row[0][4:6])
-        if not 1 <= month <= 12:
+        if not 1 <= month <= 12 or year < START_YEAR:
             continue
         observations.append((f"{year:04d}-{month:02d}-01", float(row[1])))
-    if not observations or observations[0][0] != "2020-01-01":
-        raise SystemExit("CPI CSV layout changed: first monthly row is not 2020-01")
+    if not observations or observations[0][0] != f"{START_YEAR}-01-01":
+        raise SystemExit("CPI long series does not start where expected")
+    base = [value for day, value in observations if day.startswith("2020-")]
+    if len(base) != 12 or abs(sum(base) / 12 - 100) > 0.06:
+        raise SystemExit("CPI long series is no longer on the 2020 base")
     return observations
 
 
@@ -458,7 +465,7 @@ def trade_files(listing_url: str) -> dict[int, list[list[str]]]:
     """The annual files of one trade table, read once however many series come from it."""
     mapping = trade_year_file_ids(listing_url)
     files = {}
-    for year in range(START_YEAR, TODAY.year + 1):
+    for year in range(max(START_YEAR, min(mapping)), TODAY.year + 1):
         if year not in mapping:
             raise SystemExit(f"trade listing has no annual file for {year}")
         text = estat_download(mapping[year], "1").decode("shift_jis", errors="replace")
@@ -568,15 +575,16 @@ def housing_observations(heading: str) -> list[tuple[str, float]]:
     if top.count(heading) != 1 or "戸数" != str(header[7][top.index(heading)]).strip():
         raise SystemExit(f"housing file has no 戸数 under {heading}")
     column = top.index(heading)
-    observations = []
+    observations, year = [], None
     for _number, values in rows:
         # H31年 1月, R1年 7月 — months print the era as a letter, fiscal years as 平成 / 令和.
-        month = re.fullmatch(r"([HR])(\d+|元)年\s*(\d+)月", unicodedata.normalize("NFKC", str(values[0] or "")).strip()) if values else None
+        # Older years print the era in January only, and the bare month number below it.
+        month = re.fullmatch(r"(?:([HR])(\d+|元)年\s*)?(\d{1,2})(月?)", unicodedata.normalize("NFKC", str(values[0] or "")).strip()) if values else None
         if not month:
             continue
-        number = 1 if month.group(2) == "元" else int(month.group(2))
-        year = number + {"H": 1988, "R": 2018}[month.group(1)]
-        if year >= START_YEAR and isinstance(values[column], (int, float)):
+        if month.group(1):
+            year = (1 if month.group(2) == "元" else int(month.group(2))) + {"H": 1988, "R": 2018}[month.group(1)]
+        if year is not None and year >= START_YEAR and isinstance(values[column], (int, float)):
             observations.append(((year, int(month.group(3))), values[column]))
     require_every_month(f"housing {heading}", [key for key, _ in observations])
     return [(f"{y:04d}-{m:02d}-01", value) for (y, m), value in observations]
@@ -733,6 +741,7 @@ BOJ_SERIES = [
     ("japan-export-prices", "PR01", "PRCG20_2400000000", False, "総平均", "輸出物価指数（日本・円ベース）", "日本銀行 企業物価指数", "指数（2020年=100）"),
     ("japan-services-producer-prices", "PR02", "PRCS20_5200000000", False, "総平均", "企業向けサービス価格指数（日本）", "日本銀行 企業向けサービス価格指数", "指数（2020年=100）"),
     ("japan-new-loan-rate", "IR04", "DLLR2CIDBNL1", False, "新規/総合/国内銀行", "貸出約定平均金利（新規・国内銀行）", "日本銀行 貸出約定平均金利", "％（年率）"),
+    ("japan-bank-lending", "MD13", "FAAPOBAL1", False, "総貸出平残（銀行計）", "貸出残高（日本・銀行計・平均残高）", "日本銀行 貸出・預金動向", "億円"),
     ("japan-money-stock", "MD02", "MAM1NAM2M2MO", False, "Ｍ２", "マネーストック・M2（日本・平均残高）", "日本銀行 マネーストック", "億円"),
     ("boj-tankan-di-nonmanufacturing", "CO", "TK99F2000601GCQ01000", True, "業況/大企業/非製造業", "業況判断DI（日銀短観・大企業非製造業）", "日本銀行 短観（全国企業短期経済観測調査）", "％ポイント"),
     ("boj-tankan-di-small-manufacturing", "CO", "TK99F1000601GCQ03000", True, "業況/中小企業/製造業", "業況判断DI（日銀短観・中小企業製造業）", "日本銀行 短観（全国企業短期経済観測調査）", "％ポイント"),
@@ -767,6 +776,110 @@ ESTAT_SERIES = [
 ]
 
 
+# --------------------------------------------------------------------------
+# Cabinet Office (ESRI): the quarterly national accounts, machinery orders and the composite indexes (JCE-442).
+# File names carry the release, so each is found on its own page and then checked by the headings inside.
+# --------------------------------------------------------------------------
+
+ESRI = "https://www.esri.cao.go.jp"
+GDP_PAGE = f"{ESRI}/jp/sna/sokuhou/sokuhou_top.html"
+ORDERS_PAGE = f"{ESRI}/jp/stat/juchu/juchu.html"
+CYCLE_PAGE = f"{ESRI}/jp/stat/di/di.html"
+
+
+@lru_cache(maxsize=None)
+def linked(page: str, pattern: str) -> str:
+    """The one address on the page whose link matches; two would mean the page has changed."""
+    found = sorted({urljoin(page, h) for h in re.findall(r'href="([^"]+)"', fetch(page).decode("utf-8", errors="replace")) if re.search(pattern, h)})
+    if len(found) != 1:
+        raise SystemExit(f"{page} has {len(found)} links matching {pattern}")
+    return found[0]
+
+
+@lru_cache(maxsize=None)
+def gdp_rows(table: str) -> list[list[str]]:
+    return list(csv.reader(io.StringIO(fetch(linked(linked(GDP_PAGE, r"/gdemenuja\.html$"), rf"/{table}\d{{4}}\.csv$")).decode("cp932"))))
+
+
+def gdp_observations(table: str, title: str, heading: str) -> list[tuple[str, float]]:
+    rows = gdp_rows(table)
+    if title not in rows[0][0] or rows[2].count(heading) != 1:
+        raise SystemExit(f"GDP table {table} is not {title} with one column {heading}")
+    column, year, observations = rows[2].index(heading), None, []
+    for row in rows[6:]:
+        quarter = re.fullmatch(r"(?:(\d{4})/)?\s*(\d{1,2})-\s*\d{1,2}\.", row[0].strip()) if row else None
+        if not quarter:
+            continue
+        year = int(quarter.group(1)) if quarter.group(1) else year
+        if year is not None and year >= START_YEAR:
+            observations.append((f"{year:04d}-{int(quarter.group(2)):02d}-01", float(row[column].replace(",", ""))))
+    for (before, _), (after, _) in zip(observations, observations[1:]):
+        if (int(after[:4]) * 12 + int(after[5:7])) - (int(before[:4]) * 12 + int(before[5:7])) != 3:
+            raise SystemExit(f"GDP table {table} has a gap after {before}")
+    return observations
+
+
+def orders_observations() -> list[tuple[str, float]]:
+    data = fetch(linked(ORDERS_PAGE, r"chouki-1\.xlsx$"))
+    rows = [values for _number, values in read_xlsx(data, next(s for s in sheet_titles(data) if s.startswith("季調・月次")))]
+    # 民需（船舶・電力を除く）: the heading runs over three rows, and the same words stand under 非製造業 further right.
+    top = [i for i, v in enumerate(rows[3]) if re.sub(r"\s", "", str(v or "")) == "民需"]
+    under = [i for i, v in enumerate(rows[4]) if "船舶・電力" in str(v or "")]
+    maker = next((i for i, v in enumerate(rows[3]) if re.sub(r"\s", "", str(v or "")) == "製造業"), None)
+    if len(top) != 1 or maker is None or [i for i in under if top[0] < i < maker] != under[:1]:
+        raise SystemExit("machinery orders: the column 民需（船舶・電力を除く） is not where it was")
+    return monthly_rows(rows, 1, 2, under[0], "machinery orders", 0)
+
+
+def cycle_observations(pattern: str, heading: str) -> list[tuple[str, float]]:
+    data = fetch(linked(CYCLE_PAGE, pattern))
+    rows = [values for _number, values in read_xlsx(data, sheet_titles(data)[0])]
+    header = next((r for r in rows[:6] if str(r[0] or "").startswith("時間軸コード")), None) or []
+    columns = [i for i, v in enumerate(header) if str(v or "").strip() == heading]
+    # 一致指数 stands three times: ＣＩ, ＣＩ without the outlier treatment, and ＤＩ. The first is the headline.
+    if not columns or (len(columns) > 1 and "ＣＩ指数" not in str(rows[0][columns[0]])):
+        raise SystemExit(f"business conditions file has no {heading}")
+    return monthly_rows(rows, 1, 2, columns[0], heading, 1)
+
+
+def monthly_rows(rows: list[list], year: int, month: int, column: int, name: str, digits: int) -> list[tuple[str, float]]:
+    found = []
+    for values in rows:
+        if len(values) <= column or not re.fullmatch(r"\d{4}", str(values[year] or "").split(".")[0]) or not isinstance(values[column], (int, float)):
+            continue
+        key = (int(float(values[year])), int(float(values[month])))
+        if key[0] >= START_YEAR:
+            found.append((key, round(values[column], digits)))
+    require_every_month(name, [key for key, _ in found])
+    return [(f"{y:04d}-{m:02d}-01", int(v) if digits == 0 else v) for (y, m), v in found]
+
+
+SNA, SNA_REAL = "内閣府 国民経済計算（四半期別GDP速報）", "10億円（2020暦年連鎖価格・季節調整済年率）"
+CYCLE = "内閣府 景気動向指数"
+# id, name, source, page, unit, frequency, how to read it
+CABINET_SERIES = [
+    ("japan-nominal-gdp", "名目GDP（日本）", SNA, GDP_PAGE, "10億円（季節調整済年率）", "quarterly", lambda: gdp_observations("gaku-mk", "名目季節調整系列", "国内総生産(支出側)")),
+    ("japan-gdp-deflator", "GDPデフレーター（日本）", SNA, GDP_PAGE, "指数（2020暦年=100・季節調整済）", "quarterly", lambda: gdp_observations("def-qk", "デフレーター季節調整系列", "国内総生産(支出側)")),
+    ("japan-private-consumption", "民間最終消費支出（日本・実質）", SNA, GDP_PAGE, SNA_REAL, "quarterly", lambda: gdp_observations("gaku-jk", "実質季節調整系列", "民間最終消費支出")),
+    ("japan-business-investment", "民間企業設備投資（日本・実質）", SNA, GDP_PAGE, SNA_REAL, "quarterly", lambda: gdp_observations("gaku-jk", "実質季節調整系列", "民間企業設備")),
+    ("japan-public-investment", "公的固定資本形成・公共投資（日本・実質）", SNA, GDP_PAGE, SNA_REAL, "quarterly", lambda: gdp_observations("gaku-jk", "実質季節調整系列", "公的固定資本形成")),
+    ("japan-machinery-orders", "機械受注（日本・船舶と電力を除く民需）", "内閣府 機械受注統計調査", ORDERS_PAGE, "百万円（季節調整済）", "monthly", orders_observations),
+    ("japan-business-conditions-coincident", "景気動向指数・CI一致指数（日本）", CYCLE, CYCLE_PAGE, "指数（2020年=100）", "monthly", lambda: cycle_observations(r"/?\d{4}ci\.xlsx$", "一致指数")),
+    ("japan-business-conditions-leading", "景気動向指数・CI先行指数（日本）", CYCLE, CYCLE_PAGE, "指数（2020年=100）", "monthly", lambda: cycle_observations(r"/?\d{4}ci\.xlsx$", "先行指数")),
+    ("japan-consumer-confidence", "消費者態度指数（日本）", "内閣府 消費動向調査（景気動向指数の採用系列）", CYCLE_PAGE, "指数（0〜100・季節調整済）", "monthly", lambda: cycle_observations(r"/?\d{4}ci1\.xlsx$", "消費者態度指数")),
+]
+
+
+def cabinet_series(row: tuple):
+    indicator_id, name, source, url, unit, frequency, observations = row
+
+    def series() -> None:
+        write_snapshot({"id": indicator_id, "name": name, "source": {"name": source, "url": url}, "unit": unit, "frequency": frequency}, observations())
+
+    series.__name__ = indicator_id
+    return series
+
+
 def estat_series(row: tuple):
     indicator_id, name, source, url, unit, observations = row
 
@@ -794,20 +907,22 @@ def boj_series(row: tuple):
     return series
 
 
-SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES), *map(estat_series, ESTAT_SERIES)]
+SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES), *map(estat_series, ESTAT_SERIES), *map(cabinet_series, CABINET_SERIES)]
 
 
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     failed = 0
-    for series in SERIES:
+    # A hand run may name the series it wants; the schedule names none and reads them all.
+    chosen = [s for s in SERIES if not sys.argv[1:] or s.__name__.replace("_", "-") in sys.argv[1:]]
+    for series in chosen:
         try:
             series()
         except (Exception, SystemExit) as error:
             # One publisher's trouble must not hold back the rest: this series keeps its committed snapshot and date.
             failed += 1
             print(f"::warning::{series.__name__} not refreshed: {error}")
-    return 1 if failed == len(SERIES) else 0
+    return 1 if failed == len(chosen) else 0
 
 
 if __name__ == "__main__":

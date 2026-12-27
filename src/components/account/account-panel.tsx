@@ -183,7 +183,7 @@ export function AccountPanel() {
           {deleteState === "confirm" || deleteState === "deleting" ? (
             <div>
               <p className="max-w-2xl text-sm leading-6">
-                <T m={{ ja: "登録を削除すると、アカウントと、プロフィール・同意の記録、フォローした企業・図鑑・学習の控え、登録した購入コードの結びつきが消えます。有料プランの申し込み記録は残ります。元に戻せません。", en: "Deleting the registration removes the account, its followed companies, collection and learning records, and the purchase-code binding. The paid-plan subscription record remains. This cannot be undone." }} />
+                <T m={{ ja: "登録を削除すると、アカウントと、プロフィール・同意の記録、フォローした企業・図鑑・学習・分析ノートの控えと共有中のノート、登録した購入コードの結びつきが消えます。有料プランの申し込み記録は残ります。元に戻せません。", en: "Deleting the registration removes the account, its followed companies, collection and learning records, its notebooks and shared links, and the purchase-code binding. The paid-plan subscription record remains. This cannot be undone." }} />
               </p>
               <p className="mt-3 flex flex-wrap gap-2">
                 <button

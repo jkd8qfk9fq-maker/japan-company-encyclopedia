@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ApplicationSettings } from "@/components/settings/application-settings";
 import { SyncPanel } from "@/components/settings/sync-panel";
-import { PaletteSetting, ThemeSetting } from "@/components/settings/theme-setting";
+import { PaletteSetting, ProfessionalSetting, ThemeSetting } from "@/components/settings/theme-setting";
 import { LanguageSetting } from "@/components/i18n/language-picker";
 import { T } from "@/components/i18n/t";
 import type { Message } from "@/lib/i18n";
@@ -35,6 +35,7 @@ export default function SettingsPage() {
             <LanguageSetting />
             <ThemeSetting />
             <PaletteSetting />
+            <ProfessionalSetting />
           </div>
         </Section>
 

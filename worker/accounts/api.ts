@@ -338,7 +338,7 @@ function settleDiagnosis(value: unknown, now: string): DiagnosisRecord | null {
   return { results, lastParam, typeCode, typeName, axes, topIndustries, updatedAt: now };
 }
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
@@ -430,7 +430,7 @@ export async function accountPlan(billing: BillingStore, accounts: AccountStore,
 
 const answerBody = (email: string | null, plan: PlanAnswer) => ({ email, ...plan });
 
-async function signedInEmail(request: Request, accounts: AccountStore, nowMs: number): Promise<string | null> {
+export async function signedInEmail(request: Request, accounts: AccountStore, nowMs: number): Promise<string | null> {
   const token = sessionTokenOf(request);
   return token ? accounts.sessionEmail(await sha256(token), nowMs) : null;
 }

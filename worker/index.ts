@@ -35,6 +35,7 @@ import { d1SyncStore } from "./sync/store";
 import { handleBilling, type BillingEnv } from "./billing/api";
 import { d1BillingStore } from "./billing/store";
 import { handleAccount, handleViews, type AccountEnv } from "./accounts/api";
+import { d1NotebookStore, handleNotebooks } from "./accounts/notebooks";
 import { d1AccountStore } from "./accounts/store";
 
 type Env = PushEnv & MailEnv & SyncEnv & BillingEnv & AccountEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
@@ -49,6 +50,8 @@ const mailStore = (env: Env) => (env.PUSH_DB ? d1MailStore(env.PUSH_DB as Parame
 const billingStore = (env: Env) => (env.PUSH_DB ? d1BillingStore(env.PUSH_DB as Parameters<typeof d1BillingStore>[0]) : null);
 // Accounts (JCE-173): e-mail sign-in and the codes bound to an account, in the same database.
 const accountStore = (env: Env) => (env.PUSH_DB ? d1AccountStore(env.PUSH_DB as Parameters<typeof d1AccountStore>[0]) : null);
+// The notebooks an account holds and the ones its owner shares (JCE-445), in the same database.
+const notebookStore = (env: Env) => (env.PUSH_DB ? d1NotebookStore(env.PUSH_DB as Parameters<typeof d1NotebookStore>[0]) : null);
 
 /** Where a request should go instead, or null to serve it. Only known old hosts move: local previews are left alone. */
 export function redirectTarget(requestUrl: string): string | null {
@@ -195,6 +198,8 @@ const worker = {
     if (pathname.startsWith("/api/mail/")) return withSecurityHeaders(pathname, await handleMail(api, env, mailStore(env)));
     if (pathname.startsWith("/api/sync/")) return withSecurityHeaders(pathname, await handleSync(api, env, syncStore(env)));
     if (pathname === "/api/plan" || pathname.startsWith("/api/billing/")) return withSecurityHeaders(pathname, await handleBilling(api, env, billingStore(env)));
+    if (pathname === "/api/account/notebooks" || pathname.startsWith("/api/account/notebooks/") || pathname.startsWith("/api/notebooks/shared/"))
+      return withSecurityHeaders(pathname, await handleNotebooks(api, env, accountStore(env), billingStore(env), notebookStore(env)));
     if (pathname === "/api/account" || pathname.startsWith("/api/account/")) return withSecurityHeaders(pathname, await handleAccount(api, env, accountStore(env), billingStore(env)));
     if (pathname === "/api/views") return withSecurityHeaders(pathname, await handleViews(api, env, accountStore(env)));
     return withSecurityHeaders(pathname, withShareImageType(pathname, await env.ASSETS.fetch(assetRequest(request))));

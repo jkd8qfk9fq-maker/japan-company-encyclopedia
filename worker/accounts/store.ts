@@ -212,7 +212,7 @@ export interface AccountStore {
   prune(nowMs: number): Promise<void>;
 }
 
-type D1Like = {
+export type D1Like = {
   prepare(sql: string): {
     bind(...values: unknown[]): {
       run(): Promise<unknown>;
@@ -231,7 +231,7 @@ const rowToPasskey = (r: PasskeyRow): PasskeyRecord => ({ credentialId: r.creden
  * break the mail door itself, not just passkeys. Only "no such table" is forgiven; the passkey
  * endpoints proper still fail loudly until the migration lands.
  */
-const ignoreMissingTable = async (run: () => Promise<unknown>): Promise<void> => {
+export const ignoreMissingTable = async (run: () => Promise<unknown>): Promise<void> => {
   try {
     await run();
   } catch (error) {
@@ -276,6 +276,8 @@ export function d1AccountStore(db: D1Like): AccountStore {
       };
     },
     async deleteAccount(email) {
+      // First, so that a failure further down never leaves a deleted reader's notebook public (JCE-445).
+      for (const table of ["notebook_shares", "account_notebooks"]) await ignoreMissingTable(() => db.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email).run());
       for (const table of ["account_sessions", "login_tokens", "account_codes", "account_favorites", "account_collection", "account_learning", "account_profiles", "account_consents", "accounts"]) {
         await db.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email).run();
       }

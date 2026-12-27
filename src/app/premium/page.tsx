@@ -82,6 +82,8 @@ const COMPARISON: { group: Message; rows: { label: Message; note?: Message; free
     rows: [
       { label: { ja: "決算発表のタイミングで、見ている会社の決算に気づける（決算定期便）", en: "Be told when a company you follow publishes results" }, note: { ja: "β期間中は運営者が1社ずつ確認して届けます", en: "During the beta the operator checks and sends each one" }, free: "no", premium: "yes" },
       { label: { ja: "保存した企業（マイ企業図鑑）と実績を、ログインするだけで端末をまたいで引き継ぐ", en: "Carry saved companies and achievements across devices by logging in" }, free: "no", premium: "yes" },
+      { label: { ja: "分析ノート（会社のリスト・計算式・仮説と根拠）をアカウントに保存し、別の端末で続きを使う", en: "Keep analysis notebooks on your account and continue on another device" }, note: { ja: "無料でもこの端末の中には保存できます", en: "Free: kept on the device" }, free: "part", premium: "yes" },
+      { label: { ja: "分析ノートを、選んだ範囲だけリンクで共有する（初期は非公開・いつでも停止）", en: "Share a notebook by link, showing only what you choose (private at first, stop at any time)" }, note: { ja: "受け取る側は無料で開けます", en: "Free to open for whoever receives it" }, free: "no", premium: "yes" },
       { label: { ja: "学習の進捗（答えた問題・レッスン完了・復習の予定）を、端末をまたいで引き継ぐ", en: "Carry learning progress across devices" }, free: "no", premium: "yes" },
     ],
   },
@@ -90,7 +92,7 @@ const COMPARISON: { group: Message; rows: { label: Message; note?: Message; free
 const EXTRAS: { icon: typeof BellRing; title: Message; text: Message }[] = [
   { icon: BellRing, title: { ja: "決算のタイミングを逃さない", en: "Do not miss a filing" }, text: { ja: "見ている会社の新しい決算を、メールでお知らせします（決算定期便）。β期間中は、運営者が1社ずつ確認してお届けします。", en: "New results of the companies you follow, by email. During the beta the operator checks and sends each one." } },
   { icon: PencilLine, title: { ja: "予想して、答え合わせをする", en: "Call it, then check it" }, text: { ja: "決算の前に自分の予想を置き、発表後に確かめます。現在は週1社の先行体験で、β参加者を優先して案内しています。", en: "Set down your call before the results and check it after. An early trial, one company a week, beta members first." } },
-  { icon: MonitorSmartphone, title: { ja: "スマホでもパソコンでも続きから", en: "Pick up on any device" }, text: { ja: "保存した企業、実績、学習の進捗を、ログインするだけで引き継げます。", en: "Saved companies, achievements and learning progress follow your login." } },
+  { icon: MonitorSmartphone, title: { ja: "スマホでもパソコンでも続きから", en: "Pick up on any device" }, text: { ja: "保存した企業、実績、学習の進捗を、ログインするだけで引き継げます。分析ノートも、保存をオンにすれば別の端末で続きを書けます。", en: "Saved companies, achievements and learning progress follow your login. Notebooks do too, once you switch it on." } },
   { icon: MegaphoneOff, title: { ja: "広告が表示されません", en: "No advertising" }, text: { ja: "プレミアムの期間中は、広告を表示しません（広告自体は現在準備中です）。", en: "No ads while Premium is live (advertising itself is still being prepared)." } },
 ];
 

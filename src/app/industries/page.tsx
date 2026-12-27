@@ -67,6 +67,7 @@ export default async function IndustriesPage() {
       <div id="industries-tabs">
         {/* JCE-080: the first panel under the tabs gives up the section's full top padding — the tabs already separate it from the header. */}
         <CompanySection id="list" eyebrow="Industries" title={<T m={{ ja: "業界一覧", en: "All industries" }} />} lead={<T m={{ ja: "業界を選ぶと、その業界の仕組み・企業・つながりが開きます。", en: "Select an industry to open its structure, companies, and connections." }} />} className="pt-8 md:pt-12">
+          <p className="mb-5"><Link href="/industries/compare" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "業界の中で会社を比べる", en: "Compare companies within an industry" }} /></Link></p>
           {/*
             Photograph tiles, after the operator's request to design the list through its images (2026-11-01). Two
             across on a phone, three to four on a wide screen, all the same size: the order is the taxonomy's and

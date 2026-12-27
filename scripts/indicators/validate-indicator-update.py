@@ -18,10 +18,8 @@ Anomalies (exit 1, no pull request):
     hole already in the committed series is the publisher's own; a NEW hole
     is a fetch that lost a row, or a skip a person must confirm);
   - the newest date moved backwards;
-  - an observation inside the fetchers' ten-year window disappeared (only
-    observations older than the window the fetchers themselves use may drop:
-    the primary fetcher keeps calendar years back to TODAY.year - 10, the
-    FRED fetcher requests the last 365*10+2 days);
+  - an observation from 2000 on disappeared (both fetchers start there since
+    JCE-442);
   - a value more than 37 months older than the series' previous newest date
     changed (publishers revise recent periods; a deep-history rewrite is a
     rebase or a broken fetch, and a rebase changes the series definition,
@@ -50,7 +48,7 @@ import argparse
 import json
 import subprocess
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -101,6 +99,16 @@ PRIMARY_IDS = [
     "japan-housing-starts-owner",
     "japan-housing-starts-rental",
     "japan-housing-starts-for-sale",
+    "japan-bank-lending",
+    "japan-nominal-gdp",
+    "japan-gdp-deflator",
+    "japan-private-consumption",
+    "japan-business-investment",
+    "japan-public-investment",
+    "japan-machinery-orders",
+    "japan-business-conditions-coincident",
+    "japan-business-conditions-leading",
+    "japan-consumer-confidence",
 ]
 FRED_IDS = [
     "japan-real-gdp",
@@ -118,6 +126,21 @@ FRED_IDS = [
     "us-housing-starts",
     "us-core-pce-prices",
     "us-wti-crude-oil",
+    "us-job-openings",
+    "us-initial-jobless-claims",
+    "us-average-hourly-earnings",
+    "us-capacity-utilization",
+    "us-durable-goods-orders",
+    "us-real-consumption",
+    "us-new-home-sales",
+    "us-real-yield-10y",
+    "us-inflation-expectations-10y",
+    "us-yield-curve",
+    "japan-government-bond-10y",
+    "eurozone-real-gdp",
+    "eurozone-consumer-prices",
+    "oecd-leading-china",
+    "oecd-leading-g7",
 ]
 
 REVISIONS = DATA_DIR / "revisions.json"
@@ -131,9 +154,7 @@ def today_jst() -> date:
 
 def window_cutoff(indicator_id: str, today: date) -> str:
     """Observations dated before this may legitimately drop out of the snapshot."""
-    if indicator_id in PRIMARY_IDS:
-        return f"{today.year - 10:04d}-01-01"
-    return (today - timedelta(days=365 * 10 + 2)).isoformat()
+    return "2000-01-01"
 
 
 def month_index(day: str) -> int:
