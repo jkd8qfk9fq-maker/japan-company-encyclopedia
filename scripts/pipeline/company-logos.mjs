@@ -486,7 +486,7 @@ return false;
 // Containers and file markers that are never the company's own logo on a
 // page-wide scan: banners, hero/slider visuals, campaign and recruiting
 // art, and partner/sponsor/client logo rows.
-const PAGE_IMG_EXCLUDE_RE = /(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|partner|sponsor|affiliate|campaign|recruit|slider|carousel|hero|keyvisual|mainvisual|main-visual|mv[-_]|thumb|thumbnail|home[-_]?icon|icon[-_]?home|breadcrumb[-_]?home|open[-_]?in[-_]?new|external[-_]?link|jpx|listing[-_]?badge|anniversary|close[-_]?icon|icon[-_]?close|help[-_]?icon|question[-_]?icon|shop[-_]?icon|arrow[-_]?icon|icon[-_]?arrow)/i;
+const PAGE_IMG_EXCLUDE_RE = /(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|partner|sponsor|affiliate|campaign|recruit|slider|carousel|hero|keyvisual|mainvisual|main-visual|mv[-_]|thumb|thumbnail|home[-_]?icon|icon[-_]?home|breadcrumb[-_]?home|open[-_]?in[-_]?new|external[-_]?link|jpx|listing[-_]?badge|anniversary|close[-_]?icon|icon[-_]?close|help[-_]?icon|question[-_]?icon|shop[-_]?icon|arrow[-_]?icon|icon[-_]?arrow|sharewith|share[-_]?icon)/i;
 const PAGE_ANCESTOR_EXCLUDE_RE = /(partner|sponsor|affiliate|banner|slider|carousel|campaign|hero|keyvisual|mainvisual|main-visual|client[-_]?logo|group[-_]?compan)/i;
 const PAGE_ALT_EXCLUDE_RE = /(キャンペーン|バナー|広告|採用|求人)/;
 
