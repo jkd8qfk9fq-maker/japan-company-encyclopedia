@@ -13,6 +13,7 @@ export {
   featureRepository,
   filingTablesRepository,
   largeHoldingsRepository,
+  gbizPatentSubsidyRepository,
   workplaceFactsRepository,
   meetingVotesRepository,
   headquartersRepository,

@@ -990,6 +990,55 @@ export const workplaceFactsSchema = z.strictObject({
 });
 export type WorkplaceFacts = z.infer<typeof workplaceFactsSchema>["companies"][string];
 
+/**
+ * 特許・補助金 (JCE-446): written by scripts/pipeline/external/gbiz-patent-subsidy.py only, from
+ * gBizINFO (経済産業省). Government-published data, kept apart from the filing and from what the
+ * company says about itself. Patents are aggregated (counts, years, classes, the newest few) —
+ * the full register is never stored. A company absent here either has no record or has not been
+ * fetched yet (`checked` says which); neither is shown as 「なし」.
+ */
+export const gbizPatentSubsidySchema = z.strictObject({
+  asOf: isoDate,
+  checked: z.array(z.string()),
+  companies: z.record(
+    z.string(),
+    z.strictObject({
+      patent: z
+        .strictObject({
+          total: z.number().int().nonnegative(),
+          trademark: z.number().int().positive().optional(),
+          design: z.number().int().positive().optional(),
+          byYear: z.array(z.strictObject({ year: z.number().int(), count: z.number().int().positive() })).max(15),
+          topClasses: z
+            .array(z.strictObject({ code: z.string(), name: z.string(), count: z.number().int().positive() }))
+            .max(8),
+          recent: z
+            .array(
+              z.strictObject({
+                registrationNumber: z.string(),
+                applicationDate: z.string(),
+                title: z.string().min(1),
+              }),
+            )
+            .max(8),
+        })
+        .optional(),
+      subsidy: z
+        .array(
+          z.strictObject({
+            dateOfApproval: z.string(),
+            title: z.string().min(1),
+            amount: z.string().regex(/^\d+$/).nullable(),
+            department: z.string(),
+          }),
+        )
+        .min(1)
+        .optional(),
+    }),
+  ),
+});
+export type GbizPatentSubsidy = z.infer<typeof gbizPatentSubsidySchema>["companies"][string];
+
 /** 大量保有報告書 (JCE-423): written by scripts/pipeline/large-holdings.mjs only. */
 const holdingPercent = z.string().regex(/^-?\d{1,3}\.\d{2}$/);
 const edinetId = z.string().regex(/^S[0-9A-Z]{7}$/);
