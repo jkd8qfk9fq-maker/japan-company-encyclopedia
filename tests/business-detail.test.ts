@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -19,6 +19,10 @@ import {
   sitemapChildScore,
   parseRobots,
   sameSiteDomain,
+  safeUrl,
+  extractRscParagraphs,
+  companyNameConfirmed,
+  CompanyCrawler,
 } from "../scripts/pipeline/official-site.mjs";
 import { selectWeeklyIds } from "../scripts/pipeline/official-site-weekly.mjs";
 import { businessDetailJson } from "@/lib/business-detail-data";
@@ -584,4 +588,196 @@ describe("business-detail fill v6 (body extraction)", () => {
     expect(kept).toEqual([]);
     expect(diag).toEqual({ dated: 1 });
   });
+});
+
+describe("business-detail fill v7 (body-less companies, name confirmation, budget)", () => {
+  const body =
+    "当社は物流事業と倉庫事業を中心に、全国の拠点で保管と配送と流通加工を一体で提供し、顧客の供給網を支えています。";
+  it("safeUrl rejects malformed and non-http URLs instead of throwing", () => {
+    expect(safeUrl("https://example.co.jp/")?.hostname).toBe("example.co.jp");
+    expect(safeUrl("/sitemap.xml", "https://example.co.jp/")?.href).toBe(
+      "https://example.co.jp/sitemap.xml",
+    );
+    expect(safeUrl("http://[invalid")).toBeNull();
+    expect(safeUrl("javascript:alert(1)", "https://example.co.jp/")).toBeNull();
+    expect(safeUrl("")).toBeNull();
+  });
+  it("quotes body text from a Next.js RSC stream, not its labels", () => {
+    const payload = `1:["$","div",null,{"children":"${body}"}]\n2:["$","span",null,{"className":"nav-label","children":"事業紹介"}]`;
+    const html = `<div id="__next"></div><script>self.__next_f.push([1,${JSON.stringify(payload)}])</script>`;
+    expect(extractRscParagraphs(html)).toContain(body);
+    expect(extractBusinessBody(html).paragraphs).toContain(body);
+  });
+  it("joins adjacent short spec lines on a thin page, in page order", () => {
+    const lines = [
+      "プラスチック製パレットのレンタル事業",
+      "全国の拠点から配送と回収を行います",
+      "物流の効率化とコスト削減を支援",
+      "環境負荷の低減にも取り組んでいます",
+      "共同利用による資源の有効活用です",
+    ];
+    const html = `<main><ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul></main>`;
+    const { paragraphs } = extractBusinessBody(html);
+    expect(paragraphs.join("").length).toBeGreaterThanOrEqual(80);
+    expect(paragraphs[0]).toContain(lines[0]);
+    expect(paragraphs[0]).toContain(lines[4]);
+  });
+  it("seeds candidates from company/group section links and sitemap, before probes", () => {
+    const top = '<a href="/company/">会社情報</a><a href="/ir/">IR情報</a>';
+    const candidates = businessDetailCandidates(top, "https://example.co.jp/", [
+      "https://example.co.jp/group/",
+      "https://example.co.jp/news/2026/",
+    ]);
+    const urls = candidates.map((c: { url: string }) => c.url);
+    expect(urls.indexOf("https://example.co.jp/company/")).toBeLessThan(
+      urls.indexOf("https://example.co.jp/business/"),
+    );
+    expect(urls).toContain("https://example.co.jp/group/");
+    expect(urls).not.toContain("https://example.co.jp/news/2026/");
+    expect(candidates.find((c: { url: string }) => c.url.endsWith("/company/"))?.probe).toBe(true);
+  });
+  it("finds business links in area maps and data-href attributes", () => {
+    const top =
+      '<map><area href="/business/" alt="事業紹介"></map><div data-href="/services/">x</div>';
+    const urls = businessDetailCandidates(top, "https://example.co.jp/", []).map(
+      (c: { url: string }) => c.url,
+    );
+    expect(urls.slice(0, 2)).toEqual([
+      "https://example.co.jp/business/",
+      "https://example.co.jp/services/",
+    ]);
+  });
+  it("confirms candidates by NFKC-folded English name, host label and initials", () => {
+    const page = (url: string, title = "事業紹介") => [
+      { url, title, headings: [], paragraphs: [body.repeat(3)] },
+    ];
+    // Full-width English name (draft): DRAFT is the site title and host label.
+    expect(
+      companyNameConfirmed(
+        ["ドラフト", "株式会社ドラフト", "ＤＲＡＦＴ　Ｉｎｃ．"],
+        { siteTitle: "DRAFT", siteUrl: "https://draft.co.jp/", url: "https://www.draft.co.jp/" },
+        page("https://draft.co.jp/projects/"),
+      ),
+    ).toBe(true);
+    // Initials of the English name as a hostname label (jpf-net / npp-web / ocm).
+    expect(
+      companyNameConfirmed(
+        ["日本パワーファスニング", "JAPAN POWER FASTENING CO.,LTD."],
+        { siteTitle: "製品案内", siteUrl: "https://www.jpf-net.co.jp/", url: "https://www.jpf-net.co.jp/" },
+        page("https://www.jpf-net.co.jp/product.html", "製品案内"),
+      ),
+    ).toBe(true);
+    // A different company's site still fails.
+    expect(
+      companyNameConfirmed(
+        ["電気興業", "DKK Co., Ltd."],
+        { siteTitle: "別の会社", siteUrl: "https://other.example.co.jp/", url: "https://other.example.co.jp/" },
+        page("https://other.example.co.jp/business/"),
+      ),
+    ).toBe(false);
+  });
+  it("adds a primary-source-confirmed candidate only on its own domain", () => {
+    const page = (url: string) => [
+      { url, title: "事業紹介", headings: [], paragraphs: [body.repeat(3)] },
+    ];
+    const result = addMissingBusinessDetail(
+      {},
+      [
+        // 有報公告URLが候補で、取得先も同じドメイン: 会社名が本文に無くても追加。
+        { id: "a", fetchedAt: "2026-12-28", url: "https://denkikogyo.example/", siteUrl: "https://denkikogyo.example/", siteTitle: "未来の当たり前", businessDetail: page("https://denkikogyo.example/elec/") },
+        // 別ドメインへリダイレクト（改名等）: 一次情報があっても見送り。
+        { id: "b", fetchedAt: "2026-12-28", url: "https://kushim.example/", siteUrl: "https://hodl1.example/", siteTitle: "株式会社HODL1", businessDetail: page("https://hodl1.example/business/") },
+        // gBiz候補（confirmedIdsに無い）で会社名も無い: 見送り。
+        { id: "c", fetchedAt: "2026-12-28", url: "https://unknown.example/", siteUrl: "https://unknown.example/", siteTitle: "事業紹介", businessDetail: page("https://unknown.example/business/") },
+      ],
+      {
+        companyNames: new Map([
+          ["a", ["電気興業", "DKK Co., Ltd."]],
+          ["b", ["クシム", "Kushim, Inc."]],
+          ["c", ["シー精工"]],
+        ]),
+        candidateIds: new Set(["a", "b", "c"]),
+        confirmedIds: new Set(["a", "b"]),
+      },
+    );
+    expect(result.added).toEqual(["a"]);
+    expect(result.unconfirmed).toEqual(["b", "c"]);
+  });
+});
+
+describe("CompanyCrawler budget / blocked / invalid URL (v7)", () => {
+  const body =
+    "当社は物流事業と倉庫事業を中心に、全国の拠点で保管と配送と流通加工を一体で提供し、顧客の供給網を支えています。";
+  const page = (title: string, inner: string) =>
+    `<html><head><title>${title}</title></head><body><main>${inner}</main></body></html>`;
+  function stubFetch(routes: Record<string, { status?: number; text: string }>) {
+    vi.stubGlobal("fetch", async (url: string) => {
+      const route = routes[new URL(url).pathname] ?? { status: 404, text: "not found" };
+      return new Response(route.text, {
+        status: route.status ?? 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    });
+  }
+  it("skips a malformed robots Sitemap line and still crawls (birdman)", async () => {
+    stubFetch({
+      "/robots.txt": { text: "User-agent: *\nSitemap: http://[invalid\nSitemap: /sitemap.xml\n" },
+      "/": { text: page("例示株式会社", '<a href="/business/">事業紹介</a>') },
+      "/sitemap.xml": { text: "<urlset></urlset>" },
+      "/business/": { text: page("事業紹介", `<p>${body.repeat(3)}</p>`) },
+    });
+    const result = await new CompanyCrawler("https://example.co.jp/", {
+      requestLimit: 25,
+    }).crawl({ only: "business-detail" });
+    expect(result.note).toBeNull();
+    expect(result.businessDetail).toHaveLength(1);
+    vi.unstubAllGlobals();
+  }, 30000);
+  it("keeps searching past dated pages that normalize would drop", async () => {
+    const dated = Array.from({ length: 6 }, (_, i) => `<a href="/news/item-${i}/">事業紹介</a>`).join("");
+    const routes: Record<string, { status?: number; text: string }> = {
+      "/robots.txt": { text: "User-agent: *\n" },
+      "/": { text: page("例示株式会社", `${dated}<a href="/business/real/">事業紹介</a>`) },
+      "/business/real/": { text: page("物流事業", `<p>${body.repeat(3)}</p>`) },
+    };
+    for (let i = 0; i < 6; i += 1)
+      routes[`/news/item-${i}/`] = { text: page(`お知らせ${i}`, `<p>${body.repeat(3)}</p>`) };
+    stubFetch(routes);
+    const result = await new CompanyCrawler("https://example.co.jp/", {
+      requestLimit: 30,
+    }).crawl({ only: "business-detail" });
+    expect(result.businessDetail.map((p: { url: string }) => p.url)).toEqual([
+      "https://example.co.jp/business/real/",
+    ]);
+    vi.unstubAllGlobals();
+  }, 30000);
+  it("records a mid-crawl 403 as blocked and stops", async () => {
+    stubFetch({
+      "/robots.txt": { text: "User-agent: *\n" },
+      "/": { text: page("例示株式会社", '<a href="/business/">事業紹介</a>') },
+      "/business/": { status: 403, text: "forbidden" },
+    });
+    const result = await new CompanyCrawler("https://example.co.jp/").crawl({
+      only: "business-detail",
+    });
+    expect(result.note).toBe("blocked");
+    expect(result.diag.blocked).toBe(true);
+    expect(result.requests).toBeLessThanOrEqual(6);
+    vi.unstubAllGlobals();
+  }, 30000);
+  it("stops at the per-company request budget and records it in diag", async () => {
+    stubFetch({
+      "/robots.txt": { text: "User-agent: *\n" },
+      "/": { text: page("例示株式会社", "<p>トップ</p>") },
+    });
+    const result = await new CompanyCrawler("https://example.co.jp/", {
+      requestLimit: 5,
+      timeBudgetMs: 60_000,
+    }).crawl({ only: "business-detail" });
+    expect(result.requests).toBe(5);
+    expect(result.diag.budgetExceeded).toBe(true);
+    expect(result.diag.budgetReason).toBe("requests");
+    expect(result.note).toBe("budget-exceeded");
+    vi.unstubAllGlobals();
+  }, 30000);
 });
