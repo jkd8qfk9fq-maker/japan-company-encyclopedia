@@ -1451,6 +1451,8 @@ export const BUSINESS_DETAIL_LIMITS = {
  * ~6,000 characters per company, and paragraphs duplicated across the company's
  * pages (index vs child) kept only once. A page needs 120+ characters of body.
  * Text is otherwise verbatim — nothing is summarised or rewritten. Pure.
+ * @param {any[]} pages
+ * @param {Record<string, number> | null} [diag] drop-reason counts, for acquisition diagnostics
  */
 export function normalizeBusinessDetail(pages, diag = null) {
   const drop = (reason) => { if (diag) diag[reason] = (diag[reason] ?? 0) + 1; };
