@@ -669,7 +669,13 @@ function anchorsIn(html, baseUrl) {
   for (const match of String(html).matchAll(
     /<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
   )) {
-    const text = cleanText(match[2]);
+    const tag = match[0].slice(0, match[0].indexOf(">") + 1);
+    const labelled =
+      tag.match(/aria-label=["']([^"']+)["']/i)?.[1] ??
+      tag.match(/title=["']([^"']+)["']/i)?.[1] ??
+      match[2].match(/alt=["']([^"']+)["']/i)?.[1] ??
+      "";
+    const text = cleanText(match[2]) || cleanText(labelled);
     if (!text) continue;
     try {
       anchors.push({
@@ -888,10 +894,16 @@ function pathSegments(url) {
   }
 }
 
+const BUSINESS_SEGMENT_PART =
+  /(^|[-_])(business|service|services|product|products|solution|solutions|segment|division|jigyo|seihin|shohin|offering|offerings|portfolio|capabilit(?:y|ies)|expertise|what-we-do)([-_]|$)|事業|製品|商品|サービス/;
 export function isBusinessDetailUrl(url) {
-  const segments = pathSegments(url);
+  const segments = pathSegments(url).map((seg) => {
+    try { return decodeURIComponent(seg); } catch { return seg; }
+  });
   if (segments.some((seg) => BUSINESS_DETAIL_EXCLUDE.has(seg))) return false;
-  return segments.some((seg) => CATALOG_SEGMENTS.has(seg));
+  return segments.some(
+    (seg) => CATALOG_SEGMENTS.has(seg) || BUSINESS_SEGMENT_PART.test(seg),
+  );
 }
 
 /**
@@ -924,7 +936,7 @@ export function extractBusinessBody(html) {
     headings.push(text);
   }
   const paragraphs = [];
-  for (const match of main.matchAll(/<(?:p|li|dd|td)\b[^>]*>([\s\S]*?)<\/(?:p|li|dd|td)>/gi)) {
+  for (const match of main.matchAll(/<(?:p|li|dd|dt|td|blockquote|figcaption|summary|div|span)\b[^>]*>([\s\S]*?)<\/(?:p|li|dd|dt|td|blockquote|figcaption|summary|div|span)>/gi)) {
     const text = cleanText(match[1]);
     if (text.length < 40 || text.length > 2000) continue;
     if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
@@ -972,9 +984,14 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     })
     .filter(isBusinessDetailUrl)
     .sort((a, b) => pathSegments(a).length - pathSegments(b).length);
-  const probes = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/", "/profile/business/", "/segment/", "/segments/", "/division/", "/field/", "/domain/", "/lineup/", "/biz/", "/operations/", "/what-we-do/", "/our-business/", "/group/business/", "/company/segment/", "/about/segment/"].map(
-    (path) => new URL(path, baseUrl).href,
-  );
+  const probePaths = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/", "/profile/business/", "/segment/", "/segments/", "/division/", "/field/", "/domain/", "/lineup/", "/biz/", "/operations/", "/what-we-do/", "/our-business/", "/group/business/", "/company/segment/", "/about/segment/", "/offerings/", "/portfolio/", "/capabilities/", "/business-field/", "/company/jigyo/", "/about/jigyo/", "/group/", "/company/group/"];
+  const basePath = base.pathname.replace(/[^/]*$/, "");
+  const probes = [
+    ...probePaths.map((path) => new URL(path, baseUrl).href),
+    ...(basePath !== "/"
+      ? probePaths.map((path) => new URL(basePath.replace(/\/$/, "") + path, baseUrl).href)
+      : []),
+  ];
   const candidates = [];
   const seen = new Set();
   const baseKey = baseUrl.replace(/\/$/, "");
@@ -988,7 +1005,7 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     if (seen.has(key) || key === baseKey) continue;
     seen.add(key);
     candidates.push({ url, probe });
-    if (candidates.length >= 20) break;
+    if (candidates.length >= 28) break;
   }
   return candidates;
 }
@@ -1025,7 +1042,7 @@ export function businessChildLinks(html, pageUrl) {
  */
 export function usableDescriptionParagraph(description) {
   const text = cleanText(String(description ?? ""));
-  if (text.length < 80 || text.length > 2000) return null;
+  if (text.length < 60 || text.length > 2000) return null;
   if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) return null;
   const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
   if (japanese / text.length < 0.3) return null;
@@ -1294,6 +1311,23 @@ class CompanyCrawler {
       await new Promise((r) => setTimeout(r, 1000));
       top = await this.fetchText(this.site.href, 1_500_000);
     }
+    // Registered addresses sometimes keep only an old scheme or www form;
+    // the same host in its other scheme / www form is still the official site.
+    if (!top && !this.blocked) {
+      const variants = new Set();
+      for (const protocol of ["https:", "http:"]) {
+        for (const host of [this.site.hostname, this.site.hostname.replace(/^www\./, ""), `www.${this.site.hostname.replace(/^www\./, "")}`]) {
+          const variant = new URL(this.site.href);
+          variant.protocol = protocol;
+          variant.hostname = host;
+          if (variant.href !== this.site.href) variants.add(variant.href);
+        }
+      }
+      for (const variant of variants) {
+        top = await this.fetchText(variant, 1_500_000);
+        if (top || this.blocked) break;
+      }
+    }
     if (!top) {
       result.note = this.blocked ? "blocked" : "top-unreachable";
       result.requests = this.requests;
@@ -1318,7 +1352,7 @@ class CompanyCrawler {
     while (
       sitemapQueue.length > 0 &&
       sitemapUrls.length === 0 &&
-      topBusinessLinks.length === 0
+      topBusinessLinks.length < 3
     ) {
       const sitemapUrl = sitemapQueue.shift();
       if (visitedSitemaps.has(sitemapUrl)) continue;
@@ -1423,9 +1457,9 @@ class CompanyCrawler {
       const queue = businessDetailCandidates(top.text, baseUrl, sitemapUrls);
       const queued = new Set(queue.map((c) => c.url.replace(/\/$/, "")));
       const rawPages = [];
-      let expandedChildren = false;
+      let expandedChildren = 0;
       let attempts = 0;
-      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 16; i += 1) {
+      for (let i = 0; i < queue.length && rawPages.length < 6 && attempts < 24; i += 1) {
         attempts += 1;
         const candidate = queue[i];
         const usableSoFar = rawPages.filter(
@@ -1450,11 +1484,11 @@ class CompanyCrawler {
             : (headings[0] ?? ogp.title);
         if (!title) continue;
         rawPages.push({ url: page.finalUrl, title, headings, paragraphs });
-        if (!expandedChildren) {
-          expandedChildren = true;
+        if (expandedChildren < 3) {
+          expandedChildren += 1;
           for (const childUrl of businessChildLinks(page.text, page.finalUrl)) {
             const key = childUrl.replace(/\/$/, "");
-            if (queued.has(key) || queue.length >= 18) continue;
+            if (queued.has(key) || queue.length >= 32) continue;
             queued.add(key);
             queue.push({ url: childUrl, probe: false });
           }
@@ -1745,7 +1779,7 @@ function addMissing() {
   const dir = join(process.cwd(), "src/data/companies");
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
     const c = JSON.parse(readFileSync(join(dir, file), "utf8"));
-    companyNames.set(c.id, [c.name, c.officialName]);
+    companyNames.set(c.id, [c.name, c.officialName, c.nameEn, c.shortNameEn]);
   }
   const cached = readdirSync(CACHE_DIR)
     .filter((f) => f.endsWith(".json"))

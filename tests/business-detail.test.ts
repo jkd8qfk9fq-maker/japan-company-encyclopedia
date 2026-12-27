@@ -403,3 +403,22 @@ describe("business-detail candidates under company/profile parents (JCE-432)", (
     expect(paragraphs).toContain(cell);
   });
 });
+
+describe("business-detail fill v2", () => {
+  it("recognises compound and Japanese business path segments", () => {
+    expect(isBusinessDetailUrl("https://example.co.jp/business-introduction/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/company/jigyo-naiyo/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/%E4%BA%8B%E6%A5%AD%E7%B4%B9%E4%BB%8B/")).toBe(true);
+    expect(isBusinessDetailUrl("https://example.co.jp/ir/business-introduction/")).toBe(false);
+  });
+  it("finds an image-only 事業紹介 index link by its alt text", () => {
+    const top = `<a href="/company/business/"><img alt="事業紹介"></a>`;
+    const candidates = businessDetailCandidates(top, "https://example.co.jp/", []);
+    expect(candidates[0]).toEqual({ url: "https://example.co.jp/company/business/", probe: false });
+  });
+  it("reads body text held in div elements", () => {
+    const cell = "当社は物流事業と倉庫事業を中心に、全国の拠点で保管と配送と流通加工を一体で提供し、顧客の供給網を支えています。";
+    const { paragraphs } = extractBusinessBody(`<main><div class="lead">${cell}</div></main>`);
+    expect(paragraphs).toContain(cell);
+  });
+});
