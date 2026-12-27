@@ -446,3 +446,15 @@ describe("business-detail fill v3 (JCE-436)", () => {
     expect(headings).toContain("物流事業");
   });
 });
+
+describe("candidate confirmation variants (JCE-436)", () => {
+  it("accepts a gBiz candidate when the hostname carries the English name", () => {
+    const body = "精密部品の設計から量産までを国内の工場で一貫して行い、自動車と医療機器の会社に納めています。".repeat(4);
+    const result = addMissingBusinessDetail(
+      {},
+      [{ id: "h", fetchedAt: "2026-12-27", url: "https://www.hitachi.example/", businessDetail: [{ url: "https://www.hitachi.example/products/", title: "製品・ソリューション", headings: [], paragraphs: [body] }] }],
+      { companyNames: new Map([["h", ["日立製作所", "Hitachi, Ltd."]]]), candidateIds: new Set(["h"]) },
+    );
+    expect(result.added).toEqual(["h"]);
+  });
+});

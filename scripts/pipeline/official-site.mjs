@@ -1379,6 +1379,8 @@ class CompanyCrawler {
     }
     top = await this.followMetaRefresh(top);
     const baseUrl = top.finalUrl;
+    result.siteTitle = parseOgp(top.text).title ?? null;
+    result.siteUrl = baseUrl;
     // A domain move (old host redirecting to the current official host) must
     // not discard every business page: same-host checks follow the top
     // page's final host, which the registered address itself led to.
@@ -1832,8 +1834,37 @@ export function addMissingBusinessDetail(previous, cached, { companyNames, candi
     const pages = normalizeBusinessDetail(result.businessDetail ?? []);
     if (pages.length === 0) continue;
     if (candidateIds.has(result.id)) {
-      const text = plain(pages.flatMap((p) => [p.title, ...(p.headings ?? []), ...(p.paragraphs ?? [])]).join("\n"));
-      if (!names.map(plain).some((name) => name.length >= 2 && text.includes(name))) {
+      const text = plain(
+        [result.siteTitle ?? "", ...pages.flatMap((p) => [p.title, ...(p.headings ?? []), ...(p.paragraphs ?? [])])].join("\n"),
+      );
+      // Name variants: drop holding/group suffixes and common corporate
+      // suffixes so 古河電工 still matches 古河電気工業 via its pages, and
+      // accept the hostname carrying an English-name token (hitachi.com,
+      // global.toyota) as the site naming the company (JCE-436).
+      const variants = names.flatMap((name) => {
+        const base = plain(name);
+        return [
+          base,
+          base.replace(/ホールディングス|グループ|holdings|group/g, ""),
+          base.replace(/電気工業$/, "電工"),
+          base.replace(/製作所$/, ""),
+          base.replace(/自動車$/, ""),
+          base.replace(/瓦斯/g, "ガス"),
+          base.replace(/フィナンシャル/g, ""),
+          base.replace(/薬品工業$/, "薬品"),
+        ];
+      });
+      let hostname = "";
+      try {
+        hostname = new URL(result.siteUrl ?? result.url ?? "").hostname.toLowerCase();
+      } catch { /* no hostname evidence */ }
+      const hostTokens = names
+        .flatMap((name) => String(name ?? "").toLowerCase().split(/[^a-z0-9]+/))
+        .filter((t) => t.length >= 4 && !["holdings", "group", "company", "limited", "corporation", "japan"].includes(t));
+      const named =
+        variants.some((name) => name.length >= 2 && text.includes(name)) ||
+        hostTokens.some((t) => hostname.includes(t));
+      if (!named) {
         unconfirmed.push(result.id);
         continue;
       }
