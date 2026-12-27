@@ -9,6 +9,7 @@ import {
   correlate, isDifference, MIN_PAIRS, pairsOf, rolling, scanLags, toQuarters, transform, TRANSFORMS, yearAverage,
   type Point, type Series, type Transform,
 } from "@/lib/series-math";
+import { SaveToNotebook } from "@/components/notebook/save-to-notebook";
 import { FigureImage } from "@/components/tools/figure-image";
 import { saveTable } from "@/lib/tool-csv";
 import { cn } from "@/lib/utils";
@@ -158,14 +159,15 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
     </optgroup>
   ));
 
+  const address = `#c=${[state.a, state.b, state.how, state.years, state.industry].join(",")}`;
   const share = async () => {
-    window.history.replaceState(null, "", `#c=${[state.a, state.b, state.how, state.years, state.industry].join(",")}`);
+    window.history.replaceState(null, "", address);
     try { await navigator.clipboard.writeText(window.location.href); setCopied(t("リンクをコピーしました", "Link copied")); }
     catch { setCopied(t("アドレスバーのURLをコピーしてください", "Please copy the URL in the address bar")); }
   };
-  const csv = () => {
+  const download = (format: "csv" | "xlsx") => {
     const [ma, mb] = [new Map(work.pa.map((p) => [p.date, p.value])), new Map(work.pb.map((p) => [p.date, p.value]))];
-    saveTable("indicators", "csv", [
+    saveTable("indicators", format, [
       [t("日本企業百科事典 指標を比べる", "Japan Company Encyclopedia, compare indicators"), t(HOW[state.how][0], HOW[state.how][1])],
       [t("出典", "Source"), t(a.source, a.sourceEn), t(b.source, b.sourceEn)],
       [t("期間の初日", "Period start"), `${nameOf(a)} (${unitText(a, state.how, l)})`, `${nameOf(b)} (${unitText(b, state.how, l)})`],
@@ -294,7 +296,17 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
       <section className="border-t border-border pt-5 text-xs leading-6 text-muted-foreground">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <button type="button" onClick={share} className="min-h-11 rounded-full border border-border px-4 text-sm text-foreground hover:border-foreground">{t("この条件のリンクをコピー", "Copy a link to this view")}</button>
-          <button type="button" onClick={csv} className="min-h-11 rounded-full border border-border px-4 text-sm text-foreground hover:border-foreground">{t("値をCSVでダウンロード", "Download the values as CSV")}</button>
+          <button type="button" onClick={() => download("csv")} className="min-h-11 rounded-full border border-border px-4 text-sm text-foreground hover:border-foreground">{t("値をCSVでダウンロード", "Download the values as CSV")}</button>
+          <button type="button" onClick={() => download("xlsx")} className="min-h-11 rounded-full border border-border px-4 text-sm text-foreground hover:border-foreground">{t("値をExcelでダウンロード", "Download the values as Excel")}</button>
+          <span className="text-foreground"><SaveToNotebook make={() => ({
+            kind: "view", title: t(`指標を比べる：${nameOf(a)}と${nameOf(b)}`, `Indicators: ${nameOf(a)} and ${nameOf(b)}`), href: `/indicators/compare/${address}`,
+            detail: [
+              `${t(HOW[state.how][0], HOW[state.how][1])}${t("、", ", ")}${work.dates.length > 0 ? `${period(work.dates[0]!)}–${period(work.dates.at(-1)!)}` : ""}`,
+              work.result ? t(`相関係数 ${signed(work.result.r)}（観測数 ${work.result.n}、独立した観測に直すと約${work.result.effective}）`, `Correlation ${signed(work.result.r)} (${work.result.n} observations, worth about ${work.result.effective} independent ones)`) : t("観測数が足りず、相関は計算しない", "Too few observations for a correlation"),
+              t("相関は因果関係を示しません。", "Correlation does not show cause."),
+            ].join("\n"),
+            source: t(`${a.source}（${a.updatedAt}取得）、${b.source}（${b.updatedAt}取得）`, `${a.sourceEn} (retrieved ${a.updatedAt}); ${b.sourceEn} (retrieved ${b.updatedAt})`),
+          })} /></span>
           <span role="status">{copied}</span>
         </div>
         <p>{t("相関は、2つの数字がそろって動いた度合いです。どちらかが原因だという意味ではなく、今後も続くという意味でもありません。", "Correlation is how far two figures moved together. It does not mean one causes the other, nor that it will continue.")}</p>

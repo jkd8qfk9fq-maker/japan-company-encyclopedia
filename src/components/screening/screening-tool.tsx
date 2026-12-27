@@ -7,11 +7,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useEnglish } from "@/hooks/use-english";
 import { useLocalStore } from "@/hooks/use-local-store";
+import { parseFormula } from "@/lib/formula";
 import {
   applyConditions,
   coverage,
   decodeView,
-  EMPTY_CONDITIONS,
+  EMPTY_CONDITIONS, fieldsIn, MIN_INDUSTRY, readerOf,
   encodeView,
   FIELD_IDS,
   isMore,
@@ -28,8 +29,9 @@ import {
   type Relaxed,
   type Rule,
   type ScreeningIndex,
-  type SortDirection,
+  type SortDirection
 } from "@/lib/screening";
+import { SaveToNotebook } from "@/components/notebook/save-to-notebook";
 import { encodeNotebook, NOTEBOOK_LIMITS } from "@/lib/notebook";
 import { oddPeriodNote } from "@/lib/fiscal-period";
 import { PREMIUM_FEATURES_OPEN, usePlan } from "@/lib/plan";
@@ -56,6 +58,13 @@ const DEFAULT_COLUMNS: FieldId[] = ["revenue", "growth5y", "netMargin", "oversea
 
 function ruleText(rule: Rule, l: English): string {
   const field = fieldsOf(l)[rule.field];
+  if (rule.of === "industry" || rule.formula !== undefined) {
+    const name = rule.formula ?? field.short;
+    const bound = rule.value.toLocaleString("ja-JP", { maximumFractionDigits: 4 });
+    const [ja, en] = rule.of === "industry" ? [`${name}が業界内で下から${bound}%`, `${name}, industry percentile `] : [`${name} が${bound}`, `${name} `];
+    if (!l.en) return `${ja}${rule.op === "gte" ? "以上" : "以下"}${rule.not ? "を除く" : ""}`;
+    return `${rule.not ? "not " : ""}${en}${rule.op === "gte" ? "≥" : "≤"} ${bound}`;
+  }
   const value = (rule.value / field.scale).toLocaleString("ja-JP", { maximumFractionDigits: l.en ? 4 : 2 });
   if (!l.en) return `${field.short}${value}${field.unit}${rule.op === "gte" ? "以上" : "以下"}${rule.not ? "を除く" : ""}`;
   const amount = field.unit.startsWith("¥ ") ? `¥${value} ${field.unit.slice(2)}` : field.unit === "%" || field.unit === "×" ? `${value}${field.unit}` : `${value} ${field.unit}`;
@@ -74,6 +83,8 @@ function summary(c: Conditions, names: Map<string, string>, l: English): string 
     c.marginMin !== null ? t(`純利益率${c.marginMin}%以上`, `net margin ≥ ${c.marginMin}%`) : null,
     c.overseasMin !== null ? t(`海外${c.overseasMin}%以上`, `overseas ≥ ${c.overseasMin}%`) : null,
     c.employeesMin !== null ? t(`${people}人以上`, `≥ ${people} employees`) : null,
+    c.filedSince ? t(`${c.filedSince}以後に提出`, `filed since ${c.filedSince}`) : null,
+    c.amended ? t("訂正報告書のある会社", "with a corrected report") : null,
     c.rules?.length ? c.rules.map((rule) => ruleText(rule, l)).join(c.join === "any" ? t(" または ", " or ") : t("・", ", ")) : null,
   ].filter(Boolean);
   return parts.join(t("・", ", ")) || t("条件なし", "No conditions");
@@ -93,7 +104,7 @@ export function ScreeningTool() {
   const [sort, setSort] = useState<FieldId>("revenue");
   const [direction, setDirection] = useState<SortDirection>("desc");
   const [columns, setColumns] = useState<FieldId[]>(DEFAULT_COLUMNS);
-  const [draft, setDraft] = useState<{ field: FieldId; op: Rule["op"]; text: string }>({ field: "operatingMargin", op: "gte", text: "" });
+  const [draft, setDraft] = useState<{ field: FieldId; op: Rule["op"]; text: string; industry: boolean; formula: string }>({ field: "operatingMargin", op: "gte", text: "", industry: false, formula: "" });
   const [shared, setShared] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE);
   const saved = useLocalStore(savedScreeningsStore);
@@ -120,6 +131,8 @@ export function ScreeningTool() {
   const result = useMemo(() => (index ? applyConditions(index.rows, c) : null), [index, c]);
   const sorted = useMemo(() => (result ? sortRows(result.matches, sort, direction) : []), [result, sort, direction]);
   const counts = useMemo(() => (index ? coverage(index.rows) : null), [index]);
+  // A rule on a formula or a place has no column of its own, so each row says what it came to.
+  const computed = useMemo(() => (index ? (c.rules ?? []).filter((rule) => rule.of !== undefined || rule.formula !== undefined).map((rule) => ({ rule, read: readerOf(rule, index.rows) })) : []), [index, c.rules]);
   // Only a short result asks which condition made it short.
   const relax = useMemo(() => (index && result && result.matches.length < 10 ? relaxed(index.rows, c) : []), [index, result, c]);
 
@@ -130,12 +143,16 @@ export function ScreeningTool() {
   };
   const rules = c.rules ?? [];
   // A figure the reader filters or sorts by is always shown, so each row carries why it is here (a shared link included).
-  const pinned = new Set<FieldId>([sort, ...rules.map((rule) => rule.field)]);
+  const pinned = new Set<FieldId>([sort, ...rules.flatMap(fieldsIn)]);
   const visible = FIELD_IDS.filter((f) => pinned.has(f) || columns.includes(f));
   const draftValue = draft.text.trim() === "" ? Number.NaN : Number(draft.text.normalize("NFKC").replaceAll(",", ""));
+  // A formula, when there is one, takes the place of the single figure.
+  const formula = draft.formula.trim() === "" ? null : parseFormula(draft.formula);
+  const canAdd = Number.isFinite(draftValue) && rules.length < MAX_RULES && (formula === null || formula.ok);
   const addRule = () => {
-    if (!Number.isFinite(draftValue) || rules.length >= MAX_RULES) return;
-    set("rules", [...rules, { field: draft.field, op: draft.op, value: draftValue * fields[draft.field].scale }]);
+    if (!canAdd) return;
+    const own = formula?.ok ? { formula: draft.formula.trim() } : {};
+    set("rules", [...rules, { field: formula?.ok ? formula.fields[0]! : draft.field, op: draft.op, value: draftValue * (formula || draft.industry ? 1 : fields[draft.field].scale), ...own, ...(draft.industry ? { of: "industry" as const } : {}) }]);
     setDraft({ ...draft, text: "" });
   };
   const share = async () => {
@@ -231,19 +248,35 @@ export function ScreeningTool() {
             <select aria-label={t("指標", "Figure")} className={select} value={draft.field} onChange={(e) => setDraft({ ...draft, field: e.target.value as FieldId })}>
               <FieldOptions l={l} text={(f) => t(`${fields[f].label}（${counts[f].toLocaleString("ja-JP")}社）`, `${fields[f].label} (${counts[f].toLocaleString("ja-JP")})`)} />
             </select>
-            {fields[draft.field].formula && <p className="text-xs leading-5 text-muted-foreground">{t("計算式：", "Formula: ")}{fields[draft.field].formula}</p>}
+            <details className="text-sm" open={draft.formula !== "" || undefined}>
+              <summary className="flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground">{t("自分の計算式を条件にする", "Use your own formula")}</summary>
+              <input aria-label={t("計算式", "Formula")} className={select} maxLength={200} value={draft.formula} placeholder={t("例: [営業利益率] − [純利益率]", "e.g. [Operating margin] - [Net margin]")} onChange={(e) => setDraft({ ...draft, formula: e.target.value })} />
+              <select className={cn(select, "mt-2")} value="" aria-label={t("式に数値を入れる", "Insert a figure")} onChange={(e) => { if (e.target.value) setDraft({ ...draft, formula: `${draft.formula}[${fields[e.target.value as FieldId].short}]` }); }}>
+                <option value="">{t("式に数値を入れる", "Insert a figure")}</option>
+                <FieldOptions l={l} text={(f) => `${fields[f].short}${t("（", " (")}${fields[f].unit}${t("）", ")")}`} />
+              </select>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">{formula !== null && !formula.ok ? (formula.at ? t(`「${formula.at}」のところで読めなくなります`, `Cannot read it at “${formula.at}”`) : t("式の途中です。数値の名前が1つは必要です", "Incomplete: at least one figure is needed")) : t("+ − × ÷ とかっこが使えます。式を入れると、上で選んだ指標の代わりに使います。", "Use + − × ÷ and parentheses. A formula takes the place of the figure chosen above.")}</p>
+            </details>
+            <label className="block text-xs text-muted-foreground">{t("何と比べるか", "Compare")}
+              <select className={cn(select, "mt-1 text-foreground")} value={draft.industry ? "industry" : ""} onChange={(e) => setDraft({ ...draft, industry: e.target.value === "industry" })}>
+                <option value="">{t("数値そのもの", "The figure itself")}</option>
+                <option value="industry">{t("同じ業界の中での位置（下から何%か）", "Its place in its industry (% at or below)")}</option>
+              </select>
+            </label>
+            {draft.industry && <p className="text-xs leading-5 text-muted-foreground">{t(`主業種が同じ会社のうち、その値以下の会社の割合です。「75以上」なら大きい方の約4分の1。数値のある会社が${MIN_INDUSTRY}社に満たない業界では判定しません。`, `The share of companies with the same main industry at or below the value: “75 or more” is about the largest quarter. Industries with fewer than ${MIN_INDUSTRY} companies that have the figure are not judged.`)}</p>}
+            {formula === null && fields[draft.field].formula && <p className="text-xs leading-5 text-muted-foreground">{t("計算式：", "Formula: ")}{fields[draft.field].formula}</p>}
             <div className="flex gap-2">
               <label className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
                 <span className="sr-only">{t("数値", "Value")}</span>
                 <input inputMode="text" className={cn(select, "min-w-0")} value={draft.text} placeholder={t("例: 10", "e.g. 10")} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
-                <span className="shrink-0">{fields[draft.field].unit}</span>
+                <span className="shrink-0">{draft.industry ? "%" : formula ? "" : fields[draft.field].unit}</span>
               </label>
               <select aria-label={t("以上か以下か", "At least or at most")} className={cn(select, "w-28 shrink-0")} value={draft.op} onChange={(e) => setDraft({ ...draft, op: e.target.value as Rule["op"] })}>
                 <option value="gte">{t("以上", "or more")}</option>
                 <option value="lte">{t("以下", "or less")}</option>
               </select>
             </div>
-            <button type="submit" disabled={!Number.isFinite(draftValue) || rules.length >= MAX_RULES} className="min-h-11 w-full rounded-full glass-button text-sm hover:border-foreground disabled:opacity-50">
+            <button type="submit" disabled={!canAdd} className="min-h-11 w-full rounded-full glass-button text-sm hover:border-foreground disabled:opacity-50">
               {t("条件に加える", "Add condition")}
             </button>
           </form>
@@ -275,6 +308,14 @@ export function ScreeningTool() {
             </>
           )}
         </fieldset>
+        <label className="block text-sm">
+          <span className="font-medium">{t("有価証券報告書の提出日", "Annual report filed on or after")}</span>
+          <span className="mt-1 flex items-center gap-2"><input type="date" className={cn(select, "min-w-0")} value={c.filedSince ?? ""} max={index.asOf} onChange={(e) => set("filedSince", e.target.value || null)} /><span className="shrink-0">{t("以後", "")}</span></span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-5" checked={c.amended === true} onChange={(e) => set("amended", e.target.checked)} />
+          {t("最新期の数値が訂正報告書による会社だけ", "Only companies whose latest year is from a corrected report")}
+        </label>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => { setC(EMPTY_CONDITIONS); setShown(PAGE); }} className="min-h-11 rounded-full glass-button px-4 text-sm hover:border-foreground">
             {t("条件をクリア", "Clear conditions")}
@@ -400,7 +441,7 @@ export function ScreeningTool() {
                       </span>
                     ))
                   : "—"}
-                ・{r.prefecture ? label(r.prefecture) : t("本社所在地なし", "No head office location")}{r.fiscalYear ? `・${fig(r.fiscalYear)}` : ""}{r.months !== undefined && <span className="font-semibold text-foreground">{t(`（${oddPeriodNote(r.months).ja}）`, ` (${oddPeriodNote(r.months).en})`)}</span>}
+                ・{r.prefecture ? label(r.prefecture) : t("本社所在地なし", "No head office location")}{r.fiscalYear ? `・${fig(r.fiscalYear)}` : ""}{(c.filedSince || c.amended) && r.filed ? t(`・${r.filed}提出`, `, filed ${r.filed}`) : ""}{r.months !== undefined && <span className="font-semibold text-foreground">{t(`（${oddPeriodNote(r.months).ja}）`, ` (${oddPeriodNote(r.months).en})`)}</span>}
               </p>
               <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs sm:grid-cols-5">
                 {visible.map((f) => (
@@ -409,6 +450,15 @@ export function ScreeningTool() {
                     <dd className="inline figures">{figure(r, f, l)}</dd>
                   </div>
                 ))}
+                {computed.map(({ rule, read }, i) => {
+                  const v = read(r);
+                  return (
+                    <div key={i} className="col-span-2">
+                      <dt className="inline text-muted-foreground">{rule.formula ?? fields[rule.field].short}{rule.of === "industry" ? t("（業界内で下から）", " (industry percentile)") : ""} </dt>
+                      <dd className="inline figures">{v === null ? reasonText("uncomputed", t) : `${v.toLocaleString("ja-JP", { maximumFractionDigits: rule.of === "industry" ? 0 : 2 })}${rule.of === "industry" ? "%" : ""}`}</dd>
+                    </div>
+                  );
+                })}
               </dl>
             </li>
           ))}
@@ -420,11 +470,16 @@ export function ScreeningTool() {
         )}
         {sorted.length > 0 && (
           <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {(["csv", "json"] as const).map((format) => (
+            {(["xlsx", "csv", "json"] as const).map((format) => (
               <button key={format} type="button" onClick={() => saveTable(`screening-${index.asOf}`, format, screeningTable(sorted, visible, names, index.asOf, l))} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-foreground hover:border-foreground">
-                {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
+                {format === "xlsx" ? t("Excelでダウンロード", "Download as Excel") : t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
               </button>
             ))}
+            <SaveToNotebook make={() => ({
+              kind: "view", title: t(`財務で探す：${summary(c, names, l)}`, `Screener: ${summary(c, names, l)}`), href: `/screening/${encodeView({ c, sort, direction })}`,
+              detail: [t(`${sorted.length.toLocaleString("ja-JP")}社。${fields[sort].label}の${direction === "desc" ? "大きい順" : "小さい順"}に`, `${sorted.length} companies, by ${fields[sort].label}, ${direction === "desc" ? "largest" : "smallest"} first`), ...sorted.slice(0, 10).map((r) => `${displayCompanyName(company(r.id, r.name))} ${figure(r, sort, l)}`)].join("\n"),
+              source: t(`各社の最新の有価証券報告書（EDINET）、${index.asOf}時点の掲載`, `Latest annual securities reports (EDINET), as listed on ${index.asOf}`),
+            })} />
             <a href={`/notebook/${encodeNotebook({ name: "", companies: sorted.slice(0, NOTEBOOK_LIMITS.companies).map((r) => r.id), fields: visible.slice(0, NOTEBOOK_LIMITS.fields), formulas: [] })}`} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-foreground hover:border-foreground">
               {t(`上から${Math.min(sorted.length, NOTEBOOK_LIMITS.companies)}社を分析ノートで開く`, `Open the first ${Math.min(sorted.length, NOTEBOOK_LIMITS.companies)} in an analysis notebook`)}
             </a>

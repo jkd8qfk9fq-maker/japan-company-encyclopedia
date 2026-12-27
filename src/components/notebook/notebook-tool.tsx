@@ -9,13 +9,14 @@ import { FieldOptions, fieldsOf, figure, reasonText, type English } from "@/comp
 import { useEnglish } from "@/hooks/use-english";
 import { useLocalStore } from "@/hooks/use-local-store";
 import {
-  decodeNotebook, encodeNotebook, evaluate, formulaUnit, middleOf, NOTE_KEYS, NOTEBOOK_LIMITS, parseFormula, percentile, renewed, START_FIELDS,
-  type Notebook, type NoteKey,
+  decodeNotebook, encodeNotebook, encodeWhole, middleOf, newNotebook, NOTE_KEYS, NOTEBOOK_LIMITS, percentile, renewed,
+  type Clip, type Notebook, type NoteKey,
 } from "@/lib/notebook";
+import { evaluate, formulaUnit, parseFormula } from "@/lib/formula";
 import { usePlan, useRegistration } from "@/lib/plan";
 import { figureOf, valueOf, withMore, type FieldId, type ScreeningIndex, type ScreeningRow } from "@/lib/screening";
 import { favoritesStore, notebooksStore } from "@/lib/storage/stores";
-import { saveTable } from "@/lib/tool-csv";
+import { saveTable, toTsv } from "@/lib/tool-csv";
 import { cn } from "@/lib/utils";
 
 const field = "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
@@ -30,8 +31,6 @@ const NOTES: Record<NoteKey, { ja: string; en: string; hintJa: string; hintEn: s
   against: { ja: "合わない事実", en: "Facts against it", hintJa: "仮説では説明できない数値や会社", hintEn: "Figures or companies it does not explain" },
   next: { ja: "次に確かめること", en: "To check next", hintJa: "足りないデータ、読む書類", hintEn: "Missing data, filings to read" },
 };
-
-const blank = (name: string): Notebook => ({ id: `n${Date.now().toString(36)}`, name, companies: [], fields: START_FIELDS, formulas: [], notes: {}, read: {} });
 
 type Column = { key: string; name: string; note: string; of: (r: ScreeningRow) => number | null; text: (r: ScreeningRow) => string; middle: (v: number) => string; remove: () => void };
 
@@ -82,8 +81,8 @@ export function NotebookTool() {
       <div className="rounded-xl border border-border p-6">
         <p className="text-sm leading-7">{t("まだノートがありません。会社を選んで、最初の1冊を作れます。", "You have no notebook yet. Choose companies to make the first one.")}</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={() => create(blank(""))} className="min-h-11 rounded-full bg-navy px-5 text-sm font-medium text-white">{t("ノートを作る", "Create a notebook")}</button>
-          {favorites.length > 0 && <button type="button" onClick={() => create({ ...blank(t("フォロー中の会社", "Companies I follow")), companies: favorites.filter((id) => rows.has(id)).slice(0, NOTEBOOK_LIMITS.companies) })} className={pill}>{t("フォロー中の会社で作る", "Start from the companies you follow")}</button>}
+          <button type="button" onClick={() => create(newNotebook(""))} className="min-h-11 rounded-full bg-navy px-5 text-sm font-medium text-white">{t("ノートを作る", "Create a notebook")}</button>
+          {favorites.length > 0 && <button type="button" onClick={() => create({ ...newNotebook(t("フォロー中の会社", "Companies I follow")), companies: favorites.filter((id) => rows.has(id)).slice(0, NOTEBOOK_LIMITS.companies) })} className={pill}>{t("フォロー中の会社で作る", "Start from the companies you follow")}</button>}
           <Link href="/screening" className={pill}>{t("財務で探した結果から作る", "Start from a financial search")}</Link>
         </div>
       </div>
@@ -120,16 +119,25 @@ export function NotebookTool() {
   };
 
   const parsedDraft = parseFormula(draft.text);
-  const share = async () => {
-    window.history.replaceState(null, "", encodeNotebook(book));
-    try { await navigator.clipboard.writeText(window.location.href); setSaid(t("リンクをコピーしました（メモは入っていません）", "Link copied (your notes are not in it)")); }
-    catch { setSaid(t("アドレスバーのURLをコピーしてください（メモは入っていません）", "Please copy the URL in the address bar (your notes are not in it)")); }
+  const share = async (whole: boolean) => {
+    const what = whole ? t("メモと資料も入っています", "your notes and materials are in it") : t("メモと資料は入っていません", "your notes and materials are not in it");
+    window.history.replaceState(null, "", whole ? encodeWhole(book) : encodeNotebook(book));
+    try { await navigator.clipboard.writeText(window.location.href); setSaid(t(`リンクをコピーしました（${what}）`, `Link copied (${what})`)); }
+    catch { setSaid(t(`アドレスバーのURLをコピーしてください（${what}）`, `Please copy the URL in the address bar (${what})`)); }
   };
-  const csv = () => saveTable(`notebook-${index.asOf}`, "csv", [
+  const table = () => [
     [t(`日本企業百科事典 分析ノート。有価証券報告書（EDINET）の数値と、そこから計算した値。${index.asOf} 時点の掲載データ。空欄は数値がないもの。`, `Encyclopedia of Japanese Companies, analysis notebook. Figures from annual securities reports (EDINET) and values computed from them, as listed on ${index.asOf}. Blank: no figure.`)],
     [t("企業", "Company"), t("決算期", "Fiscal year"), ...columns.map((c) => `${c.name} (${c.note})`), t("ページ", "Page")],
     ...shown.map((r) => [company(r.id, r.name), r.fiscalYear && fig(r.fiscalYear), ...columns.map((c, i) => { const v = c.of(r); const id = book.fields[i]; return v === null ? null : id ? v / fields[id].scale : v; }), `https://kigyo-hyakka.com/companies/${r.id}/`]),
+  ];
+  const download = (format: "csv" | "xlsx") => saveTable(`notebook-${index.asOf}`, format, table(), [
+    { name: t("計算式", "Formulas"), rows: [[t("数値", "Figure"), t("計算式", "Formula")], ...book.fields.map((id) => [fields[id].label, fields[id].formula ?? t("書類の印字のまま", "as printed")]), ...book.formulas.map((x) => [x.name, x.text])] },
+    { name: t("仮説と資料", "Hypothesis"), rows: [...NOTE_KEYS.map((k) => [t(NOTES[k].ja, NOTES[k].en), book.notes[k] ?? ""]), [], [t("資料", "Material"), t("仮説との関係", "Against the hypothesis"), t("内容", "Content"), t("自分のメモ", "My note"), t("出典", "Source"), t("保存した日", "Saved on"), t("アドレス", "Address")], ...book.clips.map((c) => [c.title, stanceText(c.stance, t), c.detail, c.note, c.source, c.savedOn, c.href.startsWith("/") ? `https://kigyo-hyakka.com${c.href}` : c.href])] },
   ]);
+  const copyTable = async () => {
+    try { await navigator.clipboard.writeText(toTsv(table().slice(1))); setSaid(t("表をコピーしました。Excelやスプレッドシートにそのまま貼り付けられます。", "Table copied. Paste it straight into Excel or a spreadsheet.")); }
+    catch { setSaid(t("コピーできませんでした。Excelでダウンロードしてください。", "It could not be copied. Please download the Excel file.")); }
+  };
   const removeBook = () => {
     if (!window.confirm(t(`「${book.name || untitled}」を消します。メモも消え、元に戻せません。`, `Delete “${book.name || untitled}”? Its notes go with it, and this cannot be undone.`))) return;
     notebooksStore.set(notebooks.filter((n) => n.id !== book.id));
@@ -137,11 +145,32 @@ export function NotebookTool() {
   };
   const [xAxis, yAxis] = [columns.find((c) => c.key === axes[0]) ?? columns[0], columns.find((c) => c.key === axes[1]) ?? columns[1]];
 
+  const updates = notebooks.map((n) => ({ n, ids: renewed(n, rows) })).filter((x) => x.ids.length > 0);
+
   return (
-    <div className="space-y-9">
+    <div className="space-y-9" data-print-page>
+      <div className="hidden print:block">
+        <p className="font-serif text-xl font-semibold">{book.name || untitled}</p>
+        <p className="text-xs">{t(`日本企業百科事典 分析ノート（${index.asOf}時点の掲載データ）`, `Encyclopedia of Japanese Companies, analysis notebook (as listed on ${index.asOf})`)}</p>
+      </div>
+      {!incoming && updates.length > 0 && (
+        <details className="rounded-xl border border-border px-4 text-sm print:hidden">
+          <summary className="flex min-h-11 cursor-pointer items-center">{t(`新しい決算が入った会社：${new Set(updates.flatMap((x) => x.ids)).size}社（すべてのノート）`, `Companies with a newer year: ${new Set(updates.flatMap((x) => x.ids)).size} (all notebooks)`)}</summary>
+          <ul className="space-y-3 pb-4">
+            {updates.map(({ n, ids }) => (
+              <li key={n.id}>
+                <button type="button" onClick={() => setCurrent(n.id)} className="min-h-9 font-medium underline-offset-2 hover:underline">{n.name || untitled}</button>
+                <ul className="text-xs leading-6 text-muted-foreground">
+                  {ids.map((id) => { const r = rows.get(id)!; return <li key={id}><Link href={`/companies/${id}`} className="text-foreground underline-offset-2 hover:underline">{company(id, r.name)}</Link> {fig(n.read[id]!)} → {fig(r.fiscalYear!)}{r.filed ? t(`（${r.filed}提出）`, ` (filed ${r.filed})`) : ""}</li>; })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {incoming ? (
         <div className="rounded-xl border border-border p-4 text-sm leading-6">
-          <p>{t("リンクから開いた表です。保存すると、この端末の分析ノートに加わります。", "This table came from a link. Save it to add it to the notebooks on this device.")}</p>
+          <p>{t("リンクから開いたノートです。保存すると、この端末の分析ノートに加わります。", "This notebook came from a link. Save it to add it to the notebooks on this device.")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={full} onClick={() => create(incoming)} className="min-h-11 rounded-full bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{t("ノートに保存", "Save as a notebook")}</button>
             <button type="button" onClick={() => { setIncoming(null); window.history.replaceState(null, "", window.location.pathname); }} className={pill}>{t("保存せずに自分のノートへ", "Go to my notebooks without saving")}</button>
@@ -149,20 +178,20 @@ export function NotebookTool() {
           {full && <p className="mt-2 text-xs text-muted-foreground">{t(`ノートは${NOTEBOOK_LIMITS.notebooks}冊までです。1冊消すと保存できます。`, `You can keep ${NOTEBOOK_LIMITS.notebooks} notebooks. Delete one to save this.`)}</p>}
         </div>
       ) : (
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2 print:hidden">
           <label className="block min-w-0 grow text-sm sm:max-w-xs"><span className="font-medium">{t("ノート", "Notebook")}</span>
             <select className={cn(field, "mt-1")} value={book.id} onChange={(e) => setCurrent(e.target.value)}>{notebooks.map((n) => <option key={n.id} value={n.id}>{n.name || untitled}</option>)}</select>
           </label>
-          <button type="button" disabled={full} onClick={() => create(blank(""))} className={pill}>{t("新しいノート", "New notebook")}</button>
+          <button type="button" disabled={full} onClick={() => create(newNotebook(""))} className={pill}>{t("新しいノート", "New notebook")}</button>
           <button type="button" onClick={removeBook} className={pill}>{t("このノートを消す", "Delete this one")}</button>
         </div>
       )}
 
-      <label className="block text-sm"><span className="font-medium">{t("名前", "Name")}</span>
+      <label className="block text-sm print:hidden"><span className="font-medium">{t("名前", "Name")}</span>
         <input className={cn(field, "mt-1 max-w-md")} maxLength={NOTEBOOK_LIMITS.name} value={book.name} placeholder={t("例：自動車部品の大手", "e.g. Large auto parts makers")} onChange={(e) => edit({ name: e.target.value })} />
       </label>
 
-      <section>
+      <section className="print:hidden">
         <h2 className="font-serif text-lg font-semibold">{t("会社", "Companies")} <span className="figures text-sm font-normal text-muted-foreground">{book.companies.length}/{NOTEBOOK_LIMITS.companies}</span></h2>
         <input type="search" className={cn(field, "mt-2 max-w-md")} value={query} disabled={book.companies.length >= NOTEBOOK_LIMITS.companies} placeholder={t("会社名で探して加える", "Add a company by name")} aria-label={t("会社名で探して加える", "Add a company by name")} onChange={(e) => setQuery(e.target.value)} />
         {wanted && (
@@ -182,7 +211,7 @@ export function NotebookTool() {
 
       <section>
         <h2 className="font-serif text-lg font-semibold">{t("並べて見る", "Side by side")}</h2>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <div className="mt-2 grid gap-3 sm:grid-cols-2 print:hidden">
           <label className="block text-sm"><span className="text-xs text-muted-foreground">{t(`数値を加える（${book.fields.length}/${NOTEBOOK_LIMITS.fields}）`, `Add a figure (${book.fields.length}/${NOTEBOOK_LIMITS.fields})`)}</span>
             <select className={cn(field, "mt-1")} value="" disabled={book.fields.length >= NOTEBOOK_LIMITS.fields} onChange={(e) => { const id = e.target.value as FieldId; if (id && !book.fields.includes(id)) edit({ fields: [...book.fields, id] }); }}>
               <option value="">{t("選ぶ", "Choose")}</option>
@@ -196,7 +225,7 @@ export function NotebookTool() {
           </label>
         </div>
         {shown.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">{t("会社を加えると、ここに表ができます。", "Add companies and the table appears here.")}</p> : (
-          <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label={t("比較の表", "Comparison table")}>
+          <div className="mt-4 overflow-x-auto print:overflow-visible" tabIndex={0} role="region" aria-label={t("比較の表", "Comparison table")}>
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="border-b border-foreground/40 align-bottom text-xs">
@@ -204,7 +233,7 @@ export function NotebookTool() {
                   {columns.map((c) => (
                     <th key={c.key} scope="col" className="px-2 py-2 text-right font-medium">
                       <span className="block">{c.name}</span>
-                      <button type="button" onClick={c.remove} aria-label={t(`「${c.name}」を表から外す`, `Remove “${c.name}” from the table`)} className="inline-flex min-h-8 items-center font-normal text-muted-foreground underline underline-offset-2 hover:text-foreground">{t("外す", "Remove")}</button>
+                      <button type="button" onClick={c.remove} aria-label={t(`「${c.name}」を表から外す`, `Remove “${c.name}” from the table`)} className="inline-flex min-h-8 items-center font-normal text-muted-foreground underline underline-offset-2 hover:text-foreground print:hidden">{t("外す", "Remove")}</button>
                     </th>
                   ))}
                 </tr>
@@ -215,7 +244,7 @@ export function NotebookTool() {
                     <th scope="row" className="sticky left-0 z-10 w-32 min-w-32 bg-background py-2 pr-3 text-left font-normal sm:w-56 sm:min-w-56">
                       <Link href={`/companies/${r.id}`} className="font-medium underline-offset-2 hover:underline">{company(r.id, r.name)}</Link>
                       <span className="block text-xs text-muted-foreground">{r.fiscalYear ? fig(r.fiscalYear) : ""}</span>
-                      <button type="button" onClick={() => edit({ companies: book.companies.filter((id) => id !== r.id) })} aria-label={t(`${r.name}を外す`, `Remove ${company(r.id, r.name)}`)} className="inline-flex min-h-8 items-center text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">{t("外す", "Remove")}</button>
+                      <button type="button" onClick={() => edit({ companies: book.companies.filter((id) => id !== r.id) })} aria-label={t(`${r.name}を外す`, `Remove ${company(r.id, r.name)}`)} className="inline-flex min-h-8 items-center text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground print:hidden">{t("外す", "Remove")}</button>
                     </th>
                     {columns.map((c) => { const where = standing(c, r); return <td key={c.key} className="figures px-2 py-2 text-right whitespace-nowrap"><span className={cn(figureCell(c, r) || "text-xs text-muted-foreground")}>{c.text(r)}</span>{where && <span className="block text-xs text-muted-foreground">{where}</span>}</td>; })}
                   </tr>
@@ -239,12 +268,12 @@ export function NotebookTool() {
         <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("中央値は、数値のある会社が3社以上のときに出します。会計基準や事業の中身が違う会社では、同じ名前の数値でも意味が違うことがあります。", "The median needs figures from three companies or more. Between companies with different accounting standards or businesses, a figure of the same name can mean different things.")}</p>
       </section>
 
-      <section>
+      <section className={book.formulas.length === 0 ? "print:hidden" : undefined}>
         <h2 className="font-serif text-lg font-semibold">{t("自分の計算式", "Your own formulas")} <span className="figures text-sm font-normal text-muted-foreground">{book.formulas.length}/{NOTEBOOK_LIMITS.formulas}</span></h2>
-        <p className="mt-1 text-sm leading-6 text-muted-foreground">{t("数値の名前を [ ] で囲み、+ − × ÷ とかっこで計算します。例：[売上高] ÷ [従業員] × 100（単位は下の一覧のとおりで、売上高は億円です）", "Put a figure’s name in [ ] and use + − × ÷ and parentheses, e.g. [Revenue] ÷ [Employees] × 100. Each figure is in the unit shown in the list below; revenue, for example, is in units of ¥100 million.")}</p>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground print:hidden">{t("数値の名前を [ ] で囲み、+ − × ÷ とかっこで計算します。例：[売上高] ÷ [従業員] × 100（単位は下の一覧のとおりで、売上高は億円です）", "Put a figure’s name in [ ] and use + − × ÷ and parentheses, e.g. [Revenue] ÷ [Employees] × 100. Each figure is in the unit shown in the list below; revenue, for example, is in units of ¥100 million.")}</p>
         {book.formulas.length > 0 && <ul className="mt-2 text-sm">{book.formulas.map((x, i) => <li key={i} className="border-b border-border py-2"><span className="font-medium">{x.name || t(`計算式${i + 1}`, `Formula ${i + 1}`)}</span> <span className="text-muted-foreground">= {x.text}</span></li>)}</ul>}
         {book.formulas.length < NOTEBOOK_LIMITS.formulas && (
-          <div className="mt-3 grid gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
+          <div className="mt-3 grid gap-3 sm:grid-cols-[14rem_minmax(0,1fr)] print:hidden">
             <label className="block text-sm"><span className="text-xs text-muted-foreground">{t("名前", "Name")}</span><input className={cn(field, "mt-1")} maxLength={NOTEBOOK_LIMITS.name} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
             <label className="block text-sm"><span className="text-xs text-muted-foreground">{t("式", "Formula")}</span><input className={cn(field, "mt-1")} maxLength={NOTEBOOK_LIMITS.formula} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label>
             <select className={field} value="" aria-label={t("式に数値を入れる", "Insert a figure")} onChange={(e) => { if (e.target.value) setDraft({ ...draft, text: `${draft.text}[${fields[e.target.value as FieldId].short}]` }); }}>
@@ -261,7 +290,7 @@ export function NotebookTool() {
       {xAxis && yAxis && shown.length >= 3 && (
         <section>
           <h2 className="font-serif text-lg font-semibold">{t("2つの数値で散らばりを見る", "Spread by two figures")}</h2>
-          <div className="mt-2 grid max-w-xl grid-cols-2 gap-3">
+          <div className="mt-2 grid max-w-xl grid-cols-2 gap-3 print:hidden">
             {([[t("横軸", "Across"), xAxis, 0], [t("縦軸", "Up"), yAxis, 1]] as const).map(([name, axis, i]) => (
               <label key={name} className="block text-sm"><span className="text-xs text-muted-foreground">{name}</span><select className={cn(field, "mt-1")} value={axis.key} onChange={(e) => setAxes(i === 0 ? [e.target.value, yAxis.key] : [xAxis.key, e.target.value])}>{columns.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></label>
             ))}
@@ -270,29 +299,84 @@ export function NotebookTool() {
         </section>
       )}
 
-      {!incoming && (
-        <section>
-          <h2 className="font-serif text-lg font-semibold">{t("メモ", "Notes")}</h2>
-          <p className="mt-1 text-sm leading-6 text-muted-foreground">{t("この端末の中だけに残ります。リンクにもCSVにも入りません。", "Kept on this device only. They go into neither the link nor the CSV.")}</p>
-          <div className="mt-3 grid gap-4 md:grid-cols-2">
-            {NOTE_KEYS.map((k) => (
-              <label key={k} className="block text-sm"><span className="font-medium">{t(NOTES[k].ja, NOTES[k].en)}</span>
-                <textarea rows={3} maxLength={NOTEBOOK_LIMITS.note} className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm leading-6" placeholder={t(NOTES[k].hintJa, NOTES[k].hintEn)} value={book.notes[k] ?? ""} onChange={(e) => edit({ notes: { ...book.notes, [k]: e.target.value } })} />
-              </label>
-            ))}
-          </div>
-        </section>
-      )}
+      <section>
+        <h2 className="font-serif text-lg font-semibold">{t("仮説とメモ", "Hypothesis and notes")}</h2>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground print:hidden">{t("この端末の中だけに残ります。表だけのリンクとCSVには入りません。", "Kept on this device only. They are not in the table-only link or the CSV.")}</p>
+        <div className="mt-3 grid gap-4 md:grid-cols-2 print:hidden">
+          {NOTE_KEYS.map((k) => (
+            <label key={k} className="block text-sm"><span className="font-medium">{t(NOTES[k].ja, NOTES[k].en)}</span>
+              <textarea rows={3} maxLength={NOTEBOOK_LIMITS.note} className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm leading-6" placeholder={t(NOTES[k].hintJa, NOTES[k].hintEn)} value={book.notes[k] ?? ""} onChange={(e) => edit({ notes: { ...book.notes, [k]: e.target.value } })} />
+            </label>
+          ))}
+        </div>
+        {/* A text box prints only what fits in it; on paper the whole note is written out. */}
+        <dl className="hidden text-sm leading-6 print:block">
+          {NOTE_KEYS.filter((k) => book.notes[k]).map((k) => <div key={k} className="mt-2"><dt className="font-medium">{t(NOTES[k].ja, NOTES[k].en)}</dt><dd className="whitespace-pre-wrap">{book.notes[k]}</dd></div>)}
+        </dl>
+      </section>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-5">
+      <section>
+        <h2 className="font-serif text-lg font-semibold">{t("保存した資料", "Saved materials")} <span className="figures text-sm font-normal text-muted-foreground">{book.clips.length}/{NOTEBOOK_LIMITS.clips}</span></h2>
+        {book.clips.length === 0 ? (
+          <p className="mt-1 text-sm leading-7 text-muted-foreground print:hidden">
+            {t("「ノートに保存」を押した画面や、有価証券報告書の一節が、ここに並びます。", "Views and passages of annual reports you save with “Save to notebook” are listed here.")}{" "}
+            {([["/screening/", "財務で探す", "Screener"], ["/compare/", "企業を見比べる", "Compare"], ["/indicators/compare/", "指標を比べる", "Compare indicators"], ["/filing-search/", "有報の本文を探す", "Search annual reports"]] as const).map(([href, ja, english], i) => <span key={href}>{i > 0 && t("・", ", ")}<Link href={href} className="underline underline-offset-2">{t(ja, english)}</Link></span>)}
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground print:hidden">{t("仮説を支えるか、合わないかを自分で付けられます。内容は保存した日のもので、「同じ条件で開く」と、いまのデータで見直せます。", "Mark each as for or against your hypothesis. The content is as of the day you saved it; “Open again” shows the same view on today’s data.")}</p>
+            {book.notes.hypothesis && <p className="mt-3 border-l-2 border-foreground/40 pl-3 text-sm leading-6"><span className="text-xs text-muted-foreground">{t("仮説", "Hypothesis")}</span><br />{book.notes.hypothesis}</p>}
+            {(["for", "against", ""] as const).map((stance) => {
+              const clips = book.clips.filter((c) => c.stance === stance);
+              return clips.length === 0 ? null : (
+                <div key={stance} className="mt-5">
+                  <h3 className="text-sm font-semibold">{stanceText(stance, t)} <span className="figures font-normal text-muted-foreground">{clips.length}</span></h3>
+                  <ul className="mt-1 divide-y divide-border">
+                    {clips.map((c) => <ClipItem key={c.id} clip={c} l={l} change={(part) => edit({ clips: book.clips.map((x) => (x.id === c.id ? { ...x, ...part } : x)) })} remove={() => edit({ clips: book.clips.filter((x) => x.id !== c.id) })} />)}
+                  </ul>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-5 print:hidden">
         {!incoming && <button type="button" onClick={() => { save({ ...book, read: Object.fromEntries(held.flatMap((r) => (r.fiscalYear ? [[r.id, r.fiscalYear]] : []))) }); setSaid(t("いまの期を確認済みにしました。新しい期の数値が入ると、このノートでお知らせします。", "Marked as checked. This notebook will point out any company with a newer year.")); }} className={pill}>{t("いまの数値を確認済みにする", "Mark these figures as checked")}</button>}
-        <button type="button" onClick={share} className={pill}>{t("表のリンクをコピー", "Copy a link to the table")}</button>
-        <button type="button" onClick={csv} disabled={shown.length === 0} className={pill}>{t("CSVでダウンロード", "Download as CSV")}</button>
+        <button type="button" onClick={() => share(false)} className={pill}>{t("表だけのリンクをコピー", "Copy a link to the table only")}</button>
+        <button type="button" onClick={() => share(true)} className={pill}>{t("メモと資料も含めたリンクをコピー", "Copy a link with notes and materials")}</button>
+        <button type="button" onClick={copyTable} disabled={shown.length === 0} className={pill}>{t("表をコピー（Excel用）", "Copy the table (for Excel)")}</button>
+        <button type="button" onClick={() => download("xlsx")} className={pill}>{t("Excelでダウンロード", "Download as Excel")}</button>
+        <button type="button" onClick={() => download("csv")} disabled={shown.length === 0} className={pill}>{t("CSVでダウンロード", "Download as CSV")}</button>
+        <button type="button" onClick={() => window.print()} className={pill}>{t("印刷・PDFで保存", "Print or save as PDF")}</button>
         {held.length > 1 && <Link href={`/compare?ids=${held.slice(0, 5).map((r) => r.id).join(",")}`} className={pill}>{t("比較のページで開く", "Open in Compare")}</Link>}
         <p role="status" className="w-full text-xs leading-5 text-muted-foreground">{said}</p>
       </div>
       <p className="text-xs leading-6 text-muted-foreground">{t(`数値は各社の有価証券報告書の最新期（${index.asOf} 時点の掲載データ）と、そこからの計算値です。各数値の計算式は「財務で探す」にあります。会社の良し悪しや投資の判断を示すものではありません。`, `Figures are from each company’s latest annual securities report (as listed on ${index.asOf}) and values computed from them; each formula is given on the Screener page. Nothing here is a judgment of a company or investment advice.`)}</p>
     </div>
+  );
+}
+
+const stanceText = (stance: Clip["stance"], t: English["t"]) => (stance === "for" ? t("仮説を支える", "For the hypothesis") : stance === "against" ? t("仮説に合わない", "Against the hypothesis") : t("まだ決めていない", "Undecided"));
+
+function ClipItem({ clip, l: { t }, change, remove }: { clip: Clip; l: English; change: (part: Partial<Clip>) => void; remove: () => void }) {
+  const quote = clip.kind === "quote";
+  return (
+    <li className="py-4 break-inside-avoid">
+      <p className="text-sm font-medium">{clip.title}</p>
+      <p lang={quote ? "ja" : undefined} className={cn("mt-1 text-sm leading-6 whitespace-pre-line break-words", quote && "border-l-2 border-border pl-3")}>{clip.detail}</p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">{t("出典：", "Source: ")}{clip.source}{clip.savedOn && t(`（${clip.savedOn}保存）`, ` (saved ${clip.savedOn})`)}</p>
+      {clip.note && <p className="mt-1 hidden text-sm leading-6 whitespace-pre-wrap print:block">{clip.note}</p>}
+      <textarea rows={2} maxLength={NOTEBOOK_LIMITS.note} aria-label={t(`「${clip.title}」へのメモ`, `Note on “${clip.title}”`)} placeholder={t("ここから読み取ったこと", "What you read from it")} value={clip.note} onChange={(e) => change({ note: e.target.value })} className="mt-2 w-full max-w-2xl rounded-md border border-border bg-background px-3 py-2 text-sm leading-6 print:hidden" />
+      <div className="mt-2 flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex glass-seg" role="group" aria-label={t("仮説との関係", "Relation to the hypothesis")}>
+          {([["for", "支える", "For"], ["against", "合わない", "Against"], ["", "未定", "Undecided"]] as const).map(([id, ja, en]) => <button key={id} type="button" aria-pressed={clip.stance === id} onClick={() => change({ stance: id })} className="min-h-11 px-3 text-xs">{t(ja, en)}</button>)}
+        </div>
+        {/* A plain link: the tools read their conditions from the address when the page loads. */}
+        <a href={clip.href} {...(clip.href.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" })} className={pill}>{quote ? t("書類を開く", "Open the filing") : t("同じ条件で開く", "Open again")}</a>
+        <button type="button" onClick={remove} aria-label={t(`「${clip.title}」を消す`, `Remove “${clip.title}”`)} className="min-h-11 px-2 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">{t("消す", "Remove")}</button>
+      </div>
+    </li>
   );
 }
 

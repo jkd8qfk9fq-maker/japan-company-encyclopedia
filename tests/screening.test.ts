@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { companies as allCompanies } from "@/data/companies";
 import { isReleased } from "@/lib/release";
 import { companyRepository, headquartersRepository } from "@/lib/repositories";
-import { EMPTY_CONDITIONS, REVENUE_BANDS, applyConditions, coverage, decodeView, encodeView, isConditions, sortRows, valueOf, type Conditions, type FieldId, type ScreeningRow } from "@/lib/screening";
+import { EMPTY_CONDITIONS, REVENUE_BANDS, applyConditions, coverage, decodeView, encodeView, isConditions, sortRows, valueOf, type Conditions, type FieldId, type Rule, type ScreeningRow } from "@/lib/screening";
 import { buildScreeningIndex, growthStreak, screeningRow } from "@/lib/screening-index";
 import type { Company, FinancialRecord } from "@/types/company";
 
@@ -127,6 +127,36 @@ describe("the reader's own conditions (JCE-344)", () => {
   });
 });
 
+describe("places, formulas, filing dates and corrections (JCE-441)", () => {
+  const many = Array.from({ length: 20 }, (_, i) => row(`c${i}`, { netMargin: i }));
+  const rule = (r: Partial<Rule>): Conditions => when({ rules: [{ field: "netMargin", op: "gte", value: 0, ...r }] });
+
+  it("reads a place as the share of the industry at or below, and judges none in a small industry", () => {
+    expect(applyConditions(many, rule({ of: "industry", value: 90 })).matches.map((r) => r.id)).toEqual(["c17", "c18", "c19"]);
+    expect(applyConditions(many.slice(1), rule({ of: "industry", value: 90 }))).toMatchObject({ matches: [], withoutData: 19 });
+  });
+
+  it("compares the reader's own formula, and leaves out a company that lacks one of its figures", () => {
+    const rows = [row("a", { netMargin: 5, operatingMargin: 9 }), row("b", { netMargin: 5, operatingMargin: 6 }), row("c", { netMargin: 5, operatingMargin: null })];
+    const result = applyConditions(rows, rule({ formula: "[operatingMargin] - [netMargin]", value: 3 }));
+    expect(result.matches.map((r) => r.id)).toEqual(["a"]);
+    expect(Object.keys(result.missing)).toEqual(["operatingMargin"]);
+  });
+
+  it("filters by the day of filing and by corrected reports", () => {
+    const rows = [row("a", { filed: "2026-06-20" }), row("b", { filed: "2026-09-01", amended: true }), row("c")];
+    expect(applyConditions(rows, when({ filedSince: "2026-07-01" })).matches.map((r) => r.id)).toEqual(["b"]);
+    expect(applyConditions(rows, when({ amended: true })).matches.map((r) => r.id)).toEqual(["b"]);
+  });
+
+  it("carries them through a link and refuses a broken formula", () => {
+    const c: Conditions = { ...rule({ of: "industry", formula: "[netMargin] * 2" }), filedSince: "2026-07-01", amended: true };
+    expect(decodeView(encodeView({ c, sort: "revenue", direction: "desc" }))?.c).toEqual(c);
+    expect(isConditions(rule({ formula: "alert(1)" }))).toBe(false);
+    expect(isConditions({ ...c, filedSince: "yesterday" })).toBe(false);
+  });
+});
+
 describe("growthStreak", () => {
   const y = (year: number, revenue: number | null, over: Record<string, unknown> = {}) =>
     ({ periodEnd: `${year}-03-31`, revenue, revenueLabel: "売上高", accountingStandard: "jgaap", ...over }) as unknown as FinancialRecord;
@@ -214,7 +244,10 @@ describe("the published index", async () => {
     const keys = ["id", "name", "industries", "prefecture", "fiscalYear", "revenue", "growth5y", "netMargin", "overseas", "employees", "topLine", "operatingMargin", "equityRatio", "operatingCashFlow", "growthStreak", "salary", "backlog"].sort();
     // overseasAbsence (JCE-351) is there only for a company whose filing prints no regional sales, and why (JCE-371) for a missing one: reasons, not figures.
     // months (JCE-378) is the length of a fiscal year that is not twelve months.
-    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence" && k !== "why" && k !== "months").sort()) === JSON.stringify(keys))).toBe(true);
+    expect(index.rows.every((r) => JSON.stringify(Object.keys(r).filter((k) => k !== "overseasAbsence" && k !== "why" && k !== "months" && k !== "filed" && k !== "amended").sort()) === JSON.stringify(keys))).toBe(true);
+    // filed and amended (JCE-441): the day of the report behind the latest year, and whether it is a corrected one.
+    expect(index.rows.every((r) => (r.filed === undefined || /^\d{4}-\d{2}-\d{2}$/.test(r.filed)) && (r.amended === undefined || r.amended === true))).toBe(true);
+    expect(index.rows.filter((r) => r.filed).length).toBeGreaterThan(index.rows.length * 0.9);
     expect(index.rows.every((r) => r.months === undefined || (Number.isInteger(r.months) && r.months >= 0 && r.months <= 18 && r.months !== 12))).toBe(true);
   });
 

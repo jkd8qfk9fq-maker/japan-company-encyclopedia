@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RegistrationGate } from "@/components/company/registration-gate";
 import { useEnglish } from "@/hooks/use-english";
+import { SaveToNotebook } from "@/components/notebook/save-to-notebook";
 import { FigureImage } from "@/components/tools/figure-image";
 import { trackEvent } from "@/lib/analytics/runtime";
 import {
@@ -230,7 +231,7 @@ export function CompareTool() {
 
   // Two printed labels can share one English name, so the list is made distinct after translating.
   const noteOf = (m: Metric) => [...new Set(m.note(shown).map((n) => (n === PRINTED ? t(n, "as printed") : n === COMPUTED ? t(n, "computed") : label(n))))].join(t("／", " / "));
-  const download = (format: "csv" | "json", asOf: string) => {
+  const download = (format: "csv" | "json" | "xlsx", asOf: string) => {
     const rows = visibleCompareMetrics(mode, shown).map((key) => ({ label: `${t(METRICS[key].label, METRICS[key].en)}${t(`（${CSV_UNIT[key][0]}）`, ` (${CSV_UNIT[key][1]})`)}`, note: noteOf(METRICS[key]), values: shown.map((r) => r[key]) }));
     saveTable(`compare-${shown.map((r) => r.id).join("-")}`, format, compareTable(shown, rows, asOf, { ...l, company: (id, name) => company(id, displayCompanyName(name)) }));
   };
@@ -424,9 +425,14 @@ export function CompareTool() {
             );
           })}
           <p className="flex flex-wrap gap-2 pt-4">
-            {(["csv", "json"] as const).map((format) => (
+            <SaveToNotebook make={() => ({
+              kind: "view", title: t(`企業を見比べる：${shown.map(nameOf).join("・")}`, `Comparison: ${shown.map(nameOf).join(", ")}`), href: compareHref(shown.map((r) => r.id)),
+              detail: visibleCompareMetrics(mode, shown).map((key) => `${t(METRICS[key].label, METRICS[key].en)}${t("：", ": ")}${shown.map((r) => `${nameOf(r)} ${r[key] === null ? missing(key, r) : f(METRICS[key].format(r[key]!, r))}`).join(t("／", " / "))}`).join("\n"),
+              source: t(`各社の有価証券報告書（${shown.map((r) => r.fiscalYear ?? "—").join("・")}）、${light.asOf}時点の掲載`, `Annual securities reports (${shown.map((r) => (r.fiscalYear ? f(r.fiscalYear) : "—")).join(", ")}), as listed on ${light.asOf}`),
+            })} />
+            {(["xlsx", "csv", "json"] as const).map((format) => (
               <button key={format} type="button" onClick={() => download(format, light.asOf)} className="inline-flex min-h-11 items-center rounded-full glass-button px-4 text-xs hover:border-foreground">
-                {t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
+                {format === "xlsx" ? t("Excelでダウンロード", "Download as Excel") : t(`${format.toUpperCase()}でダウンロード`, `Download as ${format.toUpperCase()}`)}
               </button>
             ))}
           </p>

@@ -1,5 +1,5 @@
 /**
- * Financial screening (JCE-060): the conditions and their rules. Nothing but its own field list is imported — the browser runs this, and
+ * Financial screening (JCE-060): the conditions and their rules. Nothing but its own field list and the formula reader is imported — the browser runs this, and
  * src/lib/site.ts must never reach client code (tests/client-imports.test.ts).
  *
  * Every figure is one the entries already print or one the site already computes from printed figures: latest
@@ -13,6 +13,7 @@
  * shown under its own name and never compared or ranked as one.
  */
 import { MORE_FIELD_IDS, MORE_FIELDS, MORE_FIELDS_EN, type MoreFieldId } from "@/lib/screening-more";
+import { evaluate, parseFormula } from "@/lib/formula";
 import type { RegionalRevenueAbsence } from "@/types/company";
 
 export type ScreeningRow = {
@@ -48,6 +49,10 @@ export type ScreeningRow = {
   salary: number | null;
   /** 受注残高 at the year-end, yen: the printed total, or the only row (JCE-370). */
   backlog: number | null;
+  /** The day the report of the latest year was filed (JCE-441). */
+  filed?: string;
+  /** The latest year rests on a 訂正有価証券報告書. */
+  amended?: true;
   /** Why a figure is null, where the entry says so; a null without a reason here is one this site has not got. */
   why?: Partial<Record<FieldId, "absent" | "na">>;
   /** The statement figures (JCE-393), put in by `withMore` in the browser; the file keeps them in columns. */
@@ -88,9 +93,17 @@ export type Conditions = {
   rules?: Rule[];
   /** How the rules join each other; the choices above always apply as well. */
   join?: "all" | "any";
+  /** Filed on this day or later (JCE-441). */
+  filedSince?: string | null;
+  /** Only companies whose latest year rests on a corrected report. */
+  amended?: boolean;
 };
 
-export type Rule = { field: FieldId; op: "gte" | "lte"; value: number; not?: boolean };
+/**
+ * `of: "industry"`: the value is a place, not a figure — the share (0–100) of the companies with the same main industry
+ * that are at or below this one. `formula`: the reader's own arithmetic, `field` being its first figure (JCE-441).
+ */
+export type Rule = { field: FieldId; op: "gte" | "lte"; value: number; not?: boolean; of?: "industry"; formula?: string };
 export const MAX_RULES = 10;
 
 export const EMPTY_CONDITIONS: Conditions = {
@@ -162,11 +175,40 @@ const NEEDS: { key: keyof Conditions; field: FieldId }[] = [
 ];
 
 /** true / false, or null when the figure is missing: NOT of an unknown is still unknown. */
-function judge(row: ScreeningRow, rule: Rule): boolean | null {
-  const value = valueOf(row, rule.field);
+function judge(row: ScreeningRow, rule: Rule, read: (row: ScreeningRow) => number | null): boolean | null {
+  const value = read(row);
   if (value === null) return null;
   const met = rule.op === "gte" ? value >= rule.value : value <= rule.value;
   return rule.not ? !met : met;
+}
+
+/** Fewer companies than this do not make a distribution to stand in: the place is then unknown, like a missing figure. */
+export const MIN_INDUSTRY = 20;
+
+/** What a rule compares with its number: the figure, the reader's formula, or either one's place in the industry. */
+export function readerOf(rule: Rule, rows: ScreeningRow[]): (row: ScreeningRow) => number | null {
+  const parsed = rule.formula === undefined ? null : parseFormula(rule.formula);
+  const figure = (row: ScreeningRow) => (parsed === null ? valueOf(row, rule.field) : parsed.ok ? evaluate(parsed.node, row) : null);
+  if (rule.of !== "industry") return figure;
+  const groups = new Map<string, number[]>();
+  for (const row of rows) {
+    const [value, industry] = [figure(row), row.industries[0]];
+    if (value !== null && industry) groups.set(industry, [...(groups.get(industry) ?? []), value]);
+  }
+  for (const values of groups.values()) values.sort((a, b) => a - b);
+  return (row) => {
+    const [value, values] = [figure(row), groups.get(row.industries[0] ?? "")];
+    if (value === null || !values || values.length < MIN_INDUSTRY) return null;
+    let [low, high] = [0, values.length];
+    while (low < high) { const mid = (low + high) >> 1; if (values[mid]! <= value) low = mid + 1; else high = mid; }
+    return (low / values.length) * 100;
+  };
+}
+
+/** The figure to name when a rule cannot be judged: the first of the formula's figures this company lacks. */
+function lacking(row: ScreeningRow, rule: Rule): FieldId {
+  const parsed = rule.formula === undefined ? null : parseFormula(rule.formula);
+  return (parsed?.ok ? parsed.fields.find((f) => valueOf(row, f) === null) : undefined) ?? rule.field;
 }
 
 /** 記載なし (the filing was read and does not state it), 対象外 (its format has no such line), 未取得 (this site has not got it). */
@@ -180,6 +222,7 @@ export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningR
   const band = REVENUE_BANDS.find((b) => b.id === c.revenueBand) ?? null;
   const active = NEEDS.filter(({ key }) => c[key] !== null).map(({ field }) => field);
   const rules = c.rules ?? [];
+  const readers = rules.map((rule) => readerOf(rule, rows));
   const missing: ScreeningResult["missing"] = {};
   let withoutData = 0;
   const leaveOut = (row: ScreeningRow, fields: FieldId[]) => {
@@ -194,8 +237,10 @@ export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningR
   const matches = rows.filter((r) => {
     if (c.industries.length > 0 && !r.industries.some((id) => c.industries.includes(id))) return false;
     if (c.prefecture !== null && r.prefecture !== c.prefecture) return false;
-    const verdicts = rules.map((rule) => judge(r, rule));
-    const unknownRules = rules.filter((_, i) => verdicts[i] === null).map((rule) => rule.field);
+    if (c.amended && !r.amended) return false;
+    if (c.filedSince && !(r.filed !== undefined && r.filed >= c.filedSince)) return false;
+    const verdicts = rules.map((rule, i) => judge(r, rule, readers[i]!));
+    const unknownRules = rules.filter((_, i) => verdicts[i] === null).map((rule) => lacking(r, rule));
     // OR is settled by one condition that is met; AND needs every one.
     const undecided = c.join === "any" ? !verdicts.includes(true) && unknownRules.length > 0 : unknownRules.length > 0;
     const gaps = [...active.filter((field) => valueOf(r, field) === null), ...(undecided ? unknownRules : [])];
@@ -211,13 +256,19 @@ export function applyConditions(rows: ScreeningRow[], c: Conditions): ScreeningR
   return { matches, withoutData, missing };
 }
 
+/** The figures a rule rests on: one, or every one its formula names. */
+export function fieldsIn(rule: Rule): FieldId[] {
+  const parsed = rule.formula === undefined ? null : parseFormula(rule.formula);
+  return parsed?.ok ? parsed.fields : [rule.field];
+}
+
 /**
  * What each condition costs (JCE-398): the number of companies left when that one alone is taken off. A reader with no
  * result sees which condition emptied it instead of guessing. `rule` is its place in the list.
  */
-export type Relaxed = { key: "industries" | "prefecture" | "revenueBand" | "growthMin" | "marginMin" | "overseasMin" | "employeesMin" | "rule"; rule?: number; without: Conditions; count: number };
+export type Relaxed = { key: "industries" | "prefecture" | "revenueBand" | "growthMin" | "marginMin" | "overseasMin" | "employeesMin" | "filedSince" | "amended" | "rule"; rule?: number; without: Conditions; count: number };
 export function relaxed(rows: ScreeningRow[], c: Conditions): Relaxed[] {
-  const keys = (["industries", "prefecture", "revenueBand", "growthMin", "marginMin", "overseasMin", "employeesMin"] as const).filter((key) => (key === "industries" ? c.industries.length > 0 : c[key] !== null));
+  const keys = (["industries", "prefecture", "revenueBand", "growthMin", "marginMin", "overseasMin", "employeesMin", "filedSince", "amended"] as const).filter((key) => (key === "industries" ? c.industries.length > 0 : key === "amended" ? c.amended === true : (c[key] ?? null) !== null));
   const options: Omit<Relaxed, "count">[] = [
     ...keys.map((key) => ({ key, without: { ...c, [key]: EMPTY_CONDITIONS[key] } })),
     // Under OR, taking a rule off narrows the result, except when it is the only one.
@@ -261,6 +312,8 @@ export function isConditions(value: unknown): value is Conditions {
     num(v.overseasMin) &&
     num(v.employeesMin) &&
     (v.rules === undefined || (Array.isArray(v.rules) && v.rules.length <= MAX_RULES && v.rules.every(isRule))) &&
+    (v.filedSince === undefined || v.filedSince === null || (typeof v.filedSince === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.filedSince))) &&
+    (v.amended === undefined || typeof v.amended === "boolean") &&
     (v.join === undefined || v.join === "all" || v.join === "any")
   );
 }
@@ -273,7 +326,9 @@ function isRule(value: unknown): value is Rule {
     (v.op === "gte" || v.op === "lte") &&
     typeof v.value === "number" &&
     Number.isFinite(v.value) &&
-    (v.not === undefined || typeof v.not === "boolean")
+    (v.not === undefined || typeof v.not === "boolean") &&
+    (v.of === undefined || v.of === "industry") &&
+    (v.formula === undefined || (typeof v.formula === "string" && v.formula.length <= 200 && parseFormula(v.formula).ok))
   );
 }
 

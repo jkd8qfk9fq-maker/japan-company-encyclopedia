@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeNotebook, encodeNotebook, evaluate, formulaUnit, middleOf, parseFormula, parseNotebook, percentile, renewed, type Notebook } from "../src/lib/notebook";
+import { decodeNotebook, encodeNotebook, encodeWhole, middleOf, NOTEBOOK_LIMITS, parseNotebook, percentile, renewed, withClip, type Clip, type Notebook } from "../src/lib/notebook";
+import { evaluate, formulaUnit, parseFormula } from "../src/lib/formula";
 import { FIELD_IDS, FIELDS, FIELDS_EN, type ScreeningRow } from "../src/lib/screening";
 
 /** JCE-395: the reader's own table — its formulas, its middle, and what a link carries. */
@@ -58,12 +59,30 @@ describe("the group", () => {
 });
 
 describe("keeping and sharing", () => {
-  const note: Notebook = { id: "n1", name: "自動車", companies: ["toyota", "honda"], fields: ["revenue"], formulas: [{ name: "x", text: "[売上高] * 2" }], notes: { hypothesis: "private" }, read: { toyota: "2025年3月期" } };
+  const clip: Clip = { id: "c1", kind: "quote", title: "事業等のリスク", detail: "secret passage", href: "https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/S100XXXX.pdf", source: "有価証券報告書", savedOn: "2026-12-27", stance: "for", note: "" };
+  const note: Notebook = { id: "n1", name: "自動車", companies: ["toyota", "honda"], fields: ["revenue"], formulas: [{ name: "x", text: "[売上高] * 2" }], notes: { hypothesis: "private" }, clips: [clip], read: { toyota: "2025年3月期" } };
 
   it("never puts the notes in a link", () => {
     const link = encodeNotebook(note);
-    expect(decodeURIComponent(link)).not.toContain("private");
-    expect(decodeNotebook(link, "n2")).toEqual({ ...note, id: "n2", notes: {}, read: {} });
+    expect(decodeURIComponent(link)).not.toMatch(/private|secret/);
+    expect(decodeNotebook(link, "n2")).toEqual({ ...note, id: "n2", notes: {}, clips: [], read: {} });
+  });
+
+  it("carries the notes and materials only in the link made for that", () => {
+    expect(decodeNotebook(encodeWhole(note), "n2")).toEqual({ ...note, id: "n2", read: {} });
+  });
+
+  it("opens a notebook kept before materials existed, and drops a material that leads elsewhere", () => {
+    const old: Partial<Notebook> = { ...note };
+    delete old.clips;
+    expect(parseNotebook(old)).toEqual({ ...note, clips: [] });
+    for (const href of ["javascript:alert(1)", "//evil.example", "/\\evil.example", "https://evil.example/"]) expect(parseNotebook({ ...note, clips: [{ ...clip, href }] })?.clips, href).toEqual([]);
+  });
+
+  it("keeps one copy of the same view and stops at its limit", () => {
+    expect(withClip(note, { ...clip, id: "c2" })?.clips.map((c) => c.id)).toEqual(["c2"]);
+    const full = { ...note, clips: Array.from({ length: NOTEBOOK_LIMITS.clips }, (_, i) => ({ ...clip, id: `c${i}`, href: `/compare?ids=${i}` })) };
+    expect(withClip(full, clip)).toBeNull();
   });
 
   it("drops what it did not write", () => {

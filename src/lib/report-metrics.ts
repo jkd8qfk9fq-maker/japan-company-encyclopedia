@@ -16,7 +16,7 @@ import type { Company, FinancialRecord, IndustryId } from "@/types/company";
  * is built so /compare (JCE-061) can reuse the same metrics and positions rather than growing a second set.
  */
 
-export type MetricUnit = "percent" | "percent-change" | "times" | "yen-per-person" | "yen" | "days";
+export type MetricUnit = "percent" | "percent-change" | "points" | "times" | "yen-per-person" | "yen" | "days";
 
 /** "basic" rests on the five-year summary alone; the others need the statements or the longer history. */
 export type MetricGroup = "basic" | StatementMetricGroup;

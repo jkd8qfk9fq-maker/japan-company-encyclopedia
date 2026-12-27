@@ -191,7 +191,7 @@ export type StatementMetric = {
   group: StatementMetricGroup;
   title: string;
   formula: string;
-  unit: "percent" | "percent-change" | "times" | "yen-per-person" | "yen" | "days";
+  unit: "percent" | "percent-change" | "points" | "times" | "yen-per-person" | "yen" | "days";
   read: (company: Company) => StatementReading | null;
   /** Read only beside companies of the same accounting standard: goodwill and the profit lines differ. */
   sameStandard: boolean;
@@ -266,16 +266,68 @@ const ebitda = (b: Basis): number | null => {
   return profit !== null && depreciation !== null ? profit + depreciation : null;
 };
 
+/** One printed row of this role under exactly this name; two rows of a name are two things. */
+function named(s: FinancialStatements, role: StatementRole, name: RegExp): number | null {
+  const rows = rowsOf(s, role).filter((l) => name.test(l.label));
+  return rows.length === 1 ? rows[0]!.amount : null;
+}
+const beforeTax = (b: Basis) => one(b.statement, "income-before-income-taxes");
+
+/** 売上債権 + 棚卸資産 − 仕入債務. J-GAAP only, like the day counts: the IFRS rows hold more than the trade itself. */
+function workingCapital(b: Basis): number | null {
+  if (b.standard !== "jgaap" || isFinancial(b)) return null;
+  const [receivable, inventory, payable] = [readBalance(b.statement, "accounts-receivable"), readBalance(b.statement, "inventories"), heldTotal(b.statement, "accounts-payable")];
+  return receivable !== null && inventory !== null && payable !== null ? receivable + inventory - payable : null;
+}
+
+/**
+ * The newest `count` years of the printed five-year tables, one normal year apart and on one basis (standard, scope, name
+ * of the top line); null when even one is not. What is said about ten years must rest on ten comparable years (JCE-441).
+ */
+function comparableYears(company: Company, count: number): FinancialRecord[] | null {
+  const records = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-count);
+  if (records.length < count) return null;
+  const same = records.every((r, i) => {
+    const before = records[i - 1];
+    if (!before) return true;
+    const days = daysBetween(before.periodEnd, r.periodEnd);
+    return days >= 340 && days <= 400 && r.accountingStandard === before.accountingStandard && r.revenueLabel === before.revenueLabel && r.revenueBasis === before.revenueBasis && r.consolidated === before.consolidated;
+  });
+  return same ? records : null;
+}
+
+const YEARS_LONG = 10;
+/** A reading over a run of comparable years; financial companies' top line is not 売上高 and their cash flows are not free. */
+const overYears = (count: number, read: (records: FinancialRecord[]) => number | null) => (company: Company): StatementReading | null => {
+  const records = comparableYears(company, count);
+  if (!records || NOT_SALES.test(records.at(-1)!.revenueLabel)) return null;
+  const value = read(records);
+  return value === null || !Number.isFinite(value) ? null : { value, fiscalYear: records.at(-1)!.fiscalYear, sourceIds: [...new Set(records.flatMap((r) => r.sourceIds))] };
+};
+const all = <T,>(values: (T | null | undefined)[]): T[] | null => (values.every((v) => v !== null && v !== undefined) ? (values as T[]) : null);
+const netMargins = (records: FinancialRecord[]) => all(records.map((r) => (r.revenue !== null && r.revenue > 0 && r.netIncome !== null ? r.netIncome / r.revenue : null)));
+const freeCash = (records: FinancialRecord[]) => all(records.map((r) => (r.operatingCashFlow != null && r.investingCashFlow != null ? r.operatingCashFlow + r.investingCashFlow : null)));
+const mean = (v: number[]) => v.reduce((a, x) => a + x, 0) / v.length;
+
 export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "roe", group: "returns", title: "自己資本利益率（ROE）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 自己資本の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => ownEquity(s, b.standard))), true) },
   { key: "roa", group: "returns", title: "総資産利益率（ROA）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 総資産の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => one(s, "total-assets"))), true) },
   { key: "operating-margin", group: "returns", title: "営業利益率", formula: "営業利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), revenue(b))) },
   { key: "gross-margin", group: "returns", title: "売上総利益率", formula: "売上総利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(grossOfRevenue(b), revenue(b))) },
   { key: "sga-ratio", group: "returns", title: "販管費率", formula: "販売費及び一般管理費 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "selling-general-and-administrative-expenses"), revenue(b))) },
+  { key: "cost-ratio", group: "returns", title: "売上原価率", formula: "売上原価 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => (grossOfRevenue(b) === null ? null : over(one(b.statement, "cost-of-sales"), revenue(b)))) },
+  { key: "advertising-ratio", group: "returns", title: "広告宣伝費率", formula: "広告宣伝費（販管費の内訳に印字がある会社だけ） ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(named(b.statement, "sga-item", /^広告宣伝費$/), revenue(b))) },
+  { key: "ebitda", group: "returns", title: "EBITDA", formula: "営業利益 ＋ 減価償却費（キャッシュ・フロー計算書）", unit: "yen", sameStandard: true, positioned: false, read: fromStatement((b) => (isFinancial(b) ? null : ebitda(b))) },
+  { key: "ebitda-margin", group: "returns", title: "EBITDAマージン", formula: "（営業利益 ＋ 減価償却費） ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(ebitda(b), revenue(b))) },
+  { key: "tax-rate", group: "returns", title: "税負担率", formula: "法人税等 ÷ 税引前利益（税引前利益がプラスで、0〜100%のときだけ）", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => { const rate = over(one(b.statement, "income-taxes"), beforeTax(b)); return rate !== null && rate >= 0 && rate <= 1 ? rate : null; }) },
+  { key: "impairment-to-revenue", group: "returns", title: "売上高に対する減損損失", formula: "減損損失（特別損失に印字がある年だけ） ÷ 売上高", unit: "percent", sameStandard: true, positioned: false, read: fromStatement((b) => over(named(b.statement, "extraordinary-loss-item", /^減損損失$/), revenue(b))) },
+  { key: "asset-sale-gain-share", group: "returns", title: "税引前利益に対する資産の売却益", formula: "（固定資産売却益 ＋ 投資有価証券売却益） ÷ 税引前利益（特別利益に印字があり、税引前利益がプラスの年だけ）", unit: "percent", sameStandard: true, positioned: false, read: fromStatement((b) => { const parts = [/^固定資産売却益$/, /^投資有価証券売却益$/].flatMap((name) => named(b.statement, "extraordinary-income-item", name) ?? []); return parts.length > 0 ? over(parts.reduce((x, y) => x + y, 0), beforeTax(b)) : null; }) },
+  { key: "exchange-gain-share", group: "returns", title: "税引前利益に対する為替差益", formula: "為替差益（営業外収益に印字がある年だけ） ÷ 税引前利益（プラスの年だけ）", unit: "percent", sameStandard: true, positioned: false, read: fromStatement((b) => over(named(b.statement, "non-operating-income-item", /^為替差益$/), beforeTax(b))) },
   { key: "asset-turnover", group: "returns", title: "総資産回転率", formula: "売上高 ÷ 総資産の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(revenue(b), averaged(b, (s) => one(s, "total-assets"))), true) },
   { key: "equity-multiplier", group: "returns", title: "財務レバレッジ（総資産 ÷ 自己資本）", formula: "総資産の期首・期末平均 ÷ 自己資本の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(averaged(b, (s) => one(s, "total-assets")), averaged(b, (s) => ownEquity(s, b.standard))), true) },
   { key: "roce", group: "returns", title: "使用資本利益率（ROCE）", formula: "営業利益 ÷（総資産 − 流動負債）の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => (isFinancial(b) ? null : over(operating(b), averaged(b, capitalEmployed))), true) },
   { key: "roic", group: "returns", title: "投下資本利益率（ROIC）", formula: "営業利益 ×（1 − 法人税等 ÷ 税引前利益） ÷（純資産 ＋ 有利子負債）の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: withDebt((b, debt) => over(operatingAfterTax(b), investedCapital(b, debt)), true) },
+  { key: "invested-capital-turnover", group: "returns", title: "投下資本回転率", formula: "売上高 ÷（純資産 ＋ 有利子負債）の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: withDebt((b, debt) => over(revenue(b), investedCapital(b, debt)), true) },
   { key: "operating-income-per-employee", group: "returns", title: "従業員1人あたり営業利益", formula: "営業利益 ÷ 従業員数（連結）", unit: "yen-per-person", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), b.record.employees)) },
   { key: "fcf", group: "cash", title: "フリー・キャッシュ・フロー", formula: "営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー", unit: "yen", sameStandard: false, positioned: false, read: fromStatement(freeCashFlow) },
   { key: "fcf-margin", group: "cash", title: "フリー・キャッシュ・フロー比率", formula: "（営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー） ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(freeCashFlow(b), revenue(b))) },
@@ -283,7 +335,9 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "capex-to-revenue", group: "cash", title: "売上高に対する設備投資", formula: "固定資産の取得による支出（キャッシュ・フロー計算書） ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => { const paid = one(b.statement, "capital-expenditure"); return paid !== null && paid <= 0 ? over(-paid, revenue(b)) : null; }) },
   { key: "capex-to-depreciation", group: "cash", title: "設備投資 ÷ 減価償却費", formula: "固定資産の取得による支出 ÷ 減価償却費（いずれもキャッシュ・フロー計算書）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => { const paid = one(b.statement, "capital-expenditure"); return paid !== null && paid < 0 ? over(-paid, one(b.statement, "depreciation")) : null; }) },
   { key: "rd-to-revenue", group: "cash", title: "売上高に対する研究開発費", formula: "研究開発費 ÷ 売上高", unit: "percent", sameStandard: false, positioned: true, read: (company) => { const rd = company.researchAndDevelopment; const reading = fromStatement((b) => (rd && rd.periodEnd === b.record.periodEnd ? over(rd.amount, revenue(b)) : null))(company); return reading && rd ? { ...reading, sourceIds: [...new Set([...rd.sourceIds, ...reading.sourceIds])] } : null; } },
+  { key: "fcf-5y", group: "cash", title: "フリー・キャッシュ・フローの5年累計", formula: "直近5年の（営業活動によるキャッシュ・フロー ＋ 投資活動によるキャッシュ・フロー）の合計（同じ基準の5年がそろうときだけ）", unit: "yen", sameStandard: false, positioned: false, read: overYears(5, (r) => freeCash(r)?.reduce((x, y) => x + y, 0) ?? null) },
   { key: "current-ratio", group: "safety", title: "流動比率", formula: "流動資産 ÷ 流動負債", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "total-current-assets"), one(b.statement, "total-current-liabilities"))) },
+  { key: "quick-ratio", group: "safety", title: "当座比率", formula: "（現金及び預金 ＋ 売上債権） ÷ 流動負債（日本基準の会社だけ）", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => { if (b.standard !== "jgaap" || isFinancial(b)) return null; const [cash, held] = [one(b.statement, "cash-and-deposits"), readBalance(b.statement, "accounts-receivable")]; return cash !== null && held !== null ? over(cash + held, one(b.statement, "total-current-liabilities")) : null; }) },
   { key: "interest-bearing-debt", group: "safety", title: "有利子負債", formula: "借入金等明細表の合計 ＋ 社債明細表の合計（期末。リース債務を含む）", unit: "yen", sameStandard: false, positioned: false, read: withDebt((_, debt) => debt("closing")) },
   { key: "net-debt", group: "safety", title: "純有利子負債（マイナスは現金及び預金のほうが多い）", formula: "有利子負債 − 現金及び預金（期末）", unit: "yen", sameStandard: false, positioned: false, read: withDebt((b, debt) => { const cash = one(b.statement, "cash-and-deposits"); return cash === null ? null : debt("closing") - cash; }) },
   { key: "debt-to-ebitda", group: "safety", title: "有利子負債 ÷ EBITDA", formula: "有利子負債（期末） ÷（営業利益 ＋ 減価償却費）", unit: "times", sameStandard: true, positioned: true, read: withDebt((b, debt) => over(debt("closing"), ebitda(b))) },
@@ -295,7 +349,12 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "inventory-days", group: "turnover", title: "棚卸資産の回転日数", formula: "棚卸資産（期末） ÷ 売上原価 × 365", unit: "days", sameStandard: true, positioned: true, read: fromStatement((b) => daysHeld(b, "inventories")) },
   { key: "payable-days", group: "turnover", title: "仕入債務の回転日数", formula: "仕入債務（期末） ÷ 売上原価 × 365", unit: "days", sameStandard: true, positioned: true, read: fromStatement((b) => daysHeld(b, "accounts-payable")) },
   { key: "cash-conversion-cycle", group: "turnover", title: "現金化までの日数（CCC）", formula: "売上債権の回転日数 ＋ 棚卸資産の回転日数 − 仕入債務の回転日数", unit: "days", sameStandard: true, positioned: true, read: fromStatement(cashConversionCycle) },
+  { key: "working-capital", group: "turnover", title: "運転資本", formula: "売上債権 ＋ 棚卸資産 − 仕入債務（期末。日本基準の会社だけ）", unit: "yen", sameStandard: true, positioned: false, read: fromStatement(workingCapital) },
+  { key: "working-capital-to-revenue", group: "turnover", title: "売上高に対する運転資本", formula: "（売上債権 ＋ 棚卸資産 − 仕入債務） ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(workingCapital(b), revenue(b))) },
   ...([3, 5, 10] as const).map((years): StatementMetric => ({ key: `revenue-cagr-${years}y`, group: "growth", title: `売上高の年平均成長率（${years}年）`, formula: `（最新期の売上高 ÷ ${years}年前の売上高）の${years}乗根 − 1`, unit: "percent-change", sameStandard: false, positioned: true, read: (company) => revenueCagr(company, years) })),
+  { key: "net-margin-spread-10y", group: "growth", title: "純利益率のばらつき（10年）", formula: "直近10年の純利益率（純利益 ÷ 売上高）の標準偏差（同じ基準の10年がそろうときだけ）", unit: "points", sameStandard: true, positioned: true, read: overYears(YEARS_LONG, (r) => { const v = netMargins(r); if (!v) return null; const m = mean(v); return Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / (v.length - 1)); }) },
+  { key: "net-margin-vs-10y", group: "growth", title: "純利益率と、自社の10年平均との差", formula: "最新期の純利益率 − 直近10年の純利益率の平均（同じ基準の10年がそろうときだけ）", unit: "points", sameStandard: true, positioned: false, read: overYears(YEARS_LONG, (r) => { const v = netMargins(r); return v ? v.at(-1)! - mean(v) : null; }) },
+  { key: "largest-fall-10y", group: "growth", title: "10年で最も大きかった減収", formula: "直近10年の売上高の前期比のうち、最も小さい値（減収の年がなければ、最も小さい増収。同じ基準の10年がそろうときだけ）", unit: "percent-change", sameStandard: false, positioned: true, read: overYears(YEARS_LONG, (r) => { const v = all(r.slice(1).map((x, i) => (x.revenue !== null && r[i]!.revenue !== null && r[i]!.revenue! > 0 ? x.revenue / r[i]!.revenue! - 1 : null))); return v ? Math.min(...v) : null; }) },
 ];
 
 /** Latest ÷ previous − 1, from a positive base only: a change from a loss is not a rate. */
