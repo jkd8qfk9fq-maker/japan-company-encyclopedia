@@ -106,3 +106,18 @@ export function corners(points: Point[], mx: number, my: number): [number, numbe
 }
 
 export const hasFigure = (row: ScreeningRow, field: FieldId): boolean => valueOf(row, field) !== null;
+
+/**
+ * Where each name stands so that no two overlap: the first (the report's own company) stays beside its dot, and a
+ * later one that would be written over an earlier one moves down or up by whole lines, whichever is nearer.
+ */
+export function nameRows(names: { left: number; right: number; y: number }[], line: number, top: number, bottom: number): number[] {
+  const placed: { left: number; right: number; y: number }[] = [];
+  for (const n of names) {
+    const free = (y: number) => y >= top && y <= bottom && placed.every((p) => p.right <= n.left || n.right <= p.left || Math.abs(p.y - y) >= line);
+    const steps = [0, ...Array.from({ length: names.length * 2 }, (_, i) => [i + 1, -(i + 1)]).flat()];
+    const step = steps.find((k) => free(n.y + (k * line) / 2)) ?? 0;
+    placed.push({ ...n, y: n.y + (step * line) / 2 });
+  }
+  return placed.map((p) => p.y);
+}
