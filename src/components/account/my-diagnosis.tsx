@@ -47,7 +47,13 @@ export function MyDiagnosis() {
     }
   };
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (state.kind === "loading") return <p className="text-sm text-muted-foreground">読み込み中…</p>;
@@ -71,7 +77,7 @@ export function MyDiagnosis() {
   if (state.kind === "error") return <p className="text-sm text-muted-foreground">読み込めませんでした。時間をおいて再度お試しください。</p>;
 
   const { diagnosis, personalizationConsent, premium } = state;
-  const premiumOpen = PREMIUM_FEATURES_OPEN || premium || (plan !== null && plan.paidUntil > Date.now());
+  const premiumOpen = PREMIUM_FEATURES_OPEN || premium || plan !== null;
 
   const setConsent = async (granted: boolean) => {
     setBusy(true);
