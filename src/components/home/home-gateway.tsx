@@ -214,7 +214,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
       </section>
 
       {/* Step 2: the mode switch. */}
-      <div className="mt-8 grid grid-cols-2 gap-1 rounded-2xl border border-border bg-muted p-1" role="group" aria-label="表示モード">
+      <div className="mt-8 grid glass-seg grid-cols-2 gap-1" role="group" aria-label="表示モード">
         {(
           [
             { id: "job", label: { ja: "就活生モード", en: "Job hunting" }, icon: Briefcase },
@@ -226,10 +226,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             type="button"
             aria-pressed={mode === id}
             onClick={() => setMode(id)}
-            className={cn(
-              "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors md:text-base",
-              mode === id ? "bg-ink text-white shadow" : "text-muted-foreground hover:text-foreground",
-            )}
+            className="inline-flex min-h-12 items-center justify-center gap-2 text-sm font-bold md:text-base"
           >
             <Icon className="size-4" aria-hidden />
             <T m={label} />
@@ -251,7 +248,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
             <summary className="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-full text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden" aria-label="数字の出典と計算方法">
               <Info className="size-4" aria-hidden />
             </summary>
-            <p className="absolute left-0 z-20 mt-1 w-72 rounded-2xl border border-border bg-card p-3 text-xs leading-5 shadow-lg">
+            <p className="absolute left-0 z-20 mt-1 w-72 glass-panel rounded-2xl p-3 text-xs leading-5">
               <T
                 m={{
                   ja: "有価証券報告書（EDINET）の印字値から計算しています。平均年間給与・平均勤続年数は提出会社の値の中央値です。投資モードは売上高を100として、営業利益・純利益・営業キャッシュフローが売上高の何％かを、詳細財務諸表が登録済みの会社の合計で示します。銀行・保険は決算書の形が違い売上高・営業利益の行がないため、この合計には入りません（対象社数はカードの詳細に表示）。基本給・残業代・賞与の内訳や残業時間、配当利回りは報告書にないため載せていません。",
@@ -263,7 +260,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
         </div>
         <ul key={mode} className="mt-2.5 grid animate-in gap-2 fade-in duration-300 md:grid-cols-3">
           {compare.map((industry) => (
-            <li key={industry.id} className="relative overflow-hidden rounded-2xl border border-border bg-card">
+            <li key={industry.id} className="relative overflow-hidden rounded-2xl glass-card">
               <button type="button" onClick={() => setDetail(industry)} className="block w-full text-left">
                 <span className="block px-3 pt-2 pr-12 text-[0.9375rem] leading-5 font-bold">
                   <T m={{ ja: industry.name, en: industry.nameEn }} />
@@ -305,7 +302,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
       </section>
 
       {/* Step 3b: VS — two industries, gauges face to face. */}
-      <section aria-labelledby="home-gateway-vs" className="mt-6 rounded-2xl border border-border bg-card p-3 md:p-6">
+      <section aria-labelledby="home-gateway-vs" className="mt-6 rounded-3xl glass-card p-3 md:p-6">
         <h2 id="home-gateway-vs" className="text-xl font-bold">
           <T m={{ ja: "業界比較", en: "Compare industries" }} />
         </h2>
@@ -365,7 +362,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
           })}
         </div>
         <p className="mt-3.5 text-center">
-          <Link href="/compare" className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-5 text-sm font-bold hover:border-foreground">
+          <Link href="/compare" className="inline-flex min-h-11 items-center gap-1.5 rounded-full glass-button px-5 text-sm font-bold hover:border-foreground">
             <T m={{ ja: "企業を比べてみる", en: "Compare companies" }} />
             <ArrowRight className="arrow-icon size-4" aria-hidden />
           </Link>
@@ -380,7 +377,7 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
         <ul key={mode} className="mt-3 grid animate-in gap-3 fade-in duration-300 sm:grid-cols-3">
           {THEMES[mode].map((theme) => (
             <li key={theme.href}>
-              <Link href={theme.href} className="group block overflow-hidden rounded-2xl border border-border bg-card">
+              <Link href={theme.href} className="group block overflow-hidden rounded-2xl glass-card">
                 <span className="relative block aspect-[16/9] bg-muted">
                   <Image src={INDUSTRY_IMAGES[theme.image]} alt="" fill placeholder="blur" sizes="(min-width: 40rem) 24rem, 100vw" className="object-cover" />
                 </span>

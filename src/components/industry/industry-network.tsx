@@ -302,7 +302,7 @@ export function IndustryNetwork({ industryId, data }: { industryId: IndustryId; 
       e.stopPropagation();
     }
   };
-  const zoomButtonClass = "grid size-9 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm hover:border-foreground";
+  const zoomButtonClass = "grid size-9 place-items-center rounded-full glass-bar hover:border-foreground";
 
   return (
     <figure className="m-0">
@@ -418,7 +418,7 @@ export function IndustryNetwork({ industryId, data }: { industryId: IndustryId; 
             type="button"
             aria-label="全体を表示（リセット）"
             onClick={() => applyView({ k: 1, tx: 0, ty: 0 })}
-            className="inline-flex h-9 items-center rounded-full border border-border bg-card/90 px-3 text-xs text-foreground shadow-sm hover:border-foreground"
+            className="inline-flex h-9 items-center rounded-full glass-bar px-3 text-xs hover:border-foreground"
           >
             全体を表示
           </button>

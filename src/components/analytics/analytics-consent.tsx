@@ -41,7 +41,7 @@ export function AnalyticsConsent() {
     <div
       role="region"
       aria-label="閲覧統計（Google アナリティクス）について"
-      className="fixed inset-x-0 print:hidden bottom-(--bottom-nav-space) z-50 border-t border-border bg-background px-4 py-2 shadow-[0_-4px_16px_rgba(0,0,0,0.12)] md:bottom-0"
+      className="fixed inset-x-3 print:hidden bottom-(--bottom-nav-space) z-50 mx-auto max-w-3xl glass-panel rounded-3xl px-4 py-3 md:bottom-4"
     >
       <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2">
         <p className="min-w-0 basis-full text-xs leading-relaxed sm:basis-0 sm:flex-1 sm:text-sm">
@@ -55,14 +55,14 @@ export function AnalyticsConsent() {
           <button
             type="button"
             onClick={() => saveConsent("granted")}
-            className="min-h-10 rounded-md bg-navy px-4 text-sm font-medium whitespace-nowrap text-white hover:opacity-90"
+            className="min-h-10 rounded-full bg-navy px-4 text-sm font-medium whitespace-nowrap text-white hover:opacity-90"
           >
             <T m={{ ja: "同意する", en: "Agree" }} />
           </button>
           <button
             type="button"
             onClick={() => saveConsent("denied")}
-            className="min-h-10 rounded-md border border-border px-4 text-sm font-medium whitespace-nowrap hover:bg-muted"
+            className="min-h-10 rounded-full glass-button px-4 text-sm font-medium whitespace-nowrap"
           >
             <T m={{ ja: "同意しない", en: "Decline" }} />
           </button>

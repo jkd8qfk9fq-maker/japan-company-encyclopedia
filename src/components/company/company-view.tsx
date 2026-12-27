@@ -193,7 +193,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
       <PushCompanyToggle companyId={company.id} companyName={company.name} />
       <Link
         href={`/compare?ids=${company.id}`}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm transition-colors hover:border-foreground"
+        className="inline-flex min-h-11 items-center gap-2 rounded-full glass-button px-4 text-sm transition-colors hover:border-foreground"
       >
         <span data-l="ja"><Columns3 className="size-4" aria-hidden />
         見比べる
@@ -399,7 +399,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
                   <li key={`${relation.relationship}-${tied.id}`}>
                     <Link
                       href={`/companies/${tied.id}`}
-                      className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 text-[0.8125rem] transition-colors hover:border-foreground"
+                      className="inline-flex min-h-9 items-center gap-2 rounded-full glass-button px-3.5 text-[0.8125rem] transition-colors hover:border-foreground"
                     >
                       <L s={tied.name} />
                       <span className="text-xs text-muted-foreground">{RELATIONSHIP_LABEL[relation.relationship]}</span>
@@ -412,7 +412,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           </div>
           <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
             <div>
-              <div className="hidden rounded-md border border-border bg-card p-4 md:block">
+              <div className="hidden rounded-2xl glass-card p-4 md:block">
                 <ConnectionNetwork company={company} lanes={lanes} />
               </div>
               <ul aria-label="線の種類" className="mt-3 hidden flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground md:flex">
@@ -439,7 +439,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
               {/* JCE-052: from the map to the walk — the same relations, one company at a time. */}
               <Link
                 href={`/explore?from=${company.id}`}
-                className="mb-6 flex items-center justify-between gap-3 rounded-md border border-foreground/20 bg-card px-4 py-3 text-sm hover:border-foreground"
+                className="mb-6 flex items-center justify-between gap-3 rounded-2xl glass-card px-4 py-3 text-sm hover:border-foreground"
               >
                 <span>
                   <span className="block font-medium"><T m={{ ja: "つながりをたどる", en: "Follow the connections" }} /></span>

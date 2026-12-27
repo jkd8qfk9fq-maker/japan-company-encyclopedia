@@ -45,7 +45,7 @@ export function DailyQuiz({ compact = false }: { compact?: boolean }) {
   const isCourseStep = buildCourseSteps(pool).some((s) => s.question.id === shown.id);
 
   return (
-    <div className={`rounded-md border border-border bg-card ${compact ? "p-4" : "p-5 md:p-6"}`}>
+    <div className={`rounded-3xl glass-card ${compact ? "p-4" : "p-5 md:p-6"}`}>
       <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground">今日の1問</p>
       <p className={`mt-2 font-medium ${compact ? "" : "text-lg"}`}>{shown.promptEn ? <T m={{ ja: shown.prompt, en: shown.promptEn }} /> : shown.prompt}</p>
       {shown.clue && <p className="mt-2 rounded-sm bg-muted/60 px-3 py-2 text-sm leading-6">「{shown.clue}」</p>}
@@ -63,14 +63,14 @@ export function DailyQuiz({ compact = false }: { compact?: boolean }) {
                   recordQuizAnswer(day, { id: shown.id, choice: o.id, correct: right });
                   if (isCourseStep) recordLearnAnswer(shown.id, { choice: o.id, correct: right });
                 }}
-                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-md border px-4 py-2 text-left text-sm transition-colors ${
+                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl glass-button px-4 py-2 text-left text-sm transition-colors ${
                   state === "idle"
-                    ? "border-border hover:border-foreground"
+                    ? "hover:border-foreground"
                     : state === "right"
                       ? "border-foreground bg-foreground text-background"
                       : state === "wrong"
                         ? "border-seal text-seal"
-                        : "border-border text-muted-foreground"
+                        : "text-muted-foreground"
                 }`}
               >
                 <span>{o.labelEn ? <T m={{ ja: o.label, en: o.labelEn }} /> : o.label}</span>

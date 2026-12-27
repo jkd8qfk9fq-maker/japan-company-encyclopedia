@@ -80,7 +80,7 @@ export function SearchSuggest({
     <form
       action={`${BASE_PATH}/search`}
       role="search"
-      className={cn("relative", variant === "hero" ? "flex" : "w-56 min-w-32 shrink lg:w-60 xl:w-52")}
+      className={cn("glass-under z-30 rounded-full", variant === "hero" ? "flex p-1" : "w-56 min-w-32 shrink lg:w-60 xl:w-52")}
       onSubmit={(e) => {
         if (shown && active >= 0) {
           e.preventDefault();
@@ -138,8 +138,8 @@ export function SearchSuggest({
             }
           }}
           className={cn(
-            "w-full border border-input bg-card pr-3 outline-offset-2 placeholder:text-muted-foreground",
-            variant === "hero" ? "h-14 pl-11 text-base" : "h-11 w-full pl-9 text-sm text-ellipsis",
+            "w-full rounded-full bg-transparent pr-3 outline-offset-2 placeholder:text-muted-foreground",
+            variant === "hero" ? "h-12 pl-11 text-base" : "h-11 w-full pl-9 text-sm text-ellipsis",
           )}
         />
         {shown && (
@@ -148,7 +148,7 @@ export function SearchSuggest({
             role="listbox"
             aria-label="候補"
             className={cn(
-              "absolute top-full z-50 mt-1 overflow-hidden rounded-md border border-border bg-popover text-left shadow-lg",
+              "absolute top-full z-50 mt-2 glass-panel overflow-hidden rounded-3xl p-1.5 text-left",
               variant === "hero" ? "inset-x-0" : "right-0 w-[min(26rem,calc(100vw-2rem))]",
             )}
           >
@@ -164,7 +164,7 @@ export function SearchSuggest({
                   go(entry);
                 }}
                 onMouseEnter={() => setActive(i)}
-                className={cn("flex min-h-11 cursor-pointer items-baseline gap-3 px-3 py-2", i === active && "bg-muted")}
+                className={cn("flex min-h-11 cursor-pointer items-baseline gap-3 rounded-2xl px-3 py-2", i === active && "bg-foreground/8")}
               >
                 <span className="w-8 shrink-0 text-[0.6875rem] text-muted-foreground"><T m={KIND_LABEL[entry.kind]} /></span>
                 <span className="min-w-0">
@@ -183,7 +183,7 @@ export function SearchSuggest({
         )}
       </div>
       {variant === "hero" && (
-        <button type="submit" className="h-14 shrink-0 bg-ink px-7 text-base font-medium text-background hover:opacity-90">
+        <button type="submit" className="h-12 shrink-0 rounded-full bg-ink px-7 text-base font-medium text-background hover:opacity-90">
           <T m={{ ja: "検索", en: "Search" }} />
         </button>
       )}

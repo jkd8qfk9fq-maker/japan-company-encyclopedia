@@ -115,7 +115,7 @@ export function SourceList({
           ›
         </span>View sources<span className="figures text-xs"><span data-l="ja">（{shown.length}件）</span><span data-l="en">({shown.length})</span></span></span>
       </summary>
-      <div className="mt-2 border-l border-border pl-4">
+      <div className="mt-2 rounded-3xl glass-card p-4">
         <ol className="space-y-4">
           {shown.map((source) => (
             <li key={source.id}>

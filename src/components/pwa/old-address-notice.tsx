@@ -23,7 +23,7 @@ export function OldAddressNotice() {
   }, []);
   if (!notice) return null;
   return (
-    <div role="status" className="border-b border-border bg-accent px-5 py-3 text-sm leading-6">
+    <div role="status" className="mx-3 mt-2 rounded-3xl glass-card px-5 py-3 text-sm leading-6 [--glass-tint:var(--accent)]">
       <p className="font-medium"><T m={{ ja: "このサイトのアドレスが変わりました", en: "This site has a new address" }} /></p>
       <p className="mt-1">
         {notice.app ? (

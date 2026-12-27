@@ -75,7 +75,7 @@ export function LanguageMenu() {
       </summary>
       <ul
         aria-label="Language"
-        className="absolute top-12 right-0 z-50 w-48 overflow-hidden rounded-lg border border-border bg-popover py-1 shadow-2xl"
+        className="absolute top-12 right-0 z-50 w-48 glass-panel overflow-hidden rounded-3xl p-1.5"
       >
         {LOCALES.map((l) => (
           <li key={l}>
@@ -87,7 +87,7 @@ export function LanguageMenu() {
                 choose(l);
                 if (ref.current) ref.current.open = false;
               }}
-              className="flex min-h-11 w-full items-center gap-3 px-3 text-left text-sm transition-colors hover:bg-muted"
+              className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-sm transition-colors hover:bg-foreground/8"
             >
               <span className="figures w-7 text-[0.6875rem] font-semibold tracking-wider text-muted-foreground">{LOCALE_META[l].badge}</span>
               <span className="flex-1">{LOCALE_META[l].name}</span>
@@ -114,8 +114,8 @@ export function LanguageSetting() {
             key={l}
             lang={LOCALE_META[l].htmlLang}
             className={cn(
-              "flex min-h-12 cursor-pointer items-center gap-3 rounded-md border px-4 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink",
-              current === l ? "border-foreground" : "border-border hover:border-foreground/50",
+              "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl glass-button px-4 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink",
+              current === l ? "border-foreground ring-1 ring-foreground" : "hover:border-foreground/50",
             )}
           >
             <input type="radio" name="language" value={l} checked={current === l} onChange={() => choose(l)} className="size-4 accent-foreground" />

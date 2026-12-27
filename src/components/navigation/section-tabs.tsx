@@ -171,12 +171,12 @@ export function SectionTabs({
       ref={navRef}
       data-top-bar
       aria-label="このページの項目"
-      className="sticky top-(--header-height) z-30 border-b border-border bg-background/90 backdrop-blur"
+      className="sticky top-(--header-height) z-30 mx-auto w-[calc(100%-1rem)] max-w-6xl glass-bar overflow-hidden rounded-full [--glass-lift:0_4px_16px_rgb(0_0_0/0.1)]"
     >
       <ul
         ref={listRef}
         role={isTabbed ? "tablist" : undefined}
-        className={cn("mx-auto flex max-w-6xl gap-2 overflow-x-auto px-5 py-2.5 [scrollbar-width:none] md:px-8 [&::-webkit-scrollbar]:hidden", compact && "py-1 md:py-2.5")}
+        className={cn("mx-auto flex gap-2 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", compact && "py-1 md:py-1.5")}
       >
         {sections.map((section, i) => (
           <li key={section.id} className="shrink-0" role={isTabbed ? "presentation" : undefined}>
@@ -197,7 +197,7 @@ export function SectionTabs({
                 compact && "min-h-11 md:min-h-10",
                 active === section.id
                   ? "border-foreground bg-foreground text-background"
-                  : "border-border text-foreground hover:border-foreground",
+                  : "border-transparent text-foreground hover:border-border",
               )}
             >
               {section.label}

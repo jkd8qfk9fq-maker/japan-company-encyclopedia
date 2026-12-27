@@ -26,7 +26,7 @@ export function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="flex items-center justify-center gap-2 bg-foreground px-4 py-2 text-center text-xs text-background"
+      className="fixed inset-x-3 bottom-(--bottom-nav-space) z-40 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center justify-center gap-2 glass-panel rounded-full px-4 py-2.5 text-center text-xs md:bottom-4"
     >
       <WifiOff className="size-3.5" aria-hidden />
       オフラインです。一度開いたページは引き続き読めます。

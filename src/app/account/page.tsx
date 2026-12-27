@@ -21,7 +21,7 @@ export default function AccountPage() {
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">マイページ</h1>
       <section aria-labelledby="account" className="mt-8">
         <h2 id="account" className="font-serif text-xl font-semibold">アカウント</h2>
-        <div className="mt-4">
+        <div className="mt-4 glass-card rounded-3xl p-4 md:p-6">
           <AccountPanel />
         </div>
       </section>

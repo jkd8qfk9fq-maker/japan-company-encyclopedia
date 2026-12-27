@@ -274,7 +274,7 @@ export function JapanMap({
         <p className="text-[0.6875rem] text-muted-foreground">
           {zoom > 1 ? "ドラッグで移動できます" : <span className="md:hidden">2本の指で広げると拡大できます</span>}
         </p>
-        <div className="flex shrink-0 overflow-hidden rounded-md border border-border">
+        <div className="flex shrink-0 glass-button overflow-hidden rounded-full">
           <button type="button" onClick={() => zoomBy(1.6)} disabled={zoom >= MAX_ZOOM} aria-label="拡大" className="flex size-10 items-center justify-center hover:bg-muted disabled:opacity-40">
             <Plus className="size-4" aria-hidden />
           </button>
@@ -293,7 +293,7 @@ export function JapanMap({
 /** The key under a map: what each shade means. */
 export function JapanMapLegend() {
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground" aria-label="色の目安">
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl glass-card px-3 py-2 text-xs text-muted-foreground" aria-label="色の目安">
       {MAP_STEPS.map((step) => (
         <li key={step.from} className="flex items-center gap-1.5">
           <span aria-hidden className="size-3 rounded-xs bg-ink" style={{ opacity: step.opacity }} />

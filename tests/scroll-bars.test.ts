@@ -66,7 +66,7 @@ describe("the tab bar keeps its place until it reaches the header (JCE-433)", ()
   const css = readFileSync("src/app/globals.css", "utf8");
 
   it("moves by its sticky top, never by a transform", () => {
-    expect(css).toMatch(/html \[data-top-bar\]\s*\{\s*top:\s*calc\(var\(--header-height\) - var\(--bar-offset, 0px\)\);/);
+    expect(css).toMatch(/html \[data-top-bar\]\s*\{\s*top:\s*calc\(var\(--header-height\) \+ var\(--top-bar-gap, 0px\) - var\(--bar-offset, 0px\)\);/);
     for (const [, selector, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
       if (selector.includes("[data-top-bar]")) expect(body).not.toContain("transform");
     }

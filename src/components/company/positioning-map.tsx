@@ -72,7 +72,7 @@ export function PositioningChart({ index, own }: { index: ScreeningIndex; own: S
           <div role="group" aria-label={t("見る角度", "Angles")} className="flex flex-wrap gap-2">
             {presets.map((p) => {
               const active = p.x === x && p.y === y;
-              return <button key={p.id} type="button" aria-pressed={active} onClick={() => setAxes([p.x, p.y])} className={cn(pill, active ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground")}>{t(p.ja, p.en)}</button>;
+              return <button key={p.id} type="button" aria-pressed={active} onClick={() => setAxes([p.x, p.y])} className={cn(pill, active ? "border-foreground bg-foreground text-background" : "glass-button hover:border-foreground")}>{t(p.ja, p.en)}</button>;
             })}
           </div>
         )}
@@ -228,7 +228,7 @@ function Plot({ points, me, pins, on, setOn, x, y, l, members, industryName }: {
       </div>
       <figcaption>
         {now && (
-          <p className="mt-3 min-h-12 text-sm leading-6" aria-live="polite">
+          <p className="mt-3 min-h-12 glass-card rounded-2xl px-4 py-2 text-sm leading-6" aria-live="polite">
             <span className="font-semibold">{company(now.row.id, now.row.name)}</span>{t("：", ": ")}
             {([[y, now.y, my, ys], [x, now.x, mx, xs]] as const).map(([f, v, m, all], i) => (
               <span key={f}>{i > 0 && t("、", "; ")}{fields[f].short} <span className="figures font-semibold">{figure(now.row, f, l)}</span>{t(`（大きい順で${placeOf(v, all)}番目／${all.length}社、${side(v, m)}）`, ` (No. ${placeOf(v, all)} of ${all.length} from the largest, ${side(v, m)})`)}</span>

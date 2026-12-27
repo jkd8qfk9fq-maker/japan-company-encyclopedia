@@ -295,7 +295,7 @@ export function NetworkStage() {
     const matches = query.trim() ? data.nodes.filter((n) => n.name.includes(query.trim()) || (en && company(n.id, "").toLowerCase().includes(query.trim().toLowerCase()))).slice(0, 12) : [];
     return (
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-        <label className="flex items-center gap-2 rounded-md border border-border bg-card px-3">
+        <label className="flex items-center gap-2 rounded-full glass-card px-4">
           <Search className="size-4 text-muted-foreground" aria-hidden />
           <span className="sr-only">{t("会社名で探す", "Search by company name")}</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("会社名で探す（例：トヨタ）", "Search by company name (e.g. Toyota)")} className="min-h-11 w-full bg-transparent text-sm outline-none" />
@@ -314,7 +314,7 @@ export function NetworkStage() {
           <ul className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-3">
             {hubs.map(({ node, n }) => (
               <li key={node.id}>
-                <button type="button" onClick={() => recenter(node.id)} className="w-full rounded-md border border-border bg-card px-3 py-2.5 text-left hover:border-foreground">
+                <button type="button" onClick={() => recenter(node.id)} className="w-full rounded-2xl glass-card px-3 py-2.5 text-left hover:border-foreground">
                   <span className="block truncate text-sm font-medium">{company(node.id, node.name)}</span>
                   <span className="block text-xs text-muted-foreground">{node.industryName && label(node.industryName)} ・ {t(`${n}のつながり`, `${n} connections`)}</span>
                 </button>
@@ -366,25 +366,25 @@ export function NetworkStage() {
             <p className="figures mt-0.5 text-xs text-white/55">{t(`${graph.nodes.length}社 ・ ${graph.edges.length}本のつながり`, `${graph.nodes.length} companies ・ ${graph.edges.length} connections`)}</p>
           </div>
           <div className="pointer-events-auto flex flex-col gap-1.5">
-            <button type="button" onClick={() => zoomBy(1.3)} aria-label={t("拡大", "Zoom in")} className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10"><Plus className="size-4" aria-hidden /></button>
-            <button type="button" onClick={() => zoomBy(1 / 1.3)} aria-label={t("縮小", "Zoom out")} className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10"><Minus className="size-4" aria-hidden /></button>
-            <button type="button" onClick={() => setSpinChoice(!spinning)} aria-label={spinning ? t("回転を止める", "Stop rotating") : t("回転させる", "Rotate")} className="grid size-10 place-items-center rounded-full border border-white/20 bg-black/40 hover:bg-white/10">
+            <button type="button" onClick={() => zoomBy(1.3)} aria-label={t("拡大", "Zoom in")} className="grid size-10 place-items-center rounded-full text-[#f6f4ef] glass-bar [--glass-body:38%] [--glass-edge:0.35] [--glass-glow:0.08] [--glass-tint:#161616]"><Plus className="size-4" aria-hidden /></button>
+            <button type="button" onClick={() => zoomBy(1 / 1.3)} aria-label={t("縮小", "Zoom out")} className="grid size-10 place-items-center rounded-full text-[#f6f4ef] glass-bar [--glass-body:38%] [--glass-edge:0.35] [--glass-glow:0.08] [--glass-tint:#161616]"><Minus className="size-4" aria-hidden /></button>
+            <button type="button" onClick={() => setSpinChoice(!spinning)} aria-label={spinning ? t("回転を止める", "Stop rotating") : t("回転させる", "Rotate")} className="grid size-10 place-items-center rounded-full text-[#f6f4ef] glass-bar [--glass-body:38%] [--glass-edge:0.35] [--glass-glow:0.08] [--glass-tint:#161616]">
               {spinning ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
             </button>
           </div>
         </div>
-        <ul className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap gap-x-4 gap-y-1 p-4 text-[0.6875rem] text-white/70">
+        <ul className="pointer-events-none absolute inset-x-2 bottom-2 flex flex-wrap gap-x-4 gap-y-1 rounded-2xl glass-bar [--glass-body:38%] [--glass-edge:0.35] [--glass-glow:0.08] [--glass-tint:#161616] px-3 py-2 text-[0.6875rem] text-white/80">
           {groups.map((g) => (
             <li key={g} className="flex items-center gap-1.5">
               <span aria-hidden className="inline-block w-5 border-t-2" style={{ borderColor: EDGE[g].color, borderTopStyle: g === "peers" ? "dashed" : "solid" }} />
               {t(...SHORT[g])}
             </li>
           ))}
-          <li className="ml-auto text-white/45">{t("ドラッグで回転・ピンチで拡大・タップで選ぶ", "Drag to rotate, pinch to zoom, tap to choose")}</li>
+          <li className="ml-auto text-white/70">{t("ドラッグで回転・ピンチで拡大・タップで選ぶ", "Drag to rotate, pinch to zoom, tap to choose")}</li>
         </ul>
       </div>
 
-      <section aria-live="polite" className="rounded-md border border-foreground/20 bg-card p-5">
+      <section aria-live="polite" className="rounded-3xl glass-card p-5">
         <p className="text-xs font-semibold text-seal">
           {current.industryName && label(current.industryName)}
           {selected !== 0 && <span className="ml-2 font-normal text-muted-foreground">{toCenter.length > 0

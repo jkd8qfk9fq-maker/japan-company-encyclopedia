@@ -222,6 +222,8 @@
 
   /* Sticky offsets: the section tab bar sits under the header. */
   --header-height: 4.25rem;
+  /* The page's own ground, for the header, which renames --background to its bar colour. */
+  --page-ground: var(--background);
   /* The floating phone bar (JCE-434): its gap from the screen's edge — it may sit partly beside the home indicator,
    * which is why it is less than the safe area — and the room everything else keeps clear for it. */
   --bottom-nav-gap: max(0.5rem, calc(env(safe-area-inset-bottom) - 0.75rem));
@@ -968,14 +970,14 @@ html:has(#discover-feed) {
  * scrolls with the page, and after that the two still move joined.
  */
 html [data-top-bar] {
-  top: calc(var(--header-height) - var(--bar-offset, 0px));
+  top: calc(var(--header-height) + var(--top-bar-gap, 0px) - var(--bar-offset, 0px));
 }
 html:has([data-site-header]:focus-within, [data-top-bar]:focus-within) {
   & [data-site-header] {
     transform: none;
   }
   & [data-top-bar] {
-    top: var(--header-height);
+    top: calc(var(--header-height) + var(--top-bar-gap, 0px));
   }
 }
 @media (hover: hover) and (pointer: fine) {
@@ -984,7 +986,7 @@ html:has([data-site-header]:focus-within, [data-top-bar]:focus-within) {
       transform: none;
     }
     & [data-top-bar] {
-      top: var(--header-height);
+      top: calc(var(--header-height) + var(--top-bar-gap, 0px));
     }
   }
 }
@@ -992,6 +994,228 @@ html:has([data-site-header]:focus-within, [data-top-bar]:focus-within) {
   [data-site-header] {
     transform: none !important;
   }
+}
+
+/*
+ * Liquid Glass (operator instruction 2026-12-27, JCE-438): the layer a reader
+ * operates — bars, panels, buttons, switches — is one material, and the text
+ * and figures they read stay on the page itself. Components layer, so a
+ * utility class on the element still wins.
+ *   glass-bar    floats over the page: blurred, translucent
+ *   glass-panel  opens over text (popovers, suggestions): the same, thicker
+ *   glass-card   stands on the page with nothing behind it: rim and light, no blur to pay for
+ *   glass-button a control on the page
+ *   glass-rim    the edge and shadow alone, for tiles that hold figures: their ground stays solid
+ *   glass-seg    a segmented control; the chosen part is the raised lens
+ * Every tint is the palette's own colour, kept strong enough that the text
+ * stays legible whatever passes behind.
+ */
+:root {
+  --glass-shine: 255 255 255;
+  --glass-edge: 0.85;
+  --glass-glow: 0.4;
+  --glass-line: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --glass-rim:
+    inset 0 1px 0 rgb(var(--glass-shine) / var(--glass-edge)),
+    inset 0 -1px 0 rgb(var(--glass-shine) / calc(var(--glass-edge) * 0.4)),
+    inset 0 0 10px rgb(var(--glass-shine) / var(--glass-glow));
+}
+.dark {
+  --glass-edge: 0.26;
+  --glass-glow: 0.06;
+}
+@layer components {
+  .glass-bar,
+  .glass-panel,
+  .glass-card,
+  .glass-button,
+  .glass-lens,
+  .glass-seg > :is([aria-selected="true"], [aria-pressed="true"]),
+  .glass-under::before {
+    border: 1px solid var(--glass-line);
+    background:
+      linear-gradient(to bottom, rgb(var(--glass-shine) / calc(var(--glass-glow) * 0.8)), transparent 55%),
+      color-mix(in srgb, var(--glass-tint, var(--card)) var(--glass-body, 68%), transparent);
+    box-shadow: var(--glass-lift, 0 8px 28px rgb(0 0 0 / 0.16)), 0 1px 3px rgb(0 0 0 / 0.1), var(--glass-rim);
+  }
+  .glass-bar,
+  .glass-panel,
+  .glass-under::before {
+    -webkit-backdrop-filter: blur(14px) saturate(1.8);
+    backdrop-filter: blur(14px) saturate(1.8);
+  }
+  .glass-bar,
+  .glass-panel,
+  .glass-card,
+  .glass-button {
+    color: var(--foreground);
+  }
+  .glass-panel {
+    --glass-tint: var(--popover);
+    --glass-body: 86%;
+    --glass-lift: 0 14px 40px rgb(0 0 0 / 0.22);
+  }
+  .glass-card {
+    --glass-body: 78%;
+    --glass-lift: 0 4px 16px rgb(0 0 0 / 0.07);
+  }
+  .glass-button {
+    --glass-body: 78%;
+    --glass-lift: 0 2px 8px rgb(0 0 0 / 0.08);
+  }
+  .glass-rim {
+    border-color: var(--glass-line);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.07), 0 1px 2px rgb(0 0 0 / 0.06), var(--glass-rim);
+  }
+  /*
+   * The same surface laid under the content instead of on the element: a
+   * panel that opens from inside a blurred element cannot blur the page, so
+   * the header and the search field keep theirs beside their panels.
+   */
+  .glass-under {
+    position: relative;
+    isolation: isolate;
+  }
+  .glass-under::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+  }
+  .glass-seg {
+    border: 1px solid var(--glass-line);
+    border-radius: 999px;
+    padding: 3px;
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.12), inset 0 -1px 0 rgb(var(--glass-shine) / calc(var(--glass-edge) * 0.5));
+  }
+  .glass-seg > * {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    color: var(--muted-foreground);
+  }
+  .glass-seg > :hover {
+    color: var(--foreground);
+  }
+  .glass-seg > :is([aria-selected="true"], [aria-pressed="true"]) {
+    --glass-body: 100%;
+    --glass-lift: 0 2px 8px rgb(0 0 0 / 0.14);
+    color: var(--foreground);
+    font-weight: 700;
+  }
+  /* A switch drawn from the checkbox itself, so the keyboard and a screen reader meet the plain control. */
+  .glass-switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 2.875rem;
+    height: 1.75rem;
+    border: 1px solid color-mix(in srgb, var(--foreground) 45%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.18);
+    transition: background-color 200ms ease-out;
+    cursor: pointer;
+  }
+  .glass-switch::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.35), inset 0 -2px 4px rgb(0 0 0 / 0.06);
+    transition: translate 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .glass-switch:checked {
+    background: var(--ink);
+  }
+  .glass-switch:checked::before {
+    translate: 1.125rem 0;
+  }
+  .glass-switch:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+@media (forced-colors: active) {
+  .glass-switch {
+    appearance: auto;
+  }
+  .glass-switch::before {
+    content: none;
+  }
+}
+/* Asked for less transparency or more contrast, or no blur to rely on: plain solid surfaces. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass-bar,
+  .glass-panel,
+  .glass-under::before {
+    --glass-body: 100% !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar,
+  .glass-panel,
+  .glass-under::before {
+    --glass-body: 100% !important;
+  }
+}
+
+/*
+ * The site header is a floating capsule. Its box keeps its height, so nothing
+ * on a page moves; the page passes behind it, fading out toward the top edge.
+ * Once the page has been scrolled the capsule draws in and thickens. Only the
+ * surface changes size: the links stay where the thumb expects them.
+ */
+[data-site-header] {
+  background: linear-gradient(to bottom, var(--page-ground) 20%, transparent);
+}
+[data-header-glass]::before {
+  --glass-tint: var(--background);
+  --glass-body: 78%;
+  transition: inset 260ms ease-out;
+}
+html[data-scrolled] [data-header-glass]::before {
+  --glass-body: 92%;
+  inset: 4px 5px;
+}
+/* 紺と朱's bar is navy with white words: less light and a thicker tint, or the words would fade. */
+:root[data-palette="konshu"]:not(.dark) [data-header-glass]::before {
+  --glass-edge: 0.35;
+  --glass-glow: 0.08;
+  --glass-body: 92%;
+}
+@media print {
+  [data-header-glass]::before {
+    content: none;
+  }
+}
+
+/* The registration card: blurred shapes stand behind the glass. They are drawn in CSS and carry no figure. */
+.gate-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gate-foreground) 22%, transparent);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.14), var(--glass-rim);
+}
+.gate-surface::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 88% 12%, var(--seal), transparent 32%),
+    radial-gradient(circle at 70% 96%, var(--ink), transparent 34%),
+    radial-gradient(circle at 4% 90%, var(--chart-revenue), transparent 30%);
+  opacity: 0.34;
+  filter: blur(22px);
 }
 
 /*

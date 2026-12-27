@@ -111,7 +111,7 @@ export default async function HomePage() {
                 <Link
                   key={c.id}
                   href={`/companies/${c.id}`}
-                  className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-border bg-card/80 px-3.5 text-xs backdrop-blur hover:border-foreground"
+                  className="inline-flex min-h-9 shrink-0 items-center rounded-full glass-button px-3.5 text-xs hover:border-foreground"
                 >
                   <L s={c.name} />
                 </Link>
@@ -124,7 +124,7 @@ export default async function HomePage() {
               headline, thin rules, no artwork — so search, the banner and the industry tiles
               share the first screen. The course button stands its marker in the reader's browser,
               so the company page it leads to can show the way (FirstCourseBand). */}
-          <section aria-labelledby="home-course" className="mt-4 border border-navy bg-navy text-white">
+          <section aria-labelledby="home-course" className="mt-4 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
             <div className="flex items-center justify-between gap-3 p-4 md:px-6 md:py-5">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.2em] text-white/60">
@@ -140,7 +140,7 @@ export default async function HomePage() {
               </div>
               <CourseStartLink
                 href={SHINDAN_URL}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 md:px-5 md:text-sm"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 md:px-5 md:text-sm"
               >
                 <T m={{ ja: "診断をはじめる", en: "Start the quiz" }} />
                 <ArrowRight className="arrow-icon size-4" aria-hidden />
@@ -168,7 +168,7 @@ export default async function HomePage() {
                 const primary = c.industries.find((i) => i.primary) ?? c.industries[0];
                 return (
                   <li key={c.id} className="relative w-[82%] shrink-0 snap-start md:w-auto">
-                    <Link href={`/companies/${c.id}`} className="flex h-full gap-3 rounded-2xl border border-border bg-card p-3 pr-12 transition-colors hover:border-foreground/40">
+                    <Link href={`/companies/${c.id}`} className="flex h-full gap-3 rounded-2xl glass-card p-3 pr-12 transition-colors hover:border-foreground/40">
                       <CompanyMark name={c.name} companyId={c.id} hasLogo={hasCompanyLogo(c.id)} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
@@ -194,18 +194,18 @@ export default async function HomePage() {
 
       {/* The doors into the services as one compact grid (JCE-087's cards, condensed): icon, name, what it is. */}
       <nav aria-label="サービスへの入口 / Services" className="border-b border-border">
-        <ul className="mx-auto grid max-w-7xl grid-cols-3 gap-px bg-border md:grid-cols-6">
+        <ul className="mx-auto grid max-w-7xl grid-cols-3 gap-2 px-4 py-4 md:grid-cols-6 md:gap-3 md:px-8">
           {SERVICE_DOORS.map(({ href, label, note, icon: Icon, external }) => (
-            <li key={href} className="bg-background">
+            <li key={href}>
               {external ? (
-                <a href={href} target="_blank" rel="noopener noreferrer" className="flex min-h-20 flex-col items-center justify-center gap-1 px-1 py-3 text-center transition-colors hover:bg-card">
+                <a href={href} target="_blank" rel="noopener noreferrer" className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl glass-card px-1 py-3 text-center">
                   <Icon className="size-5 text-ink" aria-hidden strokeWidth={1.75} />
                   <span className="text-xs font-semibold"><T m={label} /></span>
                   <span className="text-[0.625rem] leading-3 text-muted-foreground"><T m={note} /></span>
                   <span className="sr-only"><T m={{ ja: "（新しいタブで開きます）", en: "(opens in a new tab)" }} /></span>
                 </a>
               ) : (
-                <Link href={href} className="flex min-h-20 flex-col items-center justify-center gap-1 px-1 py-3 text-center transition-colors hover:bg-card">
+                <Link href={href} className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl glass-card px-1 py-3 text-center">
                   <Icon className="size-5 text-ink" aria-hidden strokeWidth={1.75} />
                   <span className="text-xs font-semibold"><T m={label} /></span>
                   <span className="text-[0.625rem] leading-3 text-muted-foreground"><T m={note} /></span>
@@ -242,8 +242,8 @@ export default async function HomePage() {
       </section>
 
       {/* DISCOVER (JCE-046): for the reader with nothing to look up yet. */}
-      <section aria-labelledby="home-discover" className="border-b border-border bg-card">
-        <Link href="/discover" className="group mx-auto flex max-w-7xl items-center gap-4 px-4 py-4 md:px-8">
+      <section aria-labelledby="home-discover" className="border-b border-border px-4 py-4 md:px-8">
+        <Link href="/discover" className="group mx-auto flex max-w-[76rem] items-center gap-4 rounded-3xl glass-card px-4 py-4 [--glass-tint:color-mix(in_srgb,var(--seal)_12%,var(--card))] md:px-6">
           <div className="min-w-0 flex-1">
             <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-seal">DISCOVER</p>
             <h2 id="home-discover" className="mt-0.5 text-base leading-snug font-semibold">

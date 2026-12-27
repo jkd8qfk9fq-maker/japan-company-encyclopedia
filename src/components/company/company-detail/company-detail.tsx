@@ -1077,7 +1077,7 @@ one thin line, so the company name leads the page (operator 2026-12-09). */}
     first screen. Title verbatim, one tap to the original PDF; the full list
     stays in 一次資料 below. Companies with no filing in the list show nothing. */}
 {/* §2-2 モード切替＋セクション選択（上部固定） */}
-<div className={styles.stickyBar} data-top-bar ref={stickyBarRef}>
+<div className={`${styles.stickyBar} glass-bar`} data-top-bar ref={stickyBarRef}>
 <nav aria-label="このページの項目" className={styles.chipNav}>
 <ul ref={chipListRef} className={styles.chipList} role="tablist" aria-label="このページの項目">
 {sectionDefs.map((section) => (
@@ -1092,7 +1092,7 @@ className={activeTab === section.id? `${styles.chip} ${styles.chipActive}`: styl
 ))}
 </ul>
 </nav>
-<div className={styles.modeTabs} role="tablist" aria-label="表示モード">
+<div className={`${styles.modeTabs} glass-seg`} role="tablist" aria-label="表示モード">
 <button type="button" role="tab" aria-selected={mode === "job"} className={styles.modeTab} onClick={() => setMode("job")}><span className={styles.modeFull}>{B("就活生向け", "For job seekers")}</span><span className={styles.modeShort}>{B("就活", "Jobs")}</span></button>
 <button type="button" role="tab" aria-selected={mode === "investor"} className={styles.modeTab} onClick={() => setMode("investor")}><span className={styles.modeFull}>{B("投資家向け", "For investors")}</span><span className={styles.modeShort}>{B("投資", "Invest")}</span></button>
 </div>

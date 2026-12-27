@@ -182,7 +182,7 @@ export function ScreeningTool() {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
-      <section aria-label={t("条件", "Conditions")} className="space-y-5">
+      <section aria-label={t("条件", "Conditions")} className="h-fit space-y-5 rounded-3xl glass-card p-4 md:p-5">
         <fieldset>
           <legend className="text-sm font-medium">{t("業界（いくつでも）", "Industries (any number)")}</legend>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -194,7 +194,7 @@ export function ScreeningTool() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => set("industries", on ? c.industries.filter((x) => x !== i.id) : [...c.industries, i.id])}
-                  className={cn("min-h-9 rounded-full border px-3 text-xs", on ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}
+                  className={cn("min-h-9 rounded-full border px-3 text-xs", on ? "border-navy bg-navy text-white" : "glass-button hover:border-foreground")}
                 >
                   {label(i.name)}
                 </button>
@@ -225,7 +225,7 @@ export function ScreeningTool() {
         {numberSelect("marginMin", t("純利益率", "Net profit margin"))}
         {numberSelect("overseasMin", t("海外売上高比率", "Overseas sales ratio"))}
         {numberSelect("employeesMin", t("従業員数（連結）", "Employees (consolidated)"))}
-        <fieldset className="rounded-md border border-border p-3">
+        <fieldset className="rounded-2xl border border-border p-3">
           <legend className="px-1 text-sm font-medium">{t("数値を自分で決める", "Set your own numbers")}</legend>
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); addRule(); }}>
             <select aria-label={t("指標", "Figure")} className={select} value={draft.field} onChange={(e) => setDraft({ ...draft, field: e.target.value as FieldId })}>
@@ -243,7 +243,7 @@ export function ScreeningTool() {
                 <option value="lte">{t("以下", "or less")}</option>
               </select>
             </div>
-            <button type="submit" disabled={!Number.isFinite(draftValue) || rules.length >= MAX_RULES} className="min-h-11 w-full rounded-full border border-border text-sm hover:border-foreground disabled:opacity-50">
+            <button type="submit" disabled={!Number.isFinite(draftValue) || rules.length >= MAX_RULES} className="min-h-11 w-full rounded-full glass-button text-sm hover:border-foreground disabled:opacity-50">
               {t("条件に加える", "Add condition")}
             </button>
           </form>
@@ -251,9 +251,9 @@ export function ScreeningTool() {
           {rules.length > 0 && (
             <>
               {rules.length > 1 && (
-                <div className="mt-3 flex gap-2" role="group" aria-label={t("条件のつなぎ方", "How conditions combine")}>
+                <div className="mt-3 flex glass-seg" role="group" aria-label={t("条件のつなぎ方", "How conditions combine")}>
                   {(["all", "any"] as const).map((j) => (
-                    <button key={j} type="button" aria-pressed={(c.join ?? "all") === j} onClick={() => set("join", j)} className={cn("min-h-11 flex-1 rounded-full border px-3 text-xs", (c.join ?? "all") === j ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}>
+                    <button key={j} type="button" aria-pressed={(c.join ?? "all") === j} onClick={() => set("join", j)} className="min-h-11 flex-1 px-3 text-xs">
                       {j === "all" ? t("すべて満たす", "Meet all") : t("どれか満たす", "Meet any")}
                     </button>
                   ))}
@@ -263,7 +263,7 @@ export function ScreeningTool() {
                 {rules.map((rule, i) => (
                   <li key={i} className="flex flex-wrap items-center gap-x-2 text-sm">
                     <span className="min-w-0 flex-1">{ruleText(rule, l)}</span>
-                    <button type="button" aria-pressed={!!rule.not} onClick={() => set("rules", rules.map((x, j) => (j === i ? { ...x, not: !x.not } : x)))} className={cn("min-h-11 rounded-full border px-3 text-xs", rule.not ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}>
+                    <button type="button" aria-pressed={!!rule.not} onClick={() => set("rules", rules.map((x, j) => (j === i ? { ...x, not: !x.not } : x)))} className={cn("min-h-11 rounded-full border px-3 text-xs", rule.not ? "border-navy bg-navy text-white" : "glass-button hover:border-foreground")}>
                       {t("除く", "Exclude")}
                     </button>
                     <button type="button" onClick={() => set("rules", rules.filter((_, j) => j !== i))} aria-label={t(`「${ruleText(rule, l)}」を削除`, `Remove “${ruleText(rule, l)}”`)} className="min-h-11 px-2 text-xs text-muted-foreground hover:text-foreground">
@@ -276,7 +276,7 @@ export function ScreeningTool() {
           )}
         </fieldset>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => { setC(EMPTY_CONDITIONS); setShown(PAGE); }} className="min-h-11 rounded-full border border-border px-4 text-sm hover:border-foreground">
+          <button type="button" onClick={() => { setC(EMPTY_CONDITIONS); setShown(PAGE); }} className="min-h-11 rounded-full glass-button px-4 text-sm hover:border-foreground">
             {t("条件をクリア", "Clear conditions")}
           </button>
           <button
@@ -287,7 +287,7 @@ export function ScreeningTool() {
           >
             {t("この条件を保存", "Save these conditions")}
           </button>
-          <button type="button" onClick={share} className="min-h-11 rounded-full border border-border px-4 text-sm hover:border-foreground">
+          <button type="button" onClick={share} className="min-h-11 rounded-full glass-button px-4 text-sm hover:border-foreground">
             {t("条件のリンクをコピー", "Copy a link to these conditions")}
           </button>
           <p role="status" className="w-full text-xs text-muted-foreground">{shared}</p>
@@ -310,7 +310,7 @@ export function ScreeningTool() {
       </section>
 
       <section aria-label={t("結果", "Results")} aria-live="polite">
-        <details className="mb-4 rounded-md border border-border px-3 text-sm">
+        <details className="mb-4 rounded-3xl glass-card px-4 text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center">{t("数字の動きから探す（例）", "Find by what the figures did (examples)")}</summary>
           <p className="text-xs leading-5 text-muted-foreground">{t("押すと条件が入ります。選んだ業界などはそのままで、数値はあとから変えられます。数字の動きを並べたもので、会社の良し悪しや問題の有無を示すものではありません。", "Pressing one fills in its conditions. Your industries and other choices stay, and the numbers can be changed afterwards. These describe how figures moved, not whether a company is good or has a problem.")}</p>
           <ul className="mt-2 flex flex-wrap gap-2 pb-3">
@@ -379,7 +379,7 @@ export function ScreeningTool() {
             {FIELD_IDS.map((f) => {
               const on = visible.includes(f);
               return (
-                <button key={f} type="button" aria-pressed={on} disabled={pinned.has(f)} onClick={() => setColumns(on ? columns.filter((x) => x !== f) : [...columns, f])} className={cn("min-h-11 rounded-full border px-3", on ? "border-navy bg-navy text-white" : "border-border hover:border-foreground")}>
+                <button key={f} type="button" aria-pressed={on} disabled={pinned.has(f)} onClick={() => setColumns(on ? columns.filter((x) => x !== f) : [...columns, f])} className={cn("min-h-11 rounded-full border px-3", on ? "border-navy bg-navy text-white" : "glass-button hover:border-foreground")}>
                   {fields[f].short}
                 </button>
               );
@@ -414,7 +414,7 @@ export function ScreeningTool() {
           ))}
         </ul>
         {shown < sorted.length && (
-          <button type="button" onClick={() => setShown(shown + PAGE)} className="mt-4 min-h-11 w-full rounded-full border border-border text-sm hover:border-foreground">
+          <button type="button" onClick={() => setShown(shown + PAGE)} className="mt-4 min-h-11 w-full rounded-full glass-button text-sm hover:border-foreground">
             {t(`さらに表示（残り ${(sorted.length - shown).toLocaleString("ja-JP")} 社）`, `Show more (${(sorted.length - shown).toLocaleString("ja-JP")} left)`)}
           </button>
         )}

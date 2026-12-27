@@ -49,9 +49,9 @@ export function HistoryTimeline({
                 className="absolute top-0 h-full"
                 style={{ left: i * COLUMN, width: COLUMN }}
               >
-                <span aria-hidden className="absolute top-1/2 left-4 size-3.5 -translate-y-1/2 rounded-full border-2 border-paper bg-foreground" />
+                <span aria-hidden className="absolute top-1/2 left-4 size-3.5 -translate-y-1/2 rounded-full border-2 border-paper bg-foreground shadow-[0_1px_4px_rgb(0_0_0/0.3),inset_0_1px_1px_rgb(255_255_255/0.6)]" />
                 <div className={above ? "absolute bottom-[calc(50%+1.25rem)] left-4 w-[10rem]" : "absolute top-[calc(50%+1.25rem)] left-4 w-[10rem]"}>
-                  <p className="wordmark figures text-[1.375rem] leading-none">{event.year}</p>
+                  <p className="wordmark figures w-fit rounded-full glass-button px-3 py-1.5 text-[1.25rem] leading-none">{event.year}</p>
                   <p className="mt-1.5 line-clamp-3 text-[0.8125rem] leading-5"><ContentText text={event.title} /></p>
                 </div>
               </li>
@@ -63,8 +63,8 @@ export function HistoryTimeline({
       <ol className="relative space-y-6 border-l-2 border-foreground pl-6 md:hidden">
         {sorted.map((event) => (
           <li key={`${event.year}-${event.title}`} className="relative">
-            <span aria-hidden className="absolute top-2.5 -left-[1.9rem] size-3 rounded-full bg-foreground" />
-            <p className="wordmark figures text-2xl leading-none">{event.year}</p>
+            <span aria-hidden className="absolute top-2.5 -left-[1.9rem] size-3 rounded-full bg-foreground shadow-[0_1px_4px_rgb(0_0_0/0.3),inset_0_1px_1px_rgb(255_255_255/0.6)]" />
+            <p className="wordmark figures w-fit rounded-full glass-button px-3.5 py-1.5 text-xl leading-none">{event.year}</p>
             <p className="mt-1.5 font-serif leading-snug font-semibold"><ContentText text={event.title} /></p>
             <p className="mt-1 text-sm leading-7 text-muted-foreground">
               <RichText text={firstSentence(event.description)} />

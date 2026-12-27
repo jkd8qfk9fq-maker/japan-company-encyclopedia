@@ -80,18 +80,22 @@ export function ScrollBars() {
     };
     const measure = () => {
       const barHeight = bar?.offsetHeight ?? 0;
-      root.style.setProperty("--top-bar-height", `${barHeight}px`);
-      maxOffset = (header?.offsetHeight ?? 0) + barHeight;
+      // A floating bar keeps a gap under the header (JCE-438); the same again above it, hidden, clears its shadow.
+      const gap = bar ? Number.parseFloat(getComputedStyle(bar).getPropertyValue("--top-bar-gap")) || 0 : 0;
+      root.style.setProperty("--top-bar-height", `${barHeight + gap}px`);
+      maxOffset = (header?.offsetHeight ?? 0) + barHeight + gap * 2;
       offsetRef.current = Math.min(offsetRef.current, maxOffset);
       apply();
       sync();
     };
 
     let frame = 0;
+    const markScrolled = () => root.toggleAttribute("data-scrolled", window.scrollY > 8);
     const onScroll = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
+        markScrolled();
         // A focused control inside the bars is never scrolled away.
         const focused = document.activeElement?.closest(
           "[data-site-header], [data-top-bar]",
@@ -111,6 +115,7 @@ export function ScrollBars() {
     };
 
     measure();
+    markScrolled();
     const observer = new ResizeObserver(measure);
     if (header) observer.observe(header);
     if (bar) observer.observe(bar);
@@ -124,6 +129,7 @@ export function ScrollBars() {
       cancelSlide();
       root.style.removeProperty("--top-bar-height");
       root.style.removeProperty("--bar-offset");
+      root.removeAttribute("data-scrolled");
     };
   }, [pathname]);
   return null;

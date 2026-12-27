@@ -87,7 +87,7 @@ function Panel({ points, dates, hover, onHover, name, unit, bounds, period, zero
     <figure ref={frame}>
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
         <span className="font-medium">{name} <span className="text-xs font-normal text-muted-foreground">{unit}</span></span>
-        <span className="figures text-xs text-muted-foreground" aria-live="polite">{now ? `${period(now.date)} ${plain(now.value)}` : " "}</span>
+        <span className={now ? "figures glass-button rounded-full px-2.5 py-0.5 text-xs" : "figures py-0.5 text-xs"} aria-live="polite">{now ? `${period(now.date)} ${plain(now.value)}` : " "}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 w-full touch-pan-y" role="img" aria-label={`${name} ${points.length > 0 ? `${period(points[0]!.date)} ${plain(points[0]!.value)} – ${period(points.at(-1)!.date)} ${plain(points.at(-1)!.value)}` : ""}`}
         onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); onHover(scale.at(((e.clientX - box.left) / box.width) * W) ?? null); }} onPointerLeave={() => onHover(null)}>
