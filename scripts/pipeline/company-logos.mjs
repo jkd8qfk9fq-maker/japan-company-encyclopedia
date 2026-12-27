@@ -486,7 +486,7 @@ return false;
 // Containers and file markers that are never the company's own logo on a
 // page-wide scan: banners, hero/slider visuals, campaign and recruiting
 // art, and partner/sponsor/client logo rows.
-const PAGE_IMG_EXCLUDE_RE = /(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|partner|sponsor|affiliate|campaign|recruit|slider|carousel|hero|keyvisual|mainvisual|main-visual|mv[-_]|thumb|thumbnail|home[-_]?icon|icon[-_]?home|breadcrumb[-_]?home|open[-_]?in[-_]?new|external[-_]?link|jpx|listing[-_]?badge|anniversary)/i;
+const PAGE_IMG_EXCLUDE_RE = /(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|partner|sponsor|affiliate|campaign|recruit|slider|carousel|hero|keyvisual|mainvisual|main-visual|mv[-_]|thumb|thumbnail|home[-_]?icon|icon[-_]?home|breadcrumb[-_]?home|open[-_]?in[-_]?new|external[-_]?link|jpx|listing[-_]?badge|anniversary|close[-_]?icon|icon[-_]?close|help[-_]?icon|question[-_]?icon|shop[-_]?icon|arrow[-_]?icon|icon[-_]?arrow)/i;
 const PAGE_ANCESTOR_EXCLUDE_RE = /(partner|sponsor|affiliate|banner|slider|carousel|campaign|hero|keyvisual|mainvisual|main-visual|client[-_]?logo|group[-_]?compan)/i;
 const PAGE_ALT_EXCLUDE_RE = /(キャンペーン|バナー|広告|採用|求人)/;
 
@@ -862,7 +862,7 @@ const aspect = w / h;
 // extra strictness is the uniform-border requirement below.
 const isLogoKind = kind === "header" || kind === "page" || kind === "inline-svg";
 const wideHeaderOk = isLogoKind && (cand.altTier >= 1 || (cand.logoHit && cand.inRootLink));
-const maxAspect = isLogoKind ? (wideHeaderOk ? 13 : 8) : kind === "og" ? 4 : 8;
+const maxAspect = isLogoKind ? (cand.altTier >= 2 ? 16 : wideHeaderOk ? 13 : 8) : kind === "og" ? 4 : 8;
 if (aspect < 0.25 || aspect > maxAspect) return { ok: false, reason: `aspect-${aspect.toFixed(2)}`};
 
 // Rasterize (SVG at a density that yields ~512px on the long side).
@@ -971,7 +971,7 @@ let bgMode = "white";
 if (bg?.type === "transparent") {
 // A thin white wordmark can be under 1% opaque; the navy flatten
 // makes it visible and the bbox/fill gates below judge the shape.
-if (opaque / total < 0.0025) return { ok: false, reason: `invisible-on-white-${nonWhiteRatio.toFixed(4)}` };
+if (opaque / total < 0.0012) return { ok: false, reason: `invisible-on-white-${nonWhiteRatio.toFixed(4)}` };
 if (nonWhiteRatio < 0.01 || strongRatio < 0.002) bgMode = "navy";
 } else if (bg?.type === "color" && bg.nearWhite) {
 if (nonBgRatio < 0.004 || strongNonBg / total < 0.001) {
@@ -1005,7 +1005,7 @@ const short = Math.min(w, h);
 const long = Math.max(w, h);
 const markShort = Math.min(markW, markH);
 if (kind === "icon") return short >= 48 && markShort >= 32;
-if (isLogoKind) return (short >= 32 || (short >= 24 && long >= 96)) && markShort >= 12;
+if (isLogoKind) return (short >= 32 || (short >= 18 && long >= 96)) && markShort >= 10;
 return short >= 32 && markShort >= 20;
 };
 const sizeReason = kind === "icon" ? `icon-too-small-${w}x${h}` : `too-small-${w}x${h}`;
@@ -1142,6 +1142,7 @@ let timeoutRetried = false;
 let httpsVariantsQueued = false;
 let serverRetried = false;
 let variantsQueued = false;
+let dnsRetried = false;
 const queueVariants = (preferWww) => {
 if (variantsQueued) return;
 variantsQueued = true;
@@ -1205,6 +1206,10 @@ throw new StopCompany(reason);
 // name mismatch points at the www host first; other TLS errors
 // (broken chain) point at plain http first.
 queueVariants(/ALTNAME/.test(reason));
+if (/ENOTFOUND|EAI_AGAIN/.test(reason) && !dnsRetried) {
+dnsRetried = true;
+attempts.push({ url: siteUrl, timeoutMs: TIMEOUT_MS });
+}
 continue;
 }
 if (page.buffer) return page;
