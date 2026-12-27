@@ -208,6 +208,8 @@ export function LongHistorySection({ company }: { company: Company }) {
         </span>
       </p>
 
+      <p className="mt-1 text-sm"><a href={`/indicators/company/#c=${company.id}`} className="link-ink inline-flex min-h-11 items-center"><T m={{ ja: "為替や物価などの経済指標と並べる", en: "Set beside economic indicators" }} /></a></p>
+
       <div className="mt-5">
         <ChartTabs tabs={charts.map((c) => ({ id: c.id, label: <L s={c.label!} /> }))}>
           {charts.map((c) => c.panel)}

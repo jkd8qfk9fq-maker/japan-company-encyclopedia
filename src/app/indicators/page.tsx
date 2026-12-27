@@ -4,6 +4,7 @@ import { F } from "@/components/i18n/figure";
 import { L } from "@/components/i18n/label";
 import { T } from "@/components/i18n/t";
 import { formatIndicatorValue, indicators, industriesForIndicator, latestObservation, observationPeriodLabel, previousObservation } from "@/lib/indicators";
+import { regionOf } from "@/lib/business-cycles";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import type { Indicator } from "@/types/indicator";
 
@@ -21,10 +22,18 @@ const DEMAND = /^japan-(retail|housing)-/;
 const TRADE = /^japan-(exports|imports)(-|$)/;
 
 const GROUPS = [
-  { ja: "日本：景気・物価・雇用・金融", en: "Japan: economy, prices, jobs and finance", has: (i: Indicator) => !i.id.startsWith("us") && !DEMAND.test(i.id) && !TRADE.test(i.id) },
+  { ja: "日本：景気・物価・雇用・金融", en: "Japan: economy, prices, jobs and finance", has: (i: Indicator) => regionOf(i.id) === "japan" && i.id !== "usd-jpy" && !DEMAND.test(i.id) && !TRADE.test(i.id) },
   { ja: "日本：消費と住宅", en: "Japan: consumption and housing", has: (i: Indicator) => DEMAND.test(i.id) },
   { ja: "日本：貿易（品目・地域）", en: "Japan: trade by product and region", has: (i: Indicator) => TRADE.test(i.id) },
   { ja: "米国・為替", en: "United States and exchange rate", has: (i: Indicator) => i.id.startsWith("us") },
+  { ja: "欧州・中国・G7", en: "Euro area, China and G7", has: (i: Indicator) => regionOf(i.id) === "world" },
+];
+
+/** The publishers' own calendars; the dates are theirs to change, so none is copied here. */
+const CALENDARS = [
+  { href: "https://www.e-stat.go.jp/release-calendar", ja: "日本の政府統計（e-Stat）", en: "Japanese government statistics (e-Stat)" },
+  { href: "https://www.boj.or.jp/about/calendar/index.htm", ja: "日本銀行", en: "Bank of Japan" },
+  { href: "https://fred.stlouisfed.org/releases/calendar", ja: "米国ほか（FRED）", en: "United States and others (FRED)" },
 ];
 
 function Value({ indicator, at }: { indicator: Indicator; at: { date: string; value: number } }) {
@@ -46,6 +55,7 @@ export default function IndicatorsPage() {
         }} />
       </p>
       <p className="mt-4 flex flex-wrap gap-2"><Link href="/indicators/compare" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "2つの指標を比べる（変化率・時差・相関）", en: "Compare two indicators (change, time lag, correlation)" }} /></Link>
+        <Link href="/indicators/company" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "会社の業績と並べる", en: "Beside a company’s results" }} /></Link>
         <Link href="/indicators/industries" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "経済の動きに触れている業界と会社", en: "Industries and companies that write about it" }} /></Link></p>
       {GROUPS.map((group) => (
         <section key={group.en} className="mt-10">
@@ -78,6 +88,13 @@ export default function IndicatorsPage() {
           </ul>
         </section>
       ))}
+      <section className="mt-10">
+        <h2 className="font-serif text-xl font-semibold"><T m={{ ja: "次の公表日を調べる", en: "Next release dates" }} /></h2>
+        <p className="mt-2 text-sm leading-7 text-muted-foreground"><T m={{ ja: "公表の予定は、公表する機関のページで確かめられます。", en: "The publishers keep their own calendars." }} /></p>
+        <ul className="mt-2 flex flex-wrap gap-x-5 text-sm">
+          {CALENDARS.map((c) => <li key={c.href}><a href={c.href} target="_blank" rel="noopener noreferrer" className="link-ink inline-flex min-h-11 items-center"><T m={c} /></a></li>)}
+        </ul>
+      </section>
     </div>
   );
 }

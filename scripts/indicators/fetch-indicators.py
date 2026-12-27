@@ -13,14 +13,16 @@ Rules kept here, not in prose:
   held monthly (DFF, DEXJPUS), the conversion is FRED's own monthly average
   (fq=Monthly&fam=avg) and the unit says 月平均.
 - Missing observations ("." in the CSV) are dropped, never filled.
-- History is the last 10 years, the data book's span.
+- History starts in January 2000, or where the publisher's series does (JCE-442): long enough to hold three
+  recessions and to stand beside fifteen years of a company's results.
+- Left out for their terms, not by oversight: ISM and S&P Case-Shiller (licensed), and corporate bond spreads
+  (ICE and Moody's own the yields); none may be republished here.
 """
 
 import csv
 import io
 import json
 import sys
-from datetime import date, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -103,6 +105,22 @@ SERIES = [
     ("us-housing-starts", "HOUST", "住宅着工件数（米国）", "米国商務省センサス局・住宅都市開発省（FRED収録）", "千戸（季節調整済年率）", "monthly", ""),
     ("us-core-pce-prices", "PCEPILFE", "コアPCE物価指数（米国）", "米国経済分析局 BEA（FRED収録）", "指数（2017年=100・季節調整済）", "monthly", ""),
     ("us-wti-crude-oil", "DCOILWTICO", "原油価格（WTI・現物）", "米国エネルギー情報局 EIA（FRED収録）", "ドル（1バレルあたり・月平均）", "monthly", "&fq=Monthly&fam=avg"),
+    # JCE-442
+    ("us-job-openings", "JTSJOL", "求人件数（米国・JOLTS）", "米国労働統計局 BLS（FRED収録）", "千件（季節調整済）", "monthly", ""),
+    ("us-initial-jobless-claims", "ICSA", "新規失業保険申請件数（米国）", "米国労働省（FRED収録）", "件（季節調整済・週次の月平均）", "monthly", "&fq=Monthly&fam=avg"),
+    ("us-average-hourly-earnings", "CES0500000003", "平均時給（米国・民間）", "米国労働統計局 BLS（FRED収録）", "ドル（季節調整済）", "monthly", ""),
+    ("us-capacity-utilization", "TCU", "設備稼働率（米国）", "米国連邦準備制度理事会 G.17（FRED収録）", "％（季節調整済）", "monthly", ""),
+    ("us-durable-goods-orders", "DGORDER", "耐久財受注（米国）", "米国商務省センサス局（FRED収録）", "百万ドル（季節調整済）", "monthly", ""),
+    ("us-real-consumption", "PCEC96", "実質個人消費支出（米国）", "米国経済分析局 BEA（FRED収録）", "10億ドル（2017年連鎖価格・季節調整済年率）", "monthly", ""),
+    ("us-new-home-sales", "HSN1F", "新築住宅販売件数（米国）", "米国商務省センサス局・住宅都市開発省（FRED収録）", "千戸（季節調整済年率）", "monthly", ""),
+    ("us-real-yield-10y", "DFII10", "実質金利（米国・10年物価連動国債）", "米国連邦準備制度理事会 H.15（FRED収録）", "％（月平均）", "monthly", "&fq=Monthly&fam=avg"),
+    ("us-inflation-expectations-10y", "T10YIE", "期待インフレ率（米国・10年）", "セントルイス連邦準備銀行（FRED収録）", "％（月平均）", "monthly", "&fq=Monthly&fam=avg"),
+    ("us-yield-curve", "T10Y2Y", "長短金利差（米国・10年−2年）", "セントルイス連邦準備銀行（FRED収録）", "％ポイント（月平均）", "monthly", "&fq=Monthly&fam=avg"),
+    ("japan-government-bond-10y", "IRLTLT01JPM156N", "国債利回り（日本・10年）", "OECD（FRED収録）", "％（月平均）", "monthly", ""),
+    ("eurozone-real-gdp", "CLVMEURSCAB1GQEA19", "実質GDP（ユーロ圏）", "Eurostat（FRED収録）", "百万ユーロ（2010年連鎖価格・季節調整済）", "quarterly", ""),
+    ("eurozone-consumer-prices", "CP0000EZ19M086NEST", "消費者物価指数・HICP（ユーロ圏）", "Eurostat（FRED収録）", "指数（2015年=100）", "monthly", ""),
+    ("oecd-leading-china", "CHNLOLITOAASTSAM", "OECD景気先行指数（中国）", "OECD（FRED収録）", "指数（長期平均=100・振幅調整済）", "monthly", ""),
+    ("oecd-leading-g7", "G7LOLITOAASTSAM", "OECD景気先行指数（G7）", "OECD（FRED収録）", "指数（長期平均=100・振幅調整済）", "monthly", ""),
 ]
 
 
@@ -152,7 +170,7 @@ def main() -> None:
     from datetime import datetime
 
     today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
-    since = (today - timedelta(days=365 * 10 + 2)).isoformat()
+    since = "2000-01-01"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     failed = []
     for indicator_id, series_id, name, source_name, unit, frequency, extra in SERIES:

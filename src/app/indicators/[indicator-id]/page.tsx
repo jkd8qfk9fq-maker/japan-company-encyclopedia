@@ -14,6 +14,10 @@ import {
   previousObservation,
   revisionsOf,
 } from "@/lib/indicators";
+import { cyclesFor } from "@/lib/business-cycles";
+import { seriesFor } from "@/lib/indicator-series";
+import { isDifference, shiftMonths } from "@/lib/series-math";
+import { IndicatorHistory } from "@/components/indicators/indicator-history";
 import { formatDateJa } from "@/lib/utils/format";
 import { SITE_NAME } from "@/lib/site";
 import type { Indicator } from "@/types/indicator";
@@ -24,7 +28,7 @@ import { L } from "@/components/i18n/label";
 /*
  * One page per indicator (JCE-078 §4) — the only per-indicator route; the count grows with the
  * indicator list, never with the company count. Values are the publisher's own, held as a monthly
- * snapshot; the page shows the latest value, the one before it, a year of movement and the recent
+ * snapshot; the page shows the latest value, the one before it, the long run with its recessions and the recent
  * observations, with the source named. An indicator is environment, not a forecast.
  */
 export const dynamicParams = false;
@@ -38,7 +42,7 @@ export async function generateMetadata({ params }: PageProps<"/indicators/[indic
   if (!indicator) return {};
   return {
     title: indicator.name,
-    description: `${indicator.name}（${indicator.source.name}）の公表値を収録したページ。最新値と前回値、直近1年の推移と観測値を、出典つきで示します。`,
+    description: `${indicator.name}（${indicator.source.name}）の公表値を収録したページ。最新値と前回値、2000年以降（または統計の開始以降）の推移と観測値を、出典つきで示します。`,
     alternates: { canonical: `/indicators/${indicator.id}` },
     openGraph: { title: `${indicator.name}｜${SITE_NAME}`, type: "article" },
   };
@@ -48,30 +52,33 @@ function Period({ indicator, date }: { indicator: Indicator; date: string }) {
   return <T m={{ ja: observationPeriodLabel(indicator, date), en: observationPeriodLabelEn(indicator, date) }} />;
 }
 
-/** A small server-rendered line of the last twelve observations: shape only, the table carries the figures. */
-function Sparkline({ indicator }: { indicator: Indicator }) {
-  const points = indicator.observations.slice(-12);
-  if (points.length < 2) return null;
-  const values = points.map((p) => p.value);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const width = 280;
-  const height = 64;
-  const step = width / (points.length - 1);
-  const coords = points.map((p, i) => `${(i * step).toFixed(1)},${(height - 6 - ((p.value - min) / span) * (height - 12)).toFixed(1)}`).join(" ");
+const MONTHS_AFTER = [6, 12, 18, 24];
+
+/** From each official peak: how far the series had moved so many months on. The one table that sets past recessions side by side. */
+function PastRecessions({ indicator }: { indicator: Indicator }) {
+  const at = new Map(indicator.observations.map((o) => [o.date, o.value]));
+  const difference = isDifference({ frequency: indicator.frequency, unit: indicator.unit, points: indicator.observations });
+  // A quarterly value belongs to the quarter the month falls in.
+  const read = (month: string) => at.get(indicator.frequency === "monthly" ? month : `${month.slice(0, 5)}${String(Math.floor((Number(month.slice(5, 7)) - 1) / 3) * 3 + 1).padStart(2, "0")}-01`) ?? null;
+  const rows = cyclesFor(indicator.id).flatMap(({ peak, trough }) => {
+    const base = read(peak);
+    if (base === null) return [];
+    return [{ peak, trough, moved: MONTHS_AFTER.map((n) => { const v = read(shiftMonths(peak, n)); return v === null ? null : difference ? v - base : (v / base - 1) * 100; }) }];
+  });
+  if (rows.length === 0) return null;
+  const month = (d: string) => ({ ja: `${d.slice(0, 4)}年${Number(d.slice(5, 7))}月`, en: d.slice(0, 7) });
+  const text = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: difference ? 2 : 1 })}${difference ? "" : "%"}`;
   return (
-    <figure className="mt-4">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full max-w-sm" role="img" aria-label={`${indicator.name}の直近${points.length}回の推移`}>
-        <polyline points={coords} fill="none" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
-      <figcaption className="mt-1 text-xs text-muted-foreground">
-        <T m={{
-          ja: `直近${points.length}回（${observationPeriodLabel(indicator, points[0]!.date)}〜${observationPeriodLabel(indicator, points.at(-1)!.date)}）の推移。最小 ${formatIndicatorValue(indicator, min)}、最大 ${formatIndicatorValue(indicator, max)}（いずれも公表値）。`,
-          en: `The latest ${points.length} readings (${observationPeriodLabelEn(indicator, points[0]!.date)} to ${observationPeriodLabelEn(indicator, points.at(-1)!.date)}). Lowest ${formatIndicatorValue(indicator, min)}, highest ${formatIndicatorValue(indicator, max)}, as published.`,
-        }} />
-      </figcaption>
-    </figure>
+    <section className="mt-10">
+      <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "過去の景気後退期での動き", en: "In past recessions" }} /></h2>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground"><T m={difference ? { ja: "景気の山から何か月後かごとに、山の月の値からの差（計算値）を並べています。", en: "Difference from the value in the month of the peak, by months after it (computed)." } : { ja: "景気の山から何か月後かごとに、山の月の値と比べた変化率（計算値: その月の値 ÷ 山の月の値 − 1）を並べています。", en: "Change from the value in the month of the peak, by months after it (computed: value ÷ value at the peak − 1)." }} /></p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full max-w-xl border-collapse text-sm">
+          <thead><tr className="border-b border-foreground/40 text-xs"><th scope="col" className="py-2 pr-2 text-left font-medium"><T m={{ ja: "景気の山〜谷", en: "Peak to trough" }} /></th>{MONTHS_AFTER.map((n) => <th key={n} scope="col" className="py-2 pl-2 text-right font-medium"><T m={{ ja: `${n}か月`, en: `${n} mo.` }} /></th>)}</tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.peak} className="border-b border-border/70"><th scope="row" className="py-1.5 pr-2 text-left text-xs leading-5 font-normal"><T m={{ ja: `${month(r.peak).ja}〜${month(r.trough).ja}`, en: `${month(r.peak).en} to ${month(r.trough).en}` }} /></th>{r.moved.map((v, i) => <td key={MONTHS_AFTER[i]} className="figures py-1.5 pl-2 text-right whitespace-nowrap">{v === null ? "—" : text(v)}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -86,6 +93,7 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
   const revised = revisionsOf(indicator.id);
   const recent = [...indicator.observations].reverse().slice(0, 24);
   const related = industriesForIndicator(indicator.id);
+  const below = Math.round((indicator.observations.filter((o) => latest && o.value < latest.value).length / indicator.observations.length) * 100);
 
   return (
     <div className="mx-auto max-w-3xl px-5 pt-5 pb-16 md:px-8 md:pt-5">
@@ -130,9 +138,16 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
               </>
             )}
           </p>
-          <Sparkline indicator={indicator} />
+          <p className="mt-1 text-sm text-muted-foreground"><T m={{ ja: `収録している${indicator.observations.length}回（${observationPeriodLabel(indicator, indicator.observations[0]!.date)}から）のうち、最新の値より低い回は${below}%です（計算値）。`, en: `Of the ${indicator.observations.length} readings held (from ${observationPeriodLabelEn(indicator, indicator.observations[0]!.date)}), ${below}% are lower than the latest (computed).` }} /></p>
         </section>
       )}
+
+      <section className="mt-10">
+        <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "長期の推移", en: "Over the long term" }} /></h2>
+        <IndicatorHistory series={seriesFor(indicator)} />
+      </section>
+
+      <PastRecessions indicator={indicator} />
 
       <section className="mt-10">
         <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "最近の観測値", en: "Recent readings" }} /></h2>
@@ -155,7 +170,7 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
           </table>
         </div>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">
-          <T m={{ ja: `直近${recent.length}回を表示しています。全期間の値は出典のページで確認できます。`, en: `The latest ${recent.length} readings. The full history is on the source’s page.` }} />
+          <T m={{ ja: `直近${recent.length}回を表示しています。収録している全期間の値は、上の「長期の推移」からCSVかExcelで保存できます。`, en: `The latest ${recent.length} readings. Every value held can be saved as CSV or Excel from “Over the long term” above.` }} />
         </p>
       </section>
 

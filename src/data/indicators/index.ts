@@ -54,6 +54,31 @@ import usRetailSales from "./us-retail-sales.json";
 import usHousingStarts from "./us-housing-starts.json";
 import usCorePcePrices from "./us-core-pce-prices.json";
 import usWtiCrudeOil from "./us-wti-crude-oil.json";
+import japanBankLending from "./japan-bank-lending.json";
+import japanNominalGdp from "./japan-nominal-gdp.json";
+import japanGdpDeflator from "./japan-gdp-deflator.json";
+import japanPrivateConsumption from "./japan-private-consumption.json";
+import japanBusinessInvestment from "./japan-business-investment.json";
+import japanPublicInvestment from "./japan-public-investment.json";
+import japanMachineryOrders from "./japan-machinery-orders.json";
+import japanBusinessConditionsCoincident from "./japan-business-conditions-coincident.json";
+import japanBusinessConditionsLeading from "./japan-business-conditions-leading.json";
+import japanConsumerConfidence from "./japan-consumer-confidence.json";
+import japanGovernmentBond10y from "./japan-government-bond-10y.json";
+import usJobOpenings from "./us-job-openings.json";
+import usInitialJoblessClaims from "./us-initial-jobless-claims.json";
+import usAverageHourlyEarnings from "./us-average-hourly-earnings.json";
+import usCapacityUtilization from "./us-capacity-utilization.json";
+import usDurableGoodsOrders from "./us-durable-goods-orders.json";
+import usRealConsumption from "./us-real-consumption.json";
+import usNewHomeSales from "./us-new-home-sales.json";
+import usRealYield10y from "./us-real-yield-10y.json";
+import usInflationExpectations10y from "./us-inflation-expectations-10y.json";
+import usYieldCurve from "./us-yield-curve.json";
+import eurozoneRealGdp from "./eurozone-real-gdp.json";
+import eurozoneConsumerPrices from "./eurozone-consumer-prices.json";
+import oecdLeadingChina from "./oecd-leading-china.json";
+import oecdLeadingG7 from "./oecd-leading-g7.json";
 
 /**
  * The indicator snapshots (JCE-078 §4), regenerated monthly by the scripts
@@ -118,4 +143,29 @@ export const indicators: Indicator[] = [
   usHousingStarts,
   usCorePcePrices,
   usWtiCrudeOil,
+  japanBankLending,
+  japanNominalGdp,
+  japanGdpDeflator,
+  japanPrivateConsumption,
+  japanBusinessInvestment,
+  japanPublicInvestment,
+  japanMachineryOrders,
+  japanBusinessConditionsCoincident,
+  japanBusinessConditionsLeading,
+  japanConsumerConfidence,
+  japanGovernmentBond10y,
+  usJobOpenings,
+  usInitialJoblessClaims,
+  usAverageHourlyEarnings,
+  usCapacityUtilization,
+  usDurableGoodsOrders,
+  usRealConsumption,
+  usNewHomeSales,
+  usRealYield10y,
+  usInflationExpectations10y,
+  usYieldCurve,
+  eurozoneRealGdp,
+  eurozoneConsumerPrices,
+  oecdLeadingChina,
+  oecdLeadingG7,
 ].map((data) => parseContent(indicatorSchema, data, "src/data/indicators/*.json"));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { correlate, isDifference, pairsOf, rolling, scanLags, shiftMonths, toQuarters, transform, yearAverage, type Point, type Series } from "../src/lib/series-math";
+import { correlate, isDifference, meanShift, pack, pairsOf, regress, regressTwo, unpack, rolling, scanLags, shiftMonths, toQuarters, transform, yearAverage, type Point, type Series } from "../src/lib/series-math";
 import { industryYearGrowth } from "../src/lib/industry-year-growth";
 import type { Company } from "../src/types/company";
 
@@ -93,5 +93,30 @@ describe("an industry's yearly growth", () => {
     expect(industryYearGrowth(list.slice(0, 9))).toEqual([]);
     const renamed = [...list.slice(0, 10), company("r", ends.map((e) => [e, 100]), "営業収益")];
     expect(industryYearGrowth(renamed)[0]!.years.find((y) => y.month === "2024-03")!.companies).toBe(10);
+  });
+});
+
+describe("regression, a shift in the average, and the packed form (JCE-442)", () => {
+  it("recovers a known line and a known plane", () => {
+    const pairs = months(40, (i) => i).map((p, i) => ({ date: p.date, a: i, b: 3 - 2 * i }));
+    expect(regress(pairs)).toEqual({ slope: expect.closeTo(-2), intercept: expect.closeTo(3), r2: expect.closeTo(1), n: 40 });
+    const [n1, n2] = [noise(3), noise(11)];
+    const rows = Array.from({ length: 60 }, () => ({ x: n1(), z: n2() })).map((r) => ({ ...r, y: 5 + 2 * r.x - 4 * r.z }));
+    expect(regressTwo(rows)).toMatchObject({ first: expect.closeTo(2), second: expect.closeTo(-4), r2: expect.closeTo(1) });
+    // Two copies of one series cannot be told apart.
+    expect(regressTwo(rows.map((r) => ({ ...r, z: r.x })))).toBeNull();
+  });
+
+  it("finds the month a level changed, and gives none on a short run", () => {
+    expect(meanShift(months(80, (i) => (i < 50 ? 1 : 9)), 18)).toEqual({ at: shiftMonths("2016-01-01", 50), before: 1, after: 9 });
+    expect(meanShift(months(20, (i) => i), 18)).toBeNull();
+  });
+
+  it("packs and unpacks without inventing the period the publisher skipped", () => {
+    const gap = months(24, (i) => 100 + i).filter((p) => p.date !== "2016-06-01");
+    expect(pack(gap, "monthly").values).toHaveLength(24);
+    expect(unpack(pack(gap, "monthly"), "monthly")).toEqual(gap);
+    const quarters = [0, 3, 6].map((m, i) => ({ date: shiftMonths("2024-10-01", m), value: i }));
+    expect(unpack(pack(quarters, "quarterly"), "quarterly")).toEqual(quarters);
   });
 });

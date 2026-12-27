@@ -3,117 +3,42 @@
 // A Client Component: the reader picks the series, the transformation and the period, and the arithmetic runs in the
 // browser on the snapshots the page already holds (JCE-394). Nothing chosen here is sent anywhere.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useEnglish } from "@/hooks/use-english";
 import {
-  correlate, isDifference, MIN_PAIRS, pairsOf, rolling, scanLags, toQuarters, transform, TRANSFORMS, yearAverage,
-  type Point, type Series, type Transform,
+  correlate, isDifference, meanShift, MIN_PAIRS, pairsOf, regress, regressTwo, rolling, scanLags, toQuarters, transform, TRANSFORMS, yearAverage,
+  type Point, type Transform,
 } from "@/lib/series-math";
+import { cyclesFor, regionOf } from "@/lib/business-cycles";
+import { IndicatorHeatmap } from "@/components/indicators/indicator-heatmap";
+import { axisOf, HOW, load, Panel, periodOf, plain, Scatter, signed, unitText, type CompareSeries, type LoadedSeries } from "@/components/indicators/panel";
 import { SaveToNotebook } from "@/components/notebook/save-to-notebook";
 import { FigureImage } from "@/components/tools/figure-image";
 import { saveTable } from "@/lib/tool-csv";
 import { cn } from "@/lib/utils";
 import type { IndustryYear } from "@/lib/industry-year-growth";
 
-export type CompareSeries = Series & { id: string; name: string; nameEn: string; unitEn: string; source: string; sourceEn: string; updatedAt: string };
 export type CompareIndustry = { id: string; name: string; nameEn: string; years: IndustryYear[] };
 
-type State = { a: string; b: string; how: Transform; years: number; industry: string };
-const START: State = { a: "japan-import-prices", b: "japan-cgpi", how: "yoy", years: 0, industry: "" };
+type State = { a: string; b: string; how: Transform; years: number; industry: string; reach: number; third: string };
+const YEARS = [0, 5, 10, 15, 20];
+const START: State = { a: "japan-import-prices", b: "japan-cgpi", how: "yoy", years: 0, industry: "", reach: 12, third: "" };
 const select = "min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm";
-type English = ReturnType<typeof useEnglish>;
-
-const HOW: Record<Transform, [ja: string, en: string]> = {
-  level: ["公表値のまま", "As published"],
-  yoy: ["前年同期比（率やDIは前年との差）", "Year on year (difference for rates and DIs)"],
-  step: ["前月比・前期比（率やDIは差）", "On the previous period (difference for rates and DIs)"],
-  average3: ["3か月の移動平均", "3-month moving average"],
-  average12: ["12か月の移動平均", "12-month moving average"],
-  index: ["最初の期を100とした指数", "Index, first period = 100"],
-  zscore: ["平均からの離れ具合（標準偏差の何倍か）", "Distance from the mean (in standard deviations)"],
-};
 
 function decode(hash: string, ids: Set<string>, industries: Set<string>): State | null {
   if (!hash.startsWith("#c=")) return null;
-  const [a, b, how, years, industry] = decodeURIComponent(hash.slice(3)).split(",");
+  const [a, b, how, years, industry, reach, third] = decodeURIComponent(hash.slice(3)).split(",");
   if (!a || !b || !ids.has(a) || !ids.has(b) || !TRANSFORMS.includes(how as Transform)) return null;
-  return { a, b, how: how as Transform, years: Number(years) === 5 ? 5 : 0, industry: industry && industries.has(industry) ? industry : "" };
+  return { a, b, how: how as Transform, years: YEARS.includes(Number(years)) ? Number(years) : 0, industry: industry && industries.has(industry) ? industry : "", reach: Number(reach) === 24 ? 24 : 12, third: third && ids.has(third) ? third : "" };
 }
 
-const signed = (v: number, digits = 2) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}`;
-const plain = (v: number) => v.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
-
-function unitText(s: CompareSeries, how: Transform, { t }: English): string {
-  if (how === "index") return t("最初の期=100", "first period = 100");
-  if (how === "zscore") return t("標準偏差の何倍か", "standard deviations");
-  if (how === "yoy" || how === "step") return isDifference(s) ? t(`差・${s.unit}`, `difference, ${s.unitEn}`) : "%";
-  return t(s.unit, s.unitEn);
-}
-
-/** Date → horizontal place, shared by the two panels so a date stands at one x in both. */
-function useScale(dates: string[], width: number, left: number) {
-  const index = new Map(dates.map((d, i) => [d, i]));
-  const span = Math.max(1, dates.length - 1);
-  return { x: (d: string) => left + ((index.get(d) ?? 0) / span) * (width - left - 8), at: (px: number) => dates[Math.max(0, Math.min(span, Math.round(((px - left) / (width - left - 8)) * span)))] };
-}
-
-const LEFT = 48;
-
-function Panel({ points, dates, hover, onHover, name, unit, bounds, period, zero }: {
-  points: Point[]; dates: string[]; hover: string | null; onHover: (d: string | null) => void; name: string; unit: string; bounds?: [number, number]; period: (d: string) => string; zero?: boolean;
-}) {
-  const H = 170;
-  const frame = useRef<HTMLElement>(null);
-  // Drawn at the width it is shown at, so the axis text keeps its size on a phone.
-  const [W, setWidth] = useState(720);
-  useEffect(() => {
-    const el = frame.current;
-    if (!el) return;
-    const watch = new ResizeObserver(([entry]) => setWidth(Math.max(280, Math.round(entry!.contentRect.width))));
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  const scale = useScale(dates, W, LEFT);
-  const values = points.map((p) => p.value);
-  const [low, high] = bounds ?? [Math.min(...values, ...(zero ? [0] : [])), Math.max(...values, ...(zero ? [0] : []))];
-  const range = high - low || 1;
-  const y = (v: number) => 12 + (1 - (v - low) / range) * (H - 40);
-  const ticks = [low, low + range / 2, high];
-  const now = hover ? points.find((p) => p.date === hover) : undefined;
-  const marks = dates.filter((d) => d.slice(5, 7) === "01" && Number(d.slice(0, 4)) % 2 === 0);
-  // A period the publisher skipped breaks the line instead of being drawn across.
-  const place = new Map(dates.map((d, i) => [d, i]));
-  const path = points.map((p, i) => `${i > 0 && place.get(p.date)! - place.get(points[i - 1]!.date)! === 1 ? "L" : "M"}${scale.x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`).join("");
-  return (
-    <figure ref={frame}>
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-        <span className="font-medium">{name} <span className="text-xs font-normal text-muted-foreground">{unit}</span></span>
-        <span className={now ? "figures glass-button rounded-full px-2.5 py-0.5 text-xs" : "figures py-0.5 text-xs"} aria-live="polite">{now ? `${period(now.date)} ${plain(now.value)}` : " "}</span>
-      </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 w-full touch-pan-y" role="img" aria-label={`${name} ${points.length > 0 ? `${period(points[0]!.date)} ${plain(points[0]!.value)} – ${period(points.at(-1)!.date)} ${plain(points.at(-1)!.value)}` : ""}`}
-        onPointerMove={(e) => { const box = e.currentTarget.getBoundingClientRect(); onHover(scale.at(((e.clientX - box.left) / box.width) * W) ?? null); }} onPointerLeave={() => onHover(null)}>
-        {ticks.map((v, i) => (
-          <g key={i}>
-            <line x1={LEFT} x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x={LEFT - 6} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{Math.abs(v) >= 10_000 ? `${(v / 10_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}万` : v.toLocaleString("ja-JP", { maximumFractionDigits: range < 10 ? 1 : 0 })}</text>
-          </g>
-        ))}
-        {low < 0 && high > 0 && <line x1={LEFT} x2={W - 8} y1={y(0)} y2={y(0)} stroke="var(--muted-foreground)" strokeWidth="1" />}
-        {marks.map((d) => <text key={d} x={scale.x(d)} y={H - 6} textAnchor="middle" className="fill-muted-foreground text-[11px]">{d.slice(0, 4)}</text>)}
-        <path d={path} fill="none" stroke="var(--ink, currentColor)" strokeWidth="2" strokeLinejoin="round" />
-        {hover && <line x1={scale.x(hover)} x2={scale.x(hover)} y1={8} y2={H - 26} stroke="var(--muted-foreground)" strokeDasharray="3 3" />}
-        {now && <circle cx={scale.x(now.date)} cy={y(now.value)} r="4.5" fill="var(--ink, currentColor)" stroke="var(--background)" strokeWidth="2" />}
-      </svg>
-    </figure>
-  );
-}
-
-export function IndicatorCompare({ series, industries }: { series: CompareSeries[]; industries: CompareIndustry[] }) {
+export function IndicatorCompare({ series: packed, industries }: { series: CompareSeries[]; industries: CompareIndustry[] }) {
   const l = useEnglish();
   const { t } = l;
   const [state, setState] = useState<State>(START);
   const [hover, setHover] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
+  const series = useMemo(() => packed.map(load), [packed]);
   const byId = useMemo(() => new Map(series.map((s) => [s.id, s])), [series]);
 
   useEffect(() => {
@@ -123,7 +48,7 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
   }, [series, industries]);
 
   const set = (part: Partial<State>) => { setState((s) => ({ ...s, ...part })); setCopied(""); };
-  const [a, b] = [byId.get(state.a)!, byId.get(state.b)!];
+  const [a, b, c] = [byId.get(state.a)!, byId.get(state.b)!, byId.get(state.third)];
   const work = useMemo(() => {
     const frequency = a.frequency === "monthly" && b.frequency === "monthly" ? "monthly" as const : "quarterly" as const;
     // Changes first, quarters second would average twelve-month changes; the published figure is averaged, then changed.
@@ -132,34 +57,30 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
     const from = state.years > 0 ? `${Number(last.slice(0, 4)) - state.years}${last.slice(4)}` : "";
     const cut = (points: Point[]) => points.filter((p) => p.date > from);
     const inside = state.how === "index" || state.how === "zscore";
-    const ready = (s: CompareSeries) => {
+    const ready = (s: LoadedSeries) => {
       const points = frequency === "quarterly" && s.frequency === "monthly" ? toQuarters(s.points) : s.points;
       return cut(transform({ ...s, frequency, points: inside ? cut(points) : points }, state.how));
     };
     const [pa, pb] = [ready(a), ready(b)];
     const pairs = pairsOf(pa, pb);
     const minimum = MIN_PAIRS[frequency];
-    const ends = [...pa, ...pb].map((p) => p.date).sort();
-    const dates: string[] = [];
-    const step = frequency === "monthly" ? 1 : 3;
-    for (let d = ends[0]; d && d <= ends.at(-1)!;) { dates.push(d); const m = Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1 + step; d = `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}-01`; }
-    return { frequency, pa, pb, pairs, minimum, dates, result: correlate(pairs, minimum), lags: scanLags(pa, pb, frequency), moving: rolling(pairs, minimum) };
-  }, [a, b, state.how, state.years]);
+    const dates = axisOf([pa, pb], frequency);
+    const pc = c && c.id !== a.id && c.id !== b.id ? new Map(ready(c).map((p) => [p.date, p.value])) : null;
+    const rows = pc ? pairs.flatMap((p) => (pc.has(p.date) ? [{ x: p.a, z: pc.get(p.date)!, y: p.b }] : [])) : [];
+    return { frequency, pa, pb, pairs, minimum, dates, result: correlate(pairs, minimum), lags: scanLags(pa, pb, frequency, state.reach), moving: rolling(pairs, minimum), line: pairs.length >= minimum ? regress(pairs) : null, rows, plane: rows.length >= minimum ? regressTwo(rows) : null, shifts: [meanShift(pa, minimum / 2), meanShift(pb, minimum / 2)] };
+  }, [a, b, c, state.how, state.years, state.reach]);
 
-  const period = (d: string) => {
-    const [y, m] = [d.slice(0, 4), Number(d.slice(5, 7))];
-    return work.frequency === "monthly" ? t(`${y}年${m}月`, `${y}-${String(m).padStart(2, "0")}`) : t(`${y}年${m}〜${m + 2}月`, `${y} Q${(m + 2) / 3}`);
-  };
-  const nameOf = (s: CompareSeries) => t(s.name, s.nameEn);
+  const period = periodOf(work.frequency, t);
+  const nameOf = (s: LoadedSeries) => t(s.name, s.nameEn);
   const lagText = (lag: number) => lag === 0 ? t("同じ時期", "same period") : lag > 0 ? t(`①の${lag}か月後の②`, `② ${lag} month${lag === 1 ? "" : "s"} after ①`) : t(`①の${-lag}か月前の②`, `② ${-lag} month${lag === -1 ? "" : "s"} before ①`);
   const same = state.a === state.b;
-  const options = (["japan", "us"] as const).map((g) => (
-    <optgroup key={g} label={g === "us" ? t("米国・為替・原油", "United States, exchange rate, crude oil") : t("日本", "Japan")}>
-      {series.filter((s) => s.id.startsWith("us") === (g === "us")).map((s) => <option key={s.id} value={s.id}>{nameOf(s)}</option>)}
+  const options = ([["japan", "日本・為替", "Japan and the exchange rate"], ["us", "米国・原油", "United States and crude oil"], ["world", "欧州・中国・G7", "Euro area, China, G7"]] as const).map(([region, ja, enName]) => (
+    <optgroup key={region} label={t(ja, enName)}>
+      {series.filter((s) => regionOf(s.id) === region).map((s) => <option key={s.id} value={s.id}>{nameOf(s)}</option>)}
     </optgroup>
   ));
 
-  const address = `#c=${[state.a, state.b, state.how, state.years, state.industry].join(",")}`;
+  const address = `#c=${[state.a, state.b, state.how, state.years, state.industry, state.reach, state.third].join(",")}`;
   const share = async () => {
     window.history.replaceState(null, "", address);
     try { await navigator.clipboard.writeText(window.location.href); setCopied(t("リンクをコピーしました", "Link copied")); }
@@ -188,16 +109,23 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
         <label className="block text-sm"><span className="font-medium">{t("① 指標", "① Indicator")}</span><select className={cn(select, "mt-1")} value={state.a} onChange={(e) => set({ a: e.target.value })}>{options}</select></label>
         <label className="block text-sm"><span className="font-medium">{t("② 指標", "② Indicator")}</span><select className={cn(select, "mt-1")} value={state.b} onChange={(e) => set({ b: e.target.value })}>{options}</select></label>
         <label className="block text-sm"><span className="font-medium">{t("見方", "View as")}</span><select className={cn(select, "mt-1")} value={state.how} onChange={(e) => set({ how: e.target.value as Transform })}>{TRANSFORMS.map((k) => <option key={k} value={k}>{t(HOW[k][0], HOW[k][1])}</option>)}</select></label>
-        <label className="block text-sm"><span className="font-medium">{t("期間", "Period")}</span><select className={cn(select, "mt-1")} value={state.years} onChange={(e) => set({ years: Number(e.target.value) })}><option value={0}>{t("収録しているすべて（約10年）", "All held here (about 10 years)")}</option><option value={5}>{t("直近5年", "Last 5 years")}</option></select></label>
+        <label className="block text-sm"><span className="font-medium">{t("期間", "Period")}</span><select className={cn(select, "mt-1")} value={state.years} onChange={(e) => set({ years: Number(e.target.value) })}>{YEARS.map((n) => <option key={n} value={n}>{n === 0 ? t("収録しているすべて（最も古くて2000年から）", "All held here (from 2000 at the earliest)") : t(`直近${n}年`, `Last ${n} years`)}</option>)}</select></label>
       </section>
 
       <section aria-label={t("推移", "Over time")} className="space-y-5">
         {([["①", a, work.pa], ["②", b, work.pb]] as const).map(([mark, s, points]) =>
           points.length > 1 ? (
-            <Panel key={mark} points={points} dates={work.dates} hover={hover} onHover={setHover} name={`${mark} ${nameOf(s)}`} unit={unitText(s, state.how, l)} period={period} />
+            <Panel key={mark} points={points} dates={work.dates} hover={hover} onHover={setHover} name={`${mark} ${nameOf(s)}`} unit={unitText(s, state.how, l)} period={period} cycles={cyclesFor(s.id)} />
           ) : (
             <p key={mark} className="text-sm text-muted-foreground">{mark} {nameOf(s)}{t("：この見方では計算できません（率やマイナスのある指標は、100を基準にした指数にできません）。", ": cannot be shown this way (a rate, or a series with negative values, has no index on a base of 100).")}</p>
           ),
+        )}
+        {(cyclesFor(a.id).length > 0 || cyclesFor(b.id).length > 0) && <p className="text-xs leading-5 text-muted-foreground">{t("灰色の帯は景気後退期です。日本の指標には内閣府の景気基準日付、米国の指標にはNBERの日付（FRED収録）を使っています。山と谷は何年もあとに決まるため、帯のない最近の期間が後退期でないと決まったわけではありません。", "Grey bands are recessions: the Cabinet Office’s reference dates for Japanese series, NBER’s (via FRED) for U.S. ones. Turning points are set years later, so a recent period without a band has not been ruled out.")}</p>}
+        {work.shifts.some(Boolean) && (
+          <div className="text-sm leading-7">
+            {([["①", work.shifts[0]], ["②", work.shifts[1]]] as const).slice(0, same ? 1 : 2).map(([mark, x]) => x && <p key={mark}>{mark} {t(`平均が最も大きく変わった境目は${period(x.at)}で、その前の平均は${plain(x.before)}、以後は${plain(x.after)}です。`, `The average changed most at ${period(x.at)}: ${plain(x.before)} before, ${plain(x.after)} from then on.`)}</p>)}
+            <p className="text-xs leading-5 text-muted-foreground">{t("期間を2つに分けたとき、平均の差が最もよく説明できる1点を計算したものです。変化の原因や、変化が続くことを示すものではありません。", "Computed as the single date that best splits the period in two by average. It does not show why the change came, nor that it lasts.")}</p>
+          </div>
         )}
         {work.frequency === "quarterly" && a.frequency !== b.frequency && <p className="text-xs leading-5 text-muted-foreground">{t("片方が四半期の指標なので、月次の指標は3か月の平均にそろえています。", "One of the two is quarterly, so the monthly one is averaged over each quarter.")}</p>}
         {(work.pa.length > 1 || work.pb.length > 1) && (
@@ -238,9 +166,29 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{t(`両方の値がそろう期が${work.pairs.length}しかありません（${work.minimum}未満）。少ない観測からの相関は当てにならないため、計算しません。`, `Only ${work.pairs.length} periods have both values (fewer than ${work.minimum}). A correlation on so few would not be reliable, so it is not computed.`)}</p>
           )}
 
+          {work.line && (
+            <div className="mt-7">
+              <h3 className="font-serif text-base font-semibold">{t("散布図と回帰直線", "Scatter plot and regression line")}</h3>
+              <div className="mt-2"><Scatter points={work.pairs.map((p) => ({ key: p.date, text: `${period(p.date)} ① ${plain(p.a)} ② ${plain(p.b)}`, x: p.a, y: p.b }))} line={work.line} x={`① ${unitText(a, state.how, l)}`} y={`② ${unitText(b, state.how, l)}`} label={t(`${nameOf(a)}と${nameOf(b)}の散布図、${work.pairs.length}点`, `Scatter of ${nameOf(a)} and ${nameOf(b)}, ${work.pairs.length} points`)} /></div>
+              <p className="mt-2 text-sm leading-7">{t(`この期間では、①が1大きい時期に②は平均${signed(work.line.slope)}でした。②の動きのうち①と一緒に動いた割合（決定係数）は${(work.line.r2 * 100).toFixed(0)}%です。`, `Over this period ② was on average ${signed(work.line.slope)} where ① was higher by 1. The share of ②’s movement that went with ① (R²) is ${(work.line.r2 * 100).toFixed(0)}%.`)}</p>
+              <label className="mt-4 block max-w-md text-sm"><span className="font-medium">{t("③ もう1つの指標を加える（重回帰）", "③ Add another indicator (multiple regression)")}</span><select className={cn(select, "mt-1")} value={state.third} onChange={(e) => set({ third: e.target.value })}><option value="">{t("加えない", "None")}</option>{options}</select></label>
+              {c && (c.id === a.id || c.id === b.id
+                ? <p className="mt-2 text-sm text-muted-foreground">{t("①②とは違う指標を選んでください。", "Choose an indicator other than ① and ②.")}</p>
+                : work.plane ? (
+                  <p className="mt-2 text-sm leading-7">{t(
+                    `①と③を同時に使うと、決定係数は${(work.plane.r2 * 100).toFixed(0)}%です（観測数${work.plane.n}）。③が同じなら①が1大きい時期に②は${signed(work.plane.first)}、①が同じなら③が1大きい時期に②は${signed(work.plane.second)}でした。①と③どうしの相関は${signed(work.plane.between)}です。`,
+                    `With ① and ③ together R² is ${(work.plane.r2 * 100).toFixed(0)}% (${work.plane.n} observations). Holding ③, ② was ${signed(work.plane.first)} where ① was higher by 1; holding ①, ② was ${signed(work.plane.second)} where ③ was higher by 1. ① and ③ correlate at ${signed(work.plane.between)}.`,
+                  )}{Math.abs(work.plane.between) > 0.8 && ` ${t("①と③がよく似た動きをしているため、2つに分けた係数は不安定です。", "① and ③ move so alike that the two coefficients are unstable.")}`} {t("指標を足せば決定係数は必ず上がるので、上がったこと自体は関係の証拠になりません。", "R² always rises when an indicator is added, so a rise alone is no evidence of a relation.")}</p>
+                ) : <p className="mt-2 text-sm text-muted-foreground">{work.rows.length < work.minimum ? t(`3つの値がそろう期が${work.rows.length}しかないため、計算しません。`, `Only ${work.rows.length} periods have all three values, so it is not computed.`) : t("①と③がほとんど同じ動きなので、2つに分けて計算できません。", "① and ③ move almost identically, so their parts cannot be separated.")}</p>)}
+            </div>
+          )}
+
           {work.lags.all.length > 0 && (
             <>
-              <h3 className="mt-7 font-serif text-base font-semibold">{t("時期をずらしたときの相関", "Correlation with one series shifted in time")}</h3>
+              <div className="mt-7 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h3 className="font-serif text-base font-semibold">{t("時期をずらしたときの相関", "Correlation with one series shifted in time")}</h3>
+                <label className="flex items-center gap-2 text-sm"><span className="shrink-0">{t("ずらす幅", "Shift by up to")}</span><select className={cn(select, "w-auto")} value={state.reach} onChange={(e) => set({ reach: Number(e.target.value) })}>{[12, 24].map((n) => <option key={n} value={n}>{t(`${n}か月まで`, `${n} months`)}</option>)}</select></label>
+              </div>
               <div className="mt-3 max-w-xl">
                 <ul>
                   {work.lags.all.map((x) => (
@@ -275,6 +223,8 @@ export function IndicatorCompare({ series, industries }: { series: CompareSeries
           )}
         </section>
       )}
+
+      <IndicatorHeatmap series={byId} onChoose={(x, y) => { set({ a: x, b: y, how: "yoy", years: 0 }); window.scrollTo({ top: 0 }); }} />
 
       <section>
         <h2 className="font-serif text-lg font-semibold">{t("業界の売上高の伸びと並べる", "Beside an industry’s revenue growth")}</h2>
