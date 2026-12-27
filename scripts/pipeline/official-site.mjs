@@ -28,7 +28,11 @@
  *
  * Politeness: robots.txt is honoured (Disallow for * and for KigyoHyakkaBot), requests to one host
  * are serial with a pause between them, few companies run at once, every response is size-capped,
- * and a 403/429 stops that company at once. Per-company results are cached (OFFICIAL_SITE_CACHE_DIR,
+ * and a 403/429 stops that company at once (recorded as blocked even mid-crawl, so the no-retry
+ * list sees it). One company also has a time/request budget (--company-timeout-ms /
+ * --company-request-limit): a slow host yields what it has and the shard moves on, instead of
+ * one company holding a worker for tens of minutes (run 52119643633 shard 0, 2026-12-27).
+ * An invalid URL found on a page or in robots.txt is skipped, never fatal to the company. Per-company results are cached (OFFICIAL_SITE_CACHE_DIR,
  * default .cache/official-site/ under the working directory) so a re-run resumes instead of
  * re-crawling; --force re-crawls the selected companies. A refresh that ends blocked or
  * top-unreachable never overwrites a cache entry that already holds displayable data, so a
@@ -41,6 +45,7 @@
  *
  * Usage: node scripts/pipeline/official-site.mjs [--only brand|announcements|business-detail|both]
  * [--ids id,id] [--limit N] [--concurrency 6] [--force] [--dry-run] [--force-write]
+ * [--company-timeout-ms 90000] [--company-request-limit 96]
  * Acquisition mode (GitHub Actions): --missing-business-detail --cache-only
  * [--extra-websites file] [--exclude-file file] [--shard i/n] selects companies
  * with no business-detail entry yet (blocked 403/429 companies excluded via the
@@ -69,6 +74,23 @@ const CACHE_DIR =
   join(process.cwd(), ".cache", "official-site");
 const REQUEST_PAUSE_MS = 200;
 const TIMEOUT_MS = 20000;
+/** Per-company budget defaults: a failing company tries ~60-90 requests, so
+ * 90 s / 96 requests caps the tail (slow 404s, hanging hosts) without
+ * cutting a normal crawl, which finishes in a handful of requests. */
+export const COMPANY_TIME_BUDGET_MS = 90_000;
+export const COMPANY_REQUEST_LIMIT = 96;
+
+/** new URL that returns null instead of throwing: URLs harvested from a
+ * page, a sitemap or robots.txt are untrusted input — one malformed
+ * Sitemap: line must not kill the whole company (birdman, 2026-12-27). */
+export function safeUrl(raw, base) {
+  try {
+    const url = base ? new URL(raw, base) : new URL(raw);
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Path segments that mark a page as part of the company's business / service / product / brand line-up. */
 export const CATALOG_SEGMENTS = new Map([
@@ -291,10 +313,13 @@ const ENTITIES = {
 export function decodeEntities(text) {
   return String(text ?? "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) =>
-      String.fromCodePoint(parseInt(h, 16)),
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => {
+      const code = parseInt(h, 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#(\d+);/g, (_, d) =>
+      Number(d) <= 0x10ffff ? String.fromCodePoint(Number(d)) : "",
     )
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
     .replace(/&([a-zA-Z]+);/g, (m, name) => ENTITIES[name] ?? m);
 }
 
@@ -510,7 +535,9 @@ export function parseOgp(html) {
     title = match ? cleanText(match[1]) : null;
   }
   const description =
-    metaContent(head, "og:description") ?? metaContent(head, "description");
+    metaContent(head, "og:description") ??
+    metaContent(head, "description") ??
+    metaContent(head, "twitter:description");
   const siteName = metaContent(head, "og:site_name");
   if (title) title = trimTitleBreadcrumb(title, siteName);
   return { title: title || null, description: description || null };
@@ -1024,6 +1051,76 @@ function looseTextParagraphs(main) {
   return paragraphs;
 }
 
+/** Body text from a Next.js RSC stream (self.__next_f.push): the payload
+ * string is JSON-unescaped, then quoted strings and markup-separated chunks
+ * that read as Japanese sentences are kept under the same gates. Script
+ * labels, class names and URLs do not pass the sentence/Japanese gates. Pure. */
+export function extractRscParagraphs(html) {
+  const paragraphs = [];
+  const consider = (raw) => {
+    const text = cleanText(raw);
+    if (!text.includes("。") || !isUsableBodyParagraph(text)) return;
+    if (paragraphs.some((q) => q.includes(text) || text.includes(q))) return;
+    paragraphs.push(text);
+  };
+  for (const match of String(html ?? "").matchAll(
+    /self\.__next_f\.push\(\[\d+,\s*("(?:\\.|[^"\\])*")\]\)/g,
+  )) {
+    let payload;
+    try {
+      payload = JSON.parse(match[1]);
+    } catch {
+      continue;
+    }
+    if (typeof payload !== "string") continue;
+    for (const quoted of payload.matchAll(/"([^"\\]{30,2000})"/g))
+      consider(quoted[1]);
+    for (const chunk of payload.split(/<[^>]+>|\\n/)) {
+      if (paragraphs.length >= 6) break;
+      consider(chunk);
+    }
+    if (paragraphs.length >= 6) break;
+  }
+  return paragraphs.slice(0, 6);
+}
+
+/** Spec/list pages whose lines are each too short for a paragraph: adjacent
+ * short Japanese lines from list/table/div elements, quoted in page order
+ * joined by a space (as dt/dd pairs already are), only as a thin-page
+ * supplement and under the same gates. Navigation is already stripped and
+ * generic labels never join. Pure. */
+function joinedShortLines(main) {
+  const lines = [];
+  for (const match of String(main ?? "").matchAll(
+    /<(?:li|td|dd|dt|div|span)\b[^>]*>([\s\S]*?)<\/(?:li|td|dd|dt|div|span)>/gi,
+  )) {
+    const text = cleanText(match[1]);
+    if (text.length < 8 || text.length >= 30) continue;
+    if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text) || isNoticeText(text)) continue;
+    if (GENERIC_LABELS.has(text.toLowerCase())) continue;
+    const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
+    if (japanese / text.length < 0.3) continue;
+    if (!lines.includes(text)) lines.push(text);
+    if (lines.length >= 40) break;
+  }
+  const paragraphs = [];
+  let chunk = [];
+  for (const line of lines) {
+    chunk.push(line);
+    if (chunk.join(" ").length >= 90) {
+      const text = chunk.join(" ");
+      if (isUsableBodyParagraph(text)) paragraphs.push(text);
+      chunk = [];
+      if (paragraphs.length >= 2) break;
+    }
+  }
+  if (paragraphs.length < 2 && chunk.length >= 3) {
+    const text = chunk.join(" ");
+    if (text.length >= 60 && isUsableBodyParagraph(text)) paragraphs.push(text);
+  }
+  return paragraphs;
+}
+
 const PDF_EXCLUDE_LABEL =
   /決算|有価証券報告書|四半期|短信|株主|招集|採用|IR|投資家|annual report|financial/i;
 /**
@@ -1252,7 +1349,9 @@ export function extractBusinessBody(html) {
   if (paragraphs.join("").length < 120) {
     for (const text of [
       ...extractEmbeddedJsonParagraphs(html),
+      ...extractRscParagraphs(html),
       ...looseTextParagraphs(main),
+      ...joinedShortLines(main),
     ]) {
       if (paragraphs.length >= 6) break;
       if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
@@ -1308,6 +1407,48 @@ export function sitemapChildScore(url) {
  * then common-path probes (flagged, fetched only while usable pages are still few).
  * Pure.
  */
+/** Shallow section pages that are not business pages themselves but lead to
+ * them (company/corporate/group/profile...). Used as seeds: fetched while
+ * usable pages are few, their child links then enter the queue. Without
+ * seeds a top page whose navigation names no business path left only the
+ * common-path probes, which miss site-specific structures (25 of the 72
+ * body-less companies in the v6 run had raw=0 on probes alone). */
+const SEED_SEGMENTS = new Set([
+  "company", "corporate", "corp", "group", "about", "profile", "outline",
+  "overview", "about-us", "who-we-are", "our-company",
+]);
+const SEED_LABEL =
+  /会社|企業|グループ|事業|サービス|製品|商品|ソリューション|ブランド|company|corporate|group|about|profile/i;
+function isSeedUrl(url) {
+  const segments = pathSegments(url);
+  if (segments.length === 0 || segments.length > 2) return false;
+  if (segments.some((seg) => DATED_SEGMENT.test(seg))) return false;
+  if (
+    segments.some(
+      (seg) => BUSINESS_DETAIL_EXCLUDE.has(seg) && !SEED_SEGMENTS.has(seg),
+    )
+  )
+    return false;
+  return segments.some((seg) => SEED_SEGMENTS.has(seg));
+}
+
+/** Links carried outside anchors: image-map areas, data-href/data-url
+ * attributes and inline location assignments, as {url, text} like anchors. */
+function extraLinksIn(html, baseUrl) {
+  const links = [];
+  const patterns = [
+    /<area\b[^>]*href=["']([^"']+)["'][^>]*>/gi,
+    /\bdata-(?:href|url)=["']([^"']+)["']/gi,
+    /(?:location\.href|window\.location|location\.assign\(|window\.open\()\s*=?\s*["']([^"']+)["']/gi,
+  ];
+  for (const pattern of patterns)
+    for (const match of String(html ?? "").matchAll(pattern)) {
+      const url = safeUrl(decodeEntities(match[1]), baseUrl);
+      if (url) links.push({ url: url.href, text: "" });
+    }
+  return links;
+}
+
 export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
   const base = new URL(baseUrl);
   const topLinks = anchorsIn(topHtml, baseUrl).filter((a) => {
@@ -1335,6 +1476,17 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     )
     .map((a) => a.url);
   const topBusiness = topLinks.filter((a) => isBusinessDetailUrl(a.url)).map((a) => a.url);
+  const extraLinks = extraLinksIn(topHtml, baseUrl).filter((a) =>
+    sameSiteDomain(new URL(a.url).hostname, base.hostname),
+  );
+  const extraBusiness = extraLinks.filter((a) => isBusinessDetailUrl(a.url)).map((a) => a.url);
+  // Seeds from the top page: real links into the company/group section,
+  // whose child links are then expanded. Label or path must say so.
+  const topSeeds = topLinks
+    .filter((a) => isSeedUrl(a.url) && (SEED_LABEL.test(a.text) || isBusinessDetailUrl(a.url)))
+    .map((a) => a.url)
+    .slice(0, 12);
+  const extraSeeds = extraLinks.filter((a) => isSeedUrl(a.url)).map((a) => a.url).slice(0, 6);
   // Frameset-era top pages carry the real site in a frame src, not anchors.
   const frameLinks = [...String(topHtml ?? "").matchAll(/<(?:iframe|frame)\b[^>]*\bsrc=["']([^"']+)["']/gi)]
     .map((m) => { try { return new URL(decodeEntities(m[1]), baseUrl).href; } catch { return null; } })
@@ -1367,7 +1519,16 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     sitemapBusiness.push(url);
   }
   sitemapBusiness.push(...deferred);
-  const probePaths = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/", "/profile/business/", "/segment/", "/segments/", "/division/", "/field/", "/domain/", "/lineup/", "/biz/", "/operations/", "/what-we-do/", "/our-business/", "/group/business/", "/company/segment/", "/about/segment/", "/offerings/", "/portfolio/", "/capabilities/", "/business-field/", "/company/jigyo/", "/about/jigyo/", "/ja/business/", "/jp/business/", "/japan/business/", "/corporate/business/", "/corp/business/", "/about-us/business/", "/business-overview/", "/company/business-overview/", "/jigyo-naiyo/", "/business/introduction/", "/group-business/", "/business-domain/", "/group/", "/company/group/", "/business.html", "/service.html", "/services.html", "/products.html", "/jigyo.html", "/company/business.html", "/about/business.html", "/company/jigyo.html", "/segment.html", "/company/segment.html", "/business/index.html", "/company/index.html", "/ja/", "/jp/", "/about/", "/company/"];
+  // Seeds from the sitemap when it lists no business path at all (or few):
+  // shallow company/group section pages, best first.
+  const sitemapSeeds = (sitemapUrls ?? [])
+    .filter((u) => {
+      const url = safeUrl(u);
+      return url && sameSiteDomain(url.hostname, base.hostname) && isSeedUrl(u);
+    })
+    .sort((a, b) => pathSegments(a).length - pathSegments(b).length || a.localeCompare(b))
+    .slice(0, 12);
+  const probePaths = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/", "/profile/business/", "/segment/", "/segments/", "/division/", "/field/", "/domain/", "/lineup/", "/biz/", "/operations/", "/what-we-do/", "/our-business/", "/group/business/", "/company/segment/", "/about/segment/", "/offerings/", "/portfolio/", "/capabilities/", "/business-field/", "/company/jigyo/", "/about/jigyo/", "/ja/business/", "/jp/business/", "/japan/business/", "/corporate/business/", "/corp/business/", "/about-us/business/", "/business-overview/", "/company/business-overview/", "/jigyo-naiyo/", "/business/introduction/", "/group-business/", "/business-domain/", "/group/", "/company/group/", "/corporate/profile/", "/company/outline/", "/corporate/outline/", "/about/company/", "/group/company/", "/business/segment/", "/company/business/segment/", "/corporate/group/", "/business.html", "/service.html", "/services.html", "/products.html", "/jigyo.html", "/company/business.html", "/about/business.html", "/company/jigyo.html", "/segment.html", "/company/segment.html", "/business/index.html", "/company/index.html", "/ja/", "/jp/", "/about/", "/company/"];
   const basePath = base.pathname.replace(/[^/]*$/, "");
   const probes = [
     ...probePaths.map((path) => new URL(path, baseUrl).href),
@@ -1384,7 +1545,11 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     ...indexLinks.map((u) => [u, false]),
     ...frameLinks.map((u) => [u, false]),
     ...topBusiness.map((u) => [u, false]),
+    ...extraBusiness.map((u) => [u, false]),
+    ...topSeeds.map((u) => [u, true]),
+    ...extraSeeds.map((u) => [u, true]),
     ...sitemapBusiness.map((u) => [u, false]),
+    ...sitemapSeeds.map((u) => [u, true]),
     ...probes.map((u) => [u, true]),
   ]) {
     const key = url.replace(/\/$/, "");
@@ -1555,7 +1720,7 @@ function decodeBody(buffer, contentType) {
  * curl subprocess for environments whose egress proxy hangs Node's fetch while curl passes
  * (measured 2026-12-07 in the Muse VM: fetch timed out on every host, curl returned 200).
  */
-async function fetchRaw(url, maxBytes) {
+async function fetchRaw(url, maxBytes, timeoutMs = TIMEOUT_MS) {
   if (process.env.OFFICIAL_SITE_TRANSPORT === "curl") {
     return new Promise((resolve) => {
       const child = spawn("curl", [
@@ -1564,7 +1729,7 @@ async function fetchRaw(url, maxBytes) {
         "--max-redirs",
         "5",
         "--max-time",
-        String(Math.ceil(TIMEOUT_MS / 1000)),
+        String(Math.max(1, Math.ceil(timeoutMs / 1000))),
         "-A",
         USER_AGENT,
         "-H",
@@ -1622,7 +1787,7 @@ async function fetchRaw(url, maxBytes) {
         "accept-language": "ja,en;q=0.8",
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
     });
   } catch {
     return null;
@@ -1647,30 +1812,70 @@ async function fetchRaw(url, maxBytes) {
   }
   return {
     status: response.status,
-    finalUrl: response.url,
+    finalUrl: response.url || url,
     contentType: response.headers.get("content-type"),
     buffer: Buffer.concat(chunks.map((c) => Buffer.from(c))),
   };
 }
 
-class CompanyCrawler {
-  constructor(siteUrl) {
+export class CompanyCrawler {
+  constructor(siteUrl, { timeBudgetMs = COMPANY_TIME_BUDGET_MS, requestLimit = COMPANY_REQUEST_LIMIT } = {}) {
     this.site = new URL(siteUrl);
     this.disallow = [];
     this.allow = [];
     this.blocked = false;
     this.requests = 0;
     this.effectiveHostname = this.site.hostname;
+    this.timeBudgetMs = timeBudgetMs;
+    this.requestLimit = requestLimit;
+    this.startedAt = Date.now();
+    this.budgetExceeded = false;
+    this.budgetReason = null;
+    this.invalidUrls = 0;
+    this.robotsSkipped = 0;
+    this.diag = null;
+  }
+
+  elapsedMs() {
+    return Date.now() - this.startedAt;
+  }
+
+  /** True once this company must stop: 403/429, or its time/request budget
+   * is spent. The crawl then returns whatever it already holds. */
+  get stopped() {
+    return this.blocked || this.budgetExceeded;
   }
 
   async fetchBinary(url, maxBytes = 2_000_000) {
-    if (this.blocked) return null;
-    const target = new URL(url);
-    if (!robotsAllows(this.disallow, target.pathname, this.allow)) return null;
+    if (this.stopped) return null;
+    const target = safeUrl(url);
+    if (!target) {
+      this.invalidUrls += 1;
+      return null;
+    }
+    if (!robotsAllows(this.disallow, target.pathname, this.allow)) {
+      this.robotsSkipped += 1;
+      return null;
+    }
+    if (this.requests >= this.requestLimit) {
+      this.budgetExceeded = true;
+      this.budgetReason = "requests";
+      return null;
+    }
+    const remaining = this.timeBudgetMs - this.elapsedMs();
+    if (remaining <= 0) {
+      this.budgetExceeded = true;
+      this.budgetReason = "time";
+      return null;
+    }
     if (this.requests > 0)
       await new Promise((r) => setTimeout(r, REQUEST_PAUSE_MS));
     this.requests += 1;
-    const fetched = await fetchRaw(target.href, maxBytes);
+    const fetched = await fetchRaw(
+      target.href,
+      maxBytes,
+      Math.min(TIMEOUT_MS, Math.max(1, this.timeBudgetMs - this.elapsedMs())),
+    );
     if (!fetched) return null;
     if (fetched.status === 403 || fetched.status === 429) {
       this.blocked = true;
@@ -1754,8 +1959,13 @@ class CompanyCrawler {
       }
     }
     if (!top) {
-      result.note = this.blocked ? "blocked" : "top-unreachable";
+      result.note = this.blocked
+        ? "blocked"
+        : this.budgetExceeded
+          ? "budget-exceeded"
+          : "top-unreachable";
       result.requests = this.requests;
+      result.diag = this.budgetDiag();
       return result;
     }
     top = await this.followMetaRefresh(top);
@@ -1772,7 +1982,9 @@ class CompanyCrawler {
     // Stage 2: sitemap → business-path URLs → OGP cards.
     const sitemapUrls = [];
     const sitemapQueue = [
-      ...parsed.sitemaps,
+      ...parsed.sitemaps
+        .map((line) => safeUrl(line, baseUrl)?.href)
+        .filter(Boolean),
       new URL("/sitemap.xml", baseUrl).href,
       new URL("/sitemap_index.xml", baseUrl).href,
       new URL("/wp-sitemap.xml", baseUrl).href,
@@ -1784,6 +1996,7 @@ class CompanyCrawler {
         ? businessDetailCandidates(top.text, baseUrl, []).filter((c) => !c.probe)
         : [];
     while (
+      !this.stopped &&
       sitemapQueue.length > 0 &&
       sitemapUrls.filter(isBusinessDetailUrl).length < 12 &&
       topBusinessLinks.length < 3
@@ -1824,7 +2037,7 @@ class CompanyCrawler {
     const fetchedPages = new Map();
     const seenTitles = new Set();
     for (const candidate of only === "business-detail" ? [] : candidates) {
-      if (result.brand.length >= 9) break;
+      if (this.stopped || result.brand.length >= 9) break;
       const page = await this.fetchText(candidate.url, 800_000);
       if (page) {
         fetchedPages.set(candidate.url.replace(/\/$/, ""), page);
@@ -1853,6 +2066,7 @@ class CompanyCrawler {
     if (advertised.length === 0 && /wp-content|wp-includes/.test(top.text))
       advertised.push(new URL("/feed/", baseUrl).href);
     for (const feedUrl of advertised.slice(0, 2)) {
+      if (this.stopped) break;
       const feed = await this.fetchText(feedUrl, 2_000_000);
       if (!feed) continue;
       const items = parseFeed(feed.text, feed.finalUrl).filter((item) =>
@@ -1867,6 +2081,7 @@ class CompanyCrawler {
     }
     if (result.announcements.length === 0 && only !== "business-detail") {
       for (const irUrl of irCandidates(top.text, baseUrl).slice(0, 2)) {
+        if (this.stopped) break;
         const page = await this.fetchText(irUrl);
         if (!page) continue;
         const selected = selectAnnouncements(
@@ -1887,10 +2102,25 @@ class CompanyCrawler {
       const queue = businessDetailCandidates(top.text, baseUrl, sitemapUrls);
       const queued = new Set(queue.map((c) => c.url.replace(/\/$/, "")));
       const rawPages = [];
-      const usableCount = () =>
+      // Usable means "survives normalize": dated news pages, duplicate
+      // titles/bodies and thin pages do not count, so the crawl keeps
+      // searching instead of stopping at six dated pages that normalize
+      // then drops wholesale (recruit-holdings / yushin / last-one-mile
+      // in the v6 run: usable=6, dated=6-20, detail=[]).
+      let usableCache = { raw: -1, count: 0 };
+      const usableCount = () => {
+        if (usableCache.raw !== rawPages.length)
+          usableCache = {
+            raw: rawPages.length,
+            count: normalizeBusinessDetail(rawPages).length,
+          };
+        return usableCache.count;
+      };
+      const rawUsableCount = () =>
         rawPages.filter(
           (page) => page.paragraphs.join("").length >= BUSINESS_DETAIL_LIMITS.minPageChars,
         ).length;
+      let shellBreak = false;
       let expandedChildren = 0;
       let attempts = 0;
       const pdfCandidates = new Map();
@@ -1903,7 +2133,7 @@ class CompanyCrawler {
       // Thin pages do not consume the page budget: only usable pages count
       // toward the cap, so a run of empty index/probe pages cannot stop the
       // crawl before a real business page (JCE-436).
-      for (let i = 0; i < queue.length && usableCount() < 6 && attempts < 72; i += 1) {
+      for (let i = 0; i < queue.length && usableCount() < 6 && attempts < 72 && !this.stopped; i += 1) {
         const candidate = queue[i];
         if (candidate.probe && usableCount() >= 3) continue;
         attempts += 1;
@@ -1934,7 +2164,20 @@ class CompanyCrawler {
             : null);
         if (usableTitle)
           rawPages.push({ url: page.finalUrl, title: usableTitle, headings, paragraphs });
-        if (expandedChildren < 10) {
+        // SPA fallback / closed-site shell: every path serves the same
+        // thin page. Eight raw pages with at most two distinct bodies and
+        // nothing usable means further probes only repeat it — stop and
+        // give the shard its time back.
+        if (rawPages.length >= 8 && usableCount() === 0) {
+          const signatures = new Set(
+            rawPages.map((pg) => `${pg.title}\n${pg.paragraphs.join("")}`),
+          );
+          if (signatures.size <= 2) {
+            shellBreak = true;
+            break;
+          }
+        }
+        if (expandedChildren < 12) {
           expandedChildren += 1;
           // Child segment pages go before the remaining common-path probes:
           // they are real links from this site, probes are guesses at paths.
@@ -1950,7 +2193,7 @@ class CompanyCrawler {
         }
       }
       let pdfAttempts = 0;
-      if (usableCount() === 0 && !this.blocked) {
+      if (usableCount() === 0 && !this.stopped) {
         // Last resort before giving up: a business-introduction PDF linked
         // from the official site itself (at most two, robots and 403/429
         // rules unchanged, same paragraph gates).
@@ -1998,6 +2241,8 @@ class CompanyCrawler {
         businessAttempts: attempts,
         businessRawPages: rawPages.length,
         businessUsablePages: usableCount(),
+        businessRawUsablePages: rawUsableCount(),
+        shellBreak,
         // Why usable-looking pages still yielded nothing (dated / duplicate
         // title or body / thin after re-filtering), so the next run's
         // failures classify themselves instead of needing a re-crawl.
@@ -2008,8 +2253,38 @@ class CompanyCrawler {
       };
     }
 
+    result.diag = { ...(result.diag ?? {}), ...this.budgetDiag() };
+    this.diag = result.diag;
+    // A 403/429 anywhere in the crawl is recorded as blocked (the no-retry
+    // list must see it; sumitomo-electric hit one mid-crawl in v6 and was
+    // filed note=null). In a full crawl with displayable layers already in
+    // hand the note stays null so shouldPreserveCache does not freeze the
+    // brand/announcement refresh; diag.blocked still records it.
+    const displayable =
+      result.businessDetail.length > 0 ||
+      result.brand.length > 0 ||
+      result.announcements.length > 0;
+    if (this.blocked && (only === "business-detail" || !displayable))
+      result.note = "blocked";
+    else if (
+      this.budgetExceeded &&
+      result.businessDetail.length === 0 &&
+      (only === "business-detail" || !displayable)
+    )
+      result.note = "budget-exceeded";
     result.requests = this.requests;
     return result;
+  }
+
+  budgetDiag() {
+    return {
+      blocked: this.blocked,
+      budgetExceeded: this.budgetExceeded,
+      budgetReason: this.budgetReason,
+      elapsedMs: this.elapsedMs(),
+      invalidUrls: this.invalidUrls,
+      robotsSkipped: this.robotsSkipped,
+    };
   }
 }
 
@@ -2241,19 +2516,134 @@ export function selectMissingBusinessDetailEntries(
 
 /**
  * Add an acquisition run's results to the committed business detail (JCE-352). It only ever adds: a company that
- * already has an entry is left exactly as it is, whatever the run found. A company whose address is only a gBizINFO
- * candidate must name itself on the pages read — otherwise the address may be someone else's, and it is reported
- * instead. Pure.
+ * already has an entry is left exactly as it is, whatever the run found. A company whose address is only a
+ * candidate must name itself on the pages read (companyNameConfirmed) — otherwise the address may be
+ * someone else's, and it is reported instead — unless the candidate address itself comes from the
+ * company's primary disclosure with its corporate number (confirmedIds, PRIMARY_WEBSITE_SOURCES)
+ * and the fetched site is still on that domain. Pure.
  * @param {Record<string, any>} previous
  * @param {any[]} cached the run's per-company results
- * @param {{ companyNames: Map<string, string[]>, candidateIds: Set<string> }} context
+ * @param {{ companyNames: Map<string, string[]>, candidateIds: Set<string>, confirmedIds?: Set<string> }} context
  */
-export function addMissingBusinessDetail(previous, cached, { companyNames, candidateIds }) {
+const NAME_GENERIC_TOKENS = new Set([
+  "holdings", "group", "company", "limited", "corporation", "japan",
+  "nippon", "power", "chain", "industries", "industrial", "international",
+  "global", "systems", "system", "technology", "technologies", "electric",
+  "electronics", "manufacturing", "mfg", "inc", "ltd", "co", "corp",
+]);
+
+/**
+ * Does the fetched site name this company? Evidence, strongest first:
+ * the Japanese/English name (or a standard variant: holding/group and
+ * corporate suffixes dropped, 電気工業→電工 etc.) in the site title or the
+ * quoted pages; a distinctive English-name token as a word in the text or
+ * as a hostname label; the initials of the English name as a hostname
+ * label (jpf-net, npp-web, ocm) or an all-caps word in the text (OCM).
+ * Full-width English names are NFKC-folded first (ＤＲＡＦＴ Inc. never
+ * tokenised before). Pure.
+ * @param {(string | null | undefined)[]} names
+ * @param {any} result one cache result (siteTitle/siteUrl/url/businessDetail pages already normalised)
+ * @param {any[]} pages normalised business-detail pages
+ */
+export function companyNameConfirmed(names, result, pages) {
+  const plain = (v) =>
+    String(v ?? "").normalize("NFKC").replace(/株式会社|有限会社|合同会社|\(株\)|・|\s/g, "").toLowerCase();
+  const rawText = [
+    result.siteTitle ?? "",
+    ...pages.flatMap((pg) => [pg.title, ...(pg.headings ?? []), ...(pg.paragraphs ?? [])]),
+  ].join("\n");
+  const text = plain(rawText);
+  const foldedText = rawText.normalize("NFKC");
+  const variants = (names ?? []).filter(Boolean).flatMap((name) => {
+    const base = plain(name);
+    return [
+      base,
+      base.replace(/ホールディングス|グループ|holdings|group/g, ""),
+      base.replace(/電気工業$/, "電工"),
+      base.replace(/製作所$/, ""),
+      base.replace(/自動車$/, ""),
+      base.replace(/瓦斯/g, "ガス"),
+      base.replace(/フィナンシャル/g, ""),
+      base.replace(/薬品工業$/, "薬品"),
+      base.replace(/工業$/, ""),
+    ];
+  });
+  if (variants.some((name) => name.length >= 2 && text.includes(name)))
+    return true;
+  const hostname = safeUrl(result.siteUrl ?? result.url ?? "")?.hostname.toLowerCase() ?? "";
+  const hostLabels = hostname.split(/[.-]/).filter(Boolean);
+  const englishWords = (names ?? [])
+    .filter(Boolean)
+    .flatMap((name) =>
+      String(name).normalize("NFKC").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean),
+    );
+  const distinctive = [...new Set(englishWords)].filter(
+    (t) => t.length >= 3 && !NAME_GENERIC_TOKENS.has(t),
+  );
+  for (const token of distinctive) {
+    if (hostLabels.includes(token)) return true;
+    if (hostname.includes(token) && token.length >= 4) return true;
+    // A distinctive token as a word in the text; short tokens only when
+    // they are the company's own acronym, matched case-sensitively.
+    if (token.length >= 4 && new RegExp(`\\b${token}\\b`, "i").test(foldedText))
+      return true;
+    if (
+      token.length === 3 &&
+      (names ?? []).some((n) => String(n ?? "").normalize("NFKC").includes(token.toUpperCase())) &&
+      new RegExp(`\\b${token.toUpperCase()}\\b`).test(foldedText)
+    )
+      return true;
+  }
+  // Initials of the English name (JAPAN POWER FASTENING → jpf,
+  // ORIENTAL CHAIN MFG → ocm) as a hostname label or all-caps word.
+  for (const name of names ?? []) {
+    const words = String(name ?? "")
+      .normalize("NFKC")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w && !["co", "ltd", "inc", "corp", "company", "limited", "corporation"].includes(w));
+    if (words.length < 2 || words.some((w) => /[ぁ-んァ-ヶ一-龠]/.test(w))) continue;
+    const initials = words.map((w) => w[0]).join("");
+    if (initials.length < 3) continue;
+    if (hostLabels.includes(initials)) return true;
+    if (
+      hostLabels.some(
+        (label) =>
+          label.startsWith(initials) &&
+          ["hd", "co", "grp", "group", "holdings", "net", "web", "jp"].includes(
+            label.slice(initials.length),
+          ),
+      )
+    )
+      return true;
+    if (new RegExp(`\\b${initials.toUpperCase()}\\b`).test(foldedText))
+      return true;
+  }
+  return false;
+}
+
+/** Extra-website sources that are the company's own primary disclosure
+ * naming its address (securities-report announcement URL, earnings-release
+ * cover, the filing's own homepage mention) with the corporate number
+ * recorded. That is stronger evidence than the site naming itself, so the
+ * name check is skipped — but only while the fetched site is still on the
+ * candidate's own registrable domain: a redirect elsewhere (kushim.co.jp
+ * → hodl1.jp after a rename) stays unconfirmed for a human to judge.
+ * gBizINFO company_url and inferred addresses (parent domain, logo host)
+ * are NOT primary sources and keep the name check. */
+export const PRIMARY_WEBSITE_SOURCES = new Set([
+  "yuho-koukoku",
+  "yuho-homepage",
+  "tanshin-cover",
+  "company-sources-host",
+  "existing-data",
+]);
+
+export function addMissingBusinessDetail(previous, cached, { companyNames, candidateIds, confirmedIds = new Set() }) {
   const companies = { ...previous };
   const added = [];
   const unconfirmed = [];
   const blocked = [];
-  const plain = (s) => String(s ?? "").normalize("NFKC").replace(/株式会社|\(株\)|\s/g, "").toLowerCase();
   for (const result of cached) {
     if (result.note === "blocked") blocked.push(result.id);
     const names = companyNames.get(result.id);
@@ -2261,37 +2651,14 @@ export function addMissingBusinessDetail(previous, cached, { companyNames, candi
     const pages = normalizeBusinessDetail(result.businessDetail ?? []);
     if (pages.length === 0) continue;
     if (candidateIds.has(result.id)) {
-      const text = plain(
-        [result.siteTitle ?? "", ...pages.flatMap((p) => [p.title, ...(p.headings ?? []), ...(p.paragraphs ?? [])])].join("\n"),
-      );
-      // Name variants: drop holding/group suffixes and common corporate
-      // suffixes so 古河電工 still matches 古河電気工業 via its pages, and
-      // accept the hostname carrying an English-name token (hitachi.com,
-      // global.toyota) as the site naming the company (JCE-436).
-      const variants = names.flatMap((name) => {
-        const base = plain(name);
-        return [
-          base,
-          base.replace(/ホールディングス|グループ|holdings|group/g, ""),
-          base.replace(/電気工業$/, "電工"),
-          base.replace(/製作所$/, ""),
-          base.replace(/自動車$/, ""),
-          base.replace(/瓦斯/g, "ガス"),
-          base.replace(/フィナンシャル/g, ""),
-          base.replace(/薬品工業$/, "薬品"),
-        ];
-      });
-      let hostname = "";
-      try {
-        hostname = new URL(result.siteUrl ?? result.url ?? "").hostname.toLowerCase();
-      } catch { /* no hostname evidence */ }
-      const hostTokens = names
-        .flatMap((name) => String(name ?? "").toLowerCase().split(/[^a-z0-9]+/))
-        .filter((t) => t.length >= 4 && !["holdings", "group", "company", "limited", "corporation", "japan"].includes(t));
-      const named =
-        variants.some((name) => name.length >= 2 && text.includes(name)) ||
-        hostTokens.some((t) => hostname.includes(t));
-      if (!named) {
+      const candidateHost = safeUrl(result.url ?? "")?.hostname;
+      const finalHost = safeUrl(result.siteUrl ?? result.url ?? "")?.hostname;
+      const primaryConfirmed =
+        confirmedIds.has(result.id) &&
+        candidateHost &&
+        finalHost &&
+        sameSiteDomain(finalHost, candidateHost);
+      if (!primaryConfirmed && !companyNameConfirmed(names, result, pages)) {
         unconfirmed.push(result.id);
         continue;
       }
@@ -2332,6 +2699,11 @@ function addMissing() {
   const result = addMissingBusinessDetail(readBusinessDetail()?.companies ?? {}, cached, {
     companyNames,
     candidateIds: new Set(Object.keys(candidates).filter((id) => !(id in registered) || candidates[id]?.override)),
+    confirmedIds: new Set(
+      Object.entries(candidates)
+        .filter(([, w]) => w?.corporateNumber && PRIMARY_WEBSITE_SOURCES.has(w?.source))
+        .map(([id]) => id),
+    ),
   });
   if (result.added.length > 0) writeBusinessDetail(result.companies, todayJst());
   if (excludePath && result.blocked.length > 0) {
@@ -2439,15 +2811,23 @@ async function main() {
         }
         const existing = readJsonIfExists(cachePath);
         let result;
+        let crawler = null;
         try {
-          result = await new CompanyCrawler(entry.url).crawl({ only });
+          crawler = new CompanyCrawler(entry.url, {
+            timeBudgetMs: Number(argValue("company-timeout-ms") ?? COMPANY_TIME_BUDGET_MS),
+            requestLimit: Number(argValue("company-request-limit") ?? COMPANY_REQUEST_LIMIT),
+          });
+          result = await crawler.crawl({ only });
         } catch (error) {
+          // Keep the requests/diag actually spent: filing requests=0 hid
+          // how far the crawl got (birdman Invalid URL, 2026-12-27).
           result = {
             brand: [],
             announcements: [],
             announcementSource: null,
             businessDetail: [],
-            requests: 0,
+            requests: crawler?.requests ?? 0,
+            ...(crawler ? { diag: crawler.budgetDiag() } : {}),
             note: String(error).slice(0, 120),
           };
         }
