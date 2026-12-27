@@ -422,3 +422,27 @@ describe("business-detail fill v2", () => {
     expect(paragraphs).toContain(cell);
   });
 });
+
+describe("business-detail fill v3 (JCE-436)", () => {
+  it("probes .html business paths and company/about outlines last", () => {
+    const candidates = businessDetailCandidates("<p>top</p>", "https://example.co.jp/", []);
+    const urls = candidates.map((c) => c.url);
+    expect(urls).toContain("https://example.co.jp/business.html");
+    expect(urls).toContain("https://example.co.jp/company/business.html");
+    expect(urls.indexOf("https://example.co.jp/about/")).toBeGreaterThan(
+      urls.indexOf("https://example.co.jp/business/"),
+    );
+    expect(candidates.every((c) => c.probe)).toBe(true);
+  });
+  it("reads dt/dd and th/td pairs as one paragraph", () => {
+    const body = "精密部品の設計から量産までを国内の工場で一貫して行い、自動車と医療機器の会社へ納めています。";
+    const { paragraphs } = extractBusinessBody(
+      `<main><dl><dt>事業内容</dt><dd>${body}</dd></dl></main>`,
+    );
+    expect(paragraphs.some((p) => p.includes("事業内容") && p.includes(body))).toBe(true);
+  });
+  it("reads h4 headings", () => {
+    const { headings } = extractBusinessBody(`<main><h4>物流事業</h4></main>`);
+    expect(headings).toContain("物流事業");
+  });
+});
