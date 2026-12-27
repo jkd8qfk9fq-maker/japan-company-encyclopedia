@@ -118,7 +118,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <style dangerouslySetInnerHTML={{ __html: localeCss() }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED).replace(/</g, "\\u003c") }} />
       </head>
-      <body className="flex min-h-dvh flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <body className="flex min-h-dvh flex-col pb-(--bottom-nav-space) md:pb-0">
         {/* Re-applies the stored theme after hydration, in case the class the script above set is dropped. */}
         <ThemeSync />
         <a

@@ -13,7 +13,7 @@ describe("feature table of contents placement", () => {
   it("fixes the contents chips above the bottom navigation", () => {
     expect(source).toContain('aria-label="目次"');
     expect(source).toContain(
-      "bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.625rem)]",
+      "bottom-(--bottom-nav-space)",
     );
     expect(source).not.toContain("sticky top-[calc(var(--header-height)");
   });

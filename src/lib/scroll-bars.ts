@@ -51,3 +51,31 @@ export function nextScrollBarState(
   }
   return { hidden: state.hidden, lastY: y, upAccum: state.upAccum };
 }
+
+/**
+ * Whether the top bars are hidden, shared with the bottom bar (JCE-434) so that
+ * both ends of the screen give way and come back on the same scroll. ScrollBars
+ * is the only writer.
+ */
+let barsHidden = false;
+const barsListeners = new Set<() => void>();
+
+export function setBarsHidden(hidden: boolean): void {
+  if (hidden === barsHidden) return;
+  barsHidden = hidden;
+  for (const listener of barsListeners) listener();
+}
+
+export function getBarsHidden(): boolean {
+  return barsHidden;
+}
+
+export function subscribeBarsHidden(listener: () => void): () => void {
+  barsListeners.add(listener);
+  return () => {
+    barsListeners.delete(listener);
+  };
+}
+
+/** Downward px, after the reader opened the folded bottom bar, at which it folds again. */
+export const REFOLD_PX = 24;

@@ -222,6 +222,10 @@
 
   /* Sticky offsets: the section tab bar sits under the header. */
   --header-height: 4.25rem;
+  /* The floating phone bar (JCE-434): its gap from the screen's edge — it may sit partly beside the home indicator,
+   * which is why it is less than the safe area — and the room everything else keeps clear for it. */
+  --bottom-nav-gap: max(0.5rem, calc(env(safe-area-inset-bottom) - 0.75rem));
+  --bottom-nav-space: calc(3.5rem + var(--bottom-nav-gap) + 0.5rem);
 }
 
 /*
@@ -948,28 +952,44 @@ html:has(#discover-feed) {
  * hide, and scrolling back up brings them back. ScrollBars publishes the
  * hidden amount as --bar-offset on <html> and animates it; without
  * JavaScript the variable is absent and nothing is hidden. Both bars
- * share the one offset, so they stay joined (JCE-305). The bottom
- * navigation stays: it is the thumb-reachable way around on a phone.
+ * share the one offset, so they stay joined (JCE-305). On a
+ * phone the bottom bar folds to one button at the same moment (JCE-434).
  * Keyboard focus inside either bar reveals both, so a focused control is
  * never off-screen; hovering the header on a pointer device keeps both.
  */
-[data-site-header],
-[data-top-bar] {
+[data-site-header] {
   transform: translateY(calc(-1 * var(--bar-offset, 0px)));
 }
-html:has([data-site-header]:focus-within, [data-top-bar]:focus-within)
-  :is([data-site-header], [data-top-bar]) {
-  transform: none;
+/*
+ * The tab bar moves by its sticky top, not by a transform (operator
+ * instruction 2026-12-27): on a company page it starts partway down, and a
+ * transform lifted it off its place there while only the header was hiding.
+ * A sticky top acts once the bar has reached it, so until then the bar
+ * scrolls with the page, and after that the two still move joined.
+ */
+html [data-top-bar] {
+  top: calc(var(--header-height) - var(--bar-offset, 0px));
+}
+html:has([data-site-header]:focus-within, [data-top-bar]:focus-within) {
+  & [data-site-header] {
+    transform: none;
+  }
+  & [data-top-bar] {
+    top: var(--header-height);
+  }
 }
 @media (hover: hover) and (pointer: fine) {
-  html:has([data-site-header]:hover)
-    :is([data-site-header], [data-top-bar]) {
-    transform: none;
+  html:has([data-site-header]:hover) {
+    & [data-site-header] {
+      transform: none;
+    }
+    & [data-top-bar] {
+      top: var(--header-height);
+    }
   }
 }
 @media print {
-  [data-site-header],
-  [data-top-bar] {
+  [data-site-header] {
     transform: none !important;
   }
 }

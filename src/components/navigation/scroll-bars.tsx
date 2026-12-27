@@ -5,13 +5,15 @@ import { useEffect, useRef } from "react";
 import {
   initialScrollBarState,
   nextScrollBarState,
+  setBarsHidden,
   type ScrollBarState,
 } from "@/lib/scroll-bars";
 
 /**
  * Publishes how much of the top bars is hidden as --bar-offset on <html>;
- * globals.css translates the site header and the page's sticky top bar
- * (section tabs, the company page's mode bar) up by exactly that amount.
+ * globals.css moves the site header up by exactly that amount, and the page's
+ * sticky top bar (section tabs, the company page's mode bar) with it once that
+ * bar has reached the header; until then it stays in its place (JCE-433).
  *
  * Operator instruction 2026-12-22 (real-device video): 「バーの動きが
  * 連動してしまっているのでバーの下までスクロールしたら上に移動する
@@ -72,7 +74,10 @@ export function ScrollBars() {
       };
       slideFrame = requestAnimationFrame(step);
     };
-    const sync = () => slideTo(state.hidden ? maxOffset : 0);
+    const sync = () => {
+      setBarsHidden(state.hidden);
+      slideTo(state.hidden ? maxOffset : 0);
+    };
     const measure = () => {
       const barHeight = bar?.offsetHeight ?? 0;
       root.style.setProperty("--top-bar-height", `${barHeight}px`);

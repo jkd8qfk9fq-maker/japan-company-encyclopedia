@@ -209,7 +209,7 @@ export async function FeatureArticle({ feature, others = [] }: { feature: Featur
             // The table of contents is a row of chips (JCE-150) fixed above the bottom
             // navigation (JCE-293): under the header it covered the line being read once
             // the header hid on scroll. Anchor links only.
-            <nav aria-label="目次" className="fixed inset-x-3 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.625rem)] z-30 overflow-x-auto rounded-full border border-[#e6e6e6] bg-white/95 px-2 py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.14)] backdrop-blur [scrollbar-width:none] md:inset-x-auto md:left-1/2 md:bottom-4 md:w-[min(720px,calc(100vw-2rem))] md:-translate-x-1/2 [&::-webkit-scrollbar]:hidden">
+            <nav aria-label="目次" className="fixed inset-x-3 bottom-(--bottom-nav-space) z-30 overflow-x-auto rounded-full border border-[#e6e6e6] bg-white/95 px-2 py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.14)] backdrop-blur [scrollbar-width:none] md:inset-x-auto md:left-1/2 md:bottom-4 md:w-[min(720px,calc(100vw-2rem))] md:-translate-x-1/2 [&::-webkit-scrollbar]:hidden">
               <ul className="flex gap-1">
                 {feature.takeaways && feature.takeaways.length > 0 && (
                   <li className="shrink-0">
