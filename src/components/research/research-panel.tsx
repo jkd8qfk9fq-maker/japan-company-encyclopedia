@@ -20,17 +20,20 @@ type Found = { tables: PageTable[]; sources: { href: string; text: string }[] };
 /** innerText, not textContent: the page holds both languages, and only the one shown is to be copied. */
 const seen = (node: HTMLElement) => node.innerText.replace(/\s+/g, " ").trim();
 
+/** A table inside a closed <details> still has an offsetParent, but its innerText is empty: only checkVisibility knows it is folded. */
+const showing = (node: HTMLElement) => node.offsetParent !== null && (node.checkVisibility?.() ?? true);
+
 /** The tables and source documents of the page as it stands now, folded ones left out. */
 function readPage(): Found {
   const main = document.getElementById("main");
   if (!main) return { tables: [], sources: [] };
   const headings = [...main.querySelectorAll<HTMLElement>("h1,h2,h3,h4")];
-  const tables = [...main.querySelectorAll("table")].filter((n) => n.offsetParent !== null && n.rows.length > 1).map((node) => {
-    const before = headings.filter((h) => h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING && h.offsetParent !== null).at(-1);
+  const tables = [...main.querySelectorAll("table")].filter((n) => showing(n) && n.rows.length > 1).map((node) => {
+    const before = headings.filter((h) => h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING && showing(h)).at(-1);
     return { node, title: (node.caption && seen(node.caption)) || (before && seen(before)) || "", size: `${node.rows.length}×${node.rows[0]!.cells.length}` };
   });
   const sources = new Map<string, string>();
-  for (const a of main.querySelectorAll("a")) if (a.offsetParent !== null && isPrimarySource(a.href) && !sources.has(a.href)) sources.set(a.href, seen(a));
+  for (const a of main.querySelectorAll("a")) if (showing(a) && isPrimarySource(a.href) && !sources.has(a.href)) sources.set(a.href, seen(a));
   return { tables: tables.slice(0, 40), sources: [...sources].slice(0, 30).map(([href, text]) => ({ href, text: text || new URL(href).hostname })) };
 }
 
