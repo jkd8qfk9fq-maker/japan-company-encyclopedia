@@ -44,9 +44,24 @@ export type AccountProfile = {
  * address, never a name (none is collected) — with other companies. The two optional purposes
  * start ungranted and can be withdrawn at any time from the account page.
  */
-export const CONSENT_PURPOSES = ["essential", "profile-analytics", "third-party-sharing"] as const;
+export const CONSENT_PURPOSES = ["essential", "profile-analytics", "third-party-sharing", "diagnosis-personalization"] as const;
 export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 export type AccountConsent = { purpose: ConsentPurpose; granted: boolean; version: string; updatedAt: string };
+
+/**
+ * The 企業タイプ診断 record an account holds (2026-12-28): saved only when the reader
+ * explicitly consented on the diagnosis site. Answer codes (the same `b=…` form as a share
+ * link), the derived type and axes, and the close industries — never free text.
+ */
+export type DiagnosisRecord = {
+  results: { param: string; savedAt: number }[];
+  lastParam: string | null;
+  typeCode: string | null;
+  typeName: string | null;
+  axes: number[] | null;
+  topIndustries: { id: string; name: string; category: string }[];
+  updatedAt: string;
+};
 
 /** A daily view count's segment: a profile's own, or guest for everyone without one. */
 export type ViewSegment = ProfileSegment | "guest";
@@ -169,6 +184,10 @@ export interface AccountStore {
   replaceProfile(email: string, profile: AccountProfile): Promise<void>;
   /** Deletes the profile alone (withdrawing the profile-analytics consent, or clearing it). */
   deleteProfile(email: string): Promise<void>;
+  /** The saved 企業タイプ診断 record; null when the reader never consented to save one. */
+  diagnosisForEmail(email: string): Promise<DiagnosisRecord | null>;
+  replaceDiagnosis(email: string, record: DiagnosisRecord): Promise<void>;
+  deleteDiagnosis(email: string): Promise<void>;
   /** The reader's purpose-separated consents; a purpose never answered has no row. */
   consentsForEmail(email: string): Promise<AccountConsent[]>;
   /** Records one consent choice under the wording version it was made with. */
@@ -265,6 +284,7 @@ export function d1AccountStore(db: D1Like): AccountStore {
       // Last and forgiving: pre-0014 there is no passkey table, and its absence must not leave
       // a half-deleted account behind.
       await ignoreMissingTable(() => db.prepare("DELETE FROM account_passkeys WHERE email = ?").bind(email).run());
+      await ignoreMissingTable(() => db.prepare("DELETE FROM account_diagnosis WHERE email = ?").bind(email).run());
     },
     async createLoginToken(r) {
       await db.prepare("DELETE FROM login_tokens WHERE email = ? AND used_at IS NULL").bind(r.email).run();
@@ -430,6 +450,23 @@ export function d1AccountStore(db: D1Like): AccountStore {
     async deleteProfile(email) {
       await db.prepare("DELETE FROM account_profiles WHERE email = ?").bind(email).run();
     },
+    async diagnosisForEmail(email) {
+      try {
+        const row = await db.prepare("SELECT record FROM account_diagnosis WHERE email = ?").bind(email).first<{ record: string }>();
+        if (!row) return null;
+        try { return JSON.parse(row.record) as DiagnosisRecord; } catch { return null; }
+      } catch (error) {
+        if (/no such table/i.test(String(error))) return null;
+        throw error;
+      }
+    },
+    async replaceDiagnosis(email, record) {
+      await db.prepare("INSERT INTO account_diagnosis (email, record, updated_at) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET record = excluded.record, updated_at = excluded.updated_at")
+        .bind(email, JSON.stringify(record), record.updatedAt).run();
+    },
+    async deleteDiagnosis(email) {
+      await ignoreMissingTable(() => db.prepare("DELETE FROM account_diagnosis WHERE email = ?").bind(email).run());
+    },
     async consentsForEmail(email) {
       const { results } = await db
         .prepare("SELECT purpose, granted, version, updated_at FROM account_consents WHERE email = ?")
@@ -504,6 +541,7 @@ export function memoryAccountStore() {
   const collections = new Map<string, CollectionRecord>();
   const learnings = new Map<string, LearningRecord>();
   const profiles = new Map<string, AccountProfile>();
+  const diagnoses = new Map<string, DiagnosisRecord>();
   const consents = new Map<string, AccountConsent>();
   /** Keyed `day|companyId|segment`, as the table's primary key. */
   const views = new Map<string, number>();
@@ -561,6 +599,7 @@ export function memoryAccountStore() {
       collections.delete(email);
       learnings.delete(email);
       profiles.delete(email);
+      diagnoses.delete(email);
       for (const key of [...consents.keys()]) if (key.startsWith(`${email}|`)) consents.delete(key);
       for (const [id, r] of passkeys) if (r.email === email) passkeys.delete(id);
     },
@@ -637,7 +676,11 @@ export function memoryAccountStore() {
     },
     async deleteProfile(email) {
       profiles.delete(email);
+      diagnoses.delete(email);
     },
+    async diagnosisForEmail(email) { const r = diagnoses.get(email); return r ? (JSON.parse(JSON.stringify(r)) as DiagnosisRecord) : null; },
+    async replaceDiagnosis(email, record) { diagnoses.set(email, JSON.parse(JSON.stringify(record)) as DiagnosisRecord); },
+    async deleteDiagnosis(email) { diagnoses.delete(email); },
     async consentsForEmail(email) {
       return [...consents.entries()].filter(([k]) => k.startsWith(`${email}|`)).map(([, v]) => ({ ...v }));
     },

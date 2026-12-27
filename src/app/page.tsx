@@ -11,7 +11,7 @@ import { AdSlot } from "@/components/ads/ad-slot";
 import { JapanMap, JapanMapLegend } from "@/components/region/japan-map";
 import { ReaderTrail } from "@/components/company/reader-trail";
 import { FeaturedCompanyCard } from "@/components/home/featured-company-card";
-import { CourseStartLink } from "@/components/home/course-start-link";
+import { DiagnosisBanner } from "@/components/home/diagnosis-banner";
 import { HomeGateway } from "@/components/home/home-gateway";
 import { SaveStarButton } from "@/components/home/save-star-button";
 import { buildHomeIndustries } from "@/lib/home-gateway";
@@ -124,29 +124,7 @@ export default async function HomePage() {
               headline, thin rules, no artwork — so search, the banner and the industry tiles
               share the first screen. The course button stands its marker in the reader's browser,
               so the company page it leads to can show the way (FirstCourseBand). */}
-          <section data-learning aria-labelledby="home-course" className="mt-4 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
-            <div className="flex items-center justify-between gap-3 p-4 md:px-6 md:py-5">
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.2em] text-white/60">
-                  <span className="inline-block h-3 w-0.5 bg-white/50" aria-hidden />
-                  <T m={{ ja: "日本企業百科事典 企業タイプ診断 ・ 3分", en: "COMPANY TYPE QUIZ · 3 MINUTES" }} />
-                </p>
-                <h2 id="home-course" className="mt-1 font-serif text-lg leading-snug font-semibold break-keep sm:text-xl md:text-2xl">
-                  <T m={{ ja: "あなたに近い会社は？", en: "Which company is close to you?" }} />
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-white/75 md:text-sm">
-                  <T m={{ ja: "16の質問 → 近い会社を1社 → 3つの問いと予測まで。", en: "16 questions → one company close to you → its three questions and a prediction." }} />
-                </p>
-              </div>
-              <CourseStartLink
-                href={SHINDAN_URL}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 md:px-5 md:text-sm"
-              >
-                <T m={{ ja: "診断をはじめる", en: "Start the quiz" }} />
-                <ArrowRight className="arrow-icon size-4" aria-hidden />
-              </CourseStartLink>
-            </div>
-          </section>
+          <DiagnosisBanner />
         </div>
       </section>
 

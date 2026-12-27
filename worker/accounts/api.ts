@@ -3,7 +3,7 @@ import type { BillingStore } from "../billing/store";
 import { mailOn, sendMail, type MailEnv, type Mailer } from "../mail/api";
 import type { RateLimit } from "../push/api";
 import { randomKey, sha256 } from "../sync/api";
-import { CONSENT_PURPOSES, loginCodeHash, PROFILE_SEGMENTS, type AccountProfile, type AccountStore, type CollectionRecord, type ConsentPurpose, type LearningRecord, type ProfileSegment } from "./store";
+import { CONSENT_PURPOSES, loginCodeHash, PROFILE_SEGMENTS, type AccountProfile, type AccountStore, type CollectionRecord, type ConsentPurpose, type DiagnosisRecord, type LearningRecord, type ProfileSegment } from "./store";
 import { b64urlDecode, b64urlEncode, PASSKEY_CHALLENGE_TTL_MS, PASSKEY_LIMIT, randomChallenge, relyingParty, verifyAssertion, verifyRegistration } from "./webauthn";
 
 /**
@@ -302,6 +302,42 @@ function settleProfile(value: unknown, now: string): AccountProfile | null {
   };
 }
 
+const DIAGNOSIS_PARAM = /^[ab]=[0-9A-Za-z]{2,160}$/;
+const shortText = (v: unknown, limit: number): string | null | undefined =>
+  v === null || v === undefined ? null : typeof v === "string" && v.trim().length > 0 && v.trim().length <= limit ? v.trim() : undefined;
+/** A diagnosis record as it may be stored: answer codes and derived labels only, bounded. */
+function settleDiagnosis(value: unknown, now: string): DiagnosisRecord | null {
+  if (!isRecordOf(value)) return null;
+  if (!Array.isArray(value.results) || value.results.length > 20) return null;
+  const results: DiagnosisRecord["results"] = [];
+  const seen = new Set<string>();
+  for (const item of value.results) {
+    if (!isRecordOf(item) || typeof item.param !== "string" || !DIAGNOSIS_PARAM.test(item.param)) return null;
+    if (typeof item.savedAt !== "number" || !Number.isFinite(item.savedAt) || item.savedAt < 0) return null;
+    if (!seen.has(item.param)) { seen.add(item.param); results.push({ param: item.param, savedAt: Math.floor(item.savedAt) }); }
+  }
+  const lastParam = value.lastParam ?? null;
+  if (lastParam !== null && (typeof lastParam !== "string" || !DIAGNOSIS_PARAM.test(lastParam))) return null;
+  const typeCode = shortText(value.typeCode, 16);
+  const typeName = shortText(value.typeName, 80);
+  if (typeCode === undefined || typeName === undefined) return null;
+  let axes: number[] | null = null;
+  if (value.axes !== null && value.axes !== undefined) {
+    if (!Array.isArray(value.axes) || value.axes.length !== 4) return null;
+    if (!value.axes.every((x) => typeof x === "number" && Number.isFinite(x) && x >= -1 && x <= 1)) return null;
+    axes = [...value.axes] as number[];
+  }
+  if (!Array.isArray(value.topIndustries) || value.topIndustries.length > 10) return null;
+  const topIndustries: DiagnosisRecord["topIndustries"] = [];
+  for (const item of value.topIndustries) {
+    if (!isRecordOf(item)) return null;
+    const id = shortText(item.id, 80), name = shortText(item.name, 80), category = shortText(item.category, 80);
+    if (!id || !name || category === undefined || (category !== null && category !== "" && !COMPANY_ID.test(category))) return null;
+    topIndustries.push({ id, name, category: category ?? "" });
+  }
+  return { results, lastParam, typeCode, typeName, axes, topIndustries, updatedAt: now };
+}
+
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -310,8 +346,20 @@ export const json = (body: unknown, status = 200, headers: Record<string, string
 
 export const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
-const sessionCookie = (value: string, maxAgeSeconds: number) =>
-  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+const SHINDAN_ORIGIN = "https://shindan.kigyo-hyakka.com";
+/**
+ * The session cookie is scoped to .kigyo-hyakka.com on the real hosts (2026-12-28) so the
+ * 企業タイプ診断 subdomain can ask this API, with credentials, whether the reader is signed
+ * in and save a consented result to the account. Local/dev hosts keep a host-only cookie.
+ */
+const cookieDomain = (hostname: string) =>
+  hostname === "kigyo-hyakka.com" || hostname.endsWith(".kigyo-hyakka.com") ? "; Domain=.kigyo-hyakka.com" : "";
+const sessionCookie = (value: string, maxAgeSeconds: number, hostname = "") =>
+  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}${cookieDomain(hostname)}`;
+const corsHeaders = (request: Request): Record<string, string> =>
+  request.headers.get("origin") === SHINDAN_ORIGIN
+    ? { "access-control-allow-origin": SHINDAN_ORIGIN, "access-control-allow-credentials": "true", vary: "Origin" }
+    : {};
 
 function sessionTokenOf(request: Request): string | null {
   const header = request.headers.get("cookie") ?? "";
@@ -453,11 +501,27 @@ export async function handleAccount(
     const passkeys = await accounts.passkeysForEmail(email);
     return json({ passkeys: passkeys.map((r) => ({ id: r.credentialId, label: r.label, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt })) });
   }
-  const putPaths = ["/api/account/favorites", "/api/account/collection", "/api/account/learning", "/api/account/profile", "/api/account/consents"];
+  if (url.pathname === "/api/account/diagnosis" && request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: { ...corsHeaders(request), "access-control-allow-methods": "GET, PUT, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } });
+  }
+  if (request.method === "GET" && url.pathname === "/api/account/diagnosis") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401, corsHeaders(request));
+    const consents = await accounts.consentsForEmail(email);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    return json({
+      diagnosis: await accounts.diagnosisForEmail(email),
+      personalizationConsent: consents.some((c) => c.purpose === "diagnosis-personalization" && c.granted),
+      premium: plan.active,
+    }, 200, corsHeaders(request));
+  }
+  const putPaths = ["/api/account/favorites", "/api/account/collection", "/api/account/learning", "/api/account/profile", "/api/account/consents", "/api/account/diagnosis"];
   if (request.method !== "POST" && !(request.method === "PUT" && putPaths.includes(url.pathname))) {
     return json({ error: "method" }, 405);
   }
-  if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
+  const origin = request.headers.get("origin");
+  const diagnosisCrossOrigin = url.pathname.startsWith("/api/account/diagnosis") && origin === SHINDAN_ORIGIN;
+  if (origin !== url.origin && !diagnosisCrossOrigin) return json({ error: "origin" }, 403);
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "content-type" }, 415);
   const bodyLimit = url.pathname === "/api/account/learning" ? LEARNING_BODY_BYTES : url.pathname === "/api/account/collection" ? COLLECTION_BODY_BYTES : MAX_BODY_BYTES;
   if (Number(request.headers.get("content-length") ?? "0") > bodyLimit) return json({ error: "too-large" }, 413);
@@ -531,7 +595,7 @@ export async function handleAccount(
     await accounts.createSession({ sessionHash: await sha256(session), email, expiresAt: nowMs + SESSION_TTL_MS, now: iso });
     const plan = await accountPlan(billing, accounts, email, nowMs);
     const registration = await accounts.registrationForEmail(email);
-    return json({ ...answerBody(email, plan), registration }, 200, { "set-cookie": sessionCookie(session, SESSION_TTL_MS / 1000) });
+    return json({ ...answerBody(email, plan), registration }, 200, { "set-cookie": sessionCookie(session, SESSION_TTL_MS / 1000, url.hostname) });
   };
 
   if (url.pathname === "/api/account/verify") {
@@ -556,7 +620,7 @@ export async function handleAccount(
   if (url.pathname === "/api/account/logout") {
     const token = sessionTokenOf(request);
     if (token) await accounts.deleteSession(await sha256(token));
-    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0, url.hostname) });
   }
 
   // Deleting the registration (JCE-300): the signed-in reader removes the account and everything
@@ -565,7 +629,7 @@ export async function handleAccount(
     const email = await signedInEmail(request, accounts, nowMs);
     if (!email) return json({ error: "session" }, 401);
     await accounts.deleteAccount(email);
-    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0, url.hostname) });
   }
 
   if (url.pathname === "/api/account/favorites") {
@@ -707,6 +771,30 @@ export async function handleAccount(
     return json({ error: "not-found" }, 404);
   }
 
+  // Saving a diagnosis (2026-12-28): only with the explicit consent given on the diagnosis
+  // site; the personalization consent is separate, optional, and recorded only when sent.
+  if (url.pathname === "/api/account/diagnosis") {
+    if (request.method !== "PUT") return json({ error: "method" }, 405, corsHeaders(request));
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401, corsHeaders(request));
+    if (body.consent !== true) return json({ error: "consent" }, 400, corsHeaders(request));
+    const diagnosis = settleDiagnosis(body.diagnosis, iso);
+    if (!diagnosis) return json({ error: "input" }, 400, corsHeaders(request));
+    await accounts.replaceDiagnosis(email, diagnosis);
+    if (typeof body.personalizationConsent === "boolean") {
+      await accounts.replaceConsent(email, { purpose: "diagnosis-personalization", granted: body.personalizationConsent, version: CONSENT_VERSION, updatedAt: iso });
+    }
+    const consents = await accounts.consentsForEmail(email);
+    const plan = await accountPlan(billing, accounts, email, nowMs);
+    return json({ diagnosis, personalizationConsent: consents.some((c) => c.purpose === "diagnosis-personalization" && c.granted), premium: plan.active }, 200, corsHeaders(request));
+  }
+  if (url.pathname === "/api/account/diagnosis/delete") {
+    const email = await signedInEmail(request, accounts, nowMs);
+    if (!email) return json({ error: "session" }, 401, corsHeaders(request));
+    await accounts.deleteDiagnosis(email);
+    return json({ ok: true }, 200, corsHeaders(request));
+  }
+
   if (url.pathname === "/api/account/bind") {
     const email = await signedInEmail(request, accounts, nowMs);
     if (!email) return json({ error: "session" }, 401);
@@ -738,7 +826,9 @@ export async function handleViews(request: Request, env: AccountEnv, accounts: A
   const url = new URL(request.url);
   if (request.method !== "POST") return json({ error: "method" }, 405);
   if (!accounts) return json({ error: "not-configured" }, 503);
-  if (request.headers.get("origin") !== url.origin) return json({ error: "origin" }, 403);
+  const origin = request.headers.get("origin");
+  const diagnosisCrossOrigin = url.pathname.startsWith("/api/account/diagnosis") && origin === SHINDAN_ORIGIN;
+  if (origin !== url.origin && !diagnosisCrossOrigin) return json({ error: "origin" }, 403);
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "content-type" }, 415);
   if (Number(request.headers.get("content-length") ?? "0") > VIEW_BODY_BYTES) return json({ error: "too-large" }, 413);
   if (env.ACCOUNT_LIMIT) {

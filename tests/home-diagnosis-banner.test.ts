@@ -8,16 +8,18 @@ const read = (path: string) => readFileSync(path, "utf8");
 
 describe("home diagnosis banner (JCE-241)", () => {
   const page = read("src/app/page.tsx");
+  const banner = read("src/components/home/diagnosis-banner.tsx");
 
   it("carries no illustration artwork or tall minimum height", () => {
-    expect(page).not.toContain("diagnosis-banner");
+    expect(banner).not.toContain("min-h-56");
     expect(page).not.toContain("min-h-56");
     expect(page).not.toContain("bg-gradient-to-r from-illustration");
   });
 
   it("keeps the diagnosis door and its click measurement", () => {
-    expect(page).toContain("CourseStartLink");
-    expect(page).toContain("SHINDAN_URL");
+    expect(page).toContain("DiagnosisBanner");
+    expect(banner).toContain("CourseStartLink");
+    expect(banner).toContain("SHINDAN_URL");
     expect(read("src/components/home/course-start-link.tsx")).toContain('trackEvent("home_to_diagnosis")');
   });
 

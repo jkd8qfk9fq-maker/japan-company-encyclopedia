@@ -3,6 +3,7 @@ import { AccountPanel } from "@/components/account/account-panel";
 import { LearningProgress } from "@/components/account/learning-progress";
 import { MyCollection } from "@/components/account/my-collection";
 import { ProfileConsents } from "@/components/account/profile-consents";
+import { MyDiagnosis } from "@/components/account/my-diagnosis";
 
 export const metadata: Metadata = { title: "マイページ", robots: { index: false } };
 
@@ -24,6 +25,10 @@ export default function AccountPage() {
         <div className="mt-4 glass-card rounded-3xl p-4 md:p-6">
           <AccountPanel />
         </div>
+      </section>
+      <section aria-labelledby="my-diagnosis" className="mt-8">
+        <h2 id="my-diagnosis" className="font-serif text-xl font-semibold">企業タイプ診断</h2>
+        <div className="mt-4"><MyDiagnosis /></div>
       </section>
       <ProfileConsents />
       <MyCollection />
