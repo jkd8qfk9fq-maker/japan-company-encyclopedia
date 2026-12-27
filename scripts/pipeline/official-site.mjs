@@ -1913,7 +1913,7 @@ export class CompanyCrawler {
 
   /**
    * @param {{ only?: string }} [options]
-   * @returns {Promise<{ brand: any[], announcements: any[], announcementSource: string | null, businessDetail: any[], requests: number, note: string | null, siteTitle?: string, siteUrl?: string, diag?: Record<string, any> }>}
+   * @returns {Promise<{ brand: any[], announcements: any[], announcementSource: string | null, businessDetail: any[], requests: number, note: string | null, siteTitle?: string, siteUrl?: string, diag: Record<string, any> }>}
    */
   async crawl({ only = "both" } = {}) {
     const result = {
