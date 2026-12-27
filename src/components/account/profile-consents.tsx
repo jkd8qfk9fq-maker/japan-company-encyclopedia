@@ -268,7 +268,7 @@ export function ProfileConsents() {
         <div className="rounded-md border border-border p-4">
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" checked={sharingConsent} disabled={status === "saving"}
-              onChange={(e) => void saveSharing(e.target.checked)} className="glass-switch" />
+              onChange={(e) => void saveSharing(e.target.checked)} className="h-5 w-5 shrink-0" />
             <span><T m={{ ja: "③ 他企業への共有（任意）", en: "3. Sharing with other companies (optional)" }} /></span>
           </label>
           <ConsentDetail rows={[
