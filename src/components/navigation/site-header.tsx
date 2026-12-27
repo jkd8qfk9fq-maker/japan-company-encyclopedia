@@ -27,7 +27,7 @@ export async function SiteHeader() {
   return (
     <>
     <header data-site-header className="sticky top-0 z-40 h-(--header-height) border-b border-border/70 bg-background">
-      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-1 px-4 md:gap-4 md:px-8 2xl:gap-6">
+      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-1 px-4 md:gap-4 md:px-8">
         <HeaderBrand siteName={SITE_NAME} siteNameEn={SITE_NAME_EN} tagline={SITE_TAGLINE} taglineEn={SITE_TAGLINE_EN} appName={TRAINING_APP_NAME} />
 
         <MainNav items={items.map(({ href, label }) => ({ href, label }))} />
@@ -49,21 +49,23 @@ export async function SiteHeader() {
           <SiteMenu hidden={[...hidden]} />
         </div>
 
-        <div className="hidden items-center gap-2 md:flex">
+        {/* The search field gives up width first (min-w-0), so the menu at the end is never pushed off the screen; on a
+            portrait tablet マイページ is its icon alone, as on phones. */}
+        <div className="hidden min-w-0 items-center gap-2 md:flex">
           <SearchSuggest id="header-search" variant="header" />
-          <NotificationBell />
+          <NotificationBell className="shrink-0" />
           <LanguageMenu />
           <NavLink
             href="/account"
-            className="flex h-11 items-center gap-1.5 px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
+            className="flex h-11 shrink-0 items-center gap-1.5 px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
             activeClassName="text-foreground"
           >
-            <UserRound className="size-[1.15rem]" aria-hidden />
-            <T m={{ ja: "マイページ", en: "My page" }} />
+            <UserRound className="size-[1.15rem] shrink-0" aria-hidden />
+            <span className="md:max-lg:sr-only"><T m={{ ja: "マイページ", en: "My page" }} /></span>
           </NavLink>
           <NavLink
             href="/settings"
-            className="flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+            className="flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
             activeClassName="text-foreground"
           >
             <Settings className="size-[1.15rem]" aria-hidden />
