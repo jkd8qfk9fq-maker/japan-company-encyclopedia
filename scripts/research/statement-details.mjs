@@ -50,7 +50,7 @@
  * bulk precedent), one CF-RESULT line per company. Extra cache roots may be named in
  * RESEARCH_CACHE_FALLBACKS (colon-separated) — the pipeline keeps more than one evidence cache.
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cacheDir, documentsOn, downloadDocument, readCsvRows } from "./edinet.mjs";
 
@@ -1028,6 +1028,13 @@ export function addMissingYears(have, built) {
   return [...have, ...built.filter((b) => !held.has(b.periodEnd))].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
 }
 
+/** The filing's own yen rows of the two years read, as filed: what a person needs to see why a company got nothing. */
+function evidenceRows(rows) {
+  return rows
+    .filter((r) => r["単位"] === "円" && /^(CurrentYear|Prior1Year)(Duration|Instant)(_NonConsolidatedMember)?$/.test(r["コンテキストID"]))
+    .map((r) => [r["コンテキストID"], r["要素ID"], r["項目名"], r["値"]]);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const write = args.includes("--write");
@@ -1071,6 +1078,12 @@ async function main() {
     balanceSheetBackfill(ids, write);
     return;
   }
+  // The backfill run uploads out/ (JCE-428): a rule for the next filer's form is found on the filing's own rows, and
+  // finding it must not mean asking EDINET again.
+  const evidence = bulk && args.includes("--missing") && existsSync(join(root, "out")) ? join(root, "out/unread-statements.jsonl") : null;
+  const keepEvidence = (id, docId, rows) => {
+    if (evidence) appendFileSync(evidence, `${JSON.stringify({ id, docId, rows: evidenceRows(rows) })}\n`);
+  };
   for (const id of ids) {
     const entryPath = join(root, "src/data/companies", `${id}.json`);
     const entry = JSON.parse(readFileSync(entryPath, "utf8"));
@@ -1124,11 +1137,13 @@ async function main() {
       { ctx: "CurrentYear", rec: latest },
     ];
     const built = [];
+    let unread = false;
     for (const { ctx, rec } of years) {
       if (!rec) continue;
       const read = readYear(rows, ctx, rec);
       if (!read.block) {
         console.log(`  ${rec.fiscalYear}: ${read.reason}`);
+        unread = true;
         continue;
       }
       const { incomeStatement, balanceSheet } = read.block;
@@ -1138,6 +1153,7 @@ async function main() {
       // the block claim to be as-filed.
       built.push(placed(read.block, docId, rec.sourceIds));
     }
+    if (unread) keepEvidence(id, docId, rows);
     if (built.length === 0) {
       console.log("  採用できる年度がない");
       if (bulk) console.log(`BULK-RESULT ${id} no-usable-year standard=${latest.accountingStandard}`);
