@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, X } from "lucide-react";
 import { FieldOptions, fieldsOf, figure, reasonText } from "@/components/screening/field-text";
 import { useEnglish } from "@/hooks/use-english";
-import { axisOf, closest, corners, hasFigure, medianOf, membersOf, placeOf, pointsOf, presetsFor, type Near, type Point } from "@/lib/positioning-map";
+import { axisOf, closest, corners, hasFigure, medianOf, nameRows, membersOf, placeOf, pointsOf, presetsFor, type Near, type Point } from "@/lib/positioning-map";
 import { reasonOf, withMore, type FieldId, type ScreeningIndex, type ScreeningRow } from "@/lib/screening";
 import { cn } from "@/lib/utils";
 
@@ -189,10 +189,21 @@ function Plot({ points, me, pins, on, setOn, x, y, l, members, industryName }: {
     setOn(best?.row.id ?? null);
   };
   const side = (v: number, m: number) => (v > m ? t("中央値より大きい", "above the median") : v < m ? t("中央値より小さい", "below the median") : t("中央値と同じ", "at the median"));
-  const label = (p: Point, own: boolean) => {
-    const right = px(p.x) > W * 0.6;
-    return <text x={px(p.x) + (right ? -11 : 11)} y={py(p.y) + 4} textAnchor={right ? "end" : "start"} fontSize={12} fontWeight={own ? 700 : 500} className="fill-foreground" stroke="var(--card)" strokeWidth={3} paintOrder="stroke">{short(company(p.row.id, p.row.name))}</text>;
-  };
+  const textOf = (p: Point) => short(company(p.row.id, p.row.name));
+  const flipped = (p: Point) => px(p.x) > W * 0.6;
+  const shown = [...named, ...(hovered ? [hovered] : [])];
+  const rows = nameRows(
+    shown.map((p) => {
+      // A Japanese letter is as wide as its size; a Latin one about 0.62 of it.
+      const width = [...textOf(p)].reduce((w, c) => w + (c.charCodeAt(0) < 256 ? 7.5 : 12), 0);
+      const x = px(p.x) + (flipped(p) ? -11 : 11);
+      return { left: flipped(p) ? x - width : x, right: flipped(p) ? x : x + width, y: py(p.y) };
+    }),
+    15, pad.top, H - pad.bottom,
+  );
+  const label = (p: Point, i: number) => (
+    <text key={p.row.id} x={px(p.x) + (flipped(p) ? -11 : 11)} y={rows[i]! + 4} textAnchor={flipped(p) ? "end" : "start"} fontSize={12} fontWeight={p === me ? 700 : 500} className="fill-foreground" stroke="var(--card)" strokeWidth={3} paintOrder="stroke">{textOf(p)}</text>
+  );
   return (
     <figure className="mt-5">
       <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -211,8 +222,7 @@ function Plot({ points, me, pins, on, setOn, x, y, l, members, industryName }: {
           {named.map((p) => p !== me && <circle key={p.row.id} cx={px(p.x)} cy={py(p.y)} r={6} fill="var(--card)" stroke="var(--ink)" strokeWidth={2} />)}
           {me && <circle cx={px(me.x)} cy={py(me.y)} r={7.5} fill="var(--ink)" stroke="var(--card)" strokeWidth={2} />}
           {hovered && <circle cx={px(hovered.x)} cy={py(hovered.y)} r={6} fill="var(--chart-revenue)" stroke="var(--foreground)" strokeWidth={1.5} />}
-          {named.map((p) => <g key={p.row.id}>{label(p, p === me)}</g>)}
-          {hovered && label(hovered, false)}
+          {shown.map(label)}
         </svg>
         <p className="text-right text-xs font-medium">→ {fields[x].label}（{fields[x].unit}）</p>
       </div>

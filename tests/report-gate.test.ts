@@ -51,7 +51,7 @@ describe("the report door (JCE-171)", () => {
 
   it("says the same thing on /premium and in the help page", () => {
     const premium = readFileSync("src/app/premium/page.tsx", "utf8");
-    expect(premium).toContain("企業レポート（5期の数字・売上の内訳・業界の中での位置を、印刷できる1枚にまとめたもの）を読む");
+    expect(premium).toContain("企業レポート（5期の数字・売上の内訳・業界の中での位置）を読む");
     expect(premium).not.toContain("×（入口＝問いだけ）");
     const help = readFileSync("src/app/help/page.tsx", "utf8");
     expect(help).toContain("企業レポートが開きます");
@@ -91,7 +91,7 @@ describe("the report head's free preview (JCE-189)", () => {
 
   it("invites the trial on /premium and says the same thing in the table", () => {
     const premium = readFileSync("src/app/premium/page.tsx", "utf8");
-    expect(premium).toContain("まず1社、無料で読む");
+    expect(premium).toContain("まず1社、|無料で読む");
     expect(premium).toContain("1社・第1章のみ無料体験");
     expect(premium).toContain("ReportPreviewInvite");
   });
