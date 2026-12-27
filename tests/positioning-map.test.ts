@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { axisOf, closest, corners, MAP_PRESETS, medianOf, membersOf, placeOf, pointsOf, presetsFor } from "@/lib/positioning-map";
+import { axisOf, closest, corners, MAP_PRESETS, medianOf, nameRows, membersOf, placeOf, pointsOf, presetsFor } from "@/lib/positioning-map";
 import type { ScreeningRow } from "@/lib/screening";
 
 const row = (id: string, o: Partial<ScreeningRow> = {}): ScreeningRow => ({
@@ -71,6 +71,19 @@ describe("where a company stands", () => {
     const n = corners(points, medianOf([1, 2, 3, 4, 5]), medianOf([9, 8, 7, 1, 2]));
     expect(n).toEqual([2, 1, 0, 2]);
     expect(medianOf([1, 2, 3, 10])).toBe(2.5);
+  });
+});
+
+describe("the names on the map", () => {
+  const at = (y: number, left = 100) => ({ left, right: left + 80, y });
+  it("keeps the first beside its dot and moves a later one that would be written over it", () => {
+    const [a, b, c] = nameRows([at(50), at(52), at(48)], 15, 0, 200);
+    expect(a).toBe(50);
+    for (const [p, q] of [[a, b], [a, c], [b, c]]) expect(Math.abs(p! - q!)).toBeGreaterThanOrEqual(15);
+  });
+  it("moves nothing that does not overlap, and never past the edge of the map", () => {
+    expect(nameRows([at(50), at(50, 300)], 15, 0, 200)).toEqual([50, 50]);
+    expect(nameRows([at(198), at(199)], 15, 0, 200).every((y) => y <= 200)).toBe(true);
   });
 });
 

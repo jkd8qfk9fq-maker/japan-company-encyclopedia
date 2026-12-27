@@ -62,12 +62,21 @@ describe("buildCompanyDetailData", () => {
       "automotive/vehicles",
       "automotive/sales-finance",
     ]);
-    // No full statements in the entry, so no 資本金 cell — 設立 and 本社所在地.
-    expect(data.profile.map((c) => c.label)).toEqual(["設立", "本社所在地"]);
+    // The balance sheet is on file since JCE-428, so 資本金 is drawn from it, in both languages the same amount.
+    expect(data.profile.map((c) => c.label)).toEqual(["設立", "本社所在地", "資本金"]);
+    expect(data.profile[2]).toMatchObject({ value: "3,970.5億円", valueEn: "¥397,050M", sub: "2026年3月期 貸借対照表" });
     expect(data.profile[1].value).toBe("愛知県豊田市");
     expect(data.profile[0].value).toBe("1937年");
     expect(data.humanCapital?.employeesConsolidated).toBe(390927);
     expect(data.financials?.revenueLabel).toBe("営業収益");
+  }, 30_000);
+
+  it("draws no 資本金 for an entry without statements, or whose balance sheet prints 0", async () => {
+    for (const id of ["canon", "archion"]) {
+      const company = await companyRepository.get(id);
+      const data = await buildCompanyDetailData(company!);
+      expect(data.profile.map((c) => c.label)).not.toContain("資本金");
+    }
   }, 30_000);
 
   it("assembles a figures-only entry without inventing sections", async () => {

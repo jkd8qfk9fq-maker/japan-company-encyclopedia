@@ -14,7 +14,7 @@ export const MAP_PRESETS: MapPreset[] = [
   { id: "equity-roe", ja: "自己資本比率 × ROE", en: "Equity ratio × ROE", x: "equityRatio", y: "roe" },
   { id: "capex-cash", ja: "設備投資 × 残るお金", en: "Capital spending × free cash", x: "capexRatio", y: "fcfMargin" },
   { id: "research-gross", ja: "研究開発 × 粗利率", en: "R&D × gross margin", x: "rdRatio", y: "grossMargin" },
-  // About 190 companies (Toyota among them) have no statements on file here yet, so no operating margin: their map opens on this.
+  // Trading houses and some IFRS filers print no 営業利益, and a few companies have no statements on file: their map opens on this.
   { id: "size-net", ja: "規模 × 純利益率", en: "Size × net margin", x: "revenue", y: "netMargin" },
   { id: "size-overseas", ja: "規模 × 海外", en: "Size × overseas", x: "revenue", y: "overseas" },
   { id: "staff-salary", ja: "人数 × 給与", en: "Headcount × salary", x: "employees", y: "salary" },
@@ -106,3 +106,18 @@ export function corners(points: Point[], mx: number, my: number): [number, numbe
 }
 
 export const hasFigure = (row: ScreeningRow, field: FieldId): boolean => valueOf(row, field) !== null;
+
+/**
+ * Where each name stands so that no two overlap: the first (the report's own company) stays beside its dot, and a
+ * later one that would be written over an earlier one moves down or up by whole lines, whichever is nearer.
+ */
+export function nameRows(names: { left: number; right: number; y: number }[], line: number, top: number, bottom: number): number[] {
+  const placed: { left: number; right: number; y: number }[] = [];
+  for (const n of names) {
+    const free = (y: number) => y >= top && y <= bottom && placed.every((p) => p.right <= n.left || n.right <= p.left || Math.abs(p.y - y) >= line);
+    const steps = [0, ...Array.from({ length: names.length * 2 }, (_, i) => [i + 1, -(i + 1)]).flat()];
+    const step = steps.find((k) => free(n.y + (k * line) / 2)) ?? 0;
+    placed.push({ ...n, y: n.y + (step * line) / 2 });
+  }
+  return placed.map((p) => p.y);
+}
