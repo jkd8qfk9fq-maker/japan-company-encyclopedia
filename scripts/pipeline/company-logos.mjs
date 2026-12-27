@@ -13,7 +13,7 @@
 * markup is self-contained (no <use>/<image>/<text>, no currentColor
 * or CSS variables, no classes defined by an external stylesheet), so
 * the extracted mark cannot silently lose its colours or shapes.
-* 3. Smaller declared icons (96-151px, or unsized png/svg shortcut icons;
+* 3. Smaller declared icons (48-151px, or unsized png/svg shortcut icons;
 * actual short side must still be >=48px, the 64x44 display size).
 * 4. Page-wide logo images (including the footer), below every header
 * candidate. Identity evidence is mandatory: alt text exactly matching
@@ -26,8 +26,8 @@
 * slider/partner containers are excluded outright. Page candidates
 * must also have a uniform border (transparent, white, or one brand
 * colour), which photographs and full-bleed banners do not.
-* CSS background-image logos are never used: the URL alone carries no
-* identity evidence and sprite sheets cannot be told apart from marks.
+* CSS background-image logos count only in the header with a logo
+* marker or root link (below); page-wide CSS backgrounds never count.
 * 5. og:image / twitter:image. Wide (standard 1.91:1 OGP) images are
 * accepted only when the border is a uniform background and trimming that
 * background leaves a logo-like mark (small trimmed area, mostly
@@ -35,6 +35,26 @@
 * 6. Conventional /apple-touch-icon.png and
 * /apple-touch-icon-precomposed.png (last, so a 403 there cannot block
 * better candidates).
+*
+* Official URL sources: src/data/websites.json (filing-derived), plus
+* scripts/pipeline/business-detail-extra-websites.json candidates for
+* companies websites.json lacks (override entries replace a registered
+* address that no longer answers; other extra entries are an alternate
+* address tried only when the registered homepage fails or carries no
+* logo candidate). An extra candidate must name the company on the
+* fetched homepage (companyNameConfirmed from official-site.mjs, the
+* same gate as business-detail acquisition) unless it comes from the
+* company's own primary disclosure (PRIMARY_WEBSITE_SOURCES) and the
+* fetched site is still on that domain. No guessed URLs.
+*
+* Rescue paths, all on the official host: a homepage that times out
+* still gets one conventional-icon request (icons are often CDN-served
+* while the page tarpits); a homepage whose candidates all fail gets up
+* to two same-host company/IR pages linked from the homepage itself
+* re-scanned for the same header logo. Header CSS background-image
+* logos count only with a logo marker or a root link (identity
+* evidence), under the same image gates; sprite sheets fail the
+* uniform-border / fill gates and the visual contact-sheet check.
 * favicon.ico is never used. Registry kind stays within the schema enum
 * (icon/header/og): page and inline-SVG logos register as "header", and
 * the fetch record keeps the precise kind.
@@ -81,6 +101,7 @@
 */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync} from "node:fs";
 import { dirname, join} from "node:path";
+import { companyNameConfirmed, PRIMARY_WEBSITE_SOURCES, sameSiteDomain } from "./official-site.mjs";
 import { fileURLToPath} from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -148,8 +169,23 @@ const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo"}).format
 const targetsPath = join(ROOT, "scripts/pipeline/company-logo-targets.json");
 const TARGETS = existsSync(targetsPath) ? JSON.parse(readFileSync(targetsPath, "utf8")).targets : null;
 const websites = TARGETS
-? Object.fromEntries(TARGETS.map((t) => [t.id, { url: t.url }]))
+? Object.fromEntries(TARGETS.map((t) => [t.id, { url: t.url, altUrl: t.altUrl, nameCheck: t.nameCheck, primary: t.primary, altNameCheck: t.altNameCheck, altPrimary: t.altPrimary }]))
 : JSON.parse(readFileSync(join(ROOT, "src/data/websites.json"), "utf8")).companies;
+// Extra official-URL candidates (see header). Each entry records whether
+// the fetched homepage must name the company before its logo is trusted.
+if (!TARGETS) {
+const extraPath = join(ROOT, "scripts/pipeline/business-detail-extra-websites.json");
+const extra = existsSync(extraPath) ? JSON.parse(readFileSync(extraPath, "utf8")).companies ?? {} : {};
+for (const [id, cand] of Object.entries(extra)) {
+if (!cand?.url) continue;
+const primary = PRIMARY_WEBSITE_SOURCES.has(cand.source);
+if (!websites[id] || cand.override) {
+websites[id] = { url: cand.url, extraSource: cand.source, nameCheck: !primary, primary };
+} else if (new URL(cand.url).hostname !== new URL(websites[id].url).hostname) {
+websites[id] = { ...websites[id], altUrl: cand.url, altNameCheck: !primary, altPrimary: primary };
+}
+}
+}
 const allIds = Object.keys(websites);
 const logosPath = join(ROOT, "src/data/company-logos.json");
 const logosData = existsSync(logosPath)
@@ -386,11 +422,12 @@ function pickSrc(attrs) {
 let src = attrs.src?? "";
 const placeholder =!src || src.startsWith("data:") || /(dummy|blank|loading|spacer|placeholder|1x1)/i.test(src);
 if (placeholder) {
-src = attrs["data-src"] || attrs["data-original"] || attrs["data-lazy-src"] || src;
+src = attrs["data-src"] || attrs["data-original"] || attrs["data-lazy-src"] || attrs["data-original-src"] || attrs["data-image"] || src;
 }
-if (attrs.srcset) {
+const srcset = attrs.srcset || attrs["data-srcset"] || attrs["data-lazy-srcset"];
+if (srcset) {
 let best = null;
-for (const part of attrs.srcset.split(",")) {
+for (const part of srcset.split(",")) {
 const [u, desc] = part.trim().split(/\s+/);
 const w = desc?.endsWith("w")? parseFloat(desc): desc?.endsWith("x")? parseFloat(desc) * 100: 0;
 if (u && (!best || w > best.w)) best = { u, w};
@@ -429,7 +466,7 @@ const PAGE_ALT_EXCLUDE_RE = /(キャンペーン|バナー|広告|採用|求人)
 // from the page stylesheet, and class-based fills may live in an
 // external stylesheet. Any of those would extract a blank or wrongly
 // coloured mark, so they are rejected rather than guessed at.
-function inlineSvgCandidate(markup, openTag, names, order, baseUrl, index) {
+function inlineSvgCandidate(markup, openTag, names, order, baseUrl, index, requireAlt = false) {
 if (markup.length > 200000) return null;
 if (/<use\b|<image\b|<text\b|<foreignobject\b|currentcolor|var\(--/i.test(markup)) return null;
 if (/(?:xlink:href|href)\s*=\s*["'](?!#)/i.test(markup)) return null;
@@ -439,7 +476,9 @@ const attrs = parseAttrs(openTag);
 if (!attrs.viewbox && !(attrs.width && attrs.height)) return null;
 const title = decodeEntities(/<title\b[^>]*>([^<]*)<\/title>/i.exec(markup)?.[1]?? "");
 const altTier = Math.max(altMatchTier(title, names), altMatchTier(attrs["aria-label"], names));
-if (altTier === 0) return null;
+// Header position inside a root link is the same identity evidence a
+// header <img> is accepted on; callers pass requireAlt for weaker spots.
+if (requireAlt && altTier === 0) return null;
 let svg = markup;
 if (!/\bxmlns\s*=/i.test(openTag)) {
 svg = svg.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
@@ -513,8 +552,9 @@ order++;
 const inHeader = stack.some((e) => e.isHeader);
 const inRootLink = stack.some((e) => e.isRootLink);
 const inTemplate = stack.some((e) => e.tag === "template");
-if (inHeader && inRootLink && !inTemplate && inlineSvgs.length < 4) {
-const cand = inlineSvgCandidate(markup, text, names, order, baseUrl, svgIndex++);
+const inFooter = stack.some((e) => e.isFooter);
+if (((inHeader && inRootLink) || (inFooter && inRootLink)) && !inTemplate && inlineSvgs.length < 4) {
+const cand = inlineSvgCandidate(markup, text, names, order, baseUrl, svgIndex++, !inHeader);
 if (cand && !inlineSvgs.some((c) => c.svg === cand.svg)) inlineSvgs.push(cand);
 }
 continue;
@@ -641,8 +681,8 @@ else for (const s of attrs.sizes.split(/\s+/)) declared = Math.max(declared, par
 const isApple = rel.includes("apple-touch-icon");
 if (declared >= 152 || (isApple && declared === 0)) {
 icons.push({ kind: "icon", url, declared: declared || 180, score: declared || 180});
-} else if (declared >= 96) {
-// Declared 96-151px icons: identity is certain (the site declares
+} else if (declared >= 48) {
+// Declared 48-151px icons: identity is certain (the site declares
 // them), only resolution is lower, so they rank below header logos.
 // The actual-size gate (>=48px short side) still applies.
 smallIcons.push({ kind: "icon", url, declared, score: declared});
@@ -659,7 +699,7 @@ const headerImgs = [];
 const seen = new Set();
 for (const region of headerRegions(html)) {
 // Track whether an <img> sits inside a link back to the site root.
-const tokenRe = /<a\b[^>]*>|<\/a\s*>|<img\b[^>]*>|<source\b[^>]*>/gi;
+const tokenRe = /<a\b[^>]*>|<\/a\s*>|<img\b[^>]*>|<source\b[^>]*>|<input\b[^>]*>|<object\b[^>]*>|<embed\b[^>]*>|<(?:div|span|h1|p)\b[^>]*style\s*=\s*(?:"[^"]*"|'[^']*')[^>]*>/gi;
 let anchorStack = [];
 let order = 0;
 let t;
@@ -675,7 +715,11 @@ anchorStack.pop();
 continue;
 }
 const attrs = parseAttrs(text);
-const url = resolveUrl(pickSrc(attrs), baseUrl);
+const cssBg = /background(?:-image)?\s*:[^;]*url\(\s*['"]?([^'")]+)['"]?\s*\)/i.exec(attrs.style ?? "")?.[1];
+const url = resolveUrl(
+attrs.data || (attrs.type === "image" ? attrs.src : null) || pickSrc(attrs) || cssBg,
+baseUrl,
+);
 const inRootLink = anchorStack.some(Boolean);
 order++;
 if (!url || seen.has(url)) continue;
@@ -685,8 +729,11 @@ if (SOCIAL_HOSTS.test(host)) continue;
 const marker = `${url} ${attrs.class?? ""} ${attrs.id?? ""}`;
 if (SOCIAL_RE.test(marker)) continue;
 if (/(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag)/i.test(marker)) continue;
-const altTier = altMatchTier(attrs.alt, names);
+const altTier = Math.max(altMatchTier(attrs.alt, names), altMatchTier(attrs.title, names), altMatchTier(attrs["aria-label"], names));
 const logoHit = /logo|brand/i.test(marker) || /ロゴ|logo/i.test(attrs.alt?? "");
+// A CSS background carries no alt text: identity must come from a logo
+// marker on the element or the root link around it.
+if (cssBg && !attrs.src && !logoHit && !inRootLink) continue;
 // Mega-menu / nav thumbnail images live inside <nav> but are not logos.
 if (/(img_?nav|nav_?img|menu_?img|img_?menu|mega_?menu)/i.test(url)) continue;
 if (altTier === 0 && !logoHit && !inRootLink) continue;
@@ -696,7 +743,7 @@ else if (altTier === 1) score -= 300;
 if (logoHit) score -= 100;
 if (inRootLink) score -= 500;
 if (/white|_w\.|-w\.|_w[-_]/i.test(url)) score += 50; // white version: try later
-headerImgs.push({ kind: "header", url, score, alt: attrs.alt?? "", altTier, logoHit, inRootLink});
+headerImgs.push({ kind: "header", url, score, alt: attrs.alt?? "", altTier, logoHit, inRootLink, via: cssBg && !attrs.src ? "css-bg" : undefined});
 }
 }
 headerImgs.sort((a, b) => a.score - b.score);
@@ -706,7 +753,7 @@ const twitter = [];
 for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
 const attrs = parseAttrs(m[0]);
 const key = (attrs.property?? attrs.name?? "").toLowerCase();
-if (key === "og:image" || key === "og:image:secure_url") {
+if (key === "og:image" || key === "og:image:secure_url" || key === "og:image:url") {
 const url = resolveUrl(attrs.content, baseUrl);
 if (url && !og.some((c) => c.url === url)) og.push({ kind: "og", url, score: og.length});
 } else if (key === "twitter:image" || key === "twitter:image:src") {
@@ -868,10 +915,12 @@ const nonBgRatio = nonBg / total;
 // transparent pixels show through changes.
 let bgMode = "white";
 if (bg?.type === "transparent") {
-if (opaque / total < 0.01) return { ok: false, reason: `invisible-on-white-${nonWhiteRatio.toFixed(4)}` };
+// A thin white wordmark can be under 1% opaque; the navy flatten
+// makes it visible and the bbox/fill gates below judge the shape.
+if (opaque / total < 0.0025) return { ok: false, reason: `invisible-on-white-${nonWhiteRatio.toFixed(4)}` };
 if (nonWhiteRatio < 0.01 || strongRatio < 0.002) bgMode = "navy";
 } else if (bg?.type === "color" && bg.nearWhite) {
-if (nonBgRatio < 0.01 || strongNonBg / total < 0.002) {
+if (nonBgRatio < 0.004 || strongNonBg / total < 0.001) {
 return { ok: false, reason: `invisible-on-white-${nonWhiteRatio.toFixed(4)}`};
 }
 } else if (bg?.type === "color") {
@@ -1127,48 +1176,67 @@ if (typeof entry.sizes === "string") {
 if (/any/i.test(entry.sizes)) declared = 512;
 else for (const s of entry.sizes.split(/\s+/)) declared = Math.max(declared, parseInt(s) || 0);
 }
-if (declared < 96) continue;
+if (declared < 48) continue;
 icons.push({ kind: "icon", url, declared, score: declared, via: "manifest" });
 }
 icons.sort((a, b) => b.score - a.score);
 return { icons: icons.slice(0, 3), result: `icons-${icons.length}` };
 }
 
-async function processCompany(id) {
-const siteUrl = websites[id].url;
-const names = companyNames(id);
-const tried = [];
-const page = await fetchHomepage(siteUrl);
-const html = decodeHtml(page.buffer, page.contentType);
-const baseUrl = page.finalUrl;
-const { icons, smallIcons, headerImgs, pageImgs, inlineSvgs, og, twitter, manifestUrl } = extractCandidates(html, baseUrl, names);
+// Does the fetched homepage name this company? Required for extra-URL
+// candidates that are not primary-disclosure sourced (see header).
+function homepageNamesCompany(html, finalUrl, candidateUrl, names, primary) {
+if (primary) {
+try {
+if (sameSiteDomain(new URL(finalUrl).hostname, new URL(candidateUrl).hostname)) return true;
+} catch {}
+}
+const strip = (t) => decodeEntities(t.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const title = strip(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "");
+const headings = [...html.matchAll(/<h[12]\b[^>]*>([\s\S]*?)<\/h[12]>/gi)].map((m) => strip(m[1]));
+for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+const alt = parseAttrs(m[0]).alt;
+if (alt) headings.push(alt);
+}
+for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+const attrs = parseAttrs(m[0]);
+const key = (attrs.property ?? attrs.name ?? "").toLowerCase();
+if ((key === "og:site_name" || key === "og:title" || key === "description") && attrs.content) headings.push(attrs.content);
+}
+return companyNameConfirmed(names, { siteTitle: title, siteUrl: finalUrl, url: candidateUrl }, [{ title, headings, paragraphs: [] }]);
+}
 
-const queue = [
-...icons.slice(0, 5),
-...(manifestUrl ? [{ kind: "manifest", url: manifestUrl }] : []),
-...headerImgs.slice(0, 6),
-// Header inline SVG: identity is as strong as a header image, and it
-// needs no extra request.
-...inlineSvgs.slice(0, 2),
-...smallIcons.slice(0, 3),
-// Page-wide/footer logos below every header candidate and declared
-// icon, but above og:image, whose trim is a weaker mark.
-...pageImgs.slice(0, 4),
-...og.slice(0, 2),
-...twitter.slice(0, 1),
-// Conventional paths last: undeclared, so a 403/HTML answer here must
-// not block any declared candidate.
-{ kind: "icon", url: new URL("/apple-touch-icon.png", baseUrl).href, declared: 180, conventional: true },
-{ kind: "icon", url: new URL("/apple-touch-icon-precomposed.png", baseUrl).href, declared: 180, conventional: true },
-];
-// One fetch per URL, keeping the highest-priority occurrence.
-const seenUrls = new Set();
+// Same-host company/IR pages linked from the homepage itself (never a
+// guessed path), for homepages that are splash/JS shells whose header
+// carries no logo candidate.
+function subpageLinks(html, baseUrl) {
+const base = new URL(baseUrl);
+const stripWww = (h) => h.replace(/^www\./, "");
+const out = [];
+const seen = new Set();
+for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+const attrs = parseAttrs(`<a${m[1]}>`);
+const url = resolveUrl(attrs.href, baseUrl);
+if (!url || seen.has(url)) continue;
+const u = new URL(url);
+if (stripWww(u.hostname) !== stripWww(base.hostname)) continue;
+if (/\.(pdf|zip|jpe?g|png|gif|svg)$/i.test(u.pathname)) continue;
+const text = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).trim();
+const pathHit = /\/(about|company|corporate|ir|profile|outline|gaiyo|kaisha|overview)(\/|$|[-_.])/i.test(u.pathname);
+const textHit = /会社概要|企業情報|会社情報|企業概要|IR情報|投資家情報/.test(text);
+if (!pathHit && !textHit) continue;
+seen.add(url);
+out.push(url);
+if (out.length >= 2) break;
+}
+return out;
+}
+
+async function runQueue(id, queue, tried, seenUrls) {
 for (let i = 0; i < queue.length; i++) {
 if (seenUrls.has(queue[i].url)) { queue.splice(i, 1); i--; }
 else seenUrls.add(queue[i].url);
 }
-if (queue.length === 0) return { id, status: "fail", reason: "no-candidate", tried };
-
 for (let qi = 0; qi < queue.length; qi++) {
 const cand = queue[qi];
 if (cand.kind === "manifest") {
@@ -1187,15 +1255,12 @@ continue;
 }
 let img;
 if (cand.kind === "inline-svg") {
-// Already in hand from the homepage markup; no request is made.
 img = { buffer: Buffer.from(cand.svg, "utf8"), contentType: "image/svg+xml" };
 } else try {
 img = await fetchBuffer(cand.url, MAX_IMAGE_BYTES); // 403/429 throws: stop company
 } catch (e) {
 const reason = e instanceof StopCompany ? e.reason : `error:${e.message}`;
 if (isStopStatus(reason)) throw e;
-// Timeout / network failure of one candidate must not kill the
-// company; later candidates may still succeed.
 tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: reason });
 continue;
 }
@@ -1203,7 +1268,12 @@ if (!img.buffer) {
 tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: `http-${img.status}` });
 continue;
 }
-if (/text\/html/i.test(img.contentType)) {
+// Sniff the body, not only the header: SPA fallbacks answer HTML for
+// icon paths, and some servers label a real SVG as text/html.
+const head = img.buffer.subarray(0, 512).toString("latin1").trimStart().toLowerCase();
+const looksHtml = head.startsWith("<!doctype html") || head.startsWith("<html");
+const looksSvg = head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"));
+if (looksHtml || (/text\/html/i.test(img.contentType) && !looksSvg)) {
 tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: "html-not-image" });
 continue;
 }
@@ -1231,8 +1301,98 @@ bgMode: evaluation.bgMode,
 tried,
 };
 }
-const last = [...tried].reverse().find((t) => t.kind !== "manifest") ?? tried[tried.length - 1];
-return { id, status: "fail", reason: last ? `${last.kind}:${last.result}` : "no-candidate", tried };
+return null;
+}
+
+function candidateQueue(html, baseUrl, names, { conventional = true } = {}) {
+const { icons, smallIcons, headerImgs, pageImgs, inlineSvgs, og, twitter, manifestUrl } = extractCandidates(html, baseUrl, names);
+return [
+...icons.slice(0, 5),
+...(manifestUrl ? [{ kind: "manifest", url: manifestUrl }] : []),
+...headerImgs.slice(0, 6),
+...inlineSvgs.slice(0, 2),
+...smallIcons.slice(0, 4),
+...pageImgs.slice(0, 4),
+...og.slice(0, 2),
+...twitter.slice(0, 1),
+...(conventional ? [
+{ kind: "icon", url: new URL("/apple-touch-icon.png", baseUrl).href, declared: 180, conventional: true },
+{ kind: "icon", url: new URL("/apple-touch-icon-precomposed.png", baseUrl).href, declared: 180, conventional: true },
+] : []),
+];
+}
+
+// One official address: homepage, name check when required, candidates,
+// then linked company/IR subpages. Returns an ok result or
+// { failReason, homepageFetched, hadCandidate }.
+async function trySite(id, siteUrl, names, tried, { nameCheck = false, primary = false } = {}) {
+let page;
+try {
+page = await fetchHomepage(siteUrl);
+} catch (e) {
+const reason = e instanceof StopCompany ? e.reason : `error:${e.message}`;
+if (isStopStatus(reason)) throw e;
+return { failReason: reason, homepageFetched: false, hadCandidate: false };
+}
+const html = decodeHtml(page.buffer, page.contentType);
+const baseUrl = page.finalUrl;
+if (nameCheck && !homepageNamesCompany(html, baseUrl, siteUrl, names, primary)) {
+tried.push({ kind: "homepage", url: baseUrl, result: "company-name-not-confirmed" });
+return { failReason: "company-name-not-confirmed", homepageFetched: true, hadCandidate: false };
+}
+const seenUrls = new Set();
+const queue = candidateQueue(html, baseUrl, names);
+const hadCandidate = queue.some((c) => !c.conventional);
+const ok = await runQueue(id, queue, tried, seenUrls);
+if (ok) return ok;
+// Splash/JS homepage: re-scan linked company/IR pages on the same host.
+for (const subUrl of subpageLinks(html, baseUrl)) {
+let sub;
+try {
+sub = await fetchBuffer(subUrl, MAX_HTML_BYTES, true);
+} catch (e) {
+const reason = e instanceof StopCompany ? e.reason : `error:${e.message}`;
+if (isStopStatus(reason)) throw e;
+tried.push({ kind: "subpage", url: subUrl, result: reason });
+continue;
+}
+if (!sub.buffer) {
+tried.push({ kind: "subpage", url: subUrl, result: `http-${sub.status}` });
+continue;
+}
+const subHtml = decodeHtml(sub.buffer, sub.contentType);
+const subQueue = candidateQueue(subHtml, sub.finalUrl, names, { conventional: false })
+.map((c) => ({ ...c, via: c.via ?? "subpage" }));
+const subOk = await runQueue(id, subQueue, tried, seenUrls);
+if (subOk) return subOk;
+}
+return { failReason: hadCandidate ? "candidates-rejected" : "no-candidate-on-homepage", homepageFetched: true, hadCandidate };
+}
+
+async function processCompany(id) {
+const site = websites[id];
+const names = companyNames(id);
+const tried = [];
+const first = await trySite(id, site.url, names, tried, { nameCheck: site.nameCheck, primary: site.primary });
+if (first.status === "ok") return first;
+// Alternate official address from the extra-website candidates: only
+// when the registered homepage failed or carried no logo candidate.
+if (site.altUrl && (!first.homepageFetched || !first.hadCandidate)) {
+const alt = await trySite(id, site.altUrl, names, tried, { nameCheck: site.altNameCheck, primary: site.altPrimary });
+if (alt.status === "ok") return { ...alt, via: alt.via ?? "alt-site" };
+return { id, status: "fail", reason: alt.failReason, tried };
+}
+// Homepage tarpitted but the host is the registered official address:
+// one conventional-icon request (often CDN-served) before giving up.
+// Skipped when the address still needs company-name confirmation.
+if (first.failReason === "timeout" && !site.nameCheck) {
+const seenUrls = new Set();
+const ok = await runQueue(id, [
+{ kind: "icon", url: new URL("/apple-touch-icon.png", site.url).href, declared: 180, conventional: true, via: "timeout-icon-rescue" },
+], tried, seenUrls);
+if (ok) return ok;
+}
+return { id, status: "fail", reason: first.failReason, tried };
 }
 
 // ---------- main ----------
@@ -1252,6 +1412,25 @@ console.log(
 
 if (DRY_RUN) {
 console.log(`dry-run todo=${todo.length} first=${todo.slice(0, 5).join(",")}`);
+process.exit(0);
+}
+// Emit the todo list as a targets file for the company-logos workflow
+// branch (feature/company-logo), whose checkout cannot yet follow the
+// dispatched ref. No network access.
+const EMIT_TARGETS = opt("emit-targets");
+if (EMIT_TARGETS) {
+const targets = todo.map((id) => ({
+id,
+url: websites[id].url,
+altUrl: websites[id].altUrl,
+nameCheck: websites[id].nameCheck,
+primary: websites[id].primary,
+altNameCheck: websites[id].altNameCheck,
+altPrimary: websites[id].altPrimary,
+names: companyNames(id),
+}));
+writeFileSync(EMIT_TARGETS, JSON.stringify({ generatedAt: TODAY, targets }, null, 1) + "\n");
+console.log(`emit-targets ${targets.length} -> ${EMIT_TARGETS}`);
 process.exit(0);
 }
 if (RECORD_PATH) mkdirSync(dirname(RECORD_PATH), { recursive: true });
