@@ -8,9 +8,12 @@
  * og:title / og:description, stored verbatim as 公式サイト記載. og:image is never fetched or shown.
  *
  * Stage 4 (business detail, JCE-274): the business/service/product pages themselves — index
- * page linked from the top page, business-path URLs from the sitemap (shallow first), child
- * links of the first page, and common-path probes only while fewer than three usable pages
- * are in hand. Headings and body paragraphs are quoted verbatim (never summarised), capped
+ * page linked from the top page, business-path URLs from the sitemap (scored: section and
+ * segment pages before deep product/store items, diversified by parent directory), child
+ * links, and common-path probes only while fewer than three usable pages are in hand. A
+ * script-rendered page may still quote its own embedded JSON (__NEXT_DATA__ / JSON-LD)
+ * under the same gates, and a business-introduction PDF linked from the site is the last
+ * resort (at most two, same gates). Headings and body paragraphs are quoted verbatim (never summarised), capped
  * at 6 pages, 6 headings and 4 paragraphs per page, ~420 characters per paragraph (cut with
  * an explicit …), ~6,000 characters per company, duplicates removed within the company.
  * Shown on a noindex /companies/<id>/business/ page, apart from the filing-verified sections.
@@ -56,7 +59,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, inflateSync, inflateRawSync } from "node:zlib";
 import { spawn } from "node:child_process";
 
 export const USER_AGENT =
@@ -696,19 +699,19 @@ export function cleanHeadline(title) {
 function anchorsIn(html, baseUrl) {
   const anchors = [];
   for (const match of String(html).matchAll(
-    /<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+    /<a\s[^>]*href=(?:["']([^"']+)["']|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi,
   )) {
     const tag = match[0].slice(0, match[0].indexOf(">") + 1);
     const labelled =
       tag.match(/aria-label=["']([^"']+)["']/i)?.[1] ??
       tag.match(/title=["']([^"']+)["']/i)?.[1] ??
-      match[2].match(/alt=["']([^"']+)["']/i)?.[1] ??
+      match[3].match(/alt=["']([^"']+)["']/i)?.[1] ??
       "";
-    const text = cleanText(match[2]) || cleanText(labelled);
+    const text = cleanText(match[3]) || cleanText(labelled);
     if (!text) continue;
     try {
       anchors.push({
-        url: new URL(decodeEntities(match[1]), baseUrl).href,
+        url: new URL(decodeEntities(match[1] ?? match[2]), baseUrl).href,
         text,
       });
     } catch {
@@ -936,6 +939,253 @@ export function isBusinessDetailUrl(url) {
   );
 }
 
+
+/** The paragraph gates shared by HTML body, embedded JSON and PDF text: mostly
+ * Japanese, no boilerplate, no notice/contact lines, no mojibake. Pure. */
+export function isUsableBodyParagraph(text) {
+  if (!text || text.length < 30 || text.length > 2000) return false;
+  if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) return false;
+  if (isNoticeText(text)) return false;
+  if (/詳しくはこちら|詳細はこちら|一覧はこちら|こちらをご覧ください。?$/.test(text)) return false;
+  const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
+  return japanese / text.length >= 0.3;
+}
+
+const JSON_BODY_KEYS =
+  /^(description|articleBody|body|text|content|lead|summary|about|overview|introduction|detail|details|message)$/i;
+const JSON_SKIP_KEYS =
+  /^(name|title|label|alt|url|href|src|id|class|className|slug|key|type|@type|image|logo|icon|date|author)$/i;
+
+/**
+ * Body text a script-rendered page still ships in its own embedded JSON
+ * (__NEXT_DATA__, JSON-LD, application/json): the company's own words, quoted
+ * verbatim under the same gates as HTML paragraphs. Strings under body-like
+ * keys are preferred; other strings must read as sentences (。) so navigation
+ * labels, alt text and keys never qualify. Pure.
+ */
+export function extractEmbeddedJsonParagraphs(html) {
+  const found = [];
+  const scripts = String(html ?? "").matchAll(
+    /<script[^>]*(?:type=["']application\/(?:ld\+)?json["']|id=["']__(?:NEXT|NUXT)_DATA__["'])[^>]*>([\s\S]*?)<\/script>/gi,
+  );
+  for (const script of scripts) {
+    let data;
+    try {
+      data = JSON.parse(script[1].replace(/^\s*<!--|<!--\s*$/g, "").trim());
+    } catch {
+      continue;
+    }
+    let nodes = 0;
+    const walk = (value, key, depth) => {
+      if (depth > 12 || nodes > 20000) return;
+      nodes += 1;
+      if (typeof value === "string") {
+        const preferred = JSON_BODY_KEYS.test(key ?? "");
+        if (!preferred && (JSON_SKIP_KEYS.test(key ?? "") || !value.includes("。"))) return;
+        const text = cleanText(value);
+        if (isUsableBodyParagraph(text)) found.push({ text, preferred });
+        return;
+      }
+      if (Array.isArray(value)) {
+        for (const item of value) walk(item, key, depth + 1);
+      } else if (value && typeof value === "object") {
+        for (const [k, v] of Object.entries(value)) walk(v, k, depth + 1);
+      }
+    };
+    walk(data, null, 0);
+  }
+  found.sort(
+    (a, b) => Number(b.preferred) - Number(a.preferred) || b.text.length - a.text.length,
+  );
+  const paragraphs = [];
+  for (const { text } of found) {
+    if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
+    paragraphs.push(text);
+    if (paragraphs.length >= 6) break;
+  }
+  return paragraphs;
+}
+
+/** Text held directly in main/section with only <br> or block boundaries —
+ * no p/div wrapper for the paragraph pass to find. Same gates. Pure. */
+function looseTextParagraphs(main) {
+  const lines = String(main ?? "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|li|tr|h[1-6]|section|article|dd|dt|td)>/gi, "\n")
+    .replace(/<[^>]*>/g, " ");
+  const paragraphs = [];
+  for (const line of decodeEntities(lines).split("\n")) {
+    const text = line.replace(/\s+/g, " ").trim();
+    if (!isUsableBodyParagraph(text)) continue;
+    if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
+    paragraphs.push(text);
+    if (paragraphs.length >= 6) break;
+  }
+  return paragraphs;
+}
+
+const PDF_EXCLUDE_LABEL =
+  /決算|有価証券報告書|四半期|短信|株主|招集|採用|IR|投資家|annual report|financial/i;
+/**
+ * Business-introduction PDFs linked from an official page (会社案内・事業紹介
+ * etc.), same site only. IR/financial/recruiting PDFs are not business
+ * detail. Pure.
+ */
+export function businessPdfCandidates(html, baseUrl) {
+  const base = new URL(baseUrl);
+  const scored = [];
+  for (const anchor of anchorsIn(html, baseUrl)) {
+    if (!/\.pdf(\?|$)/i.test(anchor.url)) continue;
+    const url = new URL(anchor.url);
+    if (!sameSiteDomain(url.hostname, base.hostname)) continue;
+    if (pathSegments(anchor.url).some((seg) => BUSINESS_DETAIL_EXCLUDE.has(seg))) continue;
+    if (PDF_EXCLUDE_LABEL.test(anchor.text)) continue;
+    let score = 0;
+    if (/事業|サービス|製品|商品|business|service|product/i.test(anchor.text)) score += 3;
+    if (/会社案内|会社概要|企業案内|profile|outline|brochure|catalog/i.test(anchor.text)) score += 2;
+    if (/business|service|product|profile|outline|brochure/i.test(url.pathname)) score += 1;
+    if (score === 0) continue;
+    scored.push({ url: anchor.url, title: anchor.text.slice(0, 80), score });
+  }
+  const seen = new Set();
+  return scored
+    .sort((a, b) => b.score - a.score || a.url.localeCompare(b.url))
+    .filter((c) => !seen.has(c.url) && seen.add(c.url))
+    .map(({ url, title }) => ({ url, title }));
+}
+
+function pdfLiteralBytes(raw) {
+  const bytes = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch !== "\\") { bytes.push(ch.charCodeAt(0) & 0xff); continue; }
+    const next = raw[++i];
+    if (next === undefined) break;
+    if (/[0-7]/.test(next)) {
+      let octal = next;
+      while (octal.length < 3 && /[0-7]/.test(raw[i + 1] ?? "")) octal += raw[++i];
+      bytes.push(parseInt(octal, 8));
+    } else {
+      bytes.push({ n: 10, r: 13, t: 9, b: 8, f: 12 }[next] ?? next.charCodeAt(0));
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function decodePdfBytes(bytes, toUnicode) {
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    let text = "";
+    for (let i = 2; i + 1 < bytes.length; i += 2)
+      text += String.fromCharCode(bytes.readUInt16BE(i));
+    return text;
+  }
+  if (toUnicode && toUnicode.size > 0 && bytes.length % 2 === 0) {
+    let text = "";
+    let mapped = 0;
+    for (let i = 0; i + 1 < bytes.length; i += 2) {
+      const ch = toUnicode.get(bytes.readUInt16BE(i));
+      if (ch) { text += ch; mapped += 1; }
+    }
+    // Only trust the map when it actually covers the string; unmapped CID
+    // codes decoded any other way would be garbage kanji, never quoted.
+    if (mapped > 0 && mapped >= bytes.length / 4) return text;
+    return "";
+  }
+  if ([...bytes].some((b) => b >= 0x80)) {
+    try {
+      return new TextDecoder("shift_jis", { fatal: true }).decode(bytes);
+    } catch {
+      return "";
+    }
+  }
+  return bytes.toString("latin1");
+}
+
+/**
+ * Paragraphs from an official-site PDF, quoted verbatim. Deliberately narrow:
+ * Flate streams only, literal strings and UTF-16BE / ToUnicode-mapped hex
+ * strings only — unmapped CID codes are dropped rather than decoded into
+ * plausible-looking garbage. Paragraphs must read as sentences (。) and pass
+ * the same gates as HTML body text, so a PDF that yields nothing clean
+ * simply contributes nothing. Pure.
+ */
+export function extractPdfParagraphs(buffer) {
+  const raw = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer ?? []);
+  if (!raw.subarray(0, 5).toString("latin1").startsWith("%PDF")) return [];
+  const streams = [];
+  const latin = raw.toString("latin1");
+  for (const match of latin.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    const bytes = Buffer.from(match[1], "latin1");
+    let inflated = null;
+    for (const inflate of [inflateSync, inflateRawSync]) {
+      try { inflated = inflate(bytes); break; } catch { /* try next */ }
+    }
+    streams.push((inflated ?? bytes).toString("latin1"));
+    if (streams.join("").length > 8_000_000) break;
+  }
+  const toUnicode = new Map();
+  for (const stream of streams) {
+    for (const m of stream.matchAll(/<([0-9a-fA-F]{4})>\s*<([0-9a-fA-F]{4,})>/g)) {
+      const code = parseInt(m[1], 16);
+      let text = "";
+      for (let i = 0; i + 3 < m[2].length + 1 && i + 4 <= m[2].length; i += 4)
+        text += String.fromCharCode(parseInt(m[2].slice(i, i + 4), 16));
+      if (text && !toUnicode.has(code)) toUnicode.set(code, text);
+    }
+    for (const m of stream.matchAll(
+      /<([0-9a-fA-F]{4})>\s*<([0-9a-fA-F]{4})>\s*<([0-9a-fA-F]{4})>/g,
+    )) {
+      const [from, to, start] = [m[1], m[2], m[3]].map((h) => parseInt(h, 16));
+      if (to - from > 512) continue;
+      for (let code = from; code <= to; code += 1)
+        if (!toUnicode.has(code))
+          toUnicode.set(code, String.fromCharCode(start + (code - from)));
+    }
+  }
+  const pieces = [];
+  for (const stream of streams) {
+    if (!/\b(?:Tj|TJ)\b/.test(stream)) continue;
+    for (const token of stream.matchAll(
+      /\(((?:\\.|[^\\()])*)\)\s*(?:Tj|'|")|\[((?:\\.|[^\]])*)\]\s*TJ|<([0-9a-fA-F\s]+)>\s*(?:Tj|'|")|\b(?:Td|TD|T\*)\b/g,
+    )) {
+      if (token[1] !== undefined) {
+        pieces.push(decodePdfBytes(pdfLiteralBytes(token[1]), null));
+      } else if (token[2] !== undefined) {
+        for (const part of token[2].matchAll(/\(((?:\\.|[^\\()])*)\)|<([0-9a-fA-F\s]+)>/g)) {
+          pieces.push(
+            part[1] !== undefined
+              ? decodePdfBytes(pdfLiteralBytes(part[1]), null)
+              : decodePdfBytes(Buffer.from(part[2].replace(/\s/g, ""), "hex"), toUnicode),
+          );
+        }
+      } else if (token[3] !== undefined) {
+        pieces.push(
+          decodePdfBytes(Buffer.from(token[3].replace(/\s/g, ""), "hex"), toUnicode),
+        );
+      } else {
+        pieces.push("\n");
+      }
+    }
+  }
+  const text = pieces.join("").replace(/[ \t]+/g, " ");
+  const paragraphs = [];
+  for (const block of text.split(/\n{1,}/)) {
+    const sentences = block.split(/(?<=。)/).map((s) => s.trim()).filter(Boolean);
+    let current = "";
+    for (const sentence of sentences) {
+      if (current && current.length + sentence.length > 900) {
+        if (isUsableBodyParagraph(current) && current.includes("。")) paragraphs.push(current);
+        current = sentence;
+      } else {
+        current += sentence;
+      }
+    }
+    if (isUsableBodyParagraph(current) && current.includes("。")) paragraphs.push(current);
+    if (paragraphs.length >= 6) break;
+  }
+  return [...new Set(paragraphs)].slice(0, 6);
+}
+
 /**
  * Headings (h1-h3) and body paragraphs (p/li/dd) of one official-site page, verbatim.
  * Navigation, header, footer and aside are removed first; when the page has a main or
@@ -951,7 +1201,14 @@ export function extractBusinessBody(html) {
     .replace(/<header[\s\S]*?<\/header>/gi, " ")
     .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
     .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
-    .replace(/<aside[\s\S]*?<\/aside>/gi, " ");
+    .replace(/<aside[\s\S]*?<\/aside>/gi, " ")
+    .replace(/<rt[\s\S]*?<\/rt>/gi, "")
+    .replace(/<rp[\s\S]*?<\/rp>/gi, "")
+    .replace(/<\/?ruby[^>]*>/gi, "")
+    .replace(
+      /<(div|span|p|section)\b[^>]*(?:\bhidden\b|display:\s*none|visibility:\s*hidden)[^>]*>[\s\S]*?<\/\1>/gi,
+      " ",
+    );
   const main =
     stripped.match(/<main[\s\S]*?<\/main>/i)?.[0] ??
     stripped.match(/<article[\s\S]*?<\/article>/i)?.[0] ??
@@ -982,19 +1239,67 @@ export function extractBusinessBody(html) {
         }, [])
       : [rawText];
     for (const text of pieces) {
-    if (text.length < 30 || text.length > 2000) continue;
-    if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
-    if (isNoticeText(text)) continue;
-    if (/詳しくはこちら|詳細はこちら|一覧はこちら|こちらをご覧ください。?$/.test(text)) continue;
-    const japanese = (text.match(/[ぁ-んァ-ヶ一-龠]/g) ?? []).length;
-    if (japanese / text.length < 0.3) continue;
+    if (!isUsableBodyParagraph(text)) continue;
     if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
     paragraphs.push(text);
     if (paragraphs.length >= 6) break;
     }
     if (paragraphs.length >= 6) break;
   }
+  // Thin static HTML (script-rendered body, wrapper-less text): supplement
+  // from the page's own embedded JSON and loose main text, same gates,
+  // only while the page is still under the usable-body floor.
+  if (paragraphs.join("").length < 120) {
+    for (const text of [
+      ...extractEmbeddedJsonParagraphs(html),
+      ...looseTextParagraphs(main),
+    ]) {
+      if (paragraphs.length >= 6) break;
+      if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
+      paragraphs.push(text);
+    }
+  }
   return { headings: headings.slice(0, 8), paragraphs };
+}
+
+/**
+ * Rank a sitemap business URL: section indexes and segment/service pages
+ * before deep product/store item pages, which on EC-heavy sites (tens of
+ * thousands of sitemap URLs) otherwise fill the whole candidate queue with
+ * thin item pages before a real business page is tried. Pure.
+ */
+export function businessSitemapScore(url) {
+  const segments = pathSegments(url).map((seg) => {
+    try { return decodeURIComponent(seg); } catch { return seg; }
+  });
+  const kindIndex = segments.findIndex(
+    (seg) => CATALOG_SEGMENTS.has(seg) || BUSINESS_SEGMENT_PART.test(seg),
+  );
+  if (kindIndex < 0) return -100;
+  const kind = segments[kindIndex];
+  let score = 30;
+  if (/^(business|businesses|segment|segments|division|divisions|jigyo|jigyou|gyomu|operations|what-we-do|our-business)$/.test(kind)) score = 50;
+  else if (/^(service|services|solution|solutions|offering|offerings|capabilities|expertise)$/.test(kind)) score = 45;
+  else if (/^(products|product|brand|brands|lineup|seihin|shohin|menu|hinmoku)$/.test(kind)) score = 35;
+  if (kindIndex === segments.length - 1) score += 20; // the section index itself
+  score -= Math.max(0, segments.length - 1) * 4;
+  if (segments.some((seg) => /^\d+$/.test(seg) || /^\d{4}[-_]?\d{2}/.test(seg))) score -= 30;
+  if (segments.some((seg) => /^(store|shop|item|items|goods|ec|cart|branch|facility|detail)$/.test(seg))) score -= 25;
+  if ((segments.at(-1) ?? "").length > 40) score -= 10;
+  if (/(overview|introduction|about|index|top)/.test(segments.at(-1) ?? "")) score += 10;
+  try {
+    if (new URL(url).search) score -= 20;
+  } catch { /* not a URL */ }
+  return score;
+}
+
+/** Rank a child sitemap of an index: business/page sitemaps before post/news ones. Pure. */
+export function sitemapChildScore(url) {
+  const path = String(url).toLowerCase();
+  if (/business|service|product|brand|jigyo|segment|division/.test(path)) return 0;
+  if (/page/.test(path)) return 1;
+  if (/post|news|category|tag|author|product-cat/.test(path)) return 3;
+  return 2;
 }
 
 /**
@@ -1030,17 +1335,39 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     )
     .map((a) => a.url);
   const topBusiness = topLinks.filter((a) => isBusinessDetailUrl(a.url)).map((a) => a.url);
-  const sitemapBusiness = (sitemapUrls ?? [])
+  // Frameset-era top pages carry the real site in a frame src, not anchors.
+  const frameLinks = [...String(topHtml ?? "").matchAll(/<(?:iframe|frame)\b[^>]*\bsrc=["']([^"']+)["']/gi)]
+    .map((m) => { try { return new URL(decodeEntities(m[1]), baseUrl).href; } catch { return null; } })
+    .filter((u) => u && sameSiteDomain(new URL(u).hostname, base.hostname));
+  const sitemapScored = (sitemapUrls ?? [])
     .filter((u) => {
       try {
-        return sameHost(new URL(u).hostname, base.hostname);
+        return sameSiteDomain(new URL(u).hostname, base.hostname);
       } catch {
         return false;
       }
     })
     .filter(isBusinessDetailUrl)
-    .sort((a, b) => pathSegments(a).length - pathSegments(b).length);
-  const probePaths = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/", "/profile/business/", "/segment/", "/segments/", "/division/", "/field/", "/domain/", "/lineup/", "/biz/", "/operations/", "/what-we-do/", "/our-business/", "/group/business/", "/company/segment/", "/about/segment/", "/offerings/", "/portfolio/", "/capabilities/", "/business-field/", "/company/jigyo/", "/about/jigyo/", "/group/", "/company/group/", "/business.html", "/service.html", "/services.html", "/products.html", "/jigyo.html", "/company/business.html", "/about/business.html", "/company/jigyo.html", "/business/index.html", "/company/index.html", "/about/", "/company/"];
+    .sort(
+      (a, b) =>
+        businessSitemapScore(b) - businessSitemapScore(a) ||
+        pathSegments(a).length - pathSegments(b).length ||
+        a.localeCompare(b),
+    );
+  // Diversify: at most 6 URLs per parent directory in the first pass, so one
+  // deep product tree cannot crowd out the segment pages beside it.
+  const parentCount = new Map();
+  const sitemapBusiness = [];
+  const deferred = [];
+  for (const url of sitemapScored) {
+    const parent = url.replace(/[^/]*\/?$/, "");
+    const count = parentCount.get(parent) ?? 0;
+    if (count >= 6) { deferred.push(url); continue; }
+    parentCount.set(parent, count + 1);
+    sitemapBusiness.push(url);
+  }
+  sitemapBusiness.push(...deferred);
+  const probePaths = ["/business/", "/services/", "/service/", "/products/", "/product/", "/brand/", "/businesses/", "/solution/", "/solutions/", "/jigyo/", "/company/business/", "/about/business/", "/profile/business/", "/segment/", "/segments/", "/division/", "/field/", "/domain/", "/lineup/", "/biz/", "/operations/", "/what-we-do/", "/our-business/", "/group/business/", "/company/segment/", "/about/segment/", "/offerings/", "/portfolio/", "/capabilities/", "/business-field/", "/company/jigyo/", "/about/jigyo/", "/ja/business/", "/jp/business/", "/japan/business/", "/corporate/business/", "/corp/business/", "/about-us/business/", "/business-overview/", "/company/business-overview/", "/jigyo-naiyo/", "/business/introduction/", "/group-business/", "/business-domain/", "/group/", "/company/group/", "/business.html", "/service.html", "/services.html", "/products.html", "/jigyo.html", "/company/business.html", "/about/business.html", "/company/jigyo.html", "/segment.html", "/company/segment.html", "/business/index.html", "/company/index.html", "/ja/", "/jp/", "/about/", "/company/"];
   const basePath = base.pathname.replace(/[^/]*$/, "");
   const probes = [
     ...probePaths.map((path) => new URL(path, baseUrl).href),
@@ -1055,6 +1382,7 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     ...hreflangJa.map((u) => [u, false]),
     ...jaLinks.map((u) => [u, false]),
     ...indexLinks.map((u) => [u, false]),
+    ...frameLinks.map((u) => [u, false]),
     ...topBusiness.map((u) => [u, false]),
     ...sitemapBusiness.map((u) => [u, false]),
     ...probes.map((u) => [u, true]),
@@ -1124,7 +1452,8 @@ export const BUSINESS_DETAIL_LIMITS = {
  * pages (index vs child) kept only once. A page needs 120+ characters of body.
  * Text is otherwise verbatim — nothing is summarised or rewritten. Pure.
  */
-export function normalizeBusinessDetail(pages) {
+export function normalizeBusinessDetail(pages, diag = null) {
+  const drop = (reason) => { if (diag) diag[reason] = (diag[reason] ?? 0) + 1; };
   const kept = [];
   const seenParagraphs = [];
   const seenTitles = new Set();
@@ -1132,13 +1461,14 @@ export function normalizeBusinessDetail(pages) {
   let total = 0;
   for (const raw of pages ?? []) {
     if (kept.length >= BUSINESS_DETAIL_LIMITS.pages) break;
-    if (!raw?.url || !raw?.title || MOJIBAKE.test(raw.title) || isDatedPage(raw)) continue;
+    if (!raw?.url || !raw?.title || MOJIBAKE.test(raw.title)) { drop("noTitle"); continue; }
+    if (isDatedPage(raw)) { drop("dated"); continue; }
     // Text read before an entity was known still carries it ("&ldquo;").
     const plain = (s) => decodeEntities(s).replace(/\s+/g, " ").trim();
     const page = { url: raw.url, title: plain(raw.title), headings: (raw.headings ?? []).map(plain), paragraphs: (raw.paragraphs ?? []).map(plain) };
     const title = businessPageTitle(page.title);
     const titleKey = title.toLowerCase();
-    if (seenTitles.has(titleKey)) continue;
+    if (seenTitles.has(titleKey)) { drop("duplicateTitle"); continue; }
     const headings = [...new Set(page.headings ?? [])]
       .filter(
         (h) =>
@@ -1171,12 +1501,13 @@ export function normalizeBusinessDetail(pages) {
         if (i >= 0) seenParagraphs.splice(i, 1);
         total -= p.length;
       }
+      drop("thin");
       continue;
     }
     // Index and child pages often carry the same body under different titles;
     // one copy is enough.
     const bodyKey = paragraphs[0].slice(0, 80);
-    if (seenBodies.has(bodyKey)) continue;
+    if (seenBodies.has(bodyKey)) { drop("duplicateBody"); continue; }
     seenBodies.add(bodyKey);
     seenTitles.add(titleKey);
     kept.push({ url: page.url, title, headings, paragraphs });
@@ -1330,7 +1661,7 @@ class CompanyCrawler {
     this.effectiveHostname = this.site.hostname;
   }
 
-  async fetchText(url, maxBytes = 2_000_000) {
+  async fetchBinary(url, maxBytes = 2_000_000) {
     if (this.blocked) return null;
     const target = new URL(url);
     if (!robotsAllows(this.disallow, target.pathname, this.allow)) return null;
@@ -1344,6 +1675,12 @@ class CompanyCrawler {
       return null;
     }
     if (fetched.status < 200 || fetched.status >= 300) return null;
+    return fetched;
+  }
+
+  async fetchText(url, maxBytes = 2_000_000) {
+    const fetched = await this.fetchBinary(url, maxBytes);
+    if (!fetched) return null;
     return {
       text: decodeBody(fetched.buffer, fetched.contentType),
       finalUrl: fetched.finalUrl,
@@ -1446,7 +1783,7 @@ class CompanyCrawler {
         : [];
     while (
       sitemapQueue.length > 0 &&
-      !sitemapUrls.some(isBusinessDetailUrl) &&
+      sitemapUrls.filter(isBusinessDetailUrl).length < 12 &&
       topBusinessLinks.length < 3
     ) {
       const sitemapUrl = sitemapQueue.shift();
@@ -1460,16 +1797,12 @@ class CompanyCrawler {
         const children = locs
           .filter((u) => {
             try {
-              return sameHost(new URL(u).hostname, this.effectiveHostname);
+              return sameSiteDomain(new URL(u).hostname, this.effectiveHostname);
             } catch {
               return false;
             }
           })
-          .sort((a, b) => {
-            const hint = (u) =>
-              /business|service|product|brand/i.test(u) ? 0 : 1;
-            return hint(a) - hint(b);
-          })
+          .sort((a, b) => sitemapChildScore(a) - sitemapChildScore(b))
           .slice(0, childBudget);
         childBudget -= children.length;
         sitemapQueue.unshift(...children);
@@ -1558,6 +1891,13 @@ class CompanyCrawler {
         ).length;
       let expandedChildren = 0;
       let attempts = 0;
+      const pdfCandidates = new Map();
+      const collectPdfs = (html, pageUrl) => {
+        for (const pdf of businessPdfCandidates(html, pageUrl))
+          if (!pdfCandidates.has(pdf.url) && pdfCandidates.size < 8)
+            pdfCandidates.set(pdf.url, pdf);
+      };
+      collectPdfs(top.text, baseUrl);
       // Thin pages do not consume the page budget: only usable pages count
       // toward the cap, so a run of empty index/probe pages cannot stop the
       // crawl before a real business page (JCE-436).
@@ -1578,12 +1918,21 @@ class CompanyCrawler {
           if (fallback && !paragraphs.some((p) => p.includes(fallback) || fallback.includes(p)))
             paragraphs.push(fallback);
         }
+        collectPdfs(page.text, page.finalUrl);
         const title =
           ogp.title && ogp.title.length >= 3 && ogp.title.length <= 80
             ? ogp.title
             : (headings[0] ?? ogp.title);
-        if (title) rawPages.push({ url: page.finalUrl, title, headings, paragraphs });
-        if (expandedChildren < 6) {
+        // A usable body with no title at all is still the company's own
+        // business page; the generic section name stands as its title.
+        const usableTitle =
+          title ??
+          (paragraphs.join("").length >= BUSINESS_DETAIL_LIMITS.minPageChars
+            ? "事業紹介"
+            : null);
+        if (usableTitle)
+          rawPages.push({ url: page.finalUrl, title: usableTitle, headings, paragraphs });
+        if (expandedChildren < 10) {
           expandedChildren += 1;
           // Child segment pages go before the remaining common-path probes:
           // they are real links from this site, probes are guesses at paths.
@@ -1596,6 +1945,28 @@ class CompanyCrawler {
             queue.splice(insertAt, 0, { url: childUrl, probe: false });
             insertAt += 1;
           }
+        }
+      }
+      let pdfAttempts = 0;
+      if (usableCount() === 0 && !this.blocked) {
+        // Last resort before giving up: a business-introduction PDF linked
+        // from the official site itself (at most two, robots and 403/429
+        // rules unchanged, same paragraph gates).
+        for (const pdf of [...pdfCandidates.values()].slice(0, 2)) {
+          pdfAttempts += 1;
+          const fetched = await this.fetchBinary(pdf.url, 4_000_000);
+          if (!fetched || this.blocked) break;
+          if (!sameSiteDomain(new URL(fetched.finalUrl).hostname, this.effectiveHostname))
+            continue;
+          const paragraphs = extractPdfParagraphs(fetched.buffer);
+          if (paragraphs.join("").length < BUSINESS_DETAIL_LIMITS.minPageChars) continue;
+          rawPages.push({
+            url: fetched.finalUrl,
+            title: pdf.title && pdf.title.length >= 3 ? pdf.title : "事業紹介",
+            headings: [],
+            paragraphs,
+          });
+          break;
         }
       }
       if (usableCount() === 0) {
@@ -1617,13 +1988,20 @@ class CompanyCrawler {
           });
         }
       }
-      result.businessDetail = normalizeBusinessDetail(rawPages);
+      const normalizeDrops = {};
+      result.businessDetail = normalizeBusinessDetail(rawPages, normalizeDrops);
       result.diag = {
         ...(result.diag ?? {}),
         businessQueue: queue.length,
         businessAttempts: attempts,
         businessRawPages: rawPages.length,
         businessUsablePages: usableCount(),
+        // Why usable-looking pages still yielded nothing (dated / duplicate
+        // title or body / thin after re-filtering), so the next run's
+        // failures classify themselves instead of needing a re-crawl.
+        normalizeDrops,
+        pdfCandidates: pdfCandidates.size,
+        pdfAttempts,
         effectiveHost: this.effectiveHostname,
       };
     }
