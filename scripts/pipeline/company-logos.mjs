@@ -7,22 +7,44 @@
 * 1. Declared icon / apple-touch-icon >=152px (actual size verified),
 * web-app-manifest icons, and msapplication-TileImage.
 * 2. Logo image inside <header>/<nav> (or header-classed container);
-* alt text matching the company name is preferred. Images outside the
-* header are never used, so partner-logo rows cannot be picked up.
+* alt text matching the company name is preferred. Then an inline SVG
+* logo, but only inside the header and a same-host root link, with a
+* <title>/aria-label matching the company name, and only when the
+* markup is self-contained (no <use>/<image>/<text>, no currentColor
+* or CSS variables, no classes defined by an external stylesheet), so
+* the extracted mark cannot silently lose its colours or shapes.
 * 3. Smaller declared icons (96-151px, or unsized png/svg shortcut icons;
 * actual short side must still be >=48px, the 64x44 display size).
-* 4. og:image / twitter:image. Wide (standard 1.91:1 OGP) images are
+* 4. Page-wide logo images (including the footer), below every header
+* candidate. Identity evidence is mandatory: alt text exactly matching
+* the company name, or partial alt match combined with a logo marker /
+* root link / footer position, or an explicit logo marker inside a
+* same-host root link, or the single unlinked logo-marked image in the
+* footer or in a logo block before the main content. Partner/group
+* logo rows fail all of these (their alt text is
+* another company and their links leave the site), and banner/hero/
+* slider/partner containers are excluded outright. Page candidates
+* must also have a uniform border (transparent, white, or one brand
+* colour), which photographs and full-bleed banners do not.
+* CSS background-image logos are never used: the URL alone carries no
+* identity evidence and sprite sheets cannot be told apart from marks.
+* 5. og:image / twitter:image. Wide (standard 1.91:1 OGP) images are
 * accepted only when the border is a uniform background and trimming that
 * background leaves a logo-like mark (small trimmed area, mostly
 * background inside the trim); full-bleed photos/banners are rejected.
-* 5. Conventional /apple-touch-icon.png and
+* 6. Conventional /apple-touch-icon.png and
 * /apple-touch-icon-precomposed.png (last, so a 403 there cannot block
 * better candidates).
-* favicon.ico is never used.
+* favicon.ico is never used. Registry kind stays within the schema enum
+* (icon/header/og): page and inline-SVG logos register as "header", and
+* the fetch record keeps the precise kind.
 *
 * Politeness: concurrency 2, explicit User-Agent, 15s timeout.
 * HTTP 403/429 stops that company immediately; no circumvention, no retry.
-* A homepage timeout is retried once at 30s. Homepage TLS/DNS failures
+* A homepage timeout is retried once at 30s (cap unchanged: no answer
+* in 45s is tarpitting, not slowness); an http:// official URL that
+* times out then tries the same host over https, since port 80 is
+* often dead after an https migration. Homepage TLS/DNS failures
 * fall back only to same-host variants of the official URL (www toggle,
 * http). A candidate image that times out / 404s / returns HTML only
 * fails that candidate; the next candidate is tried.
@@ -378,6 +400,224 @@ if (best && best.w >= 200) src = best.u;
 return src;
 }
 
+// A link back to this site's own root (or a language root such as /jp/,
+// or an index page there). Same host only, www toggle aside: a footer
+// logo linking to the group parent's root is not identity evidence.
+function isRootLink(href, baseUrl) {
+if (!href) return false;
+try {
+const u = new URL(href);
+const b = new URL(baseUrl);
+const strip = (h) => h.replace(/^www\./, "");
+if (strip(u.hostname)!== strip(b.hostname)) return false;
+return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?(?:index\.(?:html?|php|aspx?))?$/i.test(u.pathname);
+} catch {
+return false;
+}
+}
+
+// Containers and file markers that are never the company's own logo on a
+// page-wide scan: banners, hero/slider visuals, campaign and recruiting
+// art, and partner/sponsor/client logo rows.
+const PAGE_IMG_EXCLUDE_RE = /(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|partner|sponsor|affiliate|campaign|recruit|slider|carousel|hero|keyvisual|mainvisual|main-visual|mv[-_]|thumb|thumbnail)/i;
+const PAGE_ANCESTOR_EXCLUDE_RE = /(partner|sponsor|affiliate|banner|slider|carousel|campaign|hero|keyvisual|mainvisual|main-visual|client[-_]?logo|group[-_]?compan)/i;
+const PAGE_ALT_EXCLUDE_RE = /(キャンペーン|バナー|広告|採用|求人)/;
+
+// Inline SVG is accepted only when the markup carries the whole mark:
+// <use> points into a sprite elsewhere in the DOM, <image>/<text> need
+// external assets/fonts, currentColor and CSS variables take their value
+// from the page stylesheet, and class-based fills may live in an
+// external stylesheet. Any of those would extract a blank or wrongly
+// coloured mark, so they are rejected rather than guessed at.
+function inlineSvgCandidate(markup, openTag, names, order, baseUrl, index) {
+if (markup.length > 200000) return null;
+if (/<use\b|<image\b|<text\b|<foreignobject\b|currentcolor|var\(--/i.test(markup)) return null;
+if (/(?:xlink:href|href)\s*=\s*["'](?!#)/i.test(markup)) return null;
+if (/url\(\s*["']?https?:/i.test(markup)) return null;
+if (/\bclass\s*=/i.test(markup) && !/<style\b/i.test(markup)) return null;
+const attrs = parseAttrs(openTag);
+if (!attrs.viewbox && !(attrs.width && attrs.height)) return null;
+const title = decodeEntities(/<title\b[^>]*>([^<]*)<\/title>/i.exec(markup)?.[1]?? "");
+const altTier = Math.max(altMatchTier(title, names), altMatchTier(attrs["aria-label"], names));
+if (altTier === 0) return null;
+let svg = markup;
+if (!/\bxmlns\s*=/i.test(openTag)) {
+svg = svg.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+}
+return {
+kind: "inline-svg",
+url: `${baseUrl}#inline-svg-${index}`,
+svg,
+score: order - altTier * 300,
+alt: title || attrs["aria-label"] || "",
+altTier,
+logoHit: true,
+inRootLink: true,
+via: "inline-svg",
+};
+}
+
+// Page-wide scan for logo images outside the header, plus header inline
+// SVG logos. One token pass tracks the ancestor stack (header / footer /
+// main / root link / template), because identity evidence is positional:
+// the same logo file is the company's mark inside a root link or alone
+// in the footer, and a partner's mark in a linked logo row.
+function extractPageCandidates(html, baseUrl, names, headerUrls) {
+const pageImgs = [];
+const inlineSvgs = [];
+const seen = new Set(headerUrls);
+const footerLogoImgs = []; // logo-marked footer images, for the unique rule
+const topLogoImgs = []; // unlinked logo-block images before <main>, ditto
+const stack = [];
+let order = 0;
+let mainSeen = false;
+let svgIndex = 0;
+const clean = html.replace(/<!--[\s\S]*?-->/g, "");
+const cleanLower = clean.toLowerCase();
+const tokenRe = /<\/?(a|footer|header|nav|div|section|span|li|figure|picture|main|article|aside|template|script|style|svg|img)\b[^>]*>/gi;
+let t;
+while ((t = tokenRe.exec(clean))) {
+const text = t[0];
+const tag = t[1].toLowerCase();
+if (text.startsWith("</")) {
+for (let i = stack.length - 1; i >= 0; i--) {
+if (stack[i].tag === tag) { stack.length = i; break; }
+}
+continue;
+}
+if (tag === "script" || tag === "style") {
+// Jump over the body so markup inside strings is never scanned.
+const close = cleanLower.indexOf(`</${tag}`, tokenRe.lastIndex);
+if (close >= 0) tokenRe.lastIndex = close;
+continue;
+}
+const attrs = parseAttrs(text);
+const marker = `${attrs.id?? ""} ${attrs.class?? ""}`;
+if (tag === "svg") {
+// Capture the whole element (counting nested <svg>) and skip past it,
+// so shapes inside are never mistaken for page structure.
+const scanRe = /<\/?svg\b[^>]*>/gi;
+scanRe.lastIndex = t.index;
+let depth = 0;
+let s;
+let end = -1;
+while ((s = scanRe.exec(clean))) {
+if (s[0].startsWith("</")) { if (--depth === 0) { end = scanRe.lastIndex; break; } }
+else if (!s[0].endsWith("/>")) depth++;
+else if (depth === 0) { end = scanRe.lastIndex; break; }
+}
+if (end < 0) break;
+const markup = clean.slice(t.index, end);
+tokenRe.lastIndex = end;
+order++;
+const inHeader = stack.some((e) => e.isHeader);
+const inRootLink = stack.some((e) => e.isRootLink);
+const inTemplate = stack.some((e) => e.tag === "template");
+if (inHeader && inRootLink && !inTemplate && inlineSvgs.length < 4) {
+const cand = inlineSvgCandidate(markup, text, names, order, baseUrl, svgIndex++);
+if (cand && !inlineSvgs.some((c) => c.svg === cand.svg)) inlineSvgs.push(cand);
+}
+continue;
+}
+if (tag === "img") {
+order++;
+const url = resolveUrl(pickSrc(attrs), baseUrl);
+if (!url || seen.has(url)) continue;
+if (SOCIAL_HOSTS.test(new URL(url).hostname)) continue;
+const inHeader = stack.some((e) => e.isHeader);
+if (inHeader) continue; // the header pool already judged these
+if (stack.some((e) => e.tag === "template")) continue;
+const inFooter = stack.some((e) => e.isFooter);
+const inMain = stack.some((e) => e.tag === "main" || e.tag === "article");
+const inRootLink = stack.some((e) => e.isRootLink);
+const inAnyLink = stack.some((e) => e.tag === "a");
+// On the homepage the logo link is often a placeholder ("#" or empty)
+// because the visitor is already home; that is not a link elsewhere.
+const linkIsPlaceholder = stack.filter((e) => e.tag === "a").every((e) => e.isPlaceholderLink);
+const ancestorMarker = stack.map((e) => e.marker).join(" ");
+const imgMarker = `${url} ${attrs.class?? ""} ${attrs.id?? ""}`;
+if (SOCIAL_RE.test(imgMarker) || PAGE_IMG_EXCLUDE_RE.test(imgMarker)) continue;
+if (PAGE_ANCESTOR_EXCLUDE_RE.test(ancestorMarker)) continue;
+if (/(img_?nav|nav_?img|menu_?img|img_?menu|mega_?menu)/i.test(url)) continue;
+if (!inRootLink && PAGE_ALT_EXCLUDE_RE.test(attrs.alt?? "")) continue;
+// A declared display size far beyond any logo slot is a banner/hero.
+const attrW = parseInt(attrs.width) || 0;
+const attrH = parseInt(attrs.height) || 0;
+if (attrW > 600 && attrH > 200) continue;
+const altTier = altMatchTier(attrs.alt, names);
+const logoHit = /logo|brand/i.test(imgMarker) || /logo|brand/i.test(ancestorMarker) || /ロゴ|logo/i.test(attrs.alt?? "");
+if (inFooter && logoHit) footerLogoImgs.push({ url, attrs, order, inAnyLink, linkIsPlaceholder, altTier, logoHit });
+// A logo block (class "logo", "site-logo", ...) before the main content,
+// unlinked or placeholder-linked: the homepage logo slot. Plural "logos"
+// containers are logo walls and do not count.
+if (!inFooter && !mainSeen && logoHit && /logo(?![a-z])/i.test(ancestorMarker)) {
+topLogoImgs.push({ url, attrs, order, inAnyLink, linkIsPlaceholder, altTier, logoHit });
+}
+const accepted =
+(altTier === 2 && (logoHit || inRootLink || inFooter || !inMain)) ||
+(altTier === 1 && (logoHit || inRootLink || inFooter)) ||
+(logoHit && inRootLink);
+if (!accepted) continue;
+seen.add(url);
+let score = order;
+if (altTier === 2) score -= 1000;
+else if (altTier === 1) score -= 300;
+if (logoHit) score -= 100;
+if (inRootLink) score -= 500;
+if (inFooter) score += 200; // footer copies are often white versions
+if (/white|_w\.|-w\.|_w[-_]/i.test(url)) score += 50;
+pageImgs.push({
+kind: "page",
+url,
+score,
+alt: attrs.alt?? "",
+altTier,
+logoHit,
+inRootLink,
+via: inFooter ? "footer" : "page",
+});
+continue;
+}
+if (text.endsWith("/>")) continue;
+if (tag === "main" || tag === "article") mainSeen = true;
+const isFooter = tag === "footer" || (/footer|contentinfo/i.test(marker) && !/header/i.test(marker));
+const isHeader = tag === "header" || tag === "nav" ||
+((tag === "div" || tag === "section") && /(header|gnav|global-?nav)/i.test(marker) && !/footer/i.test(marker));
+stack.push({
+tag,
+marker,
+isFooter,
+isHeader,
+isRootLink: tag === "a" && isRootLink(resolveUrl(attrs.href, baseUrl), baseUrl),
+isPlaceholderLink: tag === "a" && !resolveUrl(attrs.href, baseUrl),
+});
+}
+// The single unlinked (or placeholder-linked) logo-marked image in the
+// footer, or in a logo block before the main content, is the company's
+// own mark; a row of them is a partner/group wall and stays rejected.
+for (const [list, via, scoreBonus] of [[footerLogoImgs, "footer-unique", 100], [topLogoImgs, "top-unique", -100]]) {
+const urls = new Set(list.map((c) => c.url));
+if (urls.size!== 1) continue;
+const only = list[0];
+if ((!only.inAnyLink || only.linkIsPlaceholder) && !seen.has(only.url)) {
+seen.add(only.url);
+pageImgs.push({
+kind: "page",
+url: only.url,
+score: only.order + scoreBonus,
+alt: only.attrs.alt?? "",
+altTier: only.altTier,
+logoHit: true,
+inRootLink: false,
+via,
+});
+}
+}
+pageImgs.sort((a, b) => a.score - b.score);
+inlineSvgs.sort((a, b) => a.score - b.score);
+return { pageImgs, inlineSvgs };
+}
+
 function extractCandidates(html, baseUrl, names) {
 const icons = [];
 const smallIcons = [];
@@ -427,11 +667,7 @@ while ((t = tokenRe.exec(region))) {
 const text = t[0];
 if (/^<a\b/i.test(text)) {
 const href = resolveUrl(parseAttrs(text).href, baseUrl);
-let isRoot = false;
-try {
-isRoot = href!== null && new URL(href).pathname.replace(/\/$/, "") === "";
-} catch {}
-anchorStack.push(isRoot);
+anchorStack.push(isRootLink(href, baseUrl));
 continue;
 }
 if (/^<\/a/i.test(text)) {
@@ -483,7 +719,13 @@ if (url && !/\.ico($|\?)/i.test(url)) icons.push({ kind: "icon", url, declared: 
 }
 }
 icons.sort((a, b) => b.score - a.score);
-return { icons, smallIcons, headerImgs, og, twitter, manifestUrl};
+const { pageImgs, inlineSvgs } = extractPageCandidates(
+html,
+baseUrl,
+names,
+new Set(headerImgs.map((c) => c.url)),
+);
+return { icons, smallIcons, headerImgs, pageImgs, inlineSvgs, og, twitter, manifestUrl};
 }
 
 // ---------- image gates ----------
@@ -514,8 +756,12 @@ const aspect = w / h;
 // evidence: alt text matching the company name, or a logo-marked image
 // inside a root link. At the 64px-wide display they still identify by
 // shape/colour even when the text itself is small.
-const wideHeaderOk = kind === "header" && (cand.altTier >= 1 || (cand.logoHit && cand.inRootLink));
-const maxAspect = kind === "header" ? (wideHeaderOk ? 13 : 8) : kind === "og" ? 4 : 8;
+// Page and inline-SVG candidates carry the same identity evidence as
+// header candidates, so they share the header aspect/size gates; their
+// extra strictness is the uniform-border requirement below.
+const isLogoKind = kind === "header" || kind === "page" || kind === "inline-svg";
+const wideHeaderOk = isLogoKind && (cand.altTier >= 1 || (cand.logoHit && cand.inRootLink));
+const maxAspect = isLogoKind ? (wideHeaderOk ? 13 : 8) : kind === "og" ? 4 : 8;
 if (aspect < 0.25 || aspect > maxAspect) return { ok: false, reason: `aspect-${aspect.toFixed(2)}`};
 
 // Rasterize (SVG at a density that yields ~512px on the long side).
@@ -656,7 +902,7 @@ const short = Math.min(w, h);
 const long = Math.max(w, h);
 const markShort = Math.min(markW, markH);
 if (kind === "icon") return short >= 48 && markShort >= 32;
-if (kind === "header") return (short >= 32 || (short >= 24 && long >= 96)) && markShort >= 12;
+if (isLogoKind) return (short >= 32 || (short >= 24 && long >= 96)) && markShort >= 12;
 return short >= 32 && markShort >= 20;
 };
 const sizeReason = kind === "icon" ? `icon-too-small-${w}x${h}` : `too-small-${w}x${h}`;
@@ -667,7 +913,7 @@ if (bg) {
 // The trimmed mark may be wider than the canvas cap for og (a 5:1
 // wordmark centred in a 1.91:1 OGP canvas); header marks keep the
 // identity-evidence cap.
-const markMaxAspect = kind === "header" ? maxAspect : 8;
+const markMaxAspect = isLogoKind ? maxAspect : 8;
 if (markAspect < 0.25 || markAspect > markMaxAspect) {
 return { ok: false, reason: `aspect-${markAspect.toFixed(2)}`};
 }
@@ -690,6 +936,11 @@ return { ok: false, reason: `og-wide-not-logo-${aspect.toFixed(2)}`};
 if (kind === "header" && nonBgInTrim > 0.95) {
 return { ok: false, reason: `header-photo-like-${nonBgInTrim.toFixed(2)}`};
 }
+// Page/inline-SVG marks sit in more ambiguous positions, so a trim that
+// is almost all ink (a photograph or full-bleed banner) fails earlier.
+if ((kind === "page" || kind === "inline-svg") && nonBgInTrim > 0.85) {
+return { ok: false, reason: `${kind}-photo-like-${nonBgInTrim.toFixed(2)}`};
+}
 // Trim to the mark plus a small background margin (the margin keeps
 // a brand-colour frame around white-on-colour marks).
 const marginX = Math.max(2, Math.round(bboxWpx * 0.06));
@@ -702,7 +953,14 @@ if (right - left < renderW || bottom - top < renderH) {
 crop = { left, top, width: right - left, height: bottom - top };
 }
 } else {
-// No uniform border: whole-canvas gates, as before.
+// No uniform border: whole-canvas gates, as before. Page and
+// inline-SVG candidates are rejected outright here: a genuine mark
+// sits on transparent, white, or one brand colour, while photographs
+// and full-bleed banners have no uniform border. The header pool,
+// whose position is stronger evidence, keeps the whole-canvas gates.
+if (kind === "page" || kind === "inline-svg") {
+return { ok: false, reason: `${kind}-no-uniform-bg`};
+}
 if (kind === "og" && (aspect < 0.8 || aspect > 1.25)) {
 return { ok: false, reason: `og-not-square-${aspect.toFixed(2)}`};
 }
@@ -778,6 +1036,7 @@ async function fetchHomepage(siteUrl) {
 const attempts = [{ url: siteUrl, timeoutMs: TIMEOUT_MS }];
 const triedUrls = new Set();
 let timeoutRetried = false;
+let httpsVariantsQueued = false;
 let serverRetried = false;
 let variantsQueued = false;
 const queueVariants = (preferWww) => {
@@ -801,10 +1060,30 @@ lastReason = reason;
 if (reason === "timeout") {
 // One longer retry of the same URL; a slow server is not helped
 // by variant hosts, and repeated timeouts waste politeness budget.
+// The cap stays 15s + 30s: a homepage that has not answered in 45s
+// is almost always tarpitting or geo-blocking the runner, not slow,
+// so a longer cap would mostly buy shard time. The one exception
+// is an http:// official URL (16 of 31 such targets timed out in
+// run 1, against 65 of 620 https): port 80 is often simply dead
+// after an https migration, so the same host over https is tried.
 if (!timeoutRetried && attempt.url === siteUrl) {
 timeoutRetried = true;
 attempts.unshift({ url: siteUrl, timeoutMs: TIMEOUT_RETRY_MS });
 continue;
+}
+if (!httpsVariantsQueued && attempt.url === siteUrl && siteUrl.startsWith("http://")) {
+httpsVariantsQueued = true;
+try {
+const u = new URL(siteUrl);
+const toggled = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
+for (const hostname of [u.hostname, toggled]) {
+const v = new URL(u.href);
+v.protocol = "https:";
+v.hostname = hostname;
+if (!triedUrls.has(v.href)) attempts.push({ url: v.href, timeoutMs: TIMEOUT_MS });
+}
+} catch {}
+if (attempts.length > 0) continue;
 }
 if (attempts.length > 0) continue;
 throw new StopCompany(reason);
@@ -862,13 +1141,19 @@ const tried = [];
 const page = await fetchHomepage(siteUrl);
 const html = decodeHtml(page.buffer, page.contentType);
 const baseUrl = page.finalUrl;
-const { icons, smallIcons, headerImgs, og, twitter, manifestUrl } = extractCandidates(html, baseUrl, names);
+const { icons, smallIcons, headerImgs, pageImgs, inlineSvgs, og, twitter, manifestUrl } = extractCandidates(html, baseUrl, names);
 
 const queue = [
 ...icons.slice(0, 5),
 ...(manifestUrl ? [{ kind: "manifest", url: manifestUrl }] : []),
 ...headerImgs.slice(0, 6),
+// Header inline SVG: identity is as strong as a header image, and it
+// needs no extra request.
+...inlineSvgs.slice(0, 2),
 ...smallIcons.slice(0, 3),
+// Page-wide/footer logos below every header candidate and declared
+// icon, but above og:image, whose trim is a weaker mark.
+...pageImgs.slice(0, 4),
 ...og.slice(0, 2),
 ...twitter.slice(0, 1),
 // Conventional paths last: undeclared, so a 403/HTML answer here must
@@ -901,27 +1186,30 @@ tried.push({ kind: "manifest", url: cand.url, result: reason });
 continue;
 }
 let img;
-try {
+if (cand.kind === "inline-svg") {
+// Already in hand from the homepage markup; no request is made.
+img = { buffer: Buffer.from(cand.svg, "utf8"), contentType: "image/svg+xml" };
+} else try {
 img = await fetchBuffer(cand.url, MAX_IMAGE_BYTES); // 403/429 throws: stop company
 } catch (e) {
 const reason = e instanceof StopCompany ? e.reason : `error:${e.message}`;
 if (isStopStatus(reason)) throw e;
 // Timeout / network failure of one candidate must not kill the
 // company; later candidates may still succeed.
-tried.push({ kind: cand.kind, url: cand.url, result: reason });
+tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: reason });
 continue;
 }
 if (!img.buffer) {
-tried.push({ kind: cand.kind, url: cand.url, result: `http-${img.status}` });
+tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: `http-${img.status}` });
 continue;
 }
 if (/text\/html/i.test(img.contentType)) {
-tried.push({ kind: cand.kind, url: cand.url, result: "html-not-image" });
+tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: "html-not-image" });
 continue;
 }
 const evaluation = await evaluateImage(img.buffer, cand.kind, cand);
 if (!evaluation.ok) {
-tried.push({ kind: cand.kind, url: cand.url, result: evaluation.reason });
+tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: evaluation.reason });
 continue;
 }
 const out = await writeLogo(id, img.buffer, evaluation);
@@ -929,6 +1217,7 @@ return {
 id,
 status: "ok",
 kind: cand.kind,
+via: cand.via,
 sourceUrl: cand.url,
 width: out.width,
 height: out.height,
@@ -983,7 +1272,9 @@ if (result.status === "ok") {
 logosData.logos[id] = {
 sourceUrl: result.sourceUrl,
 fetchedAt: TODAY,
-kind: result.kind,
+// Registry schema enum is icon/header/og only; the precise kind
+// (page / inline-svg) stays in the fetch record.
+kind: result.kind === "page" || result.kind === "inline-svg" ? "header" : result.kind,
 width: result.width,
 height: result.height,
 };
