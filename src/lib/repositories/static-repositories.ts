@@ -33,6 +33,7 @@ import type {
   BusinessDetailRepository,
   FilingTablesRepository,
   LargeHoldingsRepository,
+  GbizPatentSubsidyRepository,
   WorkplaceFactsRepository,
   MeetingVotesRepository,
   ShareholderRepository,
@@ -313,6 +314,14 @@ export const workplaceFactsRepository: WorkplaceFactsRepository = {
     const { workplaceFacts } = await import("@/lib/workplace-facts-data");
     const own = workplaceFacts.companies[companyId];
     return own ? { ...own, asOf: workplaceFacts.asOf } : null;
+  },
+};
+
+export const gbizPatentSubsidyRepository: GbizPatentSubsidyRepository = {
+  async get(companyId) {
+    const { gbizPatentSubsidy } = await import("@/lib/gbiz-patent-subsidy-data");
+    const own = gbizPatentSubsidy.companies[companyId];
+    return own ? { ...own, asOf: gbizPatentSubsidy.asOf } : null;
   },
 };
 
