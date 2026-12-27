@@ -186,6 +186,32 @@ websites[id] = { ...websites[id], altUrl: cand.url, altNameCheck: !primary, altP
 }
 }
 }
+// Alternate address from the business-detail pages already acquired
+// from the official site: when they live on a different host than the
+// registered address (corp./ir. subdomains, a renewed domain), that
+// host's root is a verified-company alternate. The homepage there must
+// still name the company (nameCheck) before its logo is trusted.
+if (!TARGETS) {
+const bdCompanies = {};
+for (let n = 0; n < 8; n++) {
+const bdPath = join(ROOT, `src/data/business-detail-${n}.json`);
+if (existsSync(bdPath)) Object.assign(bdCompanies, JSON.parse(readFileSync(bdPath, "utf8")).companies ?? {});
+}
+for (const [id, site] of Object.entries(websites)) {
+if (site.altUrl) continue;
+const primaryHost = (() => { try { return new URL(site.url).hostname; } catch { return null; } })();
+for (const page of bdCompanies[id]?.pages ?? []) {
+try {
+const u = new URL(page.url);
+if (u.hostname !== primaryHost) {
+site.altUrl = `${u.protocol}//${u.host}/`;
+site.altNameCheck = true;
+break;
+}
+} catch {}
+}
+}
+}
 const allIds = Object.keys(websites);
 const logosPath = join(ROOT, "src/data/company-logos.json");
 const logosData = existsSync(logosPath)
@@ -263,7 +289,7 @@ async function fetchBuffer(url, maxBytes, allowPartial = false, timeoutMs = TIME
 let res;
 try {
 res = await fetch(url, {
-headers: { "user-agent": USER_AGENT, accept: "*/*", "accept-encoding": "gzip, deflate, br"},
+headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml,image/*,*/*;q=0.8", "accept-language": "ja,en;q=0.8", "accept-encoding": "gzip, deflate, br"},
 redirect: "follow",
 signal: AbortSignal.timeout(timeoutMs),
 });
@@ -368,6 +394,10 @@ const normalizeName = (s) =>
 .replace(/株式会社|有限会社|合同会社|ホールディングス|holdings|co\.?,?\s*ltd\.?|inc\.?|corp\.?|corporation|company/g, "")
 .replace(/[\s\-_・.,'"()（）「」]/g, "");
 
+// IR banners sitting in the header ("最新のIR資料はこちら") are not logos.
+function altTier0IrBanner(attrs) {
+return /IR資料|IR情報|投資家情報/.test(attrs.alt ?? "") && !/ロゴ|logo/i.test(attrs.alt ?? "");
+}
 function altMatchTier(alt, names) {
 const a = normalizeName(alt);
 if (!a) return 0;
@@ -456,7 +486,7 @@ return false;
 // Containers and file markers that are never the company's own logo on a
 // page-wide scan: banners, hero/slider visuals, campaign and recruiting
 // art, and partner/sponsor/client logo rows.
-const PAGE_IMG_EXCLUDE_RE = /(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|partner|sponsor|affiliate|campaign|recruit|slider|carousel|hero|keyvisual|mainvisual|main-visual|mv[-_]|thumb|thumbnail)/i;
+const PAGE_IMG_EXCLUDE_RE = /(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|partner|sponsor|affiliate|campaign|recruit|slider|carousel|hero|keyvisual|mainvisual|main-visual|mv[-_]|thumb|thumbnail|home[-_]?icon|icon[-_]?home|breadcrumb[-_]?home|open[-_]?in[-_]?new|external[-_]?link|jpx|listing[-_]?badge|anniversary)/i;
 const PAGE_ANCESTOR_EXCLUDE_RE = /(partner|sponsor|affiliate|banner|slider|carousel|campaign|hero|keyvisual|mainvisual|main-visual|client[-_]?logo|group[-_]?compan)/i;
 const PAGE_ALT_EXCLUDE_RE = /(キャンペーン|バナー|広告|採用|求人)/;
 
@@ -466,14 +496,26 @@ const PAGE_ALT_EXCLUDE_RE = /(キャンペーン|バナー|広告|採用|求人)
 // from the page stylesheet, and class-based fills may live in an
 // external stylesheet. Any of those would extract a blank or wrongly
 // coloured mark, so they are rejected rather than guessed at.
-function inlineSvgCandidate(markup, openTag, names, order, baseUrl, index, requireAlt = false) {
+function inlineSvgCandidate(markup, openTag, names, order, baseUrl, index, requireAlt = false, symbols = new Map()) {
 if (markup.length > 200000) return null;
+// Resolve <use href="#id"> against <symbol>/<g> definitions in the same
+// document; an unresolved or external reference stays rejected.
+for (const m of [...markup.matchAll(/<use\b[^>]*(?:xlink:href|href)\s*=\s*["']#([^"']+)["'][^>]*>(?:[\s\S]*?<\/use>)?/gi)]) {
+const def = symbols.get(m[1]);
+if (!def) return null;
+markup = markup.replace(m[0], `<g>${def}</g>`);
+}
 if (/<use\b|<image\b|<text\b|<foreignobject\b|currentcolor|var\(--/i.test(markup)) return null;
 if (/(?:xlink:href|href)\s*=\s*["'](?!#)/i.test(markup)) return null;
 if (/url\(\s*["']?https?:/i.test(markup)) return null;
 if (/\bclass\s*=/i.test(markup) && !/<style\b/i.test(markup)) return null;
 const attrs = parseAttrs(openTag);
 if (!attrs.viewbox && !(attrs.width && attrs.height)) return null;
+// A tiny square viewBox is a UI icon (home, external-link), not a logo.
+const vb = (attrs.viewbox ?? "").split(/[\s,]+/).map(Number);
+const svgW = vb.length === 4 ? vb[2] : parseFloat(attrs.width) || 0;
+const svgH = vb.length === 4 ? vb[3] : parseFloat(attrs.height) || 0;
+if (Math.max(svgW, svgH) < 24) return null;
 const title = decodeEntities(/<title\b[^>]*>([^<]*)<\/title>/i.exec(markup)?.[1]?? "");
 const altTier = Math.max(altMatchTier(title, names), altMatchTier(attrs["aria-label"], names));
 // Header position inside a root link is the same identity evidence a
@@ -512,6 +554,10 @@ let order = 0;
 let mainSeen = false;
 let svgIndex = 0;
 const clean = html.replace(/<!--[\s\S]*?-->/g, "");
+const symbols = new Map();
+for (const m of clean.matchAll(/<(?:symbol|g)\b[^>]*\bid\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/(?:symbol|g)>/gi)) {
+if (!symbols.has(m[1]) && m[2].length < 100000) symbols.set(m[1], m[2]);
+}
 const cleanLower = clean.toLowerCase();
 const tokenRe = /<\/?(a|footer|header|nav|div|section|span|li|figure|picture|main|article|aside|template|script|style|svg|img)\b[^>]*>/gi;
 let t;
@@ -554,7 +600,7 @@ const inRootLink = stack.some((e) => e.isRootLink);
 const inTemplate = stack.some((e) => e.tag === "template");
 const inFooter = stack.some((e) => e.isFooter);
 if (((inHeader && inRootLink) || (inFooter && inRootLink)) && !inTemplate && inlineSvgs.length < 4) {
-const cand = inlineSvgCandidate(markup, text, names, order, baseUrl, svgIndex++, !inHeader);
+const cand = inlineSvgCandidate(markup, text, names, order, baseUrl, svgIndex++, !inHeader, symbols);
 if (cand && !inlineSvgs.some((c) => c.svg === cand.svg)) inlineSvgs.push(cand);
 }
 continue;
@@ -696,6 +742,7 @@ icons.sort((a, b) => b.score - a.score);
 smallIcons.sort((a, b) => b.score - a.score);
 
 const headerImgs = [];
+const headerNoEvidence = [];
 const seen = new Set();
 for (const region of headerRegions(html)) {
 // Track whether an <img> sits inside a link back to the site root.
@@ -728,7 +775,8 @@ const host = new URL(url).hostname;
 if (SOCIAL_HOSTS.test(host)) continue;
 const marker = `${url} ${attrs.class?? ""} ${attrs.id?? ""}`;
 if (SOCIAL_RE.test(marker)) continue;
-if (/(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag)/i.test(marker)) continue;
+if (/(banner|bnr|btn|button|arrow|search|menu|cart|login|lang|flag|home[-_]?icon|icon[-_]?home|breadcrumb[-_]?home|open[-_]?in[-_]?new|external[-_]?link|jpx|listing[-_]?badge|anniversary)/i.test(marker)) continue;
+if (altTier0IrBanner(attrs)) continue;
 const altTier = Math.max(altMatchTier(attrs.alt, names), altMatchTier(attrs.title, names), altMatchTier(attrs["aria-label"], names));
 const logoHit = /logo|brand/i.test(marker) || /ロゴ|logo/i.test(attrs.alt?? "");
 // A CSS background carries no alt text: identity must come from a logo
@@ -736,7 +784,10 @@ const logoHit = /logo|brand/i.test(marker) || /ロゴ|logo/i.test(attrs.alt?? ""
 if (cssBg && !attrs.src && !logoHit && !inRootLink) continue;
 // Mega-menu / nav thumbnail images live inside <nav> but are not logos.
 if (/(img_?nav|nav_?img|menu_?img|img_?menu|mega_?menu)/i.test(url)) continue;
-if (altTier === 0 && !logoHit && !inRootLink) continue;
+if (altTier === 0 && !logoHit && !inRootLink) {
+headerNoEvidence.push({ kind: "header", url, score: 900 + order, alt: attrs.alt ?? "", altTier, logoHit, inRootLink, via: "single-header-img" });
+continue;
+}
 let score = order; // earlier in header is likelier the logo
 if (altTier === 2) score -= 1000;
 else if (altTier === 1) score -= 300;
@@ -747,6 +798,9 @@ headerImgs.push({ kind: "header", url, score, alt: attrs.alt?? "", altTier, logo
 }
 }
 headerImgs.sort((a, b) => a.score - b.score);
+// Exactly one image in the whole header, with no other candidate: that
+// slot is the logo even when it carries no alt/marker/root link.
+if (headerImgs.length === 0 && headerNoEvidence.length === 1) headerImgs.push(headerNoEvidence[0]);
 
 const og = [];
 const twitter = [];
@@ -1117,7 +1171,17 @@ if (reason === "timeout") {
 // after an https migration, so the same host over https is tried.
 if (!timeoutRetried && attempt.url === siteUrl) {
 timeoutRetried = true;
-attempts.unshift({ url: siteUrl, timeoutMs: TIMEOUT_RETRY_MS });
+// The www host is often a different CDN endpoint than the apex that
+// tarpits; try it once before the long same-URL retry.
+try {
+const u = new URL(siteUrl);
+const toggled = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
+const v = new URL(u.href);
+v.protocol = "https:";
+v.hostname = toggled;
+if (!triedUrls.has(v.href)) attempts.push({ url: v.href, timeoutMs: TIMEOUT_MS });
+} catch {}
+attempts.push({ url: siteUrl, timeoutMs: TIMEOUT_RETRY_MS });
 continue;
 }
 if (!httpsVariantsQueued && attempt.url === siteUrl && siteUrl.startsWith("http://")) {
@@ -1322,6 +1386,41 @@ return [
 ];
 }
 
+function stylesheetLinks(html, baseUrl) {
+const base = new URL(baseUrl);
+const stripWww = (h) => h.replace(/^www\./, "");
+const out = [];
+for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+const attrs = parseAttrs(m[0]);
+if (!/(^|\s)stylesheet(\s|$)/i.test(attrs.rel ?? "")) continue;
+const url = resolveUrl(attrs.href, baseUrl);
+if (!url) continue;
+if (stripWww(new URL(url).hostname) !== stripWww(base.hostname)) continue;
+out.push(url);
+if (out.length >= 2) break;
+}
+return out;
+}
+
+function cssLogoCandidates(cssText, cssUrl) {
+const out = [];
+const seen = new Set();
+for (const m of cssText.matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
+const selector = m[1].slice(-200);
+if (!/(logo|brand|site[-_]?title|header)/i.test(selector)) continue;
+if (/(partner|sponsor|banner|slider|hero)/i.test(selector)) continue;
+const bg = /background(?:-image)?\s*:[^;]*url\(\s*['"]?([^'")]+)['"]?\s*\)/i.exec(m[2])?.[1];
+if (!bg || /sprite/i.test(bg)) continue;
+const url = resolveUrl(bg, cssUrl);
+if (!url || seen.has(url)) continue;
+if (PAGE_IMG_EXCLUDE_RE.test(url)) continue;
+seen.add(url);
+out.push({ kind: "header", url, via: "css-file", altTier: 0, logoHit: true, inRootLink: false });
+if (out.length >= 3) break;
+}
+return out;
+}
+
 // One official address: homepage, name check when required, candidates,
 // then linked company/IR subpages. Returns an ok result or
 // { failReason, homepageFetched, hadCandidate }.
@@ -1345,6 +1444,26 @@ const queue = candidateQueue(html, baseUrl, names);
 const hadCandidate = queue.some((c) => !c.conventional);
 const ok = await runQueue(id, queue, tried, seenUrls);
 if (ok) return ok;
+// Logo as a CSS background in an external stylesheet: only rules whose
+// selector names a logo/brand/header slot count (identity evidence),
+// same-host stylesheet only, same image gates.
+for (const cssUrl of stylesheetLinks(html, baseUrl)) {
+let css;
+try {
+css = await fetchBuffer(cssUrl, 512 * 1024, true);
+} catch (e) {
+const reason = e instanceof StopCompany ? e.reason : `error:${e.message}`;
+if (isStopStatus(reason)) throw e;
+tried.push({ kind: "css", url: cssUrl, result: reason });
+continue;
+}
+if (!css.buffer) continue;
+const cssText = decodeHtml(css.buffer, css.contentType);
+const cssQueue = cssLogoCandidates(cssText, css.finalUrl);
+if (cssQueue.length === 0) continue;
+const cssOk = await runQueue(id, cssQueue, tried, seenUrls);
+if (cssOk) return cssOk;
+}
 // Splash/JS homepage: re-scan linked company/IR pages on the same host.
 for (const subUrl of subpageLinks(html, baseUrl)) {
 let sub;
@@ -1377,7 +1496,7 @@ const first = await trySite(id, site.url, names, tried, { nameCheck: site.nameCh
 if (first.status === "ok") return first;
 // Alternate official address from the extra-website candidates: only
 // when the registered homepage failed or carried no logo candidate.
-if (site.altUrl && (!first.homepageFetched || !first.hadCandidate)) {
+if (site.altUrl && (!first.homepageFetched || !first.hadCandidate || first.failReason === "candidates-rejected")) {
 const alt = await trySite(id, site.altUrl, names, tried, { nameCheck: site.altNameCheck, primary: site.altPrimary });
 if (alt.status === "ok") return { ...alt, via: alt.via ?? "alt-site" };
 return { id, status: "fail", reason: alt.failReason, tried };
