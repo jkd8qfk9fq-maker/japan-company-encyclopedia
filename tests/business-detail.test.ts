@@ -13,6 +13,10 @@ import {
   selectMissingBusinessDetailEntries,
   shouldPreserveCache,
   usableDescriptionParagraph,
+  businessPdfCandidates,
+  businessSitemapScore,
+  extractPdfParagraphs,
+  sitemapChildScore,
   parseRobots,
   sameSiteDomain,
 } from "../scripts/pipeline/official-site.mjs";
@@ -489,5 +493,95 @@ describe("JCE-437 fill", () => {
       { extraCompanies: { a: { url: "https://www.example.co.jp/", override: true } } },
     );
     expect(entries).toEqual([{ id: "a", url: "https://www.example.co.jp/" }]);
+  });
+});
+
+describe("business-detail fill v6 (body extraction)", () => {
+  const body =
+    "当社は物流事業と倉庫事業を中心に、全国の拠点で保管と配送と流通加工を一体で提供し、顧客の供給網を支えています。";
+  it("quotes body text from __NEXT_DATA__ when static HTML is an empty shell", () => {
+    const html = `<div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(
+      { props: { pageProps: { description: body, nav: [{ label: "事業紹介" }] } } },
+    )}</script>`;
+    expect(extractBusinessBody(html).paragraphs).toEqual([body]);
+  });
+  it("quotes JSON-LD description, but not navigation labels from embedded JSON", () => {
+    const html = `<main><p>短い。</p></main><script type="application/ld+json">${JSON.stringify(
+      { "@type": "Organization", description: body, name: "例示株式会社" },
+    )}</script>`;
+    expect(extractBusinessBody(html).paragraphs).toContain(body);
+    const labels = `<script type="application/json">${JSON.stringify({
+      items: [{ label: "事業紹介です。詳しくはこちらをご覧ください。お問い合わせはこちらからどうぞ。" }],
+    })}</script>`;
+    expect(extractBusinessBody(labels).paragraphs).toEqual([]);
+  });
+  it("reads wrapper-less main text and drops ruby readings and hidden text", () => {
+    expect(
+      extractBusinessBody(`<main><section>${body}</section></main>`).paragraphs,
+    ).toContain(body);
+    const ruby = extractBusinessBody(
+      `<main><p><ruby>物流<rt>ぶつりゅう</rt></ruby>事業を営んでいます。${body}</p></main>`,
+    ).paragraphs;
+    expect(ruby[0]).not.toContain("ぶつりゅう");
+    expect(
+      extractBusinessBody(`<main><div style="display:none"><p>${body}</p></div></main>`)
+        .paragraphs,
+    ).toEqual([]);
+  });
+  it("scores sitemap section/segment pages before deep product items", () => {
+    const sitemap = [
+      ...Array.from({ length: 20 }, (_, i) => `https://example.co.jp/products/item-${i}/`),
+      "https://example.co.jp/business/logistics/",
+      "https://example.co.jp/business/",
+    ];
+    const urls = businessDetailCandidates("<p>top</p>", "https://example.co.jp/", sitemap)
+      .filter((c: { probe: boolean }) => !c.probe)
+      .map((c: { url: string }) => c.url);
+    expect(urls[0]).toBe("https://example.co.jp/business/");
+    expect(urls[1]).toBe("https://example.co.jp/business/logistics/");
+    expect(businessSitemapScore("https://example.co.jp/business/")).toBeGreaterThan(
+      businessSitemapScore("https://example.co.jp/products/item-1/"),
+    );
+    expect(sitemapChildScore("https://example.co.jp/business-sitemap.xml")).toBeLessThan(
+      sitemapChildScore("https://example.co.jp/post-sitemap.xml"),
+    );
+  });
+  it("finds frame and unquoted-href business links, and probes Japanese entrances", () => {
+    expect(
+      businessDetailCandidates('<frameset><frame src="/business/">', "https://example.co.jp/", [])[0],
+    ).toEqual({ url: "https://example.co.jp/business/", probe: false });
+    expect(
+      businessDetailCandidates("<a href=/business/>事業紹介</a>", "https://example.co.jp/", [])[0],
+    ).toEqual({ url: "https://example.co.jp/business/", probe: false });
+    const probes = businessDetailCandidates("<p>top</p>", "https://example.co.jp/", []).map(
+      (c: { url: string }) => c.url,
+    );
+    expect(probes).toContain("https://example.co.jp/ja/business/");
+    expect(probes).toContain("https://example.co.jp/corporate/business/");
+  });
+  it("selects only same-site business PDFs and extracts their sentences verbatim", () => {
+    const html =
+      '<a href="/company/business.pdf">事業紹介PDF</a><a href="/ir/kessan.pdf">決算短信</a>' +
+      '<a href="https://other.example/business.pdf">事業紹介</a>';
+    expect(businessPdfCandidates(html, "https://example.co.jp/")).toEqual([
+      { url: "https://example.co.jp/company/business.pdf", title: "事業紹介PDF" },
+    ]);
+    const hex = Buffer.from(body, "utf16le").swap16().toString("hex");
+    const content = `BT <FEFF${hex}> Tj ET`;
+    const pdf = Buffer.from(
+      `%PDF-1.4\n1 0 obj<</Length ${content.length}>>stream\n${content}\nendstream endobj %%EOF`,
+      "latin1",
+    );
+    expect(extractPdfParagraphs(pdf)).toEqual([body]);
+    expect(extractPdfParagraphs(Buffer.from("not a pdf"))).toEqual([]);
+  });
+  it("reports why normalize dropped usable-looking pages", () => {
+    const diag: Record<string, number> = {};
+    const kept = normalizeBusinessDetail(
+      [{ url: "https://example.co.jp/news/x/", title: "事業", headings: [], paragraphs: [body.repeat(3)] }],
+      diag,
+    );
+    expect(kept).toEqual([]);
+    expect(diag).toEqual({ dated: 1 });
   });
 });
