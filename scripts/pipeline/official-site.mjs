@@ -307,19 +307,21 @@ export function parseRobots(text) {
   const allow = [];
   const sitemaps = [];
   let applies = false;
+  let inGroup = false;
   for (const rawLine of String(text ?? "").split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, "").trim();
-    if (!line) continue;
+    if (!line) { inGroup = false; continue; }
     const colon = line.indexOf(":");
     if (colon < 0) continue;
     const field = line.slice(0, colon).trim().toLowerCase();
     const value = line.slice(colon + 1).trim();
     if (field === "user-agent") {
-      applies =
-        value === "*" ||
-        value.toLowerCase() === "kigyo hyakkabot" ||
-        value.toLowerCase() === "kigyo hyakka bot" ||
-        value.toLowerCase() === "kigyo hyakkabot/1.0";
+      const ua = value.toLowerCase().replace(/[\s_-]/g, "");
+      const mine = ua === "*" || ua.startsWith("kigyohyakka");
+      // Consecutive User-agent lines form one group: rules apply if any
+      // agent in the group is us or * (JCE-437).
+      applies = inGroup ? applies || mine : mine;
+      inGroup = true;
     } else if (field === "disallow" && applies && value) {
       disallow.push(value);
     } else if (field === "allow" && applies && value) {
@@ -377,6 +379,20 @@ export function isSitemapIndex(xml) {
 function sameHost(a, b) {
   const strip = (h) => h.replace(/^www\./, "");
   return strip(a) === strip(b);
+}
+
+/** Same registrable domain (ir.example.co.jp ~ www.example.co.jp), so a
+ * registered IR/corp subdomain can still reach the main site's business
+ * pages. Cross-host pages still pass the company-name check on add. */
+export function sameSiteDomain(a, b) {
+  const registrable = (h) => {
+    const parts = h.replace(/^www\./, "").toLowerCase().split(".");
+    const jpSecond = ["co", "or", "ne", "ac", "go", "ad", "ed", "gr", "lg"];
+    if (parts.length >= 3 && parts.at(-1) === "jp" && jpSecond.includes(parts.at(-2)))
+      return parts.slice(-3).join(".");
+    return parts.slice(-2).join(".");
+  };
+  return registrable(a) === registrable(b);
 }
 
 /**
@@ -910,6 +926,7 @@ function pathSegments(url) {
 const BUSINESS_SEGMENT_PART =
   /(^|[-_])(business|service|services|product|products|solution|solutions|segment|division|jigyo|seihin|shohin|offering|offerings|portfolio|capabilit(?:y|ies)|expertise|what-we-do)([-_]|$)|事業|製品|商品|サービス/;
 export function isBusinessDetailUrl(url) {
+  if (/\.(pdf|jpe?g|png|gif|svg|webp|mp4|zip)(\?|$)/i.test(String(url))) return false;
   const segments = pathSegments(url).map((seg) => {
     try { return decodeURIComponent(seg); } catch { return seg; }
   });
@@ -954,7 +971,17 @@ export function extractBusinessBody(html) {
     ...main.matchAll(/<th[^>]*>([\s\S]*?)<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/gi),
   ].map((m) => `<p>${m[1]}：${m[2]}</p>`);
   for (const match of [...combined.map((html) => [html, html]), ...main.matchAll(/<(?:p|li|dd|dt|td|blockquote|figcaption|summary|div|span)\b[^>]*>([\s\S]*?)<\/(?:p|li|dd|dt|td|blockquote|figcaption|summary|div|span)>/gi)]) {
-    const text = cleanText(match[1]);
+    const rawText = cleanText(match[1]);
+    // A long business description is quoted sentence by sentence (verbatim)
+    // instead of being dropped whole for exceeding the paragraph cap.
+    const pieces = rawText.length > 2000
+      ? rawText.split(/(?<=。)/).reduce((acc, sent) => {
+          if (acc.length && acc.at(-1).length + sent.length <= 900) acc[acc.length - 1] += sent;
+          else acc.push(sent);
+          return acc;
+        }, [])
+      : [rawText];
+    for (const text of pieces) {
     if (text.length < 30 || text.length > 2000) continue;
     if (MOJIBAKE.test(text) || BUSINESS_BOILER.test(text)) continue;
     if (isNoticeText(text)) continue;
@@ -963,6 +990,8 @@ export function extractBusinessBody(html) {
     if (japanese / text.length < 0.3) continue;
     if (paragraphs.some((p) => p.includes(text) || text.includes(p))) continue;
     paragraphs.push(text);
+    if (paragraphs.length >= 6) break;
+    }
     if (paragraphs.length >= 6) break;
   }
   return { headings: headings.slice(0, 8), paragraphs };
@@ -978,11 +1007,21 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
   const base = new URL(baseUrl);
   const topLinks = anchorsIn(topHtml, baseUrl).filter((a) => {
     try {
-      return sameHost(new URL(a.url).hostname, base.hostname);
+      return sameSiteDomain(new URL(a.url).hostname, base.hostname);
     } catch {
       return false;
     }
   });
+  // Japanese-language entrance from an English/global top page.
+  const jaLinks = topLinks
+    .filter((a) =>
+      /^(日本語|japanese|jp)$/i.test(a.text.trim()) ||
+      pathSegments(a.url).some((seg) => ["ja", "jp", "japan"].includes(seg)),
+    )
+    .map((a) => a.url);
+  const hreflangJa = [...String(topHtml ?? "").matchAll(/<link[^>]+hreflang=["']ja[^"']*["'][^>]+href=["']([^"']+)["']|<link[^>]+href=["']([^"']+)["'][^>]+hreflang=["']ja/gi)]
+    .map((m) => { try { return new URL(m[1] ?? m[2], baseUrl).href; } catch { return null; } })
+    .filter((u) => u && sameSiteDomain(new URL(u).hostname, base.hostname));
   const indexLinks = topLinks
     .filter(
       (a) =>
@@ -1013,6 +1052,8 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
   const seen = new Set();
   const baseKey = baseUrl.replace(/\/$/, "");
   for (const [url, probe] of [
+    ...hreflangJa.map((u) => [u, false]),
+    ...jaLinks.map((u) => [u, false]),
     ...indexLinks.map((u) => [u, false]),
     ...topBusiness.map((u) => [u, false]),
     ...sitemapBusiness.map((u) => [u, false]),
@@ -1022,7 +1063,7 @@ export function businessDetailCandidates(topHtml, baseUrl, sitemapUrls) {
     if (seen.has(key) || key === baseKey) continue;
     seen.add(key);
     candidates.push({ url, probe });
-    if (candidates.length >= 56) break;
+    if (candidates.length >= 80) break;
   }
   return candidates;
 }
@@ -1035,9 +1076,10 @@ export function businessChildLinks(html, pageUrl) {
   const base = new URL(pageUrl);
   const dir = base.pathname.replace(/[^/]*$/, "");
   return anchorsIn(html, pageUrl)
+    .filter((a) => !/\.(pdf|jpe?g|png|gif|svg|webp|mp4|zip)(\?|$)/i.test(a.url))
     .filter((a) => {
       try {
-        return sameHost(new URL(a.url).hostname, base.hostname);
+        return sameSiteDomain(new URL(a.url).hostname, base.hostname);
       } catch {
         return false;
       }
@@ -1519,7 +1561,7 @@ class CompanyCrawler {
       // Thin pages do not consume the page budget: only usable pages count
       // toward the cap, so a run of empty index/probe pages cannot stop the
       // crawl before a real business page (JCE-436).
-      for (let i = 0; i < queue.length && usableCount() < 6 && attempts < 36; i += 1) {
+      for (let i = 0; i < queue.length && usableCount() < 6 && attempts < 72; i += 1) {
         const candidate = queue[i];
         if (candidate.probe && usableCount() >= 3) continue;
         attempts += 1;
@@ -1528,7 +1570,7 @@ class CompanyCrawler {
           (await this.fetchText(candidate.url, 800_000));
         if (!page) continue;
         page = await this.followMetaRefresh(page);
-        if (!sameHost(new URL(page.finalUrl).hostname, this.effectiveHostname)) continue;
+        if (!sameSiteDomain(new URL(page.finalUrl).hostname, this.effectiveHostname)) continue;
         const ogp = parseOgp(page.text);
         const { headings, paragraphs } = extractBusinessBody(page.text);
         if (paragraphs.join("").length < BUSINESS_DETAIL_LIMITS.minPageChars) {
@@ -1549,7 +1591,7 @@ class CompanyCrawler {
           if (insertAt === -1) insertAt = queue.length;
           for (const childUrl of businessChildLinks(page.text, page.finalUrl)) {
             const key = childUrl.replace(/\/$/, "");
-            if (queued.has(key) || queue.length >= 48) continue;
+            if (queued.has(key) || queue.length >= 96) continue;
             queued.add(key);
             queue.splice(insertAt, 0, { url: childUrl, probe: false });
             insertAt += 1;
@@ -1796,7 +1838,7 @@ export function splitBusinessDetail(companies) {
  * data. Pure.
  * @param {Record<string, { url: string }>} websiteCompanies
  * @param {Record<string, any> | null} businessCompanies
- * @param {{ extraCompanies?: Record<string, { url: string }>, excludeIds?: Set<string>, shard?: { i: number, n: number } | null, releasedIds?: Set<string> | null }} [options]
+ * @param {{ extraCompanies?: Record<string, { url: string, override?: boolean }>, excludeIds?: Set<string>, shard?: { i: number, n: number } | null, releasedIds?: Set<string> | null }} [options]
  */
 export function selectMissingBusinessDetailEntries(
   websiteCompanies,
@@ -1804,6 +1846,11 @@ export function selectMissingBusinessDetailEntries(
   { extraCompanies = {}, excludeIds = new Set(), shard = null, releasedIds = null } = {},
 ) {
   const merged = { ...extraCompanies, ...websiteCompanies };
+  // An extra candidate explicitly marked override (a verified newer official
+  // address for a company whose registered address is unreachable) wins over
+  // the registered address; it still passes the company-name check on add.
+  for (const [id, w] of Object.entries(extraCompanies))
+    if (w?.override) merged[id] = w;
   let entries = Object.entries(merged)
     .filter(([id]) => !(id in (businessCompanies ?? {})) && !excludeIds.has(id) && (!releasedIds || releasedIds.has(id)))
     .map(([id, w]) => ({ id, url: w.url }))
@@ -1904,7 +1951,7 @@ function addMissing() {
     .map((f) => JSON.parse(readFileSync(join(CACHE_DIR, f), "utf8")));
   const result = addMissingBusinessDetail(readBusinessDetail()?.companies ?? {}, cached, {
     companyNames,
-    candidateIds: new Set(Object.keys(candidates).filter((id) => !(id in registered))),
+    candidateIds: new Set(Object.keys(candidates).filter((id) => !(id in registered) || candidates[id]?.override)),
   });
   if (result.added.length > 0) writeBusinessDetail(result.companies, todayJst());
   if (excludePath && result.blocked.length > 0) {

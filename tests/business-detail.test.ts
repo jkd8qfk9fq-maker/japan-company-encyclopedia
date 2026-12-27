@@ -13,6 +13,8 @@ import {
   selectMissingBusinessDetailEntries,
   shouldPreserveCache,
   usableDescriptionParagraph,
+  parseRobots,
+  sameSiteDomain,
 } from "../scripts/pipeline/official-site.mjs";
 import { selectWeeklyIds } from "../scripts/pipeline/official-site-weekly.mjs";
 import { businessDetailJson } from "@/lib/business-detail-data";
@@ -456,5 +458,36 @@ describe("candidate confirmation variants (JCE-436)", () => {
       { companyNames: new Map([["h", ["日立製作所", "Hitachi, Ltd."]]]), candidateIds: new Set(["h"]) },
     );
     expect(result.added).toEqual(["h"]);
+  });
+});
+
+describe("JCE-437 fill", () => {
+  it("robots: a group naming us or * applies, other groups do not", () => {
+    const r = parseRobots("User-agent: Googlebot\nUser-agent: *\nDisallow: /private/\n\nUser-agent: KigyoHyakkaBot\nDisallow: /bot-only/\n\nUser-agent: OtherBot\nDisallow: /other/");
+    expect(r.disallow).toContain("/private/");
+    expect(r.disallow).toContain("/bot-only/");
+    expect(r.disallow).not.toContain("/other/");
+  });
+  it("same registrable domain across subdomains", () => {
+    expect(sameSiteDomain("ir.example.co.jp", "www.example.co.jp")).toBe(true);
+    expect(sameSiteDomain("global.example.com", "www.example.com")).toBe(true);
+    expect(sameSiteDomain("www.example.co.jp", "www.other.co.jp")).toBe(false);
+  });
+  it("pdf is not a business detail candidate", () => {
+    expect(isBusinessDetailUrl("https://example.co.jp/business/intro.pdf")).toBe(false);
+  });
+  it("long paragraphs are quoted sentence by sentence", () => {
+    const sent = "当社は物流事業を営み、全国の拠点から配送サービスを提供しています。";
+    const { paragraphs } = extractBusinessBody(`<main><p>${sent.repeat(80)}</p></main>`);
+    expect(paragraphs.length).toBeGreaterThan(0);
+    expect(paragraphs.join("").length).toBeGreaterThan(120);
+  });
+  it("override extra candidate wins over the registered address", () => {
+    const entries = selectMissingBusinessDetailEntries(
+      { a: { url: "https://old.example.co.jp/" } },
+      {},
+      { extraCompanies: { a: { url: "https://www.example.co.jp/", override: true } } },
+    );
+    expect(entries).toEqual([{ id: "a", url: "https://www.example.co.jp/" }]);
   });
 });
