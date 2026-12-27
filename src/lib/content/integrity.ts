@@ -67,6 +67,13 @@ function richTextErrors(text: string, where: string, context: ContentContext): s
   return errors;
 }
 
+/**
+ * One figure, printed twice in one filing: 百万円 in the five-year table, 千円 in the statements (JCE-428). They agree when the
+ * coarser is the finer with its last digits cut or rounded off; two figures of the same unit must be equal.
+ */
+export const samePrinted = (detail: number, summary: number) =>
+  detail === summary || (summary % 1_000_000 === 0 && detail % 1_000_000 !== 0 && Math.abs(detail - summary) < 1_000_000);
+
 export function checkCompany(company: Company, context: ContentContext): string[] {
   const e: string[] = [];
   const src = company.sources;
@@ -264,15 +271,17 @@ export function checkCompany(company: Company, context: ContentContext): string[
       const one = (lines: typeof s.incomeStatement, role: string) => lines.find((l) => l.role === role)?.amount ?? null;
       const pairs: [string, number | null, number | null][] = [
         ["売上", one(s.incomeStatement, "revenue"), rec.revenue],
-        ["純利益", one(s.incomeStatement, rec.netIncomeLabel.includes("親会社") ? "net-income-attributable-to-parent" : "net-income"), rec.netIncome],
+        ["純利益", one(s.incomeStatement, /親会社|帰属/.test(rec.netIncomeLabel) ? "net-income-attributable-to-parent" : "net-income"), rec.netIncome],
         ["総資産", one(s.balanceSheet, "total-assets"), rec.totalAssets],
         ["純資産", one(s.balanceSheet, "total-net-assets"), rec.netAssets],
       ];
       if (rec.profitLabel === "経常利益") pairs.push(["経常利益", one(s.incomeStatement, "ordinary-income"), rec.profit]);
       else if (rec.profitLabel?.includes("税引前")) pairs.push(["税引前利益", one(s.incomeStatement, "income-before-income-taxes"), rec.profit]);
       for (const [label, detail, summary] of pairs) {
+        // Before the first sale there is no revenue row to transcribe, and the record itself holds none (JCE-428).
+        if (detail === null && label === "売上" && summary === null) continue;
         if (detail === null) e.push(`${where}: ${label}の行がありません`);
-        else if (summary !== null && detail !== summary) e.push(`${where}: ${label}が財務の値と一致しません`);
+        else if (summary !== null && !samePrinted(detail, summary)) e.push(`${where}: ${label}が財務の値と一致しません`);
       }
     }
   }

@@ -221,7 +221,8 @@ const BS_SLOTS = [
   { elements: ["TreasuryStock", "TreasurySharesIFRS"], role: "treasury-shares" },
   { element: "ShareholdersEquity", role: "total-shareholders-equity" },
   { elements: ["ValuationAndTranslationAdjustments", "OtherComponentsOfEquityIFRS"], role: "accumulated-other-comprehensive-income" },
-  { element: "SubscriptionRightsToShares", role: "share-acquisition-rights" },
+  // 株式引受権 stands beside 新株予約権 in 純資産, outside 自己資本 like it (JCE-428).
+  { elements: ["SubscriptionRightsToShares", "ShareAwardRights"], role: "share-acquisition-rights" },
   { elements: ["NonControllingInterests", "NonControllingInterestsIFRS"], role: "non-controlling-interests" },
   // An IFRS entry whose five-year table prints 資本合計 rather than the owners' share holds that total as its 純資産 (JCE-364).
   { elements: ["NetAssets", "EquityAttributableToOwnersOfParentIFRS", "EquityIFRS"], role: "total-net-assets", first: true, match: "netAssets" },
@@ -247,6 +248,73 @@ function contextRows(rows, context) {
     map.set(element, { label, amount });
   }
   return map;
+}
+
+/**
+ * The five-year table and the statements of one filing may be printed in two units: 百万円 above, 千円 below (JCE-428).
+ * The two then name one figure when the coarser is the finer with its last digits cut or rounded off. The same rule is
+ * held by the integrity suite (`samePrinted`, src/lib/content/integrity.ts).
+ */
+export const samePrinted = (detail, summary) =>
+  detail === summary || (summary % 1_000_000 === 0 && detail % 1_000_000 !== 0 && Math.abs(detail - summary) < 1_000_000);
+
+/** Is the whole record in 百万円? One figure ending in 000,000 by chance is no evidence of the unit. */
+const inMillions = (rec) => [rec.revenue, rec.profit, rec.netIncome, rec.totalAssets, rec.netAssets].every((v) => v === null || v === undefined || v % 1_000_000 === 0);
+
+const NOT_A_STATEMENT_ROW = /Summary|KeyFinancialData|ExternalCustomer|Segment|(Ope|Inv|Fin)CF|SGA|NO[IE]$|E[IL]$|Cost|Expense|Comprehensive|Continuing/;
+/** 純利益 that belongs to the owners, whichever way the filer names them (親会社株主に / 当社株主に / 親会社の所有者に帰属する). */
+const isAttributable = (label) => /親会社|帰属/.test(label);
+
+/**
+ * Rows the element map does not know by name (JCE-428). Many filers tag their top line with a name of their own, and the
+ * CSV then carries no label for it. Its amount is the entry's own figure from the same filing's five-year table, to the
+ * yen, and the element says what kind of row it is; its name is the one that table prints for the same figure.
+ */
+function fillFromRecord(pl, map, rec) {
+  const fits = inMillions(rec) ? samePrinted : (a, b) => a === b;
+  const fill = (role, amount, label, pattern) => {
+    if (amount === null || amount === undefined || !label) return;
+    const at = pl.findIndex((l) => l.role === role);
+    if (at >= 0 && fits(pl[at].amount, amount)) return;
+    const hits = [...map].filter(([element, entry]) => pattern.test(element) && !NOT_A_STATEMENT_ROW.test(element) && fits(entry.amount, amount));
+    const hit = hits.find(([, entry]) => entry.amount === amount) ?? hits[0];
+    if (!hit) return;
+    const line = { role, label: stageLabel(label, hit[1].amount), amount: hit[1].amount };
+    if (at >= 0) pl[at] = line;
+    else if (role === "revenue") pl.unshift(line);
+    else pl.push(line);
+  };
+  fill("revenue", rec.revenue, rec.revenueLabel, /Revenue|Sales|RevOA$|InsurancePremiumsAndOther/);
+  if (rec.profitLabel?.includes("税引前")) fill("income-before-income-taxes", rec.profit, rec.profitLabel, /BeforeTax|BeforeIncomeTaxes/);
+  if (isAttributable(rec.netIncomeLabel)) fill("net-income-attributable-to-parent", rec.netIncome, rec.netIncomeLabel, /AttributableToOwnersOfParent/);
+
+  // A retailer may print 売上高 and 営業収入 and their sum only in the five-year table. The sum is taken when 営業総利益 −
+  // 売上総利益, both printed, is exactly what it adds to 売上高.
+  const top = pl.find((l) => l.role === "revenue");
+  const [gross, opGross] = [one(pl, "gross-profit"), one(pl, "operating-gross-profit")];
+  if (top && rec.revenue !== null && !fits(top.amount, rec.revenue) && gross !== null && opGross !== null && Math.abs(opGross - gross - (rec.revenue - top.amount)) <= 2_000_000) {
+    const total = [...map].find(([element, entry]) => /Revenue|Sales/.test(element) && /Summary|KeyFinancialData/.test(element) && entry.amount === rec.revenue);
+    if (total) Object.assign(top, { label: rec.revenueLabel, amount: rec.revenue });
+  }
+}
+
+/**
+ * Rows a filing prints between two stages that the statements here do not carry (JCE-428), by element name. They are read
+ * only to close the arithmetic, with their own printed amount and one fixed sign; a gap no named row explains is refused.
+ */
+const BETWEEN = {
+  gross: { plus: /^(GainAndLossOnInvestmentsIFRS|FinancialRevenue)$/ },
+  // 匿名組合損益分配額, 渇水準備金の引当, 契約者配当準備金の繰入: all taken off before 税引前当期純利益.
+  pretax: { minus: /^(DividendsDistributionFromSilentPartnership|ProvisionOrReversalOfReserveForFluctuationInWaterLevelsELE|ProvisionOfReserveForDividendsToPolicyholdersINSLife|ProvisionReversalOfReserveForDividendsToPolicyholdersINSLife)$/ },
+  tax: { plus: /^ShareOfProfitLossOfInvestmentsAccountedForUsingEquityMethodIFRS$/ },
+  // 特別法上の準備金 is a third part of 負債, after 流動 and 固定.
+  liabilities: { plus: /^ReservesUnderTheSpecialLaws\d?$/ },
+  equity: { plus: /^(HybridCapital|OtherEquityInstruments(Equity)?|ShareAcquisitionRights(Equity)?|RetainedEarningsCumulativeTranslation)IFRS$|^(OtherComp|AccumulatedOther)\w*HeldForSale\w*IFRS$/ },
+};
+/** The printed rows of one gap, signed; nothing where the filing prints none. */
+function between(map, gap) {
+  const total = (pattern) => (pattern ? [...map].filter(([element]) => pattern.test(element)).reduce((a, [, entry]) => a + entry.amount, 0) : 0);
+  return total(BETWEEN[gap].plus) - total(BETWEEN[gap].minus);
 }
 
 /** `rec` is the entry's own record of the year: where a filing prints several candidates for one row, the amount says which is meant. */
@@ -390,7 +458,7 @@ function buildCashFlow(map, standard) {
   const op = map.get(CF_OP_ELEMENT[standard] ?? CF_OP_ELEMENT.jgaap);
   if (!op) return { lines: null, reason: "営業キャッシュフローの行が読めない" };
   const summary = map.get(CF_OP_SUMMARY_ELEMENT[standard] ?? CF_OP_SUMMARY_ELEMENT.jgaap);
-  if (summary && summary.amount !== op.amount) {
+  if (summary && !samePrinted(op.amount, summary.amount)) {
     return { lines: null, reason: `営業キャッシュフローが経営指標等の値と一致しない (${op.amount} ≠ ${summary.amount})` };
   }
   let capex = null;
@@ -426,7 +494,7 @@ function cashFlowExtras(map, standard) {
   // requiring it means a mistaken element name yields no row rather than an unchecked one.
   if (!inv) notes.push("投資キャッシュフローの行が読めない");
   else if (!invSummary) notes.push("投資キャッシュフローの経営指標等の値が読めない");
-  else if (invSummary.amount !== inv.amount) notes.push(`投資キャッシュフローが経営指標等の値と一致しない (${inv.amount} ≠ ${invSummary.amount})`);
+  else if (!samePrinted(inv.amount, invSummary.amount)) notes.push(`投資キャッシュフローが経営指標等の値と一致しない (${inv.amount} ≠ ${invSummary.amount})`);
   else lines.push({ role: "investing-cash-flow", label: stageLabel(inv.label, inv.amount), amount: inv.amount });
   return { lines, notes };
 }
@@ -435,11 +503,12 @@ const byRole = (lines, role) => lines.filter((l) => l.role === role);
 const one = (lines, role) => byRole(lines, role)[0]?.amount ?? null;
 const sum = (lines, role) => byRole(lines, role).reduce((a, l) => a + l.amount, 0);
 
-function checkYear(pl, bs, rec) {
+function checkYear(pl, bs, rec, durMap, insMap) {
   const problems = [];
+  const millions = inMillions(rec);
   const eq = (what, a, b) => {
     if (a === null || b === null) return;
-    if (a !== b) problems.push(`${what}: ${a} ≠ ${b}`);
+    if (a !== b && !(millions && samePrinted(a, b))) problems.push(`${what}: ${a} ≠ ${b}`);
   };
   // Stage arithmetic is checked to the filing's own printed unit: every line is stated in 百万円
   // (rounded or truncated independently), so a sum of printed lines can sit a few units away from
@@ -450,11 +519,18 @@ function checkYear(pl, bs, rec) {
     if (a === null || b === null) return;
     if (Math.abs(a - b) > (values - 1) * 1_000_000) problems.push(`${what}: ${a} ≠ ${b}`);
   };
+  /** A stage that does not close by itself may close with the rows printed inside it, and only with them. */
+  const closeWith = (what, a, b, map, gap, values = 3) => {
+    if (a === null || b === null) return;
+    const inside = between(map, gap);
+    if (inside !== 0 && Math.abs(a + inside - b) <= values * 1_000_000) return;
+    close(what, a, b, values);
+  };
   // Against the entry's own five-year record of the same filing.
   eq("売上", one(pl, "revenue"), rec.revenue);
   if (rec.profitLabel === "経常利益") eq("経常利益", one(pl, "ordinary-income"), rec.profit);
   if (rec.profitLabel?.includes("税引前")) eq("税引前利益", one(pl, "income-before-income-taxes"), rec.profit);
-  if (rec.netIncomeLabel.includes("親会社")) eq("純利益（親会社帰属）", one(pl, "net-income-attributable-to-parent"), rec.netIncome);
+  if (isAttributable(rec.netIncomeLabel)) eq("純利益（親会社帰属）", one(pl, "net-income-attributable-to-parent"), rec.netIncome);
   else eq("純利益", one(pl, "net-income"), rec.netIncome);
   eq("総資産", one(bs, "total-assets"), rec.totalAssets);
   eq("純資産", one(bs, "total-net-assets"), rec.netAssets);
@@ -464,12 +540,25 @@ function checkYear(pl, bs, rec) {
   const noi = one(pl, "non-operating-income"), noe = one(pl, "non-operating-expense"), ord = one(pl, "ordinary-income");
   const ei = one(pl, "extraordinary-income"), el = one(pl, "extraordinary-loss"), pre = one(pl, "income-before-income-taxes");
   const tax = one(pl, "income-taxes"), net = one(pl, "net-income"), nci = one(pl, "non-controlling-interests"), attr = one(pl, "net-income-attributable-to-parent");
-  if (rev !== null && cost !== null && gross !== null) close("売上−原価＝粗利", rev - cost, gross);
   const opGross = one(pl, "operating-gross-profit");
+  // Where the top line is 営業収益, 売上原価 comes off the 売上高 inside it, and the rest joins below 売上総利益: the two
+  // totals then differ by exactly what 営業総利益 adds to 売上総利益 (JCE-428).
+  const sales = durMap.get("NetSales")?.amount ?? null;
+  const twoTops = opGross !== null && gross !== null && rev !== null && sales !== null && rev !== sales;
+  if (twoTops) {
+    if (cost !== null) close("売上高−原価＝粗利", sales - cost, gross);
+    // 営業原価 may hold more than 売上原価 (金融サービス, 物流): both are printed, and the rest comes off as well.
+    const otherCost = (durMap.get("OperatingCost")?.amount ?? cost ?? 0) - (cost ?? 0);
+    close("営業収益−売上高−その他の原価＝営業総利益−粗利", rev - sales - otherCost, opGross - gross, 4);
+  } else if (rev !== null && cost !== null && gross !== null) closeWith("売上−原価＝粗利", rev - cost, gross, durMap, "gross");
   if (opGross !== null) {
     // The 営業収益 form: other operating revenue joins after gross profit, and SG&A comes off the
     // operating gross profit rather than the gross profit.
-    if (gross !== null) close("粗利＋その他の営業収益＝営業総利益", gross + sum(pl, "other-operating-revenue-item"), opGross, 5);
+    if (gross !== null && !twoTops) {
+      // 不動産賃貸収入, 手数料収入 …: the rows of 営業活動による収益 beside 売上高, whatever each is called.
+      const beside = [...durMap].filter(([element]) => /RevOA$/.test(element)).reduce((a, [, entry]) => a + entry.amount, 0);
+      if (beside === 0 || Math.abs(gross + beside - opGross) > 4_000_000) close("粗利＋その他の営業収益＝営業総利益", gross + sum(pl, "other-operating-revenue-item"), opGross, 5);
+    }
     if (sga !== null && op !== null) close("営業総利益−販管費＝営業利益", opGross - sga, op);
   } else if (rec.accountingStandard !== "ifrs" && gross !== null && sga !== null && op !== null) {
     // IFRS operating profit also carries other income/expenses and the equity-method result
@@ -479,7 +568,7 @@ function checkYear(pl, bs, rec) {
     close("粗利−販管費＝営業利益", gross - sga, op);
   }
   if (op !== null && noi !== null && noe !== null && ord !== null) close("営業＋営業外収益−営業外費用＝経常", op + noi - noe, ord);
-  if (ord !== null && pre !== null) close("経常＋特別利益−特別損失＝税引前", ord + (ei ?? 0) - (el ?? 0), pre);
+  if (ord !== null && pre !== null) closeWith("経常＋特別利益−特別損失＝税引前", ord + (ei ?? 0) - (el ?? 0), pre, durMap, "pretax");
   const cont = one(pl, "continuing-profit"), disc = one(pl, "discontinued-profit");
   if (cont !== null) {
     // IFRS with discontinued operations: the printed pre-tax is the continuing-operations
@@ -487,14 +576,14 @@ function checkYear(pl, bs, rec) {
     // and continuing plus discontinued is the net profit (JCE-103, verified on Bridgestone).
     if (pre !== null && tax !== null) close("税引前−法人税等＝継続事業からの当期純利益", pre - tax, cont);
     if (net !== null) close("継続＋非継続＝当期純利益", cont + (disc ?? 0), net);
-  } else if (pre !== null && tax !== null && net !== null) close("税引前−法人税等＝当期純利益", pre - tax, net);
+  } else if (pre !== null && tax !== null && net !== null) closeWith("税引前−法人税等＝当期純利益", pre - tax, net, durMap, "tax");
   if (net !== null && attr !== null) close("当期純利益−非支配帰属＝親会社帰属", net - (nci ?? 0), attr);
   const ownersOnly = /帰属/.test(byRole(bs, "total-net-assets")[0]?.label ?? "");
   const ca = one(bs, "total-current-assets"), nca = one(bs, "total-non-current-assets"), ta = one(bs, "total-assets");
   const cl = one(bs, "total-current-liabilities"), ncl = one(bs, "total-non-current-liabilities"), tl = one(bs, "total-liabilities"), na = one(bs, "total-net-assets");
   const deferred = one(bs, "deferred-assets");
   if (ca !== null && nca !== null && ta !== null) close(deferred === null ? "流動資産＋固定資産＝総資産" : "流動資産＋固定資産＋繰延資産＝総資産", ca + nca + (deferred ?? 0), ta, deferred === null ? 3 : 4);
-  if (cl !== null && ncl !== null && tl !== null) close("流動負債＋固定負債＝負債", cl + ncl, tl);
+  if (cl !== null && ncl !== null && tl !== null) closeWith("流動負債＋固定負債＝負債", cl + ncl, tl, insMap, "liabilities");
   if (tl !== null && na !== null && ta !== null) {
     // For IFRS the transcribed 純資産 is the parent-attributable equity alone, so the identity
     // closes only with non-controlling interests added back (JCE-102).
@@ -503,7 +592,7 @@ function checkYear(pl, bs, rec) {
   }
   const se = one(bs, "total-shareholders-equity"), aoci = one(bs, "accumulated-other-comprehensive-income");
   const rights = one(bs, "share-acquisition-rights"), nciBs = one(bs, "non-controlling-interests");
-  if (se !== null && aoci !== null && na !== null) close("株主資本＋評価・換算差額等＋新株予約権＋非支配株主持分＝純資産", se + aoci + (rights ?? 0) + (nciBs ?? 0), na, 5);
+  if (se !== null && aoci !== null && na !== null) close("株主資本＋評価・換算差額等＋新株予約権＋非支配株主持分＝純資産", se + aoci + (rights === null ? 0 : sum(bs, "share-acquisition-rights")) + (nciBs ?? 0), na, 5);
   if (rec.accountingStandard === "ifrs" && na !== null && ownersOnly) {
     // The IFRS composition: 純資産 here is the parent-attributable equity, whose printed
     // components are capital, surplus, retained earnings, treasury shares and other components
@@ -511,7 +600,7 @@ function checkYear(pl, bs, rec) {
     const cap = one(bs, "share-capital"), surplus = one(bs, "capital-surplus"), retained = one(bs, "retained-earnings");
     const treasury = one(bs, "treasury-shares");
     if (cap !== null && surplus !== null && retained !== null && treasury !== null && aoci !== null) {
-      close("資本金＋資本剰余金＋利益剰余金＋自己株式＋その他の資本の構成要素＝親会社帰属持分", cap + surplus + retained + treasury + aoci, na, 6);
+      closeWith("資本金＋資本剰余金＋利益剰余金＋自己株式＋その他の資本の構成要素＝親会社帰属持分", cap + surplus + retained + treasury + aoci, na, insMap, "equity", 6);
     }
   }
   return problems;
@@ -527,26 +616,33 @@ const isSolo = (rec) => /^提出会社単体/.test(rec.revenueBasis ?? "");
 export function readYear(rows, ctx, rec) {
   const solo = isSolo(rec);
   const member = solo ? "_NonConsolidatedMember" : "";
-  let pl, bs, durMap;
+  let pl, bs, durMap, insMap;
   try {
     durMap = contextRows(rows, `${ctx}Duration${member}`);
+    insMap = contextRows(rows, `${ctx}Instant${member}`);
+    // The year a filer moves to IFRS its CSV may hold a row under both taxonomies. The record says which one is meant.
+    if (rec.accountingStandard === "ifrs") for (const map of [durMap, insMap]) for (const name of [...map.keys()]) if (map.has(`${name}IFRS`)) map.delete(name);
     pl = buildLines(durMap, PL_SLOTS, rec);
-    bs = buildLines(contextRows(rows, `${ctx}Instant${member}`), BS_SLOTS, rec);
+    fillFromRecord(pl, durMap, rec);
+    bs = buildLines(insMap, BS_SLOTS, rec);
   } catch (error) {
     return { reason: `読み取り失敗 — ${error.message}` };
   }
   // A year whose key stages did not read at all must fail loudly — with every line missing, each check below skips
   // itself and the year would "pass" empty. The rows asked for are the ones the integrity suite asks for.
   const missing = [];
-  if (one(pl, "revenue") === null) missing.push("売上（にあたる行）");
-  if (one(pl, "operating-income") === null && one(pl, "ordinary-income") === null) missing.push("営業利益・経常利益");
-  if (one(pl, rec.netIncomeLabel.includes("親会社") ? "net-income-attributable-to-parent" : "net-income") === null) missing.push("純利益");
+  // A company before its first sale prints no revenue, and its record says so: there is no row to miss (JCE-428).
+  if (one(pl, "revenue") === null && rec.revenue !== null) missing.push("売上（にあたる行）");
+  // IFRS asks for no 営業利益 row, and trading houses and lenders print none: 税引前利益 is the stage that must be read there.
+  const stages = ["operating-income", "ordinary-income", ...(rec.accountingStandard === "ifrs" ? ["income-before-income-taxes"] : [])];
+  if (stages.every((role) => one(pl, role) === null)) missing.push("営業利益・経常利益");
+  if (one(pl, isAttributable(rec.netIncomeLabel) ? "net-income-attributable-to-parent" : "net-income") === null) missing.push("純利益");
   if (rec.profitLabel?.includes("税引前") && one(pl, "income-before-income-taxes") === null) missing.push("税引前利益");
   if (rec.profitLabel === "経常利益" && one(pl, "ordinary-income") === null) missing.push("経常利益");
   if (one(bs, "total-assets") === null) missing.push("総資産");
   if (one(bs, "total-net-assets") === null) missing.push("純資産");
   if (missing.length > 0) return { reason: `必須の行が読めないため不採用 — ${missing.join("・")}` };
-  const problems = checkYear(pl, bs, rec);
+  const problems = checkYear(pl, bs, rec, durMap, insMap);
   if (problems.length > 0) return { reason: `照合不一致のため不採用 — ${problems.join("／")}` };
   // Filings print 千円 or 百万円. An amount finer than that is a tagging slip, and which row is right cannot be told from here.
   const finer = [...pl, ...bs].filter((l) => l.amount % 1000 !== 0);
@@ -789,10 +885,12 @@ function balanceSheetBackfill(ids, write) {
           continue;
         }
         const ctx = s.periodEnd === currentEnd ? "CurrentYear" : "Prior1Year";
-        let pl, bs;
+        let pl, bs, durMap, insMap;
         try {
-          pl = buildLines(contextRows(rows, `${ctx}Duration`), PL_SLOTS);
-          bs = buildLines(contextRows(rows, `${ctx}Instant`), BS_SLOTS);
+          durMap = contextRows(rows, `${ctx}Duration`);
+          insMap = contextRows(rows, `${ctx}Instant`);
+          pl = buildLines(durMap, PL_SLOTS);
+          bs = buildLines(insMap, BS_SLOTS);
         } catch (error) {
           notes.push(`${s.fiscalYear}: ${error.message}`);
           continue;
@@ -802,7 +900,7 @@ function balanceSheetBackfill(ids, write) {
           notes.push(`${s.fiscalYear}: 再構築した損益計算書が登録済みと一致しない`);
           continue;
         }
-        const problems = checkYear(pl, bs, rec);
+        const problems = checkYear(pl, bs, rec, durMap, insMap);
         if (problems.length > 0) {
           notes.push(`${s.fiscalYear}: 照合不一致 — ${problems.join("／")}`);
           continue;

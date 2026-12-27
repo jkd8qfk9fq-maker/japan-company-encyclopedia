@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addMissingYears, lacksNewestStatements, readYear } from "../scripts/research/statement-details.mjs";
+import { samePrinted as samePrintedInSuite } from "@/lib/content/integrity";
+import { addMissingYears, lacksNewestStatements, readYear, samePrinted } from "../scripts/research/statement-details.mjs";
 
 /** JCE-364: what the statement reader takes, and what it must still refuse. */
 
@@ -70,6 +71,65 @@ describe("the full-statement reader", () => {
   it("refuses a year without the row its entry names (親会社株主に帰属する純利益)", () => {
     const rows = filing({ deferred: 20 * M }).filter((r) => !r["要素ID"].includes("OwnersOfParent"));
     expect(readYear(rows, "CurrentYear", record()).reason).toContain("純利益");
+  });
+});
+
+describe("forms of statement the element map does not name (JCE-428)", () => {
+  const D = "CurrentYearDuration";
+  const I = "CurrentYearInstant";
+  const base = (over = {}) => filing({ deferred: 20 * M, ...over });
+
+  it("takes a filer's own unlabelled top line by its amount, under the name the five-year table prints", () => {
+    const rows = base({ revenue: "RevenueRevOA", revenueLabel: "" });
+    expect(readYear(rows, "CurrentYear", record({ revenueLabel: "収益" })).block?.incomeStatement[0]).toEqual({ role: "revenue", label: "収益", amount: 1000 * M });
+    // The same amount in the summary or in a segment note is not a row of the statement, and one yen off is another figure.
+    for (const element of ["RevenueSummaryOfBusinessResults", "RevenuesFromExternalCustomers", "CostOfSalesOther"]) {
+      expect(readYear(base({ revenue: element, revenueLabel: "" }), "CurrentYear", record({ revenueLabel: "収益" })).reason).toContain("売上");
+    }
+    expect(readYear(rows, "CurrentYear", record({ revenue: 1000 * M + 1, revenueLabel: "収益" })).reason).toContain("売上");
+  });
+
+  it("reads 千円 statements beside a 百万円 five-year table, and never lets a difference inside one unit pass", () => {
+    const K = 1000;
+    const fine = base().map((r) => (r["要素ID"].endsWith(":NetSales") ? { ...r, 値: String(1000 * M + 7 * K) } : r));
+    expect(amountOf(readYear(fine, "CurrentYear", record()).block?.incomeStatement, "revenue")).toBe(1000 * M + 7 * K);
+    // The record holds a 千円 figure, so it is in 千円 too: the two must be equal.
+    expect(readYear(fine, "CurrentYear", record({ profit: 100 * M, netAssets: 500 * M, revenue: 1000 * M + 6 * K })).reason).toContain("売上");
+    expect(samePrinted(1_000_007_000, 1_000_000_000)).toBe(true);
+    expect(samePrinted(1_001_007_000, 1_000_000_000)).toBe(false);
+    expect(samePrinted(1_001_000_000, 1_000_000_000)).toBe(false);
+    expect(samePrintedInSuite(1_000_007_000, 1_000_000_000)).toBe(true);
+    expect(samePrintedInSuite(1_001_000_000, 1_000_000_000)).toBe(false);
+  });
+
+  it("closes 負債 with a printed 特別法上の準備金, and refuses the same gap without one", () => {
+    const parts = [row("CurrentLiabilities", "流動負債", 300 * M, I), row("NoncurrentLiabilities", "固定負債", 80 * M, I), row("Liabilities", "負債", 400 * M, I)];
+    expect(readYear([...base(), ...parts], "CurrentYear", record()).reason).toContain("流動負債＋固定負債＝負債");
+    expect(readYear([...base(), ...parts, row("ReservesUnderTheSpecialLaws1", "特別法上の準備金", 20 * M, I)], "CurrentYear", record()).block).toBeDefined();
+    expect(readYear([...base(), ...parts, row("ReservesUnderTheSpecialLaws1", "特別法上の準備金", 9 * M, I)], "CurrentYear", record()).reason).toContain("流動負債＋固定負債＝負債");
+  });
+
+  it("takes 営業収益 over 売上高 only when the rest is what 営業総利益 adds", () => {
+    const shop = (opGross: number) => [
+      ...base({ revenue: "OperatingRevenue1", revenueLabel: "営業収益" }), row("NetSales", "売上高", 900 * M, D), row("CostOfSales", "売上原価", 600 * M, D),
+      row("GrossProfit", "売上総利益", 300 * M, D), row("OperatingGrossProfit", "営業総利益", opGross, D),
+    ];
+    expect(amountOf(readYear(shop(400 * M), "CurrentYear", record()).block?.incomeStatement, "revenue")).toBe(1000 * M);
+    expect(readYear(shop(350 * M), "CurrentYear", record()).reason).toContain("営業総利益");
+  });
+
+  it("accepts a year without revenue only where the record itself holds none", () => {
+    const rows = base().filter((r) => !r["要素ID"].endsWith(":NetSales"));
+    expect(readYear(rows, "CurrentYear", record({ revenue: null, revenueLabel: "事業収益" })).block?.incomeStatement.some((l: { role: string }) => l.role === "revenue")).toBe(false);
+    expect(readYear(rows, "CurrentYear", record()).reason).toContain("売上");
+  });
+
+  it("asks for 営業利益 or 経常利益 outside IFRS, and for 税引前利益 at least under it", () => {
+    const rows = base().filter((r) => !r["要素ID"].endsWith(":OrdinaryIncome"));
+    const pre = row("ProfitLossBeforeTaxIFRS", "税引前利益（△損失）（IFRS）", 100 * M, D);
+    expect(readYear([...rows, pre], "CurrentYear", record({ profitLabel: null, profit: null })).reason).toContain("営業利益");
+    expect(readYear([...rows, pre], "CurrentYear", record({ accountingStandard: "ifrs", profitLabel: "税引前利益" })).block).toBeDefined();
+    expect(readYear(rows, "CurrentYear", record({ accountingStandard: "ifrs", profitLabel: "税引前利益" })).reason).toContain("税引前利益");
   });
 });
 

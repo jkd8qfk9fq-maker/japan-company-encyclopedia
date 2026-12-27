@@ -209,8 +209,14 @@ const fromStatement = (read: (b: Basis) => number | null, both = false) => (comp
 /** 単体の会社 has no 親会社株主: its 当期純利益 is the whole of it. */
 const income = (b: Basis) => one(b.statement, b.statement.consolidated === false ? "net-income" : "net-income-attributable-to-parent");
 /** 銀行・保険の経常収益 is not 売上高, and their cash flows carry the deposits and policies themselves (JCE-364). */
-const isFinancial = (b: Basis) => rowsOf(b.statement, "revenue").some((l) => /経常収益/.test(l.label));
+export const NOT_SALES = /経常収益|保険料|保険収益|収益合計|純収益/;
+const isFinancial = (b: Basis) => NOT_SALES.test(b.record.revenueLabel) || rowsOf(b.statement, "revenue").some((l) => NOT_SALES.test(l.label));
 const revenue = (b: Basis) => (isFinancial(b) ? null : one(b.statement, "revenue"));
+/** Where the top line is 営業収益, 売上総利益 belongs to the 売上高 inside it: over the wider line it is no 売上総利益率 (JCE-428). */
+const grossOfRevenue = (b: Basis): number | null => {
+  const [top, cost, gross] = [one(b.statement, "revenue"), one(b.statement, "cost-of-sales"), one(b.statement, "gross-profit")];
+  return top !== null && cost !== null && gross !== null && Math.abs(top - cost - gross) > Math.max(3_000_000, top * 0.002) ? null : gross;
+};
 const operating = (b: Basis) => one(b.statement, "operating-income");
 
 const capitalEmployed = (s: FinancialStatements): number | null => {
@@ -264,7 +270,7 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "roe", group: "returns", title: "自己資本利益率（ROE）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 自己資本の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => ownEquity(s, b.standard))), true) },
   { key: "roa", group: "returns", title: "総資産利益率（ROA）", formula: "純利益（連結の会社は親会社株主に帰属する純利益） ÷ 総資産の期首・期末平均", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(income(b), averaged(b, (s) => one(s, "total-assets"))), true) },
   { key: "operating-margin", group: "returns", title: "営業利益率", formula: "営業利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(operating(b), revenue(b))) },
-  { key: "gross-margin", group: "returns", title: "売上総利益率", formula: "売上総利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "gross-profit"), revenue(b))) },
+  { key: "gross-margin", group: "returns", title: "売上総利益率", formula: "売上総利益 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(grossOfRevenue(b), revenue(b))) },
   { key: "sga-ratio", group: "returns", title: "販管費率", formula: "販売費及び一般管理費 ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "selling-general-and-administrative-expenses"), revenue(b))) },
   { key: "asset-turnover", group: "returns", title: "総資産回転率", formula: "売上高 ÷ 総資産の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(revenue(b), averaged(b, (s) => one(s, "total-assets"))), true) },
   { key: "equity-multiplier", group: "returns", title: "財務レバレッジ（総資産 ÷ 自己資本）", formula: "総資産の期首・期末平均 ÷ 自己資本の期首・期末平均", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => over(averaged(b, (s) => one(s, "total-assets")), averaged(b, (s) => ownEquity(s, b.standard))), true) },

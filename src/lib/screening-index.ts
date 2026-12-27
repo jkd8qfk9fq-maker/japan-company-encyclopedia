@@ -4,10 +4,10 @@ import { moreColumns } from "@/lib/screening-figures";
 import { oddPeriodMonths } from "@/lib/fiscal-period";
 import { revenueGrowth5y } from "@/lib/industry-figures";
 import { valueOf, type FieldId, type ScreeningIndex, type ScreeningRow } from "@/lib/screening";
+import { NOT_SALES } from "@/lib/statement-metrics";
 import type { Company, FinancialRecord } from "@/types/company";
 
 /** Top lines of banks, insurers, securities and card companies: income of another kind than a 売上高. */
-const NOT_SALES = /経常収益|保険料|保険収益|収益合計|純収益/;
 
 const MONTH = 30.44 * 86_400_000;
 

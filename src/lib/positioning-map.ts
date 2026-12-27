@@ -14,7 +14,7 @@ export const MAP_PRESETS: MapPreset[] = [
   { id: "equity-roe", ja: "自己資本比率 × ROE", en: "Equity ratio × ROE", x: "equityRatio", y: "roe" },
   { id: "capex-cash", ja: "設備投資 × 残るお金", en: "Capital spending × free cash", x: "capexRatio", y: "fcfMargin" },
   { id: "research-gross", ja: "研究開発 × 粗利率", en: "R&D × gross margin", x: "rdRatio", y: "grossMargin" },
-  // About 190 companies (Toyota among them) have no statements on file here yet, so no operating margin: their map opens on this.
+  // Trading houses and some IFRS filers print no 営業利益, and a few companies have no statements on file: their map opens on this.
   { id: "size-net", ja: "規模 × 純利益率", en: "Size × net margin", x: "revenue", y: "netMargin" },
   { id: "size-overseas", ja: "規模 × 海外", en: "Size × overseas", x: "revenue", y: "overseas" },
   { id: "staff-salary", ja: "人数 × 給与", en: "Headcount × salary", x: "employees", y: "salary" },
