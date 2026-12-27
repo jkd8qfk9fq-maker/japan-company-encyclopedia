@@ -1838,7 +1838,7 @@ export function splitBusinessDetail(companies) {
  * data. Pure.
  * @param {Record<string, { url: string }>} websiteCompanies
  * @param {Record<string, any> | null} businessCompanies
- * @param {{ extraCompanies?: Record<string, { url: string }>, excludeIds?: Set<string>, shard?: { i: number, n: number } | null, releasedIds?: Set<string> | null }} [options]
+ * @param {{ extraCompanies?: Record<string, { url: string, override?: boolean }>, excludeIds?: Set<string>, shard?: { i: number, n: number } | null, releasedIds?: Set<string> | null }} [options]
  */
 export function selectMissingBusinessDetailEntries(
   websiteCompanies,
