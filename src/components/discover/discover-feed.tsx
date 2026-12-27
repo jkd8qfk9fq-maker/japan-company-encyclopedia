@@ -184,7 +184,7 @@ export function DiscoverFeed() {
 
   if (failed) {
     return (
-      <div className="flex h-[calc(100svh-var(--header-height)-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100svh-var(--header-height))] items-center justify-center p-8 text-center text-white/80">
+      <div className="flex h-[calc(100svh-var(--header-height)-var(--bottom-nav-space))] md:h-[calc(100svh-var(--header-height))] items-center justify-center p-8 text-center text-white/80">
         カードを読み込めませんでした。通信状態を確かめて、もう一度開いてください。
       </div>
     );
@@ -221,7 +221,7 @@ export function DiscoverFeed() {
 
       <div ref={scroller}>
         {cards === null ? (
-          <div className="flex h-[calc(100svh-var(--header-height)-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100svh-var(--header-height))] items-center justify-center text-sm text-white/70">企業を集めています…</div>
+          <div className="flex h-[calc(100svh-var(--header-height)-var(--bottom-nav-space))] md:h-[calc(100svh-var(--header-height))] items-center justify-center text-sm text-white/70">企業を集めています…</div>
         ) : (
           slots.slice(0, shown).map((slot, index) => {
             if (slot.kind === "intro") {
@@ -263,7 +263,7 @@ export function DiscoverFeed() {
 
 function Screen({ index, company, children, className = "" }: { index: number; company?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section data-slot={index} data-company={company} className={`relative flex h-[calc(100svh-var(--header-height)-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100svh-var(--header-height))] snap-start snap-always flex-col overflow-hidden ${className}`}>
+    <section data-slot={index} data-company={company} className={`relative flex h-[calc(100svh-var(--header-height)-var(--bottom-nav-space))] md:h-[calc(100svh-var(--header-height))] snap-start snap-always flex-col overflow-hidden ${className}`}>
       {children}
     </section>
   );

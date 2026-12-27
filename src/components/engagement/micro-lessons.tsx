@@ -285,7 +285,7 @@ export function MicroLessons() {
       {nextId && (
         <a
           href="#next-node"
-          className="fixed right-4 bottom-4 z-40 flex items-center gap-1.5 rounded-full px-4 py-3 text-sm font-bold text-white"
+          className="fixed right-4 bottom-(--bottom-nav-space) z-40 flex items-center gap-1.5 rounded-full px-4 py-3 text-sm font-bold text-white md:bottom-4"
           style={{ backgroundColor: LEARN.cta, boxShadow: `0 4px 0 ${LEARN.ctaDark}` }}
         >
           <MapPin className="size-4" />

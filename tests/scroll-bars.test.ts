@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   initialScrollBarState,
   nextScrollBarState,
   SHOW_UP_PX,
   type ScrollBarState,
+  getBarsHidden,
+  setBarsHidden,
+  subscribeBarsHidden,
 } from "@/lib/scroll-bars";
 
 // Header 68px + a 44px tab bar, as on the company page.
@@ -55,5 +59,37 @@ describe("scroll-bars (hide past the bars' bottom edge, JCE-319改)", () => {
   it("works on pages without a tab bar (header height only)", () => {
     expect(run(initialScrollBarState(0), [68], 68).hidden).toBe(false);
     expect(run(initialScrollBarState(0), [69], 68).hidden).toBe(true);
+  });
+});
+
+describe("the tab bar keeps its place until it reaches the header (JCE-433)", () => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+
+  it("moves by its sticky top, never by a transform", () => {
+    expect(css).toMatch(/html \[data-top-bar\]\s*\{\s*top:\s*calc\(var\(--header-height\) - var\(--bar-offset, 0px\)\);/);
+    for (const [, selector, body] of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      if (selector.includes("[data-top-bar]")) expect(body).not.toContain("transform");
+    }
+  });
+});
+
+describe("the phone bar folds with the top bars (JCE-434)", () => {
+  it("tells its listeners once per change", () => {
+    const seen: boolean[] = [];
+    const stop = subscribeBarsHidden(() => seen.push(getBarsHidden()));
+    setBarsHidden(true);
+    setBarsHidden(true);
+    setBarsHidden(false);
+    stop();
+    setBarsHidden(true);
+    setBarsHidden(false);
+    expect(seen).toEqual([true, false]);
+  });
+
+  it("keeps the folded links out of reach and gives the button a name", () => {
+    const nav = readFileSync("src/components/navigation/bottom-navigation.tsx", "utf8");
+    expect(nav).toContain("inert={folded}");
+    expect(nav).toContain("メニューのバーを開く");
+    expect(nav).toContain("motion-reduce:transition-none");
   });
 });
