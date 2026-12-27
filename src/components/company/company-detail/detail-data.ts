@@ -527,12 +527,15 @@ const latestStatements = [...(company.financialStatements?? [])]
 .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd))
 .at(-1);
 const shareCapital = latestStatements?.balanceSheet.find((line) => line.role === "share-capital");
-if (latestStatements && shareCapital) {
+// A balance sheet in 百万円 prints a capital below one million as 0: that is a rounding, not a capital of nothing (JCE-428).
+if (latestStatements && shareCapital && shareCapital.amount > 0) {
 profile.push({
 label: "資本金",
 labelEn: "Capital stock",
-value: `${(shareCapital.amount / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 1})}億円`,
-valueEn: `¥${(shareCapital.amount / 100_000_000).toLocaleString("en-US", { maximumFractionDigits: 1})}00M`,
+value: shareCapital.amount < 10_000_000
+? `${(shareCapital.amount / 10_000).toLocaleString("ja-JP", { maximumFractionDigits: 1})}万円`
+: `${(shareCapital.amount / 100_000_000).toLocaleString("ja-JP", { maximumFractionDigits: 1})}億円`,
+valueEn: `¥${(shareCapital.amount / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 1})}M`,
 sub: `${latestStatements.fiscalYear} 貸借対照表`,
 subEn: `${latestStatements.fiscalYear} balance sheet`,
 });
