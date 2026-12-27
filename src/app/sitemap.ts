@@ -43,6 +43,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...MICRO_LESSON_IDS.map((id) => ({ url: url(`/learn/lesson/${id}/`) })),
     ...SECTOR_TRACK_IDS.map((id) => ({ url: url(`/learn/track/${id}/`) })),
     { url: url("/analysis/") },
+    { url: url("/industries/compare/") },
     { url: url("/indicators/") },
     { url: url("/indicators/compare/") },
     { url: url("/indicators/company/") },
