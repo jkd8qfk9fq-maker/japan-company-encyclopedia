@@ -613,6 +613,16 @@ function parseSavedScreenings(value: unknown): SavedScreening[] | null {
 
 export const notebooksStore = createStore<Notebook[]>(STORAGE_KEYS.notebooks, [], parseNotebooks);
 
+/** JCE-445: null until the reader switches saving to the account on. `account` is a mark of the address, not the address. */
+export type NotebookSync = { account: string; seen: Record<string, { v: number; m: string }> };
+
+export const notebookSyncStore = createStore<NotebookSync | null>(STORAGE_KEYS.notebookSync, null, (value) => {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Partial<NotebookSync>;
+  if (typeof v.account !== "string" || !v.seen || typeof v.seen !== "object") return null;
+  return { account: v.account, seen: Object.fromEntries(Object.entries(v.seen).filter(([, s]) => !!s && typeof s.v === "number" && typeof s.m === "string")) };
+});
+
 export const savedScreeningsStore = createStore<SavedScreening[]>(STORAGE_KEYS.screeningSaved, [], parseSavedScreenings);
 
 // ---------------------------------------------------------------------------
