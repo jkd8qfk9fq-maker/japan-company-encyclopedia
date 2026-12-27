@@ -25,6 +25,19 @@ describe("gbizPatentSubsidySchema", () => {
     expect(parsed.companies["example-company"].patent?.total).toBe(12);
   });
 
+  it("accepts a negative subsidy amount as printed (repayments and the like)", () => {
+    const parsed = gbizPatentSubsidySchema.parse({
+      asOf: "2026-12-28",
+      checked: ["example-company"],
+      companies: {
+        "example-company": {
+          subsidy: [{ dateOfApproval: "2024-04-01", title: "架空補助事業", amount: "-1000000", department: "" }],
+        },
+      },
+    });
+    expect(parsed.companies["example-company"].subsidy?.[0].amount).toBe("-1000000");
+  });
+
   it("rejects a subsidy amount that is not a plain integer string", () => {
     expect(() =>
       gbizPatentSubsidySchema.parse({

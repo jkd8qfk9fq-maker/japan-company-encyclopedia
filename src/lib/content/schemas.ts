@@ -1028,7 +1028,8 @@ export const gbizPatentSubsidySchema = z.strictObject({
           z.strictObject({
             dateOfApproval: z.string(),
             title: z.string().min(1),
-            amount: z.string().regex(/^\d+$/).nullable(),
+            // 負の金額も原データのまま保持する（返還・精算等とみられる記録。表示は▲）。
+            amount: z.string().regex(/^-?\d+$/).nullable(),
             department: z.string(),
           }),
         )

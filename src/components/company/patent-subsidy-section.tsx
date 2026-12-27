@@ -6,7 +6,11 @@ import { RegistrationGate } from "./registration-gate";
 
 const URL = "https://info.gbiz.go.jp/";
 const num = (n: number) => n.toLocaleString("ja-JP");
-const yen = (amount: string) => `${Number(amount).toLocaleString("ja-JP")}円`;
+// 負の金額（返還・精算等とみられる記録）は日本の開示慣行どおり▲で示し、符号は原データのまま保持する。
+const yen = (amount: string) => {
+  const value = Number(amount);
+  return `${value < 0 ? "▲" : ""}${Math.abs(value).toLocaleString("ja-JP")}円`;
+};
 
 /**
  * 特許・補助金 (JCE-446): gBizINFO（経済産業省）の政府公表データ。有報・企業公表とは出典クラスを分ける。
@@ -161,8 +165,8 @@ export function PatentSubsidySection({ data }: { data: GbizPatentSubsidy & { asO
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
                   <T
                     m={{
-                      ja: "金額は採択時点の金額で、実際に受け取った金額とは限りません。収録はデータの提供がある府省の分だけです。",
-                      en: "Amounts are as approved, not necessarily as received. Coverage is limited to the ministries that provide data.",
+                      ja: "金額は採択時点の金額で、実際に受け取った金額とは限りません。▲は原データで金額が負の記録で、返還・精算等とみられます。収録はデータの提供がある府省の分だけです。",
+                      en: "Amounts are as approved, not necessarily as received. ▲ marks records whose amount is negative in the source data, apparently repayments or settlements. Coverage is limited to the ministries that provide data.",
                     }}
                   />
                 </p>
