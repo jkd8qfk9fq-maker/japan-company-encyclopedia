@@ -50,7 +50,7 @@ export function SiteMenu({ hidden }: { hidden: string[] }) {
       >
         <ul className="grid grid-cols-2 p-1.5">
           {items.map((item) => (
-            <li key={item.href}>
+            <li key={item.href} data-learning={item.href === "/learn" ? "" : undefined}>
               <Link
                 href={item.href}
                 onClick={() => {

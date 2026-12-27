@@ -124,7 +124,7 @@ export default async function HomePage() {
               headline, thin rules, no artwork — so search, the banner and the industry tiles
               share the first screen. The course button stands its marker in the reader's browser,
               so the company page it leads to can show the way (FirstCourseBand). */}
-          <section aria-labelledby="home-course" className="mt-4 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
+          <section data-learning aria-labelledby="home-course" className="mt-4 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
             <div className="flex items-center justify-between gap-3 p-4 md:px-6 md:py-5">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.2em] text-white/60">
@@ -218,7 +218,7 @@ export default async function HomePage() {
 
       {/* The second pillar (JCE-108): 分析訓練, the training app — the course, the daily question, the week's
           filings and the review queue in one place, instead of four separate rows here. */}
-      <section aria-labelledby="home-training" className="border-b border-border">
+      <section data-learning aria-labelledby="home-training" className="border-b border-border">
         <Link href="/learn" className="group mx-auto flex max-w-7xl items-center gap-4 px-4 py-5 md:px-8 md:py-6">
           <div className="min-w-0 flex-1">
             <p className="text-[0.6875rem] font-semibold tracking-[0.2em] text-growth"><T m={{ ja: `${TRAINING_APP_NAME} ・ 学習アプリ`, en: "TRAINING · LEARNING APP" }} /></p>

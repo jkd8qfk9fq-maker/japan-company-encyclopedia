@@ -7,6 +7,7 @@ import {
   PAPER_LINE as LINE,
   PAPER_MUTED as MUTED,
 } from "@/components/magazine/magazine-article";
+import { ChartTools } from "@/components/article/chart-tools";
 import { FEATURE_IMAGES, articleImageFor } from "@/assets/magazine";
 import type { ArticleCardModel } from "@/components/article/article-card";
 import { toPlainText } from "@/lib/rich-text";
@@ -28,7 +29,7 @@ import type { Feature } from "@/types/feature";
  * source note changes.
  */
 
-function Block({ block }: { block: ArticleBlock }) {
+function Block({ block, title, path }: { block: ArticleBlock; /** The nearest heading above, which names a chart that has no title of its own. */ title: string; path: string }) {
   switch (block.type) {
     case "heading":
       return <MagazineHeading eyebrow={block.en}>{block.jp}</MagazineHeading>;
@@ -75,6 +76,7 @@ function Block({ block }: { block: ArticleBlock }) {
             </tbody>
           </table>
           {block.note && <p className={`mt-3 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
+          <ChartTools title={title} path={path} note={block.note ?? ""} columns={block.columns} rows={block.rows.map((r) => [r.label, ...r.cells])} />
         </div>
       );
       if (!block.folded) return table;
@@ -157,6 +159,7 @@ function Block({ block }: { block: ArticleBlock }) {
             </ul>
           )}
           {block.note && <p className={`mt-3 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
+          <ChartTools title={title} path={path} note={block.note ?? ""} columns={["", ...order, "合計"]} rows={block.bars.map((b, i) => [b.label, ...order.map((o) => String(b.segments.find((s) => s.label === o)?.value ?? 0)), String(totals[i])])} />
         </div>
       );
     }
@@ -185,6 +188,7 @@ function Block({ block }: { block: ArticleBlock }) {
             </div>
           ))}
           {block.note && <p className={`mt-3 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
+          <ChartTools title={title} path={path} note={block.note ?? ""} columns={["", "値"]} rows={block.rows.map((r) => [r.label, r.valueText])} bars={block.rows.map((r) => r.value)} />
         </div>
       );
     }
@@ -254,6 +258,7 @@ function Block({ block }: { block: ArticleBlock }) {
             <span>{last.label}</span>
           </div>
           {block.note && <p className={`mt-2.5 text-xs leading-[1.8] ${MUTED}`}>{block.note}</p>}
+          <ChartTools title={block.title} path={path} note={block.note ?? ""} columns={["期間", block.unit]} rows={pts.map((p) => [p.label, p.valueText])} />
         </figure>
       );
     }
@@ -294,7 +299,7 @@ export function ArticleView({
     >
       <div className="mt-14 text-[16px] md:text-[17px]">
         {article.blocks.map((block, i) => (
-          <Block key={i} block={block} />
+          <Block key={i} block={block} path={`/articles/${article.id}`} title={article.blocks.slice(0, i).flatMap((b) => (b.type === "heading" ? [b.jp] : [])).at(-1) ?? article.title} />
         ))}
       </div>
 

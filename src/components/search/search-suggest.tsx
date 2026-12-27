@@ -26,8 +26,9 @@ const MAX = 8;
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 // One fetch per page load, shared by every field on the page.
+/** Exported for the research panel, which names companies by the same file (JCE-444). */
 let index: Promise<SearchEntry[]> | null = null;
-function loadIndex() {
+export function loadIndex() {
   index ??= fetch(`${BASE_PATH}/search-index.json`)
     .then((r) => (r.ok ? r.json() : []))
     .catch(() => {

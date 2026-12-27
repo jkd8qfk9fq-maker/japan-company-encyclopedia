@@ -98,6 +98,10 @@ export function recordView(companyId: string): void {
   recentlyViewedStore.set(next);
 }
 
+/** The research panel's own list (JCE-444): what is being looked into now, apart from the companies followed for news. */
+export const RESEARCH_COMPANIES_LIMIT = 30;
+export const researchCompaniesStore = createStore<string[]>(STORAGE_KEYS.researchCompanies, [], (value) => parseIdList(value)?.slice(0, RESEARCH_COMPANIES_LIMIT) ?? null);
+
 // ---------------------------------------------------------------------------
 // Settings
 
@@ -117,25 +121,28 @@ export type UserSettings = {
   palette: PalettePreference;
   /** The interface language (JCE-123). Read before first paint by the same script as the theme. */
   language: Locale;
+  /** プロ表示 (JCE-444): learning, quiz and diagnosis blocks hidden, denser, with the research panel. */
+  professional: boolean;
 };
 
 const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
 
 // Scheme A 生成りの書架 in its light variant is the house theme (operator, 2026-12-22, superseding the
 // dark house theme of 2026-11-23): a reader who has not chosen sees A. A stored choice is never moved.
-export const defaultSettings: UserSettings = { theme: "light", palette: "kinari", language: DEFAULT_LOCALE };
+export const defaultSettings: UserSettings = { theme: "light", palette: "kinari", language: DEFAULT_LOCALE, professional: false };
 
 export const settingsStore = createStore<UserSettings>(
   STORAGE_KEYS.settings,
   defaultSettings,
   (value) => {
     if (typeof value !== "object" || value === null) return null;
-    const { theme, palette, language } = value as { theme?: unknown; palette?: unknown; language?: unknown };
+    const { theme, palette, language, professional } = value as Partial<Record<keyof UserSettings, unknown>>;
     return {
       theme: THEMES.includes(theme as ThemePreference) ? (theme as ThemePreference) : "light",
       // A record stored before palettes existed has no palette: it reads as A, keeping its stored theme.
       palette: PALETTES.includes(palette as PalettePreference) ? (palette as PalettePreference) : "kinari",
       language: isLocale(language) ? language : DEFAULT_LOCALE,
+      professional: professional === true,
     };
   },
 );

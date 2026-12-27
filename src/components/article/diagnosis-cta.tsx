@@ -15,7 +15,7 @@ import { T } from "@/components/i18n/t";
  */
 export function DiagnosisCta() {
   return (
-    <div className="mt-14 border-t border-[#e6e6e6] pt-8 text-center">
+    <div data-learning className="mt-14 border-t border-[#e6e6e6] pt-8 text-center">
       <p className="text-[11px] tracking-[0.3em] uppercase text-[#8f8f8f]">Company Type Quiz</p>
       <p className="mx-auto mt-4 max-w-[520px] text-[14.5px] leading-[1.95]">
         <T

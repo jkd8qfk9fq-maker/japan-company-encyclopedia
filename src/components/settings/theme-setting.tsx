@@ -41,7 +41,8 @@ export function ThemeSync() {
   useLayoutEffect(() => {
     applyTheme(settings.theme, settings.palette);
     applyPalette(settings.palette);
-  }, [settings.theme, settings.palette]);
+    document.documentElement.toggleAttribute("data-pro", settings.professional);
+  }, [settings.theme, settings.palette, settings.professional]);
   return null;
 }
 
@@ -132,6 +133,21 @@ export function PaletteSetting() {
           );
         })}
       </div>
+    </fieldset>
+  );
+}
+
+/** プロ表示 (JCE-444). ThemeSync, mounted on every page, puts the attribute on <html> when this changes. */
+export function ProfessionalSetting() {
+  const settings = useLocalStore(settingsStore);
+  return (
+    <fieldset>
+      <legend className="font-medium"><T m={{ ja: "プロ表示", en: "Professional view" }} /></legend>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground"><T m={{ ja: "分析訓練・クイズ・診断の案内を隠し、PCでは文字を小さくして一度に見える量を増やします。調査中の会社、表のコピー、一次資料へのリンクをまとめた「調査パネル」と、キーボードの近道が使えます。料金やプランとは関係ありません。", en: "Hides training, quiz and diagnosis blocks and, on a computer, sets text smaller so more fits. Adds a research panel (companies under study, table copying, links to source documents) and keyboard shortcuts. It is unrelated to any paid plan." }} /></p>
+      <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl glass-button px-4 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ink">
+        <input type="checkbox" checked={settings.professional} onChange={(e) => settingsStore.set({ ...settings, professional: e.target.checked })} className="size-4 shrink-0 accent-foreground" />
+        <T m={{ ja: "プロ表示を使う", en: "Use the professional view" }} />
+      </label>
     </fieldset>
   );
 }
