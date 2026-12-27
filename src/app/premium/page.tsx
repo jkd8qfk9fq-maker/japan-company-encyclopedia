@@ -334,43 +334,29 @@ export default function PremiumPage() {
           </table>
         </section>
 
-        {/* JCE-234 (不足10): the price ladder made visible — free entrance, the ¥390 diagnosis plan,
-            the ¥1,100 premium beta, and the companies-and-schools form — in one place, so a reader
-            can see which step opens what before enrolling. Prices, the free/paid boundary and the
-            beta measurement terms are unchanged; this section only arranges what already exists.
-            The ¥390 plan is a separate plan sold on the diagnosis site and does not open the
-            company report (JCE-140); the form step carries no price and no product offer (JCE-228). */}
+        {/* JCE-234 (不足10), JCE-431: the steps in one place — free entrance (the diagnosis included, all of it
+            free since 2026-11-28), the ¥1,100 premium beta, and the companies-and-schools form — so a reader
+            can see which step opens what before enrolling. The form step carries no price and no product
+            offer (JCE-228). */}
         <section id="premium-ladder" aria-labelledby="premium-ladder-heading" className="scroll-mt-28 border-t border-border py-14 md:py-20">
           <h2 id="premium-ladder-heading" className={h2}>
             <T m={{ ja: "プランの階段", en: "The plan ladder" }} />
           </h2>
           <p className={body}>
-            <T m={{ ja: "入口は無料です。深く知りたい範囲に合わせて、有料の段が2つあります。企業・学校での活用は、価格表ではなく相談の受け皿からどうぞ。", en: "The way in is free. Two paid steps follow, by how deep you want to go. For use in a company or a school, write to us rather than reading a price list." }} />
+            <T m={{ ja: "入口は無料です。数字を深く読みたくなったら、有料のプレミアムがあります。企業・学校での活用は、価格表ではなく相談の受け皿からどうぞ。", en: "The way in is free. When you want to read the figures in depth, there is one paid step, Premium. For use in a company or a school, write to us rather than reading a price list." }} />
           </p>
-          <ol className="mt-6 grid gap-4 md:mt-8 md:grid-cols-2 xl:grid-cols-4">
+          <ol className="mt-6 grid gap-4 md:mt-8 lg:grid-cols-3">
             <li className="flex flex-col rounded-2xl border border-border bg-card p-5 md:p-6">
               <p className="flex flex-col gap-1">
                 <span className="font-serif text-[1.375rem] font-semibold"><T m={{ ja: "無料", en: "Free" }} /></span>
                 <span className="text-sm text-muted-foreground"><T m={{ ja: "まず出会う・読む・学ぶ", en: "Meet, read, learn" }} /></span>
               </p>
               <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
-                <T m={{ ja: "企業タイプ診断で自分に近い会社と出会い、百科事典の会社ページを出典つきで読み、決算の読み方をレッスンで学べます。企業レポートは、1社の第1章だけ無料で読めます。", en: "Meet companies close to you through the company-type quiz, read the encyclopedia’s company pages with their sources, and learn to read results in short lessons. Of the company report, chapter 1 is free for one company." }} />
+                <T m={{ ja: "企業タイプ診断（全機能無料）で自分に近い会社と出会い、百科事典の会社ページを出典つきで読み、決算の読み方をレッスンで学べます。企業レポートは、1社の第1章だけ無料で読めます。", en: "Meet companies close to you through the company-type quiz, all of it free, read the encyclopedia’s company pages with their sources, and learn to read results in short lessons. Of the company report, chapter 1 is free for one company." }} />
               </p>
               <p className="mt-auto flex flex-wrap gap-x-5 gap-y-2 pt-4 text-sm">
                 <a href={DIAGNOSIS_URL} className="underline underline-offset-4"><T m={{ ja: "日本企業百科事典 企業タイプ診断（無料）", en: "Company-type quiz (free, Japanese)" }} /></a>
                 <Link href="/learn" className="underline underline-offset-4"><T m={{ ja: "決算の読み方を学ぶ", en: "Learn to read results" }} /></Link>
-              </p>
-            </li>
-            <li className="flex flex-col rounded-2xl border border-border bg-card p-5 md:p-6">
-              <p className="flex flex-col gap-1">
-                <span className="font-serif text-[1.375rem] font-semibold"><T m={{ ja: "月額390円", en: "¥390 a month" }} /></span>
-                <span className="text-sm text-muted-foreground"><T m={{ ja: "企業タイプ診断プレミアム（税込）", en: "Company-type quiz Premium (tax included)" }} /></span>
-              </p>
-              <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
-                <T m={{ ja: "診断サイトのプランで、企業タイプ診断の全機能が使え、広告が表示されなくなります。はじめの7日間は無料で、その間に解約すれば料金はかかりません。企業レポート（分析レイヤー）はこのプランでは開きません——それは次の段です。", en: "The quiz site’s plan: every feature of the quiz, without ads. The first 7 days are free, and cancelling within them costs nothing. It does not open the company report; the next step does." }} />
-              </p>
-              <p className="mt-auto pt-4 text-sm">
-                <a href={`${DIAGNOSIS_URL}plan/`} target="_blank" rel="noopener" className="underline underline-offset-4"><T m={{ ja: "プランの内容と申し込み（診断サイト）", en: "The plan and how to enrol (quiz site, Japanese)" }} /></a>
               </p>
             </li>
             <li className="flex flex-col rounded-2xl border-2 border-[var(--ink)] bg-card p-5 md:p-6">

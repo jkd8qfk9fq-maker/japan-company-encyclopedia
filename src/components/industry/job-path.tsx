@@ -50,9 +50,9 @@ export function JobPath({ industryName, industryId, companies }: { industryName:
             <T m={{ ja: "企業タイプ診断", en: "Company type quiz" }} />
           </TrackedLink>
           で、自分と近いタイプの産業・企業を確かめる（無料・回答はどこにも送られません）。
-          <span className="block text-xs text-muted-foreground"><T m={{ ja: "診断の結果では、プレミアムプランで企業ごとのエントリーシートの書き方の助言も読めます。", en: "Based on your quiz results, the Premium plan also lets you read advice on how to write entry sheets for each company." }} /></span></span><span data-l="en"><span className="figures mr-2 font-semibold">{largest.length >= 2 ? 3 : 2}</span><TrackedLink href={SHINDAN_URL} event="encyclopedia_to_diagnosis" className="underline underline-offset-2">
+          <span className="block text-xs text-muted-foreground"><T m={{ ja: "診断の結果では、企業ごとのエントリーシートの書き方の助言も読めます。", en: "The quiz results also include advice on how to write entry sheets for each company." }} /></span></span><span data-l="en"><span className="figures mr-2 font-semibold">{largest.length >= 2 ? 3 : 2}</span><TrackedLink href={SHINDAN_URL} event="encyclopedia_to_diagnosis" className="underline underline-offset-2">
             <T m={{ ja: "企業タイプ診断", en: "Company type quiz" }} />
-          </TrackedLink> to find industries and companies close to your type (free; answers are not sent anywhere). <span className="block text-xs text-muted-foreground"><T m={{ ja: "診断の結果では、プレミアムプランで企業ごとのエントリーシートの書き方の助言も読めます。", en: "Based on your quiz results, the Premium plan also lets you read advice on how to write entry sheets for each company." }} /></span></span>
+          </TrackedLink> to find industries and companies close to your type (free; answers are not sent anywhere). <span className="block text-xs text-muted-foreground"><T m={{ ja: "診断の結果では、企業ごとのエントリーシートの書き方の助言も読めます。", en: "The quiz results also include advice on how to write entry sheets for each company." }} /></span></span>
         </li>
       </ol>
     </section>

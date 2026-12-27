@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE_NAME } from "@/lib/site";
-import { DIAGNOSIS_URL } from "@/lib/support";
 import { L } from "@/components/i18n/label";
 
 export const metadata: Metadata = {
@@ -31,7 +30,7 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     title: "プレミアムプラン",
     body: (
       <p>
-        有料のプレミアムプランの料金、支払い、解約などの条件は、<a href={`${DIAGNOSIS_URL}tokushoho/`} className="link-ink">特定商取引法に基づく表記</a> と <a href={`${DIAGNOSIS_URL}plan/`} className="link-ink">プランのページ</a> に定めます。学習サービス「分析訓練環境」有料βの条件は、<Link href="/tokushoho" className="link-ink">特定商取引法に基づく表記（有料β）</Link> に定めます。
+        有料のプレミアムプランの料金、支払い、解約などの条件は、<Link href="/tokushoho" className="link-ink">特定商取引法に基づく表記</Link> と <Link href="/premium" className="link-ink">プレミアムのページ</Link> に定めます。
       </p>
     ),
   },
@@ -46,7 +45,7 @@ export default function TermsOfUsePage() {
     <div className="mx-auto max-w-3xl px-5 pt-5 pb-8 md:px-8 md:pt-10">
       <p className="eyebrow" aria-hidden>Terms of Use</p>
       <h1 className="mt-1 font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]">利用規約</h1>
-      <p className="mt-6 text-sm text-muted-foreground">制定日：2026年11月16日</p>
+      <p className="mt-6 text-sm text-muted-foreground">制定日：2026年11月16日／最終改定日：2026年12月27日（プレミアムプランの条件の所在）</p>
       <ol className="mt-12 border-t border-foreground">
         {SECTIONS.map((section, i) => (
           <li key={section.title} className="grid gap-3 border-b border-border py-8 md:grid-cols-[4rem_1fr]">
