@@ -3,7 +3,8 @@ import { FIELD_IDS, type FieldId, type ScreeningRow } from "@/lib/screening";
 
 /**
  * 分析ノート (JCE-395): the reader's own group of companies, the figures and formulas they set beside each other, and
- * what they think of it. Kept in this browser only; the notes never enter a link.
+ * what they think of it. Kept in this browser, and on the account of a reader who
+ * switched that on (JCE-445).
  */
 export type Formula = { name: string; text: string };
 export const NOTE_KEYS = ["question", "hypothesis", "support", "against", "next"] as const;
@@ -26,7 +27,8 @@ export type Notebook = {
   read: Record<string, string>;
 };
 
-export const NOTEBOOK_LIMITS = { notebooks: 10, companies: 20, guestCompanies: 2, fields: 8, formulas: 5, name: 60, formula: 200, note: 4000, clips: 40, clipTitle: 200, clipDetail: 1500, clipHref: 6000 } as const;
+/** `notebooks` is how many can be made; `held` how many are kept, since joining two devices' notebooks drops none (JCE-445). */
+export const NOTEBOOK_LIMITS = { notebooks: 10, held: 50, companies: 20, guestCompanies: 2, fields: 8, formulas: 5, name: 60, formula: 200, note: 4000, clips: 40, clipTitle: 200, clipDetail: 1500, clipHref: 6000 } as const;
 export const START_FIELDS: FieldId[] = ["revenue", "operatingMargin", "netMargin", "equityRatio"];
 
 // ---- The group -----------------------------------------------------------------------------------------------------
@@ -108,7 +110,7 @@ export function parseNotebook(value: unknown): Notebook | null {
 }
 
 export const parseNotebooks = (value: unknown): Notebook[] | null =>
-  Array.isArray(value) ? value.map(parseNotebook).filter((n): n is Notebook => n !== null).slice(0, NOTEBOOK_LIMITS.notebooks) : null;
+  Array.isArray(value) ? value.map(parseNotebook).filter((n): n is Notebook => n !== null).slice(0, NOTEBOOK_LIMITS.held) : null;
 
 /** The table in a link. The notes stay behind: a link is for others, and what the reader wrote is theirs to send. */
 export const encodeNotebook = ({ name, companies, fields, formulas }: Pick<Notebook, "name" | "companies" | "fields" | "formulas">): string => `#n=${encodeURIComponent(JSON.stringify({ name, companies, fields, formulas }))}`;

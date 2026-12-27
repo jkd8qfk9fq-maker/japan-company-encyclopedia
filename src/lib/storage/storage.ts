@@ -40,6 +40,8 @@ export const STORAGE_KEYS = {
   researchCompanies: "research-companies",
   /** JCE-395: 分析ノート — the reader's own company groups, columns, formulas and notes, in this browser only. */
   notebooks: "analysis-notebooks",
+  /** JCE-445: that the reader keeps their notebooks on the account too, and the versions this device last met. */
+  notebookSync: "analysis-notebooks-sync",
   /** JCE-065: the link this browser last mailed to move its lists — the key to withdraw it, and when it ends. */
   syncPending: "sync-pending",
   /** JCE-069: this browser's e-mail notification sign-up — its key, a masked address to show, and what it receives. */

@@ -14,7 +14,7 @@ export default function NotebookPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-10 md:px-8">
       <h1 className="font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]"><T m={{ ja: "分析ノート", en: "Analysis notebook" }} /></h1>
-      <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground"><T m={{ ja: "会社を自分で選んで並べ、見たい数値と自分の計算式で比べ、考えたことを書き留める場所です。ノートはこの端末の中だけに保存します。", en: "Line up the companies you choose, compare them by the figures and formulas you want, and write down what you think. Notebooks are kept on this device only." }} /></p>
+      <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground"><T m={{ ja: "会社を自分で選んで並べ、見たい数値と自分の計算式で比べ、考えたことを書き留める場所です。ノートはこの端末の中に保存し、共有しない限り公開されません。", en: "Line up the companies you choose, compare them by the figures and formulas you want, and write down what you think. Notebooks are kept on this device and stay private unless you share one." }} /></p>
       <div className="mt-8"><NotebookTool /></div>
     </div>
   );
