@@ -50,22 +50,12 @@ export function readingsOf(dumps) {
   return good;
 }
 
-/** EDINET says 「too many requests」 in the body of a 200, which the client's own retry does not see. @param {string} docId @param {1 | 5} type */
-async function downloadPatiently(docId, type) {
-  for (let attempt = 1; ; attempt++) {
-    const file = await downloadDocument(docId, type);
-    if (!file || attempt === 6 || !/"statusCode"\s*:\s*"?429/i.test(readFileSync(file).subarray(0, 160).toString("utf8"))) return file;
-    rmSync(file, { force: true });
-    await new Promise((r) => setTimeout(r, 60_000));
-  }
-}
-
 /** @param {string} docId @returns {Promise<{ facts: [string, string, string][], from: "csv" | "xbrl" }>} */
 async function factsOf(docId) {
   /** @type {string[]} */
   const answers = [];
   for (const [type, from, name] of /** @type {const} */ ([[5, "csv", /jplvh[^/]*\.csv$/], [1, "xbrl", /PublicDoc\/[^/]*jplvh[^/]*\.xbrl$/]])) {
-    const file = await downloadPatiently(docId, type);
+    const file = await downloadDocument(docId, type);
     if (!file) { answers.push(`${from}: なし`); continue; }
     try {
       const head = readFileSync(file).subarray(0, 160);
