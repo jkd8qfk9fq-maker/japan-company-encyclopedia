@@ -123,7 +123,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: refresh-financials
+  group: tmp-filing-csv
   cancel-in-progress: false
 
 jobs:
@@ -440,7 +440,21 @@ jobs:
 
       - name: Probe
         if: env.PROBE != ''
-        run: node scripts/pipeline/backfill-value-chain.mjs --probe "$PROBE"
+        run: |
+          set +e
+          mkdir -p out
+          export EDINET_MIN_INTERVAL_MS=400
+          node scripts/pipeline/apply-amendments-auto.mjs $([ "$PROBE" = all ] || echo $PROBE) --apply --report out/auto.json > out/auto.log 2>&1
+          node scripts/pipeline/cite-originals.mjs --write > out/cite.log 2>&1
+          npx vitest run tests/data-integrity.test.ts > out/integrity.log 2>&1
+          git add -A src/data pipeline/amendments-index.json; git diff --cached > out/data.patch
+          tail -60 out/auto.log
+      - uses: actions/upload-artifact@v4
+        if: env.PROBE != ''
+        with:
+          name: rehearsal
+          path: out/
+          retention-days: 3
 
       - name: Add 従業員の状況 and the revenue tables
         if: env.TIER != ''
