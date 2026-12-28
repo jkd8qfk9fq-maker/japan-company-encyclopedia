@@ -141,6 +141,17 @@ describe("buildSectorTracks (JCE-229)", () => {
     expect(retail.lessons[2]!.questions.every((q) => q.kind === "relation-stages")).toBe(true);
   });
 
+  it("gives the capstone an unseen company under a fallback kind before a seen one under the named kind (JCE-450)", () => {
+    const { pool, lessonPool } = pools();
+    const before = buildSectorTracks(pool, lessonPool, []).find((t) => t.id === "retail")!;
+    const seen = new Set(before.lessons.slice(0, 4).flatMap((l) => l.questions.map((q) => q.companyId)));
+    const thin = lessonPool.filter((q) => !(q.industry === "retail" && q.kind === "segment-driver") || seen.has(q.companyId));
+    const track = buildSectorTracks(pool, thin, []).find((t) => t.id === "retail")!;
+    const earlier = new Set(track.lessons.slice(0, 4).flatMap((l) => l.questions.map((q) => q.companyId)));
+    expect(track.lessons[4]!.questions).toHaveLength(3);
+    for (const q of track.lessons[4]!.questions) expect(earlier.has(q.companyId)).toBe(false);
+  });
+
   it("puts the track questions whole into the review pool, once each", () => {
     const { pool, lessonPool } = pools();
     const tracks = buildSectorTracks(pool, lessonPool, []);

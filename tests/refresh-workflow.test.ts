@@ -94,6 +94,8 @@ describe("refresh-financials workflow", () => {
   it("merges in one way only: after the gate, after every test, the very commit that was tested — and the operator can stop it (JCE-448)", () => {
     expect(body).not.toContain("gh pr merge");
     const merge = script("merge-verified.sh");
+    // the job's EDINET keys and cache must not reach the tests: 20 of them then read the real cache (JCE-450)
+    expect(merge).toMatch(/env -u EDINET_API_KEY -u EDINETDB_API_KEY -u RESEARCH_CACHE -u RESEARCH_INDEX_CACHE .*vitest run/);
     expect(merge.match(/gh pr merge/g)).toHaveLength(1);
     expect(merge).toContain("set -euo pipefail");
     const at = merge.indexOf("gh pr merge");
