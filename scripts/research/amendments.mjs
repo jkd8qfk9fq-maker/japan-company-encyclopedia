@@ -357,15 +357,19 @@ export function diffFigures(before, after, kinds = FIGURE_KINDS) {
  * stored value must be one the filing tags for that year. Reported separately from
  * diffFigures because it says something different — an entry can disagree with a
  * filing its extractor has since improved on (stale) without any correction.
+ * A year older than the filing's own table is not compared (JCE-452): entries keep the years of earlier filings, and a
+ * five-year table that has moved past them says nothing against them. A year inside the table that is not printed counts.
  * @param {any} figures
  * @param {{ financials?: any[] }} entry
  */
 export function entryMismatches(figures, entry) {
   /** @type {{ fiscalYear: string, field: string, registered: number, filing: number[] }[]} */
   const out = [];
+  const oldest = FIGURE_KINDS.flatMap((kind) => [...valuesByYear(figures, kind).keys()]).sort()[0];
   for (const kind of FIGURE_KINDS) {
     const byYear = valuesByYear(figures, kind);
     for (const row of entry.financials ?? []) {
+      if (oldest && row.periodEnd < oldest) continue;
       const registered = row[kind];
       if (typeof registered !== "number") continue;
       const filing = byYear.get(row.periodEnd) ?? [];
@@ -515,3 +519,10 @@ export function classifyAmendment({ figures, baseRows, rows, proseElements }) {
     otherTextChanged,
   };
 }
+
+/**
+ * Whether an entry already names a filing among its sources, by document id or by the PDF's address: an entry that cites
+ * the effective correction was written from it, and nothing in it rests on the text before.
+ * @param {{ sources?: any[] }} entry @param {string} docID
+ */
+export const citesFiling = (entry, docID) => (entry.sources ?? []).some((s) => s.docId === docID || String(s.url ?? "").endsWith(`/${docID}.pdf`));

@@ -41,6 +41,11 @@ describe("autoApplyPlan", () => {
     expect(autoApplyPlan(row({ action: "needs-attention" })).mode).toBe("apply-flag-text");
   });
 
+  it("closes a text-only correction the entry was already written from (JCE-452)", () => {
+    expect(autoApplyPlan(row({ action: "needs-attention", citesEffective: true })).mode).toBe("already-current");
+    expect(autoApplyPlan(row({ action: "needs-attention", citesEffective: true, registeredMismatch: 1 })).mode).toBe("hold");
+  });
+
   it("holds incomplete corrections, errors and unregistered companies", () => {
     expect(autoApplyPlan(row({ status: "incomplete" })).mode).toBe("hold");
     expect(autoApplyPlan(row({ status: "error" })).mode).toBe("hold");

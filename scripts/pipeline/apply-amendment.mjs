@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { amendedSectionsNote, sectionNames, withNotes } from "./amendment-note.mjs";
-import { amendmentIdentity, diffTextBlocks, entryMismatches, financialsDifferences } from "../research/amendments.mjs";
+import { amendmentIdentity, citesFiling, diffTextBlocks, entryMismatches, financialsDifferences } from "../research/amendments.mjs";
 import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { PROSE_ELEMENTS, fiveYearFiguresDated, indicatorsTextOf, packFor } from "../research/evidence-pack.mjs";
 import { loadState, saveState } from "./company-state.mjs";
@@ -38,6 +38,7 @@ import { assertMachineWrite } from "./ownership.mjs";
 import { amendmentPlan, basisChanges, coherentAmendmentFacts } from "./amendment-facts.mjs";
 import { deiStandardFromRows, financialRows } from "../research/financial-rows.mjs";
 import { cachedLabelDocuments, priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock, withSegmentDetails } from "./segment-revenue.mjs";
+import { comparableYears } from "./refresh-financials.mjs";
 import { researchDevelopmentFact } from "./research-development.mjs";
 import { readFilingYears } from "../research/statement-details.mjs";
 
@@ -45,6 +46,7 @@ const args = process.argv.slice(2);
 const id = args.find((a) => !a.startsWith("--"));
 const apply = args.includes("--apply");
 const flagText = args.includes("--flag-text");
+const keepPublic = args.includes("--keep-public");
 if (!id) {
   console.error("usage: node scripts/pipeline/apply-amendment.mjs <company-id> [--apply] [--flag-text]");
   process.exit(1);
@@ -84,6 +86,10 @@ run(["scripts/research/draft-entry.mjs", id]);
 const summary = JSON.parse(readFileSync(join(cacheDir(), "evidence", id, "summary.json"), "utf8"));
 const draft = JSON.parse(readFileSync(join(cacheDir(), "evidence", id, "draft-entry.json"), "utf8"));
 const amend = summary.amendments;
+// Years older than the filing of record's table were read from their own filings and stay as they are (JCE-343, JCE-452).
+const filingYears = draft.financials;
+const oldestYear = filingYears.map((/** @type {any} */ r) => r.periodEnd).sort()[0];
+draft.financials = [...entry.financials.filter((/** @type {any} */ r) => r.periodEnd < oldestYear), ...filingYears];
 
 console.log(`${id}（${tier}） 原本 ${original} → 訂正 ${amend.amendmentDocIDs.join(", ") || "なし"} → 有効文書 ${amend.effectiveDocID}（${amend.status}、索引 ${amend.checkedThrough} まで）`);
 if (amend.status === "none") fail("訂正はありません。何もしません。", 0);
@@ -122,9 +128,9 @@ function recordCheck(/** @type {string} */ result) {
 // held both companies when it was mistaken for an amendment.
 const originalFinancials = financialRows(originalFigures, {
   deiStandard: deiStandardFromRows(originalRows),
-  sourceId: draft.financials[0]?.sourceIds?.[0] ?? "yuho",
+  sourceId: filingYears[0]?.sourceIds?.[0] ?? "yuho",
 }).financials;
-const basis = basisChanges(originalFinancials, draft.financials, {
+const basis = basisChanges(originalFinancials, filingYears, {
   nonConsolidatedBefore: originalFigures.nonConsolidated ?? null,
   nonConsolidatedAfter: summary.figures?.nonConsolidated ?? null,
 });
@@ -139,7 +145,7 @@ let nextStatus = entry.status;
 const flagNotes = [];
 // An entry that already cites the effective correction was written from it (クエスト, テリロジー): nothing in it rests on
 // the text before, and flagging it would take a published page down for no reason.
-const writtenFromEffective = entry.sources.some((/** @type {any} */ s) => s.docId === amend.effectiveDocID);
+const writtenFromEffective = citesFiling(entry, amend.effectiveDocID);
 if (flagText && textDiff.any && !writtenFromEffective) {
   flagNotes.push(amendedSectionsNote(amend.effectiveDocID, textDiff.changed));
 }
@@ -150,6 +156,11 @@ if (flagNotes.length > 0 && (tier === "published" || tier === "needs-attention")
   nextStatus = { state: "needs-attention", notes: withNotes(tier === "needs-attention" ? entry.status.notes : [], flagNotes) };
 }
 const statusChanged = JSON.stringify(nextStatus) !== JSON.stringify(entry.status);
+// Unattended, a page readers can see is never taken down, or given a note nobody has read (JCE-452).
+const shown = tier === "published" || ["released-with-notes", "released-with-printed-blanks"].some((f) => JSON.parse(readFileSync(join(root, `src/data/${f}.json`), "utf8")).companies.includes(id));
+if (keepPublic && statusChanged && shown) {
+  fail(`公開中のページの要確認が変わるため、人の確認を待ちます（${[...(textDiff.any ? [`本文: ${textDiff.changed.join("・")}`] : []), ...(update ? [`財務: ${differences.length}件`] : [])].join("、")}）`, 6);
+}
 if (plan.driftOnly) {
   console.log(`登録値と現在の抽出結果の差 ${differences.length}件は、訂正による変更ではありません（原本→有効文書は同一）。財務は書き換えず、本文の確認だけを行います。`);
 }
@@ -164,7 +175,7 @@ if (!update && !statusChanged) {
 }
 
 // -------------------------------------------------------------------- the planned change
-const sourceId = draft.financials[0]?.sourceIds?.[0];
+const sourceId = filingYears[0]?.sourceIds?.[0];
 if (update && !entry.sources.some((/** @type {any} */ s) => s.id === sourceId)) fail(`財務が引用する出典 ${sourceId} が sources にありません`);
 
 // JCE-262: the facts layer re-read from the filing of record as one set. Segment and
@@ -187,12 +198,12 @@ if (update) {
     "amount" in rdFact
       ? { fiscalYear: newest.fiscalYear, periodEnd: newest.periodEnd, label: rdFact.label, amount: rdFact.amount, sourceIds: [sourceId], locator: rdFact.locator }
       : null;
-  const recordsByEnd = new Map(draft.financials.map((r) => [r.periodEnd, r]));
+  const recordsByEnd = new Map(filingYears.map((r) => [r.periodEnd, r]));
   const { built, reasons } = readFilingYears(
     effectiveRows,
     { docID: amend.effectiveDocID, periodEnd },
     recordsByEnd,
-    new Set(draft.financials.map((r) => r.periodEnd)),
+    new Set(filingYears.map((/** @type {any} */ r) => r.periodEnd)),
   );
   for (const block of built.values()) block.sourceIds = [sourceId];
   factsPlan = coherentAmendmentFacts({
@@ -247,8 +258,11 @@ try {
   // counts come from the plain `NumberOfEmployees` element, e.g. yamaha-motor,
   // has no matching series in the pack at all.)
   if (update) {
+    // The filing speaks for its own table's years only; the older ones are the registered rows, untouched.
+    writeFileSync(stagedPath, `${JSON.stringify({ ...next, financials: comparableYears(next.financials, filingYears) }, null, 2)}\n`);
     const verify = run(["scripts/research/verify-financials.mjs", id, "--entry", stagedRelative]);
     console.log(`\nverify-financials: OK — ${verify.split("\n")[0]}`);
+    writeFileSync(stagedPath, `${JSON.stringify(next, null, 2)}\n`);
   } else {
     console.log("\nverify-financials: 対象外（財務は変更しない）");
   }
