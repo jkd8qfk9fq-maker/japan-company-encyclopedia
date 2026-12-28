@@ -89,12 +89,54 @@ describe("planFinancialsRefresh", () => {
     if (result.kind === "update") expect(result.dropped).toEqual([]);
   });
 
-  it("holds when the new filing prints a different value for a year already registered", () => {
+  it("takes a restated year from the new filing, and keeps the figure it replaces in the note and the revision (JCE-448)", () => {
     const d = draft([2023, 2024, 2025, 2026, 2027]);
-    d.financials[1] = row(2024, { revenue: 1, sourceIds: ["yuho-2027"] });
+    d.financials[3] = row(2026, { revenue: 1_500_000_000, sourceIds: ["yuho-2027"] });
     const result = plan(entry([2022, 2023, 2024, 2025, 2026]), d);
-    expect(result.kind).toBe("hold");
-    if (result.kind === "hold") expect(result.reasons.join()).toContain("遡及修正");
+    expect(result.kind).toBe("update");
+    if (result.kind !== "update") return;
+    const year = result.financials.find((r: { periodEnd: string }) => r.periodEnd === "2026-03-31");
+    expect(year).toMatchObject({ revenue: 1_500_000_000, profit: 202_600_000, sourceIds: ["yuho-2027"] });
+    expect(year.note).toBe("2026の注記 2027年3月期の有価証券報告書に印字された値です。それより前の有価証券報告書での値は、売上高2,026百万円です。");
+    expect(result.replaced.map((r) => [r.before.revenue, r.after.revenue])).toEqual([[2_026_000_000, 1_500_000_000]]);
+    // a headcount alone, too
+    const people = draft([2023, 2024, 2025, 2026, 2027]);
+    people.financials[3] = row(2026, { employees: 96, sourceIds: ["yuho-2027"] });
+    const counted = plan(entry([2022, 2023, 2024, 2025, 2026]), people);
+    expect(JSON.stringify(counted.kind === "update" && counted.financials[4])).toContain("従業員数100人です。");
+    // every other registered year is untouched
+    expect(result.financials[0]).toMatchObject({ note: "2022の注記", sourceIds: ["yuho-2022"] });
+  });
+
+  it("holds a year printed differently when it cannot be told from another table: no year agrees, a row or the scope changed, a figure is blank", () => {
+    const e = () => entry([2022, 2023, 2024, 2025, 2026]);
+    const changed = (over: Record<string, unknown>, years = [3]) => {
+      const d = draft([2023, 2024, 2025, 2026, 2027]);
+      for (const i of years) d.financials[i] = { ...d.financials[i]!, revenue: 1_000, ...over };
+      return d;
+    };
+    for (const d of [changed({}, [0, 1, 2, 3]), changed({ profitLabel: "営業利益" }), changed({ accountingStandard: "ifrs" }), changed({ revenueBasis: "継続事業のみ" }), changed({ netIncome: null })]) {
+      const result = plan(e(), d);
+      expect(result.kind).toBe("hold");
+      if (result.kind === "hold") expect(result.reasons.join()).toContain("遡及修正");
+    }
+  });
+
+  it("notes a new period that is not twelve months from its own dates, and passes one already noted (JCE-448)", () => {
+    const short = { ...row(2027), periodEnd: "2026-12-31", fiscalYear: "2026年12月期", sourceIds: ["yuho-2027"] };
+    const d = { ...draft([2023, 2024, 2025, 2026, 2027]) };
+    d.financials = [...d.financials.slice(0, 4), short];
+    const result = plan(entry([2022, 2023, 2024, 2025, 2026]), d, { irregularPeriods: [{ yearEnd: "2026-12", months: 9 }] });
+    expect(result.kind).toBe("update");
+    if (result.kind === "update") expect(result.financials.at(-1).note).toBe("決算期の変更により、2026年4月1日から2026年12月31日までの9か月間です。");
+    // a length its dates do not give is for a person
+    expect(plan(entry([2022, 2023, 2024, 2025, 2026]), d, { irregularPeriods: [{ yearEnd: "2026-12", months: 8 }] }).kind).toBe("hold");
+    // an older short period: fine once its note says so, held while it does not
+    const e = entry([2022, 2023, 2024, 2025, 2026]);
+    const pack = { irregularPeriods: [{ yearEnd: "2024-03", months: 10 }] };
+    expect(plan(e, draft([2023, 2024, 2025, 2026, 2027]), pack).kind).toBe("hold");
+    Object.assign(e.financials[2]!, { note: "第9期は、決算期変更により10ヶ月間となっております。" });
+    expect(plan(e, draft([2023, 2024, 2025, 2026, 2027]), pack).kind).toBe("update");
   });
 
   it("holds on a fiscal-year-end change, an irregular period, mixed standards and an incomplete amendment", () => {
@@ -141,9 +183,19 @@ describe("planFinancialsRefresh", () => {
     expect(result.financials[0]).toMatchObject({ note: "2022の注記", sourceIds: ["yuho-2022"] });
   });
 
-  it("holds when the merge would leave the scope note on only some years, naming each range (start of consolidation)", () => {
+  it("names the scope of the first consolidated year beside years that all say 提出会社単体 (JCE-448)", () => {
     const e = entry([2022, 2023, 2024, 2025, 2026]);
     setBasis(e.financials);
+    const result = plan(e, draft([2027]));
+    expect(result.kind).toBe("update");
+    if (result.kind !== "update") return;
+    expect(result.financials.at(-1)).toMatchObject({ revenueBasis: "連結（2027年3月期より連結財務諸表を作成）", netIncomeBasis: "連結（2027年3月期より連結財務諸表を作成）" });
+    expect(result.financials[4].revenueBasis).toMatch(/^提出会社単体/);
+  });
+
+  it("holds when the merge would leave the scope note on only some years, naming each range (another scope than 提出会社単体)", () => {
+    const e = entry([2022, 2023, 2024, 2025, 2026]);
+    for (const r of e.financials as Record<string, unknown>[]) r.revenueBasis = r.netIncomeBasis = "継続事業のみ";
     const result = plan(e, draft([2027]));
     expect(result.kind).toBe("hold");
     if (result.kind !== "hold") return;

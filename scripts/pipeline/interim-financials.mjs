@@ -120,6 +120,25 @@ function pickOwnRevenue(rows, contexts, nonConsolidated, annual) {
 }
 
 /**
+ * The last way to know the top line (JCE-448): no name is recognised, but one row of the summary printed, for the last full
+ * year, exactly the revenue registered for that year. The filer's own row names are endless (トヨタ, コメリ, 太平電業…); a
+ * figure that agrees to the yen is not. Two such rows are the same line only when this half's figures agree as well.
+ */
+function pickByLastYear(rows, contexts, nonConsolidated, annual, lastYearEnd) {
+  const suffix = nonConsolidated ? "_NonConsolidatedMember" : "";
+  const year = annual.find((f) => f.periodEnd && f.periodEnd === lastYearEnd);
+  if (!year?.revenue) return null;
+  const summary = rows.filter((r) => /(SummaryOfBusinessResults|KeyFinancialData)$/.test(r["要素ID"] ?? "") && r["単位"] === "円" && Number.isFinite(Number(r["値"])) && String(r["値"]).trim() !== "");
+  const lines = new Set(summary.filter((r) => r["コンテキストID"] === `Prior1YearDuration${suffix}` && Number(r["値"]) === year.revenue).map((r) => r["要素ID"]));
+  for (const context of contexts) {
+    const found = summary.filter((r) => lines.has(r["要素ID"]) && r["コンテキストID"] === `${context}${suffix}`);
+    if (new Set(found.map((r) => Number(r["値"]))).size > 1) return null;
+    if (found.length > 0) return { value: Number(found[0]["値"]), label: strip(found[0]["項目名"] ?? "") || year.revenueLabel, element: found[0]["要素ID"], period: isoDates(found[0]["期間・時点"]) };
+  }
+  return null;
+}
+
+/**
  * The context names of the half and of the same half a year earlier. The 半期報告書 of 2024 onwards names them
  * InterimDuration / Prior1InterimDuration; the quarterly report it replaced used CurrentYTDDuration /
  * Prior1YTDDuration, which a filer may still carry. Both are accepted, the half-year names first.
@@ -143,7 +162,7 @@ function dei(rows, element, name) {
  * The half-year figures of one 半期報告書, from its CSV rows: the current half (CurrentYTDDuration) and the
  * same half of the previous year (Prior1YTDDuration), each cited to this filing.
  * @param {any[]} rows
- * @param {{ docID: string, sourceId: string, annual?: { revenue: number | null, revenueLabel: string }[] }} filing annual: the entry's full years, to recognise a top line the CSV does not name
+ * @param {{ docID: string, sourceId: string, annual?: { revenue: number | null, revenueLabel: string, periodEnd?: string }[] }} filing annual: the entry's full years, to recognise a top line the CSV does not name
  * @returns {{ current: object, prior: object | null, docID: string } | null} null when no top line is tagged
  */
 export function extractInterim(rows, { docID, sourceId, annual = [] }) {
@@ -154,8 +173,11 @@ export function extractInterim(rows, { docID, sourceId, annual = [] }) {
   const periodEnd = dei(rows, "CurrentPeriodEndDateDEI", "当会計期間終了日、DEI");
   const periodStart = dei(rows, "CurrentFiscalYearStartDateDEI", "当事業年度開始日、DEI");
 
+  // The day before this fiscal year began.
+  const lastYearEnd = periodStart ? new Date(Date.parse(`${periodStart}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : "";
+
   const column = (contexts, start, end) => {
-    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated) ?? pickOwnRevenue(rows, contexts, nonConsolidated, annual);
+    const revenue = pick(rows, REVENUE_ELEMENTS, contexts, nonConsolidated) ?? pickOwnRevenue(rows, contexts, nonConsolidated, annual) ?? pickByLastYear(rows, contexts, nonConsolidated, annual, lastYearEnd);
     if (!revenue) return null;
     const profit = pick(rows, PROFIT_ELEMENTS, contexts, nonConsolidated);
     const net = pick(rows, NET_INCOME_ELEMENTS, contexts, nonConsolidated);

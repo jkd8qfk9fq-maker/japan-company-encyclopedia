@@ -7,9 +7,13 @@
 #   propose  runs only when detect found something (on the schedule, or by hand with `propose`). Applies the updates
 #            that pass verify-financials and the schema/integrity rules — on a NEW BRANCH — runs the integrity suite and
 #            the type check, refuses any change outside the data it may write, records the run in pipeline/runs/, and
-#            opens a pull request. It never pushes to main. It merges only when the repository variable
-#            AUTO_MERGE_FINANCIALS is "1" and every change passed the gate (JCE-058, proposed; off by default — then a
-#            person merges, as JCE-024 says). Cloudflare rebuilds main. A company that fails or is held is left exactly as it was.
+#            opens a pull request. It never pushes to main. When every change passed the gate and every test passes, the
+#            pull request is merged and the deploy started, with no person and no AI (JCE-448; the repository variable
+#            AUTO_MERGE_FINANCIALS = "0" turns that off). A company that fails or is held is left exactly as it was.
+# And the layers beside the figures (JCE-448): `layers` rebuilds what comes from other EDINET documents (Mondays; the 5th
+# of a month for the whole filings), `indicators` the economic series (Mondays), `lanes` starts the workflows that need
+# no EDINET key, `watch` says when a layer has gone stale or the site does not answer.
+# A run is red only for a problem the last recorded run did not have (new-problems.mjs).
 #
 # Repository settings this needs: the secret EDINET_API_KEY; Settings → Actions → General → "Allow GitHub Actions to
 # create and approve pull requests" (for the pull request; nothing here approves one). The secret EDINETDB_API_KEY
@@ -107,6 +111,12 @@ on:
         required: false
         type: boolean
         default: false
+      refresh_layers:
+        description: "Rebuild the layers from other EDINET documents now (JCE-448): weekly = disclosures, human capital, meeting votes, large holdings; monthly = everything read from the whole filings"
+        required: false
+        type: choice
+        options: ["", "weekly", "monthly"]
+        default: ""
 
 # The workflow's default: read only. Only the propose job raises its own, and only what a pull request needs.
 permissions:
@@ -119,7 +129,7 @@ concurrency:
 jobs:
   detect:
     # A backfill or a probe is a separate, hand-started run; it does not also detect.
-    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3 && !inputs.backfill_statements && !inputs.dump_filings && !inputs.dump_votes && !inputs.dump_large_holdings && inputs.prepare_new == '')
+    if: github.event_name == 'schedule' || (inputs.backfill_workforce == '' && inputs.probe == '' && !inputs.backfill_cashflow_extras && !inputs.backfill_segment_profit && !inputs.backfill_q3 && !inputs.backfill_statements && !inputs.dump_filings && !inputs.dump_votes && !inputs.dump_large_holdings && inputs.prepare_new == '' && inputs.refresh_layers == '' && !inputs.refresh_indicators)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -181,7 +191,7 @@ jobs:
             echo "candidates=$(node -e 'let n=0;try{n+=require("./out/refresh-report.json").counts.wouldUpdate}catch{};try{n+=require("./out/interim-report.json").outcomes.filter(o=>o.result==="would-update").length}catch{};try{const q=require("./out/quarterly-plan.json");n+=(q.due??0)+(q.backfill??0)}catch{};console.log(n)')" >> "$GITHUB_OUTPUT"
           fi
 
-      # Report only. A correction is applied by a person, one company at a time (apply-amendment.mjs), never here.
+      # Report only. A correction the fixed rule decides is applied by propose; any other by a person, one at a time.
       - name: Audit new 訂正有価証券報告書 (report only)
         if: always()
         run: node scripts/pipeline/amendment-audit.mjs --refresh --from-entries --report out/amendment-report.json --summary out/amendment-summary.md
@@ -218,24 +228,23 @@ jobs:
             exit 1
           fi
 
-      - name: Report companies that failed
-        if: always()
+      - name: Report new problems
+        if: always() && steps.detect.outputs.exit != ''
+        shell: bash
         run: |
-          if [ "${{ steps.detect.outputs.exit }}" != "" ] && [ "${{ steps.detect.outputs.exit }}" != "0" ]; then
-            echo "::error::Some companies failed to fetch or verify; the others are still proposed (see the job summary)."
-            exit 1
-          fi
+          { echo "### 前回の記録になかった問題"; node scripts/pipeline/new-problems.mjs --reports out; } | tee -a "$GITHUB_STEP_SUMMARY"
 
   propose:
     needs: detect
     # !cancelled(): detect reports failed companies by failing at its end; the ones that passed are still proposed.
     if: ${{ !cancelled() && needs.detect.outputs.candidates != '0' && needs.detect.outputs.candidates != '' && (github.event_name == 'schedule' || inputs.propose) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    # What a pull request needs, and nothing else: push a branch, open a pull request.
+    timeout-minutes: 150
+    # What a merged pull request needs, and nothing else: push a branch, open and merge it, start the deploy.
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     env:
       EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
       EDINETDB_API_KEY: ${{ secrets.EDINETDB_API_KEY }}
@@ -343,27 +352,26 @@ jobs:
           git push origin "HEAD:refs/heads/${branch}"
           if [ -f out/amendment-summary.md ]; then { echo; cat out/amendment-summary.md; } >> out/summary.md; fi
           if [ -f out/amendment-auto-summary.md ]; then { echo; cat out/amendment-auto-summary.md; } >> out/summary.md; fi
-          # Whether this pull request could merge itself (JCE-058, proposed). Always written into the body, so the
-          # person who merges sees the verdict even while automatic merging is off.
+          # Whether this pull request may merge itself (JCE-058). Always written into the body, with the reasons.
           node scripts/pipeline/auto-merge-gate.mjs --base HEAD~1 --reports out --json out/gate.json --summary out/gate.md
           { echo; cat out/gate.md; } >> out/summary.md
           url=$(gh pr create --base main --head "$branch" --title "財務データの更新（${day}、新しい有価証券報告書）" --body-file out/summary.md)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
 
-      # JCE-058 (proposed): merge only when the operator has switched it on (repository variable AUTO_MERGE_FINANCIALS =
-      # "1"; unset or anything else = off, the JCE-024 behaviour) AND every change in the pull request was vouched for
-      # (scripts/pipeline/auto-merge-gate.mjs). Held, failed or amended companies are never in a merged pull request.
-      - name: Merge automatically when every change was vouched for (off unless AUTO_MERGE_FINANCIALS=1)
-        if: steps.pr.outputs.url != '' && vars.AUTO_MERGE_FINANCIALS == '1'
+      # JCE-448: merged only when every change in the pull request was vouched for (scripts/pipeline/auto-merge-gate.mjs)
+      # and every test passes (merge-verified.sh). Held and failed companies are not in the pull request.
+      - name: Merge and publish when every change was vouched for
+        if: steps.pr.outputs.url != ''
         env:
           PR_URL: ${{ steps.pr.outputs.url }}
+          AUTO_MERGE: ${{ vars.AUTO_MERGE_FINANCIALS }}
         run: |
           if [ "$(node -e 'console.log(require("./out/gate.json").eligible === true)')" = "true" ]; then
-            gh pr merge "$PR_URL" --squash --delete-branch
-            echo "Merged automatically (JCE-058): every change passed the checks." >> "$GITHUB_STEP_SUMMARY"
+            bash scripts/pipeline/merge-verified.sh "$PR_URL"
           else
-            echo "Left for a person: the gate's conditions were not all met (see the pull request body)." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Left for a person: the gate's conditions were not all met (see the pull request body)."
+            exit 1
           fi
 
       - name: Save the EDINET cache
@@ -373,19 +381,13 @@ jobs:
           path: .cache/edinet
           key: edinet-cache-propose-${{ github.run_id }}
 
-      - name: Report companies that failed
+      - name: Report new problems
         if: always()
+        shell: bash
         run: |
-          if [ "${{ steps.apply.outputs.exit }}" != "0" ]; then
-            echo "::error::Some companies failed to fetch or verify; they were left unchanged (see the pull request body or the job summary)."
-            exit 1
-          fi
+          { echo "### 前回の記録になかった問題"; node scripts/pipeline/new-problems.mjs --reports out --not "$GITHUB_RUN_ID"; } | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.audit.outputs.exit }}" != "0" ]; then
             echo "::error::The amendment audit could not read every day since the last check (see out/amendment-summary.md); the next run continues from where it stopped."
-            exit 1
-          fi
-          if [ "${{ steps.amendapply.outputs.exit }}" != "0" ]; then
-            echo "::error::Some corrections were held by the auto-apply rule (see out/amendment-auto-summary.md); they were left unchanged."
             exit 1
           fi
 
@@ -650,17 +652,18 @@ jobs:
   # JCE-121: weekly refresh of the economic-indicator snapshots (src/data/indicators). The fetchers are deterministic
   # (no AI, no keys): fetch-indicators.py reads the FRED series, fetch-indicators-primary.py reads the Japanese
   # publishers. validate-indicator-update.py is the gate — an anomaly ends the job with its reason in the summary and
-  # no pull request. A clean diff becomes a pull request a person merges; this job never merges anything.
+  # no pull request. A clean diff becomes a pull request, merged when every test passes (JCE-448).
   indicators:
     if: github.event_name == 'schedule' || inputs.refresh_indicators
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # What a pull request needs, and nothing else: push a branch, open a pull request.
     permissions:
       contents: write
       pull-requests: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
+      AUTO_MERGE: ${{ vars.AUTO_MERGE_FINANCIALS }}
     steps:
       - uses: actions/checkout@v4
 
@@ -735,29 +738,167 @@ jobs:
             echo "No observation changed; nothing to propose." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Refuse changes outside the indicator snapshots
+      - name: Propose, check and publish
         if: steps.gate.outputs.run == 'true' && steps.validate.outputs.exit == '0'
-        run: |
-          changed=$(git status --porcelain | awk '{print $2}')
-          outside=$(printf '%s\n' "$changed" | grep -v -E '^src/data/indicators/[a-z0-9-]+\.json$' | grep -v '^$' || true)
-          if [ -n "$outside" ]; then
-            echo "::error::changes outside the allowed data: $outside"
-            exit 1
-          fi
+        run: bash scripts/pipeline/propose-data.sh indicators "経済指標の更新" out/indicators-summary.md 'src/data/indicators/[a-z0-9-]+\.json'
 
-      - name: Open a pull request
-        if: steps.gate.outputs.run == 'true' && steps.validate.outputs.exit == '0'
+  # JCE-448: the layers read from other EDINET documents than the figures. Here and not in a workflow of their own,
+  # because EDINET is asked from one place (tests/single-detector.test.ts); after propose, so the two never ask at once.
+  layers:
+    needs: [detect, propose]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.refresh_layers != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      EDINET_API_KEY: ${{ secrets.EDINET_API_KEY }}
+      RESEARCH_CACHE: ${{ github.workspace }}/.cache/edinet
+      RESEARCH_INDEX_CACHE: ${{ github.workspace }}/.cache/edinet/index
+      GH_TOKEN: ${{ github.token }}
+      AUTO_MERGE: ${{ vars.AUTO_MERGE_FINANCIALS }}
+      LAYERS: ${{ inputs.refresh_layers }}
+    steps:
+      - name: What is due (JST)
+        id: due
         run: |
-          if [ -z "$(git status --porcelain src/data/indicators)" ]; then
-            echo "Nothing verified to propose." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          day=$(date -u +%Y-%m-%d)
-          branch="auto/indicators-${day}-${{ github.run_id }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git add src/data/indicators
-          git commit -m "経済指標スナップショットの更新 (${day})" -m "Fetched from the publishers by fetch-indicators.py / fetch-indicators-primary.py and passed through validate-indicator-update.py and the indicator/data-integrity suites. Review the diff before merging."
-          git push origin "HEAD:refs/heads/${branch}"
-          gh pr create --base main --head "$branch" --title "経済指標の更新（${day}）" --body-file out/indicators-summary.md
+          weekly=false; monthly=false
+          if [ "$LAYERS" = weekly ] || { [ -z "$LAYERS" ] && [ "$(TZ=Asia/Tokyo date +%u)" = 1 ]; }; then weekly=true; fi
+          if [ "$LAYERS" = monthly ] || { [ -z "$LAYERS" ] && [ "$(TZ=Asia/Tokyo date +%d)" = 05 ]; }; then monthly=true; fi
+          { echo "weekly=$weekly"; echo "monthly=$monthly"; echo "any=$([ "$weekly$monthly" = falsefalse ] && echo false || echo true)"; } >> "$GITHUB_OUTPUT"
+
+      # The schedule's checkout is main as propose left it, not the commit the run started from.
+      - uses: actions/checkout@v4
+        if: steps.due.outputs.any == 'true'
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-node@v4
+        if: steps.due.outputs.any == 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+        if: steps.due.outputs.any == 'true'
+
+      - name: Restore the EDINET cache
+        if: steps.due.outputs.any == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/edinet
+          key: edinet-cache-${{ github.run_id }}
+          restore-keys: edinet-cache-
+
+      # One layer that fails must not hold back the others: its name is kept, its files stay as they were, and the last
+      # step reports it. Each script writes its files whole at its end; layer-guard.mjs refuses a layer that shrank.
+      - name: Weekly — disclosures, human capital, meeting votes, large holdings
+        if: steps.due.outputs.weekly == 'true'
+        shell: bash
+        run: |
+          mkdir -p out/votes out/holdings .cache/edinet/large-holdings
+          echo "## EDINETの他の書類から作る項目の更新（JCE-448）" >> out/layers.md
+          layer() {
+            echo "### $1" >> out/layers.md
+            if bash -euo pipefail -c "$2" > out/layer.log 2>&1; then echo "更新の処理が終わりました。" >> out/layers.md; else echo "$1" >> out/failed; echo "失敗したため、前のままです。" >> out/layers.md; fi
+            { echo '```'; tail -5 out/layer.log | cut -c1-600; echo '```'; } >> out/layers.md
+            tail -40 out/layer.log
+          }
+          layer "開示書類の一覧" "node scripts/pipeline/disclosure-timeline.mjs"
+          layer "人的資本" "node scripts/pipeline/backfill-human-capital.mjs --stale-only --write"
+          layer "株主総会の議決" "node scripts/pipeline/votes-dump.mjs --out out/votes && node scripts/pipeline/meeting-votes.mjs --dump out/votes --write"
+          # A report never changes once filed: only the new ones are asked for.
+          layer "大量保有報告書" "EDINET_MIN_INTERVAL_MS=400 node scripts/pipeline/large-holdings-dump.mjs --out out/holdings --reuse .cache/edinet/large-holdings && node scripts/pipeline/large-holdings.mjs --dump out/holdings --write && cp out/holdings/large-holdings.jsonl.gz .cache/edinet/large-holdings/"
+
+      - name: Monthly — read the whole filings, and those of the year before
+        if: steps.due.outputs.monthly == 'true'
+        run: |
+          node scripts/pipeline/filing-dump.mjs --out out/dump
+          node scripts/pipeline/filing-dump.mjs --out out/dump-previous --previous
+
+      - uses: actions/upload-artifact@v4
+        if: steps.due.outputs.monthly == 'true'
+        with:
+          name: filing-dump
+          path: out/dump
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: steps.due.outputs.monthly == 'true'
+        with:
+          name: filing-dump-previous
+          path: out/dump-previous
+          retention-days: 30
+
+      - name: Monthly — rebuild what is read from them
+        if: steps.due.outputs.monthly == 'true'
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          {
+            echo "## 有報の全文から作る項目の更新（JCE-448）"
+            echo '```'
+            node scripts/pipeline/filing-tables.mjs --dump out/dump --write
+            node scripts/pipeline/summary-cash-flows.mjs --dump out/dump --write
+            node scripts/pipeline/shareholders/register-shareholders.mjs --dump out/dump --previous-dump out/dump-previous --force | tail -40
+            node scripts/filing-text/topics.mjs --dump out/dump --previous out/dump-previous
+            echo '```'
+          } | tee -a out/layers.md
+
+      - name: Save the EDINET cache
+        if: ${{ !cancelled() && steps.due.outputs.any == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/edinet
+          key: edinet-cache-layers-${{ github.run_id }}
+
+      - name: Propose, check and publish
+        if: steps.due.outputs.any == 'true'
+        run: bash scripts/pipeline/propose-data.sh layers "開示・人的資本・株主・有報の表の更新" out/layers.md 'src/data/(disclosures|human-capital|filing-topics|(meeting-votes|large-holdings|filing-tables|shareholders)-[0-9]+|companies/[a-z0-9-]+)\.json'
+
+      # The full-text search holds the same filings; its workflow takes them from this run.
+      - name: Rebuild the full-text search
+        if: steps.due.outputs.monthly == 'true' && github.ref_name == 'main'
+        run: gh workflow run filing-text.yml --ref main -f dump_run_id="$GITHUB_RUN_ID" -f previous_run_id="$GITHUB_RUN_ID"
+
+      - name: Report the layers that failed
+        if: ${{ !cancelled() && steps.due.outputs.any == 'true' }}
+        run: |
+          if [ -f out/failed ]; then echo "::error::Not updated: $(paste -sd '、' out/failed)"; exit 1; fi
+
+  # JCE-448: workflows that need no EDINET key keep their own file, and are started from the one schedule.
+  lanes:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start what is due (JST)
+        run: |
+          if [ "$(TZ=Asia/Tokyo date +%u)" = 2 ]; then gh workflow run official-site.yml --ref main; fi
+          if [ "$(TZ=Asia/Tokyo date +%d)" = 03 ]; then gh workflow run gbizinfo.yml --ref main; fi
+
+  # JCE-448: a lane that stops leaves no trace on the site; this is what says so.
+  watch:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Is every layer fresh, and does the site answer?
+        run: |
+          set +e
+          { echo '```'; node scripts/pipeline/automation-audit.mjs; stale=$?; echo; node scripts/production-health.mjs; down=$?; echo '```'; } > watch.md 2>&1
+          cat watch.md | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$stale" != 0 ] || [ "$down" != 0 ]; then echo "::error::A data layer is past its age or the site did not answer (see the job summary)."; exit 1; fi

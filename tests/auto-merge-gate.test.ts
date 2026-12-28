@@ -44,7 +44,20 @@ describe("auto-merge gate", () => {
     expect(decideAutoMerge({ ...clean, changes: [newNote] }).eligible).toBe(false);
   });
 
-  it("refuses when a new 訂正有価証券報告書 arrived, or the audit could not finish", () => {
+  it("lets the fixed rule's 訂正 through, with the notes that rule writes — but never a change of state (JCE-448)", () => {
+    const noted = (state: string) => change("src/data/companies/kitazato.json", "M", entry({ state: "needs-attention", notes: ["a"] }), entry({ state, notes: ["a", "訂正"] }));
+    const corrections = { outcomes: [{ id: "kitazato", result: "applied" }] };
+    expect(decideAutoMerge({ ...clean, changes: [noted("needs-attention")], corrections }).eligible).toBe(true);
+    expect(decideAutoMerge({ ...clean, changes: [noted("published")], corrections }).eligible).toBe(false);
+    expect(decideAutoMerge({ ...clean, changes: [noted("needs-attention")], corrections: { outcomes: [{ id: "kitazato", result: "held" }] } }).eligible).toBe(false);
+  });
+
+  it("is not stopped by a 訂正 of a company it does not touch, or one the rule applied", () => {
+    expect(decideAutoMerge({ ...clean, amendment: { error: null, rows: [{ companyId: "sony" }] } }).eligible).toBe(true);
+    expect(decideAutoMerge({ ...clean, amendment: { error: null, rows: [{ companyId: "toyota" }] }, corrections: { outcomes: [{ id: "toyota", result: "applied" }] } }).eligible).toBe(true);
+  });
+
+  it("refuses when a company it updates has a new 訂正有価証券報告書 not applied, or the audit could not finish", () => {
     expect(decideAutoMerge({ ...clean, amendment: { error: null, rows: [{ companyId: "toyota" }] } }).eligible).toBe(false);
     expect(decideAutoMerge({ ...clean, amendment: { error: "network", rows: [] } }).eligible).toBe(false);
     expect(decideAutoMerge({ ...clean, amendment: null }).eligible).toBe(false);
