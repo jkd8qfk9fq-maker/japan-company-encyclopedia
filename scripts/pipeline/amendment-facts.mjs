@@ -99,7 +99,7 @@ export function basisChanges(registered, effective, scope = {}) {
  *   entry: any, draft: any, sourceId: string,
  *   segmentRevenue: any|null, regionalRevenue: any|null, regionalRevenueAbsence?: any|null,
  *   researchAndDevelopment: any|null,
- *   statementBlocks: Map<string, any>, statementReasons?: string[],
+ *   statementBlocks: Map<string, any>, statementReasons?: string[], debtUnchanged?: boolean, replacedDocId?: string | null,
  * }} input
  *   draft: the draft-entry of the filing of record (financials, workforce, shareFacts).
  *   segmentRevenue / regionalRevenue / researchAndDevelopment: blocks rebuilt from the
@@ -110,7 +110,7 @@ export function basisChanges(registered, effective, scope = {}) {
  *   fields holds every facts field the next entry should carry; a field absent from
  *   `fields` is absent from the next entry.
  */
-export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue, regionalRevenue, regionalRevenueAbsence = null, researchAndDevelopment, statementBlocks, statementReasons = [] }) {
+export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue, regionalRevenue, regionalRevenueAbsence = null, researchAndDevelopment, statementBlocks, statementReasons = [], debtUnchanged = false, replacedDocId = null }) {
   const financials = draft.financials;
   const years = new Set(financials.map((r) => r.fiscalYear));
   const changedYears = new Set(
@@ -153,8 +153,9 @@ export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue,
   if (absence) fields.regionalRevenueAbsence = absence;
   const rd = singleYear("researchAndDevelopment", researchAndDevelopment);
   if (rd) fields.researchAndDevelopment = rd;
-  // Read from the full dump, not here (JCE-407): a total of the filing that was corrected goes until the next reading.
-  const debt = singleYear("interestBearingDebt", null);
+  // Read from the full dump, not here (JCE-407): kept when the correction prints the same schedules (JCE-454), and a
+  // total of a schedule that was corrected goes until the next reading.
+  const debt = singleYear("interestBearingDebt", debtUnchanged ? (entry.interestBearingDebt ?? null) : null);
   if (debt) fields.interestBearingDebt = debt;
 
   // Statements: a block whose year left the table, that cites the amended filing, or
@@ -170,7 +171,8 @@ export function coherentAmendmentFacts({ entry, draft, sourceId, segmentRevenue,
         dropped.push(`financialStatements（${old.fiscalYear}、年度が表から消えた）`);
         continue;
       }
-      const mustReread = citesAmended(old) || changedYears.has(old.fiscalYear);
+      // A year before may cite an older source while its rows were read from the filing now replaced (ビックカメラ).
+      const mustReread = citesAmended(old) || (replacedDocId !== null && old.docId === replacedDocId) || changedYears.has(old.fiscalYear);
       if (!mustReread) {
         blocks.push(old);
         continue;

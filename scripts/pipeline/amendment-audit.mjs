@@ -25,6 +25,7 @@ import { join } from "node:path";
 import {
   amendmentsOf,
   chooseEffective,
+  contentChanges,
   diffFigures,
   diffTextBlocks,
   ensureIndex,
@@ -44,9 +45,9 @@ import { PROSE_ELEMENTS, fiveYearFiguresDated, workforceFigures } from "../resea
  * match the filing of record — and it is flagged, never rewritten by this tooling.
  * A correction of 従業員の状況 alone — headcount, pay, or one of the diversity ratios — changes neither the five-year
  * figures nor the prose, and was once filed away as "record-only" (JCE-386): it has its own action, held for a person.
- * @param {{ tier: string, status: string, financialChanged: boolean, textChanged: boolean, workforceChanged?: boolean }} facts
+ * @param {{ tier: string, status: string, financialChanged: boolean, textChanged: boolean, workforceChanged?: boolean, detailChanged?: boolean }} facts
  */
-export function auditAction({ tier, status, financialChanged, textChanged, workforceChanged = false }) {
+export function auditAction({ tier, status, financialChanged, textChanged, workforceChanged = false, detailChanged = false }) {
   if (status === "none") return "none";
   if (status === "error") return "error";
   if (status === "incomplete") return "needs-attention";
@@ -56,6 +57,8 @@ export function auditAction({ tier, status, financialChanged, textChanged, workf
   if (financialChanged) return "update-financials";
   if (published && textChanged) return "needs-attention";
   if (workforceChanged) return "update-workforce";
+  // Anything else of the filing: a cash flow, a segment, a shareholder (JCE-454).
+  if (detailChanged) return "update-details";
   return "record-only";
 }
 
@@ -105,6 +108,7 @@ export async function auditCompany({ id, state, entry, index }) {
     financialDifferences: 0,
     textChanged: false,
     textChangedSections: /** @type {string[]} */ ([]),
+    detailChanged: false,
     workforceChanged: false,
     workforceChangedFields: /** @type {string[]} */ ([]),
     registeredMismatch: /** @type {number|null} */ (null),
@@ -150,6 +154,7 @@ export async function auditCompany({ id, state, entry, index }) {
       const text = diffTextBlocks(originalRows, effectiveRows, PROSE_ELEMENTS);
       row.textChanged = text.any;
       row.textChangedSections = text.changed;
+      row.detailChanged = contentChanges(originalRows, effectiveRows).any;
       row.workforceChangedFields = workforceChanges(workforceFigures(originalRows), workforceFigures(effectiveRows));
       row.workforceChanged = row.workforceChangedFields.length > 0;
       if (entry) {
@@ -211,7 +216,7 @@ export function refreshSummary({ before, after, added, error, rows }) {
     lines.push("| 会社 | 区分 | 新しい訂正 | 財務が変わる | 本文が変わる | 推奨 |", "|---|---|---|---|---|---|");
     for (const r of rows) lines.push(`| ${r.companyId} | ${r.tier} | ${r.fresh.join(", ")} | ${r.financialChanged ? "はい" : "いいえ"} | ${r.textChanged ? `はい（${r.textChangedSections.length}節）` : "いいえ"} | ${r.action} |`);
     const workforce = rows.filter((r) => r.workforceChangedFields?.length > 0);
-    if (workforce.length > 0) lines.push("", ...workforce.map((r) => `- **${r.companyId}**: 従業員の状況の値が変わる（${r.workforceChangedFields.join("・")}）。自動では反映しない（JCE-386）。`));
+    if (workforce.length > 0) lines.push("", ...workforce.map((r) => `- **${r.companyId}**: 従業員の状況の値が変わる（${r.workforceChangedFields.join("・")}）。平均年間給与が桁違いに変わる場合だけ人の確認を待つ（JCE-454）。`));
     lines.push("", "推奨が update-financials・needs-attention のものは、手元で `node scripts/pipeline/apply-amendment.mjs <id>`（ドライラン）で確かめてから `--apply`。この監査はエントリーを変えない。");
   }
   return `${lines.join("\n")}\n`;

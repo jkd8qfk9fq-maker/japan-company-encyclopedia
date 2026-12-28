@@ -24,6 +24,9 @@
  *                      rewritten; a published entry is only marked needs-attention.
  *                      A change that would take a page readers can see off the site is held for a
  *                      person instead (--keep-public, JCE-452): nobody watches this run.
+ *                      One whose explanation quotes none of the removed numbers takes the corrected figures
+ *                      and stays published (JCE-454).
+ *   (update-details, update-workforce: only the rest of the filing changed → apply, unless already cited)
  *   hold               anything else (incomplete correction, error, entry disagrees with the
  *                      original, no entry yet). Reported, never written.
  *
@@ -69,6 +72,11 @@ export function autoApplyPlan(row) {
     if (row.citesEffective) return { mode: "already-current", reason: "登録内容は既に有効文書に基づいている" };
     return { mode: "apply-flag-text", reason: "本文だけが変わった" };
   }
+  // Only what lies outside the five-year table and the prose changed: read again from the filing of record (JCE-454).
+  if (row.action === "update-details" || row.action === "update-workforce") {
+    if (row.citesEffective) return { mode: "already-current", reason: "登録内容は既に有効文書に基づいている" };
+    return { mode: "apply", reason: "5年表と本文以外が変わった" };
+  }
   return { mode: "hold", reason: `推奨 ${row.action} は自動適用の対象外` };
 }
 
@@ -103,7 +111,8 @@ const runApplyAmendment = (/** @type {string} */ id, /** @type {boolean} */ appl
     return { exit: 0, tail: out.trim().split("\n").at(-1) ?? "" };
   } catch (error) {
     const e = /** @type {any} */ (error);
-    return { exit: typeof e.status === "number" ? e.status : 1, tail: scrubSecrets(String(e.stdout ?? e.message ?? "")).trim().split("\n").filter(Boolean).at(-1) ?? "" };
+    // The reason is on stderr; stdout ends with the last step that went well.
+    return { exit: typeof e.status === "number" ? e.status : 1, tail: scrubSecrets(String(e.stderr || e.stdout || e.message || "")).trim().split("\n").filter(Boolean).slice(0, 12).join(" ").slice(0, 700) };
   }
 };
 
@@ -150,7 +159,7 @@ async function main() {
       const hadIdentity = Boolean(loadState(id).identity?.docID);
       if (!hadIdentity && !synthesiseState(id, entry, identity)) { outcome.result = "held"; outcome.detail = "state の identity をエントリーから合成できない（提出日が無い）"; outcomes.push(outcome); continue; }
       const r = runApplyAmendment(id, apply, plan.mode === "apply-flag-text");
-      applied++;
+      if (r.exit === 0) applied++;
       outcome.result = r.exit === 0 ? (apply ? "applied" : "would-apply") : "held";
       outcome.detail = r.exit === 0 ? r.tail : `apply-amendment 終了コード ${r.exit}: ${r.tail}`;
     }

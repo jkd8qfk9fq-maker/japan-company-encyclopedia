@@ -13,6 +13,10 @@ import {
   diffTextBlocks,
   emptyIndex,
   ensureIndex,
+  contentChanges,
+  printsBalances,
+  sameBlocks,
+  staleNumbers,
   citesFiling,
   entryMismatches,
   extendFromCache,
@@ -161,6 +165,34 @@ describe("figure differences", () => {
     const year = (fiscalYear: string, revenue: number) => ({ fiscalYear: `${fiscalYear}年12月期`, periodEnd: `${fiscalYear}-12-31`, revenue });
     expect(entryMismatches(table, { financials: [year("2016", 7), year("2022", 80), year("2024", 100)] })).toEqual([]);
     expect(entryMismatches(table, { financials: [year("2022", 80), year("2023", 90), year("2024", 100)] })).toEqual([{ fiscalYear: "2023年12月期", field: "revenue", registered: 90, filing: [] }]);
+  });
+
+  it("sees a correction outside the five-year series, and not one of the cover (JCE-454)", () => {
+    const fact = (element: string, value: string, context = "CurrentYearDuration") => ({ "要素ID": element, "コンテキストID": context, "値": value });
+    const before = [fact("jppfs_cor:NetCashProvidedByOperatingActivities", "1397000000"), fact("jpcrp_cor:MajorShareholdersTextBlock", "イオン共済会"), fact("jpdei_cor:AmendmentFlagDEI", "0")];
+    const after = [fact("jppfs_cor:NetCashProvidedByOperatingActivities", "2130000000"), fact("jpcrp_cor:MajorShareholdersTextBlock", "イオン共栄会"), fact("jpdei_cor:AmendmentFlagDEI", "1")];
+    expect(contentChanges(before, after)).toEqual({ facts: 1, blocks: ["MajorShareholdersTextBlock"], any: true });
+    expect(contentChanges(before, [before[0], before[1], after[2]]).any).toBe(false);
+  });
+
+  it("finds a removed number an explanation still quotes, as printed or in 億円 (JCE-454)", () => {
+    const block = (value: string) => [{ "要素ID": "jpigp_cor:InformationAboutGeographicalAreasIFRSTextBlock", "コンテキストID": "CurrentYearDuration", "値": value }];
+    const [before, after] = [block("米国504,009 欧州345,782 計2,534,203"), block("米国527,812 欧州331,041 計2,534,203")];
+    expect(staleNumbers(before, after, "米国は504,009百万円、全体は2,534,203百万円")).toEqual(["504,009"]);
+    expect(staleNumbers(before, after, "欧州は3,457億円")).toEqual(["345,782"]);
+    expect(staleNumbers(before, after, "米国は1,504,009百万円")).toEqual([]);
+  });
+
+  it("knows a schedule the correction left alone (JCE-454)", () => {
+    const block = (value: string) => [{ "要素ID": "jpcrp_cor:AnnexedConsolidatedDetailedScheduleOfBorrowingsTextBlock", "コンテキストID": "CurrentYearDuration", "値": value }];
+    expect(sameBlocks(block("短期借入金 100"), block("短期借入金 100"), /ScheduleOfBorrowings/)).toBe(true);
+    expect(sameBlocks(block("短期借入金 100"), block("短期借入金 200"), /ScheduleOfBorrowings/)).toBe(false);
+    expect(sameBlocks([], [], /ScheduleOfBorrowings/)).toBe(false);
+    // マツダ: only the rate was corrected, and the totals still stand.
+    const balances = [{ opening: 580_237_000_000, closing: 725_148_000_000 }, { opening: 0, closing: 0 }];
+    expect(printsBalances(block("短期借入金32,30031,0591.03 合計580,237725,148－"), balances, /ScheduleOfBorrowings/)).toBe(true);
+    expect(printsBalances(block("合計－－750(－)750(－)－"), [{ opening: 750_000_000, closing: 750_000_000 }], /ScheduleOfBorrowings/)).toBe(true);
+    expect(printsBalances(block("合計1,580,237725,148"), balances, /ScheduleOfBorrowings/)).toBe(false);
   });
 
   it("knows a cited filing by its id or its PDF's address (JCE-452)", () => {

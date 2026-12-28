@@ -405,14 +405,14 @@ export function financialsDifferences(registered, drafted) {
   return out;
 }
 
-/** Normalised text of every non-empty TextBlock by element local name. */
-export function textBlocks(/** @type {any[]} */ rows) {
+/** Normalised text of every non-empty TextBlock by element local name. With `between` " ", numbers of two cells stay apart. */
+export function textBlocks(/** @type {any[]} */ rows, /** @type {string} */ between = "") {
   /** @type {Record<string, string>} */
   const out = {};
   for (const r of rows) {
     const id = r["要素ID"] ?? "";
     if (!/TextBlock$/.test(id) || !String(r["値"] ?? "").trim()) continue;
-    out[id.replace(/^.*:/, "")] = textBlockToText(r["値"]).replace(/\s+/g, "").normalize("NFKC");
+    out[id.replace(/^.*:/, "")] = textBlockToText(r["値"]).replace(/\s+/g, between).normalize("NFKC");
   }
   return out;
 }
@@ -518,6 +518,61 @@ export function classifyAmendment({ figures, baseRows, rows, proseElements }) {
     proseTextChanged,
     otherTextChanged,
   };
+}
+
+/**
+ * How much a correction changed anywhere in the filing: numbers tagged one by one, and text blocks — a table of revenue
+ * by region or of the major shareholders is one block, its cells untagged. The five-year series alone let these pass
+ * (北陸電気工業's cash flows, ヤマハ発動機's revenue by region, JCE-454). The cover and the auditor's report say nothing
+ * about the company. Pure.
+ * @param {any[]} before @param {any[]} after rows of the two filings
+ */
+export function contentChanges(before, after) {
+  const numeric = diffNumericFacts(before, after);
+  const blocks = changedTextBlocks(before, after).filter((k) => !/Cover|AuditReport|Amendment/.test(k));
+  return { facts: numeric.financial.count + numeric.other.count, blocks, any: numeric.financial.count + numeric.other.count + blocks.length > 0 };
+}
+
+/**
+ * The numbers a correction took out of the filing that `prose` still quotes, as printed or in 億円. A published
+ * explanation with none of them is not contradicted by the corrected figures; one with any waits for a person. Pure.
+ * @param {any[]} before @param {any[]} after rows of the two filings @param {string} prose
+ */
+export function staleNumbers(before, after, prose) {
+  const a = textBlocks(before, " ");
+  const b = textBlocks(after, " ");
+  const numbers = (/** @type {string} */ text) => text.match(/\d{1,3}(?:,\d{3})+/g) ?? [];
+  const kept = new Set(Object.values(b).flatMap(numbers));
+  const gone = new Set(Object.keys(a).filter((k) => a[k] !== b[k]).flatMap((k) => numbers(a[k])).filter((n) => !kept.has(n)));
+  const text = prose.normalize("NFKC");
+  const shown = (/** @type {string} */ form) => new RegExp(`(?<![\\d,])${form}(?![\\d,])`).test(text);
+  return [...gone].filter((n) => {
+    const oku = Number(n.replaceAll(",", "")) / 100;
+    return shown(n) || (oku >= 10 && [Math.floor(oku), Math.round(oku)].some((v) => shown(`${v.toLocaleString("en-US")}億`)));
+  });
+}
+
+/**
+ * Whether the schedules `name` finds still print each balance as 当期首 beside 当期末, in 百万円 or 千円: マツダ corrected an
+ * interest rate in 借入金等明細表 and no balance. The filing's CSV runs the cells together, so the pair is looked for as it
+ * stands there. 社債 print the part due within a year in brackets after
+ * it. A balance of zero at both ends has no schedule. Pure.
+ * @param {any[]} rows @param {{ opening: number, closing: number }[]} balances in yen @param {RegExp} name
+ */
+export function printsBalances(rows, balances, name) {
+  const text = Object.entries(textBlocks(rows)).filter(([k]) => name.test(k)).map(([, v]) => v).join(" ");
+  const printed = (/** @type {number} */ n, /** @type {number} */ unit) => (n === 0 ? "[-―‐]" : (n / unit).toLocaleString("en-US"));
+  const wanted = balances.filter((b) => b.opening !== 0 || b.closing !== 0);
+  return wanted.length > 0 && wanted.every((b) => [1_000_000, 1_000].some((unit) => b.opening % unit === 0 && b.closing % unit === 0 && new RegExp(`(?<![\\d,])${printed(b.opening, unit)}(?:\\([-―‐\\d,]*\\))?${printed(b.closing, unit)}(?![\\d,])`).test(text)));
+}
+
+/**
+ * Whether a schedule reads the same in both filings, and is there at all. Pure.
+ * @param {any[]} before @param {any[]} after @param {RegExp} name local names of its text blocks
+ */
+export function sameBlocks(before, after, name) {
+  const pick = (/** @type {any[]} */ rows) => JSON.stringify(Object.entries(textBlocks(rows)).filter(([k]) => name.test(k)).sort());
+  return pick(before) !== "[]" && pick(before) === pick(after);
 }
 
 /**
