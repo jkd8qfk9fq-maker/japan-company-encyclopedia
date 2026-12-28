@@ -33,21 +33,21 @@ export function DiagnosisBanner() {
 
   const typeIcon =
     diagnosis?.typeCode && /^[CS][ML][FB][GR]$/i.test(diagnosis.typeCode)
-      ? `${SHINDAN_URL}type-${diagnosis.typeCode.toLowerCase()}-icon.webp`
+      ? `${SHINDAN_URL}type-${diagnosis.typeCode.toLowerCase()}-wide.webp`
       : null;
 
   return (
-    <section data-learning aria-labelledby="home-course" className="relative mt-4 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
+    <section data-learning aria-labelledby="home-course" className="relative mt-3 overflow-hidden rounded-3xl border border-navy bg-navy text-white shadow-[var(--glass-rim)] [--glass-edge:0.35] [--glass-glow:0.12]">
       {typeIcon ? (
         // eslint-disable-next-line @next/next/no-img-element -- the icon lives on the diagnosis site; a plain img keeps it a faint background layer
         <img
           src={typeIcon}
           alt=""
           aria-hidden
-          className="pointer-events-none absolute top-1/2 -right-6 size-44 -translate-y-1/2 rounded-full object-cover opacity-[0.16] select-none md:-right-2 md:size-56"
+          className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-[72%_28%] opacity-[0.22] [mask-image:linear-gradient(to_right,transparent_18%,black_72%)] select-none sm:w-3/4"
         />
       ) : null}
-      <div className="relative flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between md:px-6 md:py-5">
+      <div className="relative flex flex-col gap-2.5 p-3.5 sm:flex-row sm:items-center sm:justify-between md:px-5 md:py-4">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-[0.6875rem] font-semibold tracking-[0.2em] text-white/60">
             <span className="inline-block h-3 w-0.5 bg-white/50" aria-hidden />
@@ -55,7 +55,7 @@ export function DiagnosisBanner() {
           </p>
           {diagnosis ? (
             <>
-              <h2 id="home-course" className="mt-1 font-serif text-lg leading-snug font-semibold sm:text-xl md:text-2xl">
+              <h2 id="home-course" className="mt-1 font-serif text-base leading-snug font-semibold sm:text-lg md:text-xl">
                 あなたのタイプは「{diagnosis.typeName}」
                 {diagnosis.typeCode ? <span className="ml-2 text-sm text-white/70">{diagnosis.typeCode}</span> : null}
               </h2>
@@ -65,7 +65,7 @@ export function DiagnosisBanner() {
             </>
           ) : (
             <>
-              <h2 id="home-course" className="mt-1 font-serif text-lg leading-snug font-semibold sm:text-xl md:text-2xl">
+              <h2 id="home-course" className="mt-1 font-serif text-base leading-snug font-semibold sm:text-lg md:text-xl">
                 <T m={{ ja: "あなたに近い会社は？", en: "Which company is close to you?" }} />
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-white/75 md:text-sm">
@@ -77,7 +77,7 @@ export function DiagnosisBanner() {
         {diagnosis ? (
           <Link
             href="/my-diagnosis"
-            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 sm:w-auto md:px-5 md:text-sm"
+            className="inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 sm:w-auto md:px-5 md:text-sm"
           >
             自分のデータを見る
             <ArrowRight className="arrow-icon size-4" aria-hidden />
@@ -85,7 +85,7 @@ export function DiagnosisBanner() {
         ) : (
           <CourseStartLink
             href={SHINDAN_URL}
-            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 sm:w-auto md:px-5 md:text-sm"
+            className="inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[0.8125rem] font-bold whitespace-nowrap text-navy transition-transform hover:translate-x-0.5 sm:w-auto md:px-5 md:text-sm"
           >
             <T m={{ ja: "診断をはじめる", en: "Start the quiz" }} />
             <ArrowRight className="arrow-icon size-4" aria-hidden />
