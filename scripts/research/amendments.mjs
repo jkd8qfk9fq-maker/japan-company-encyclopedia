@@ -521,6 +521,26 @@ export function classifyAmendment({ figures, baseRows, rows, proseElements }) {
 }
 
 /**
+ * How many printed figures a correction changed, over the whole filing: a cash flow, a region's revenue or a segment's
+ * profit is outside the five-year series diffFigures compares, and a correction of one passed for a change of text
+ * (北陸電気工業 and 大和工業's cash flows, ヤマハ発動機's revenue by region, JCE-454). Pure.
+ * @param {any[]} before @param {any[]} after rows of the two filings
+ */
+export function changedFacts(before, after) {
+  const figures = (/** @type {any[]} */ rows) => {
+    const out = new Map();
+    for (const r of rows) {
+      const value = String(r["値"] ?? "").trim();
+      if (/^-?[\d.]+$/.test(value) && !/^jpdei/.test(r["要素ID"] ?? "")) out.set(`${r["要素ID"]}|${r["コンテキストID"]}`, Number(value));
+    }
+    return out;
+  };
+  const a = figures(before);
+  const b = figures(after);
+  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)).length;
+}
+
+/**
  * Whether an entry already names a filing among its sources, by document id or by the PDF's address: an entry that cites
  * the effective correction was written from it, and nothing in it rests on the text before.
  * @param {{ sources?: any[] }} entry @param {string} docID

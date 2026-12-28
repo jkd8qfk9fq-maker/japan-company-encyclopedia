@@ -13,6 +13,7 @@ import {
   diffTextBlocks,
   emptyIndex,
   ensureIndex,
+  changedFacts,
   citesFiling,
   entryMismatches,
   extendFromCache,
@@ -161,6 +162,14 @@ describe("figure differences", () => {
     const year = (fiscalYear: string, revenue: number) => ({ fiscalYear: `${fiscalYear}年12月期`, periodEnd: `${fiscalYear}-12-31`, revenue });
     expect(entryMismatches(table, { financials: [year("2016", 7), year("2022", 80), year("2024", 100)] })).toEqual([]);
     expect(entryMismatches(table, { financials: [year("2022", 80), year("2023", 90), year("2024", 100)] })).toEqual([{ fiscalYear: "2023年12月期", field: "revenue", registered: 90, filing: [] }]);
+  });
+
+  it("counts a corrected figure outside the five-year series, and not a changed text or date (JCE-454)", () => {
+    const fact = (element: string, value: string, context = "CurrentYearDuration") => ({ "要素ID": element, "コンテキストID": context, "値": value });
+    const before = [fact("jppfs_cor:NetCashProvidedByOperatingActivities", "1397000000"), fact("jpcrp_cor:BusinessTextBlock", "旧"), fact("jpdei_cor:AmendmentFlagDEI", "0")];
+    const after = [fact("jppfs_cor:NetCashProvidedByOperatingActivities", "2130000000"), fact("jpcrp_cor:BusinessTextBlock", "新"), fact("jpdei_cor:AmendmentFlagDEI", "1")];
+    expect(changedFacts(before, after)).toBe(1);
+    expect(changedFacts(before, [before[0], ...after.slice(1)])).toBe(0);
   });
 
   it("knows a cited filing by its id or its PDF's address (JCE-452)", () => {

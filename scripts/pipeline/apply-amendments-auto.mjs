@@ -103,7 +103,8 @@ const runApplyAmendment = (/** @type {string} */ id, /** @type {boolean} */ appl
     return { exit: 0, tail: out.trim().split("\n").at(-1) ?? "" };
   } catch (error) {
     const e = /** @type {any} */ (error);
-    return { exit: typeof e.status === "number" ? e.status : 1, tail: scrubSecrets(String(e.stdout ?? e.message ?? "")).trim().split("\n").filter(Boolean).at(-1) ?? "" };
+    // The reason is on stderr; stdout ends with the last step that went well.
+    return { exit: typeof e.status === "number" ? e.status : 1, tail: scrubSecrets(String(e.stderr || e.stdout || e.message || "")).trim().split("\n").filter(Boolean).slice(0, 12).join(" ").slice(0, 700) };
   }
 };
 
@@ -150,7 +151,7 @@ async function main() {
       const hadIdentity = Boolean(loadState(id).identity?.docID);
       if (!hadIdentity && !synthesiseState(id, entry, identity)) { outcome.result = "held"; outcome.detail = "state の identity をエントリーから合成できない（提出日が無い）"; outcomes.push(outcome); continue; }
       const r = runApplyAmendment(id, apply, plan.mode === "apply-flag-text");
-      applied++;
+      if (r.exit === 0) applied++;
       outcome.result = r.exit === 0 ? (apply ? "applied" : "would-apply") : "held";
       outcome.detail = r.exit === 0 ? r.tail : `apply-amendment 終了コード ${r.exit}: ${r.tail}`;
     }
