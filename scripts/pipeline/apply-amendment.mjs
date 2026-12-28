@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { amendedSectionsNote, sectionNames, withNotes } from "./amendment-note.mjs";
-import { amendmentIdentity, citesFiling, contentChanges, diffTextBlocks, entryMismatches, financialsDifferences, sameBlocks, staleNumbers } from "../research/amendments.mjs";
+import { amendmentIdentity, citesFiling, contentChanges, diffTextBlocks, entryMismatches, financialsDifferences, printsAmounts, sameBlocks, staleNumbers } from "../research/amendments.mjs";
 import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { PROSE_ELEMENTS, fiveYearFiguresDated, indicatorsTextOf, packFor } from "../research/evidence-pack.mjs";
 import { loadState, saveState } from "./company-state.mjs";
@@ -229,6 +229,8 @@ if (update) {
     new Set(filingYears.map((/** @type {any} */ r) => r.periodEnd)),
   );
   for (const block of built.values()) block.sourceIds = [sourceId];
+  const DEBT = /ScheduleOf(Borrowings|\w*Bonds)/;
+  const debtAmounts = ["borrowings", "bonds"].flatMap((k) => [entry.interestBearingDebt?.[k]?.opening, entry.interestBearingDebt?.[k]?.closing]).filter((n) => typeof n === "number");
   factsPlan = coherentAmendmentFacts({
     entry,
     draft,
@@ -239,7 +241,8 @@ if (update) {
     researchAndDevelopment,
     statementBlocks: built,
     statementReasons: reasons,
-    debtUnchanged: sameBlocks(originalRows, effectiveRows, /ScheduleOf(Borrowings|\w*Bonds)/),
+    debtUnchanged: sameBlocks(originalRows, effectiveRows, DEBT) || printsAmounts(effectiveRows, debtAmounts, DEBT),
+    replacedDocId: identity.docID,
   });
   // A correction can itself be wrong: クリアル's prints the average salary in 千円 under 円.
   const pay = [entry.workforce?.averageAnnualSalary, factsPlan.fields.workforce?.averageAnnualSalary];
@@ -267,6 +270,15 @@ if (update) {
   const cash = cashRows(next, { docId: amend.effectiveDocID, periodEnd, facts: effectiveRows.map((/** @type {any} */ r) => [String(r["要素ID"] ?? "").replace(/^.*:/, ""), r["コンテキストID"], String(r["値"] ?? "").trim()]) });
   if ("rows" in cash) next.financials = next.financials.map((/** @type {any} */ r) => ({ ...r, ...cash.rows.find((c) => c.periodEnd === r.periodEnd)?.values }));
   else console.log(`キャッシュ・フローの行は読み直せない: ${cash.reason}`);
+  // A year the reading leaves out (日本基礎技術: the table rounds down what the statement prints in full) keeps its
+  // registered rows when the correction prints the same ones.
+  const printed = (/** @type {any[]} */ rows) => JSON.stringify(rows.filter((r) => /(Activities|CashAndCashEquivalents)\w*SummaryOfBusinessResults$/.test(r["要素ID"] ?? "")).map((r) => [r["要素ID"], r["コンテキストID"], r["値"]]));
+  if (printed(originalRows) === printed(effectiveRows)) {
+    next.financials = next.financials.map((/** @type {any} */ r) => {
+      const old = entry.financials.find((/** @type {any} */ o) => o.periodEnd === r.periodEnd) ?? {};
+      return { ...r, ...Object.fromEntries(CASH.filter((k) => old[k] !== undefined && r[k] === undefined).map((k) => [k, old[k]])) };
+    });
+  }
 }
 // A correction changes figures and the entry's state, never the explanation (docs/continuous-pipeline-design.md §4.1).
 assertMachineWrite(entry, next, "apply-amendment");
