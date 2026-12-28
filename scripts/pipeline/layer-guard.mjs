@@ -2,12 +2,14 @@
  * Refuses a rebuilt data layer that lost companies (JCE-448). A layer is rebuilt whole from what was downloaded, so a
  * download that half failed would otherwise replace a full layer with half of one, with no person looking.
  *
- *   node scripts/pipeline/layer-guard.mjs        compares src/data in the working tree with HEAD; exit 1 on a loss
+ *   node scripts/pipeline/layer-guard.mjs              compares src/data in the working tree with HEAD; exit 1 on a loss
+ *   node scripts/pipeline/layer-guard.mjs --restore    puts a layer that lost companies back as it was, so that the others
+ *                                                      can go on (JCE-453); exit 3 when it did
  *
  * Shards (`shareholders-0.json` …) are counted together: companies move between them.
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 
 /** A layer may lose this share of its companies in one update: delistings and changed filings, not a broken read. */
 export const MAX_LOSS = 0.03;
@@ -37,7 +39,12 @@ if (process.argv[1]?.endsWith("layer-guard.mjs")) {
   const lost = losses(before, after);
   for (const [name, n] of after) console.log(`${name}: ${before.get(name) ?? 0}社 → ${n}社`);
   if (lost.length > 0) {
-    console.error(`::error::会社が大きく減ったため反映しません: ${lost.join("、")}`);
-    process.exit(1);
+    console.log(`::error::会社が大きく減ったため反映しません: ${lost.join("、")}`);
+    if (!process.argv.includes("--restore")) process.exit(1);
+    const names = new Set(lost.map((l) => l.split(": ")[0]));
+    const kept = git("ls-tree", "--name-only", "HEAD", "src/data/").split("\n").filter((f) => f.endsWith(".json") && names.has(family(f.slice("src/data/".length))));
+    for (const f of readdirSync("src/data").filter((f) => f.endsWith(".json") && names.has(family(f)))) rmSync(`src/data/${f}`);
+    git("checkout", "HEAD", "--", ...kept);
+    process.exit(3);
   }
 }

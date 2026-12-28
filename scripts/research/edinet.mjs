@@ -472,16 +472,29 @@ function saveAnnualIndex(derived) {
   annualIndexMemo = stat ? { path, size: stat.size, mtimeMs: stat.mtimeMs, data: derived } : null;
 }
 
-/** Download one document. type 1 = XBRL zip, 2 = PDF, 5 = CSV (XBRL-to-CSV) zip. Cached. */
+/** EDINET says 「too many requests」 in the body of a 200, which fetchWithRetry does not see. Pure. */
+export const isBusyAnswer = (/** @type {Buffer} */ body) => /"statusCode"\s*:\s*"?429/i.test(body.subarray(0, 160).toString("utf8"));
+
+/**
+ * Download one document. type 1 = XBRL zip, 2 = PDF, 5 = CSV (XBRL-to-CSV) zip. Cached.
+ * A 「too many requests」 is waited out and never kept: taken for the document, it read as a filing without votes and cost
+ * the votes layer 620 companies, and the cache would have served it again the next week (JCE-453).
+ */
 export async function downloadDocument(docID, type) {
   const extension = type === 2 ? "pdf" : "zip";
   const file = join(cacheDir(), "documents", `${docID}-${type}.${extension}`);
   mkdirSync(join(cacheDir(), "documents"), { recursive: true });
-  if (existsSync(file)) return file;
-  const buffer = await fetchWithRetry(`${API}/documents/${docID}?type=${type}&Subscription-Key=${apiKey()}`, { binary: true });
-  if (!buffer) return null;
-  writeFileSync(file, buffer);
-  return file;
+  if (existsSync(file) && !(statSync(file).size < 1000 && isBusyAnswer(readFileSync(file)))) return file;
+  for (let attempt = 1; ; attempt++) {
+    const buffer = await fetchWithRetry(`${API}/documents/${docID}?type=${type}&Subscription-Key=${apiKey()}`, { binary: true });
+    if (!buffer) return null;
+    if (!isBusyAnswer(buffer)) {
+      writeFileSync(file, buffer);
+      return file;
+    }
+    if (attempt === 6) throw new Error("EDINET が混み合っている（429）");
+    await new Promise((r) => setTimeout(r, Number(process.env.EDINET_BUSY_WAIT_MS ?? 60_000)));
+  }
 }
 
 /** The CSV inside a type=5 zip, as rows. EDINET writes UTF-16LE, tab-separated. */

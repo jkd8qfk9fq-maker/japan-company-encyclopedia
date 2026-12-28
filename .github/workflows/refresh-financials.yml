@@ -798,7 +798,7 @@ jobs:
         if: steps.due.outputs.weekly == 'true'
         shell: bash
         run: |
-          mkdir -p out/votes out/holdings .cache/edinet/large-holdings
+          mkdir -p out/votes out/holdings .cache/edinet/large-holdings .cache/edinet/votes
           echo "## EDINETの他の書類から作る項目の更新（JCE-448）" >> out/layers.md
           layer() {
             echo "### $1" >> out/layers.md
@@ -808,7 +808,7 @@ jobs:
           }
           layer "開示書類の一覧" "node scripts/pipeline/disclosure-timeline.mjs"
           layer "人的資本" "node scripts/pipeline/backfill-human-capital.mjs --stale-only --write"
-          layer "株主総会の議決" "node scripts/pipeline/votes-dump.mjs --out out/votes && node scripts/pipeline/meeting-votes.mjs --dump out/votes --write"
+          layer "株主総会の議決" "EDINET_MIN_INTERVAL_MS=400 node scripts/pipeline/votes-dump.mjs --out out/votes --reuse .cache/edinet/votes/votes.jsonl.gz && node scripts/pipeline/meeting-votes.mjs --dump out/votes --write && cp out/votes/votes.jsonl.gz .cache/edinet/votes/"
           # A report never changes once filed: only the new ones are asked for.
           layer "大量保有報告書" "EDINET_MIN_INTERVAL_MS=400 node scripts/pipeline/large-holdings-dump.mjs --out out/holdings --reuse .cache/edinet/large-holdings && node scripts/pipeline/large-holdings.mjs --dump out/holdings --write && cp out/holdings/large-holdings.jsonl.gz .cache/edinet/large-holdings/"
 

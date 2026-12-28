@@ -4,15 +4,17 @@
  * EDINET's day index states the clause a 臨時報告書 is filed under, so only those are asked for. Read-only, like
  * filing-dump.mjs: it registers nothing, and the rule for reading the tables is tried on its output.
  *
- *   node scripts/pipeline/votes-dump.mjs --out out [--days 400] [--limit N]
+ *   node scripts/pipeline/votes-dump.mjs --out out [--days 400] [--limit N] [--reuse <file>]
+ *
+ * `--reuse`: an earlier dump. A report never changes once filed, so only those it could not read are asked for (JCE-453).
  *
  * Out: `votes.jsonl.gz`, one line per filing — { id, docId, submittedAt, docTypeCode, parentDocId, reason, blocks } — and `reasons.json`,
  * how many 臨時報告書 name each clause.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { documentsOn, downloadDocument, eachDate, jstToday } from "../research/edinet.mjs";
 import { htmlToBlocks } from "./filing-texts/extract-filing-texts.mjs";
 
@@ -48,8 +50,11 @@ async function main() {
   }
   writeFileSync(join(out, "reasons.json"), JSON.stringify(Object.fromEntries(Object.entries(reasons).sort((a, b) => b[1] - a[1])), null, 1));
   console.log(`議決結果の臨時報告書 ${wanted.length} 件`);
-  const queue = wanted.slice(0, Number(option("--limit") ?? Infinity));
-  const lines = [];
+  const reuse = option("--reuse");
+  const read = new Map((reuse && existsSync(reuse) ? gunzipSync(readFileSync(reuse)).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []).filter((l) => l.blocks.length > 0).map((l) => [l.docId, l.blocks]));
+  const lines = wanted.filter((doc) => read.has(doc.docId)).map((doc) => ({ ...doc, blocks: read.get(doc.docId) }));
+  const queue = wanted.filter((doc) => !read.has(doc.docId)).slice(0, Number(option("--limit") ?? Infinity));
+  console.log(`前の読み出しから ${lines.length} 件、新しく取る ${queue.length} 件`);
   let failed = 0;
   // Four at once share the client's one throttle.
   await Promise.all([0, 1, 2, 3].map(async () => {
