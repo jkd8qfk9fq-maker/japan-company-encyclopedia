@@ -140,8 +140,8 @@ export function ShareholdersSection({ data }: { data: CompanyShareholders }) {
               )}
               {previous && (
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                  <span data-l="ja">「前年」は、{formatDateJa(previous.periodEnd)}期末の有価証券報告書（{previous.docId}）に印字された所有割合です。有報の一覧は上位のおよそ10名だけなので、「一覧になし」は株を持っていなかったという意味ではありません。㈱と株式会社、常任代理人の違いは同じ株主とみなし、それ以外に名義や表記が変わった株主は別の株主として並びます。</span>
-                  <span data-l="en">{`“Year before” is the ratio printed in the report for the year ended ${previous.periodEnd} (${previous.docId}). Reports list only about the top ten holders, so “Not listed” does not mean the holder had no shares. Different spellings of “Co., Ltd.” and different custodians are treated as the same holder; any other change of name appears as a different one.`}</span>
+                  <span data-l="ja">「前年」は、{formatDateJa(previous.periodEnd)}期末の有価証券報告書（{previous.docId}）に印字された所有割合です。有報の一覧は上位のおよそ10名だけなので、「一覧になし」は株を持っていなかったという意味ではありません。㈱と株式会社、旧字体と新字体、常任代理人の違いは同じ株主とみなし、それ以外に名義や表記が変わった株主は別の株主として並びます。</span>
+                  <span data-l="en">{`“Year before” is the ratio printed in the report for the year ended ${previous.periodEnd} (${previous.docId}). Reports list only about the top ten holders, so “Not listed” does not mean the holder had no shares. Different spellings of “Co., Ltd.”, old and new forms of a character and different custodians are treated as the same holder; any other change of name appears as a different one.`}</span>
                 </p>
               )}
               {majorShareholders.sharesConflict && (
