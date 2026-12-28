@@ -53,7 +53,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { financialsDifferences } from "../research/amendments.mjs";
-import { cacheDir, ensureIndexCache, indexDir, jstToday, readCsvRows, scrubSecrets } from "../research/edinet.mjs";
+import { cacheDir, ensureIndexCache, indexDir, isFundReport, jstToday, readCsvRows, scrubSecrets } from "../research/edinet.mjs";
 import { cachedZipPath, readFilingYears } from "../research/statement-details.mjs";
 import { loadState, saveState } from "./company-state.mjs";
 import { researchDevelopmentFact } from "./research-development.mjs";
@@ -80,7 +80,7 @@ export function newestFilings(dir = indexDir(), onlyAfter = "") {
   for (const file of readdirSync(dir).sort()) {
     if (!file.endsWith(".json") || file.slice(0, 10) <= onlyAfter) continue;
     for (const row of JSON.parse(readFileSync(join(dir, file), "utf8")).results ?? []) {
-      if (row.docTypeCode !== "120" || !row.secCode) continue;
+      if (row.docTypeCode !== "120" || !row.secCode || isFundReport(row)) continue;
       if (row.withdrawalStatus && row.withdrawalStatus !== "0") continue;
       const code = row.secCode.slice(0, 4);
       const known = best.get(code);
@@ -154,6 +154,27 @@ export function restatedYears(registered, drafted, differences) {
   return { rows, reason: null };
 }
 
+const MILLION = 1_000_000;
+/**
+ * The registered years the new filing prints in 百万円 where the old one printed 千円 (JCE-450): every amount of its row is a
+ * whole number of millions, and every one that differs is the registered amount with the rest cut off or rounded. That is
+ * the same figure, not a restatement, and the registered, finer one stays.
+ * @param {any[]} registered @param {any[]} drafted
+ * @returns {Set<string>} period ends
+ */
+export function sameInMillions(registered, drafted) {
+  const amounts = FIGURES.filter((f) => f !== "employees");
+  const after = new Map(drafted.map((r) => [r.periodEnd, r]));
+  return new Set(registered.filter((x) => {
+    const y = after.get(x.periodEnd);
+    if (!y || !amounts.some((f) => typeof x[f] === "number" && x[f] % MILLION !== 0)) return false;
+    return amounts.every((f) => {
+      if (typeof x[f] !== "number" || typeof y[f] !== "number") return (x[f] ?? null) === (y[f] ?? null);
+      return y[f] % MILLION === 0 && (y[f] === Math.trunc(x[f] / MILLION) * MILLION || y[f] === Math.sign(x[f]) * Math.round(Math.abs(x[f]) / MILLION) * MILLION);
+    });
+  }).map((x) => x.periodEnd));
+}
+
 /**
  * A period that is not twelve months (JCE-448). One already registered with a note that says so is nothing new. A new one is
  * noted from its own dates — the day after the last registered year to its end — when that span is the length the filing
@@ -203,10 +224,12 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
     const x = entry.financials.find((/** @type {any} */ r) => r.periodEnd === y.periodEnd);
     return typeof x?.employees === "number" && typeof y.employees === "number" && x.employees !== y.employees ? [{ fiscalYear: x.fiscalYear, field: "employees", registered: x.employees, effective: y.employees }] : [];
   });
-  const differences = [...financialsDifferences(entry.financials, draft.financials), ...headcounts];
+  const rounded = sameInMillions(entry.financials, draft.financials);
+  const roundedYears = new Set(entry.financials.filter((/** @type {any} */ r) => rounded.has(r.periodEnd)).map((/** @type {any} */ r) => r.fiscalYear));
+  const differences = [...financialsDifferences(entry.financials, draft.financials).filter((d) => !roundedYears.has(d.fiscalYear)), ...headcounts];
   const restated = differences.filter((d) => d.field !== "(行)");
   const restatement = restated.length > 0 ? restatedYears(entry.financials, draft.financials, restated) : null;
-  if (restatement?.reason) reasons.push(`登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: ${restated.slice(0, 3).map((d) => `${d.fiscalYear} ${d.field}`).join("、")}${restated.length > 3 ? ` ほか${restated.length - 3}件` : ""} — ${restatement.reason}`);
+  if (restatement?.reason) reasons.push(`登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: ${restated.slice(0, 3).map((d) => `${d.fiscalYear} ${d.field} ${Number(d.registered).toLocaleString("ja-JP")}→${d.effective === null ? "空欄" : Number(d.effective).toLocaleString("ja-JP")}`).join("、")}${restated.length > 3 ? ` ほか${restated.length - 3}件` : ""} — ${restatement.reason}`);
 
   const registered = new Map(entry.financials.map((/** @type {any} */ r) => [r.periodEnd, r]));
   const drafted = new Set(draft.financials.map((/** @type {any} */ r) => r.periodEnd));
@@ -343,10 +366,13 @@ export function withFilingDetails({ plan, entry, rows, labelDocs, sourceId }) {
  */
 export function comparableYears(financials, drafted) {
   const printed = new Map(drafted.map((r) => [r.periodEnd, r]));
+  // A year printed in millions this time is compared as printed: sameInMillions has shown it to be the registered figure.
+  const rounded = sameInMillions(financials, drafted);
+  const figures = (/** @type {any} */ r) => (rounded.has(r.periodEnd) ? Object.fromEntries(FIGURES.filter((f) => f !== "employees").map((f) => [f, printed.get(r.periodEnd)[f]])) : {});
   const names = ["revenueLabel", "profitLabel", "netIncomeLabel", "totalAssetsLabel", "netAssetsLabel"];
   return financials
     .filter((r) => printed.has(r.periodEnd))
-    .map((r) => ({ ...r, ...Object.fromEntries(names.filter((k) => r[k] && printed.get(r.periodEnd)[k]).map((k) => [k, printed.get(r.periodEnd)[k]])) }));
+    .map((r) => ({ ...r, ...figures(r), ...Object.fromEntries(names.filter((k) => r[k] && printed.get(r.periodEnd)[k]).map((k) => [k, printed.get(r.periodEnd)[k]])) }));
 }
 
 /** `before`/`after` for a Revision: the figures of the years that left and the years that arrived. */
