@@ -1391,22 +1391,23 @@ export function buildSectorTracks(pool: QuizQuestion[], lessonPool: LessonQuesti
       for (const slot of spec.slots) {
         if (slot.from === "authored") continue; // tracks practise on the sector's companies only
         let remaining = slot.count;
-        for (const kind of [slot.kind, ...(slot.fallbacks ?? [])]) {
+        const kinds = [slot.kind, ...(slot.fallbacks ?? [])];
+        // Fresh companies first, then any company the pool still offers. The capstone's companies must be unseen, so there a
+        // fresh company under a fallback kind comes before a seen one under the named kind (new filings can thin a kind out).
+        const passes = spec === track.lessons.at(-1) ? [...kinds.map((kind) => ({ kind, freshOnly: true })), ...kinds.map((kind) => ({ kind, freshOnly: false }))] : kinds.flatMap((kind) => [{ kind, freshOnly: true }, { kind, freshOnly: false }]);
+        for (const { kind, freshOnly } of passes) {
           if (remaining <= 0) break;
           const source: (QuizQuestion | LessonQuestion)[] =
             slot.from === "pool" ? pool.filter((q) => q.kind === kind && q.industry === track.id) : lessonPool.filter((q) => q.kind === kind && q.industry === track.id);
           const companyOf = (q: QuizQuestion | LessonQuestion) => (slot.from === "pool" ? (q as QuizQuestion).answer : (q as LessonQuestion).companyId);
-          // Fresh companies first, then any company the pool still offers.
-          for (const freshOnly of [true, false]) {
-            for (const q of source) {
-              if (remaining <= 0) break;
-              if (used.has(q.id)) continue;
-              if (freshOnly && usedCompanies.has(companyOf(q))) continue;
-              used.add(q.id);
-              usedCompanies.add(companyOf(q));
-              questions.push(slot.from === "pool" ? fromPool(q as QuizQuestion) : fromLesson(q as LessonQuestion));
-              remaining -= 1;
-            }
+          for (const q of source) {
+            if (remaining <= 0) break;
+            if (used.has(q.id)) continue;
+            if (freshOnly && usedCompanies.has(companyOf(q))) continue;
+            used.add(q.id);
+            usedCompanies.add(companyOf(q));
+            questions.push(slot.from === "pool" ? fromPool(q as QuizQuestion) : fromLesson(q as LessonQuestion));
+            remaining -= 1;
           }
         }
       }

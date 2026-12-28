@@ -341,6 +341,12 @@ export function* eachDate(from, to) {
 }
 
 /**
+ * A report on a trust or fund the company manages (特定有価証券, 府令コード 030), filed under the company's own securities
+ * code: also a 有価証券報告書 to EDINET, but not the company's own (クレディセゾン, May 2026 — JCE-450).
+ */
+export const isFundReport = (/** @type {{ ordinanceCode?: string | null }} */ row) => row.ordinanceCode === "030";
+
+/**
  * The 有価証券報告書 filings for one securities code in a date range, newest
  * first. `secCode` is the 4-digit code plus a trailing 0, as EDINET writes it.
  * docTypeCode 120 = 有価証券報告書; 130 = 訂正有価証券報告書 (kept, so a
@@ -363,7 +369,7 @@ export async function findAnnualReports(code4, from, to) {
     const day = await documentsOn(date);
     for (const row of day.results ?? []) {
       if (row.secCode !== secCode) continue;
-      if (row.docTypeCode !== "120" && row.docTypeCode !== "130") continue;
+      if ((row.docTypeCode !== "120" && row.docTypeCode !== "130") || isFundReport(row)) continue;
       found.push(annualReportRow(row));
     }
     // Only a day documentsOn would itself trust from the cache goes into the derived index: a future day (answered
@@ -377,7 +383,7 @@ export async function findAnnualReports(code4, from, to) {
     forgetAnnualDay(derived, date);
     derived.manifest[date] = { size: after.size, mtimeMs: after.mtimeMs };
     for (const row of day.results ?? []) {
-      if (!row.secCode || (row.docTypeCode !== "120" && row.docTypeCode !== "130")) continue;
+      if (!row.secCode || isFundReport(row) || (row.docTypeCode !== "120" && row.docTypeCode !== "130")) continue;
       ((derived.bySecCode[row.secCode] ??= {})[date] ??= []).push(annualReportRow(row));
     }
     changed = true;

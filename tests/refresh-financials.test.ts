@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildReport, comparableYears, exitCodeFor, groupReasons, filingStatus, latestPeriod, message, newestFilings, planFinancialsRefresh, rehearsalEntry, renderSummary, revisionChange, scanFrom } from "../scripts/pipeline/refresh-financials.mjs";
+import { buildReport, comparableYears, exitCodeFor, groupReasons, filingStatus, latestPeriod, message, newestFilings, planFinancialsRefresh, rehearsalEntry, renderSummary, revisionChange, sameInMillions, scanFrom } from "../scripts/pipeline/refresh-financials.mjs";
 
 /**
  * The refresh adds a new fiscal year and never rewrites what is registered: a restated year, a changed
@@ -106,6 +106,24 @@ describe("planFinancialsRefresh", () => {
     expect(JSON.stringify(counted.kind === "update" && counted.financials[4])).toContain("従業員数100人です。");
     // every other registered year is untouched
     expect(result.financials[0]).toMatchObject({ note: "2022の注記", sourceIds: ["yuho-2022"] });
+  });
+
+  it("keeps the registered figure where the new filing only prints it in 百万円 instead of 千円 (JCE-450)", () => {
+    const fine = { revenue: 2_026_543_000, profit: -202_612_000, netIncome: 101_499_000, totalAssets: 5_000_999_000, netAssets: 3_000_500_000 };
+    const cut = { revenue: 2_026_000_000, profit: -202_000_000, netIncome: 101_000_000, totalAssets: 5_000_000_000, netAssets: 3_000_000_000 };
+    const e = entry([2024, 2025, 2026]);
+    e.financials = e.financials.map((r) => ({ ...r, ...fine }));
+    const d = draft([2024, 2025, 2026, 2027]);
+    d.financials = d.financials.map((r, i) => (i < 3 ? { ...r, ...cut } : r));
+    const result = plan(e, d);
+    expect(result.kind).toBe("update");
+    if (result.kind !== "update") return;
+    expect(result.financials.slice(0, 3)).toEqual(e.financials);
+    expect(comparableYears(result.financials, d.financials)[0]).toMatchObject(cut);
+    // rounded instead of cut off is the same figure too; one amount that is neither is a restatement
+    expect([...sameInMillions([{ ...e.financials[0]!, revenue: 2_026_543_000 }], [{ ...d.financials[0]!, revenue: 2_027_000_000 }])]).toHaveLength(1);
+    expect([...sameInMillions([e.financials[0]!], [{ ...d.financials[0]!, netIncome: 99_000_000 }])]).toEqual([]);
+    expect([...sameInMillions([e.financials[0]!], [{ ...d.financials[0]!, netIncome: 101_499_000 }])]).toEqual([]);
   });
 
   it("holds a year printed differently when it cannot be told from another table: no year agrees, a row or the scope changed, a figure is blank", () => {
@@ -373,6 +391,12 @@ describe("newestFilings", () => {
     const found = newestFilings(dir);
     expect(found.get("1000")).toMatchObject({ docID: "B", submitted: "2027-06-25" });
     expect(found.get("2000")?.docID).toBe("X");
+  });
+
+  it("does not take the report of a trust the company manages for the company's own (JCE-450)", async () => {
+    await day("2026-06-26", [filing("A", "10000", "2026-06-26 09:00", { ordinanceCode: "010" })]);
+    await day("2026-08-28", [filing("B", "10000", "2026-08-28 15:00", { ordinanceCode: "030", periodEnd: "2026-05-31" })]);
+    expect(newestFilings(dir).get("1000")?.docID).toBe("A");
   });
 
   it("does not count a withdrawn filing as the filing of record", async () => {
