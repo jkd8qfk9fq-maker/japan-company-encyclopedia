@@ -51,6 +51,7 @@
  * with no business-detail entry yet (blocked 403/429 companies excluded via the
  * exclude file), crawls only those, and writes per-company cache files without
  * touching src/data; --add-missing then adds them to src/data (additions only, JCE-352).
+ * --partial regenerates from a cache that holds only some companies; the others keep their committed entry (JCE-448).
  * --force-write bypasses the shrink guard for an intentional rebuild; automation never uses it.
  * --dry-run crawls nothing and writes nothing: it regenerates from the cache in memory and
  * prints the same one-line JSON summary, so a caller can verify "no diff" before a real run.
@@ -2440,6 +2441,24 @@ export function shouldPreserveCache(existing, result) {
   );
 }
 
+/**
+ * --partial (JCE-448): this run holds only the companies it crawled itself — a GitHub Actions runner has no cache of
+ * the others. A company it did not crawl, or could not read (blocked, unreachable), keeps its committed entry: no
+ * reading is no evidence that the page is gone. A company that was read is replaced or removed as in a full run.
+ *
+ * @param {Record<string, any>} previous committed companies of one layer
+ * @param {Record<string, any>} next the layer rebuilt from this run's cache
+ * @param {Map<string, any>} cached this run's results by company id
+ */
+export function carryUnread(previous, next, cached) {
+  const companies = { ...next };
+  for (const [id, entry] of Object.entries(previous)) {
+    const result = cached.get(id);
+    if ((!result || result.note) && !(id in companies)) companies[id] = entry;
+  }
+  return Object.fromEntries(Object.entries(companies).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
 function readJsonIfExists(path) {
   return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 }
@@ -2685,6 +2704,14 @@ function writeBusinessDetail(businessCompanies, today) {
   });
 }
 
+/** Adds the companies whose site refused us to the no-retry list. @param {string} path @param {string[]} ids */
+function recordBlocked(path, ids) {
+  const text = readFileSync(path, "utf8").trimEnd();
+  const known = new Set(text.split("\n"));
+  const fresh = ids.filter((id) => !known.has(id));
+  if (fresh.length > 0) writeFileSync(path, `${text}\n# ${todayJst()} の取得で403/429だった会社。再試行しない。\n${fresh.join("\n")}\n`);
+}
+
 /** --add-missing: the acquisition run's artifacts (in the cache directory) → src/data and the no-retry list. */
 function addMissing() {
   const excludePath = argValue("exclude-file");
@@ -2710,12 +2737,7 @@ function addMissing() {
     ),
   });
   if (result.added.length > 0) writeBusinessDetail(result.companies, todayJst());
-  if (excludePath && result.blocked.length > 0) {
-    const text = readFileSync(excludePath, "utf8").trimEnd();
-    const known = new Set(text.split("\n"));
-    const fresh = result.blocked.filter((id) => !known.has(id));
-    if (fresh.length > 0) writeFileSync(excludePath, `${text}\n# ${todayJst()} の取得で403/429だった会社。再試行しない。\n${fresh.join("\n")}\n`);
-  }
+  if (excludePath) recordBlocked(excludePath, result.blocked);
   console.log(
     [
       "## 事業詳細の追加（公式サイトの引用）",
@@ -2935,6 +2957,20 @@ async function main() {
   const previousBrand = readJsonIfExists(brandPath);
   const previousAnnouncements = readJsonIfExists(announcementsPath);
   const previousBusiness = readBusinessDetail();
+  const partial = process.argv.includes("--partial");
+  if (partial) {
+    const cached = new Map(cacheFiles.map((f) => JSON.parse(readFileSync(join(CACHE_DIR, f), "utf8"))).filter((c) => websiteIds.has(c.id)).map((c) => [c.id, c]));
+    const replace = (target, previous) => {
+      const merged = carryUnread(previous?.companies ?? {}, target, cached);
+      for (const id of Object.keys(target)) delete target[id];
+      Object.assign(target, merged);
+    };
+    replace(brandCompanies, previousBrand);
+    replace(announcementCompanies, previousAnnouncements);
+    replace(businessCompanies, previousBusiness);
+    crawled = cached.size;
+    blocked = [...cached.values()].filter((c) => c.note === "blocked").length;
+  }
   const plan = planOfficialSiteUpdate(
     only !== "both" && only !== "brand"
       ? { companies: brandCompanies }
@@ -2954,7 +2990,7 @@ async function main() {
     },
   );
   let refused = plan.refused;
-  if (!refused && cacheCovered < websiteIds.size * 0.9) {
+  if (!refused && !partial && cacheCovered < websiteIds.size * 0.9) {
     refused = `cache covers ${cacheCovered}/${websiteIds.size} registered websites`;
   }
   // Many hosts blocking at once means our egress is being rate-limited, not that the
@@ -2962,6 +2998,10 @@ async function main() {
   if (!refused && crawled >= 50 && blocked > crawled * 0.1) {
     refused = `blocked ${blocked}/${crawled} crawled companies (egress rate limit suspected)`;
   }
+
+  // Many refusals at once are about the runner's address, not about the sites: those are not put on the list.
+  const excludePath = argValue("exclude-file");
+  if (partial && !refused && excludePath) recordBlocked(excludePath, cacheFiles.map((f) => JSON.parse(readFileSync(join(CACHE_DIR, f), "utf8"))).filter((c) => c.note === "blocked").map((c) => c.id));
 
   const { writeBrand, writeAnnouncements, writeBusiness, ...summary } = plan;
   console.log(

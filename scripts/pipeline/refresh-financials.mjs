@@ -36,8 +36,9 @@
  *  - Prose, status and every other field are untouched. A published page stays published: its explanation
  *    describes the filing it was written from, and `queue.mjs check` keeps reporting that a newer 有報
  *    exists for a person to re-research it.
- *  - Nothing is guessed. If the new filing prints DIFFERENT values for a year the entry already has (a
- *    restatement), changes the fiscal year end, prints an irregular period, mixes accounting standards or
+ *  - Three things a person used to decide follow a fixed rule since JCE-448: a year the company restated
+ *    (restatedYears), a period that is not twelve months (irregularNotes) and the first consolidated year.
+ *  - Nothing is guessed. If one of these does not fit its rule, or the new filing mixes accounting standards or
  *    clashes with an existing source id, the company is HELD with the reason — not written, not an error.
  *  - A company whose evidence cannot be fetched or extracted, or whose result fails verify-financials or the
  *    schema and integrity rules, is FAILED with the reason: the run exits 1 so that nothing passes quietly.
@@ -119,15 +120,74 @@ export function scanFrom(/** @type {any} */ entry) {
 
 const strip = (/** @type {string} */ s) => s.replace(/\s*\(docID [^)]+\)/, "");
 
+const FIELD_NAMES = { revenue: "売上", profit: "利益", netIncome: "純利益", totalAssets: "総資産", netAssets: "純資産", employees: "従業員数" };
+const LABELS = { revenue: "revenueLabel", profit: "profitLabel", netIncome: "netIncomeLabel", totalAssets: "totalAssetsLabel", netAssets: "netAssetsLabel" };
+const jaDate = (/** @type {string} */ iso) => `${Number(iso.slice(0, 4))}年${Number(iso.slice(5, 7))}月${Number(iso.slice(8, 10))}日`;
+const nextDay = (/** @type {string} */ iso) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+const withNote = (/** @type {any} */ record, /** @type {string} */ note) => ({ ...record, note: record.note ? `${record.note} ${note}` : note });
+
+/**
+ * A registered year the new filing prints differently (JCE-448). It is taken as the company's own restatement, and the new
+ * filing's figures replace the registered ones, only when the two tables are otherwise the same table: another year agrees
+ * in every figure, and the changed year has the same standard, scope and row names. The figure it replaces stays in the
+ * year's note and in the Revision. Anything else — every year different, a renamed row — is left for a person.
+ * @param {any[]} registered @param {any[]} drafted @param {ReturnType<typeof financialsDifferences>} differences
+ * @returns {{ rows: Map<string, any>, reason: null } | { rows: null, reason: string }}
+ */
+export function restatedYears(registered, drafted, differences) {
+  const changed = new Set(differences.map((d) => d.fiscalYear));
+  const newest = [...drafted].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
+  const rows = new Map();
+  const common = registered.filter((r) => drafted.some((d) => d.periodEnd === r.periodEnd));
+  if (!common.some((r) => !changed.has(r.fiscalYear))) return { rows: null, reason: "重なる年度がすべて違い、同じ表の組み替えか判断できない" };
+  for (const before of common.filter((r) => changed.has(r.fiscalYear))) {
+    const after = drafted.find((d) => d.periodEnd === before.periodEnd);
+    const mine = differences.filter((d) => d.fiscalYear === before.fiscalYear);
+    if (mine.some((d) => typeof d.registered !== "number" || typeof d.effective !== "number")) return { rows: null, reason: `${before.fiscalYear} に、どちらかの有報で空欄の数値がある` };
+    if (before.accountingStandard !== after.accountingStandard || (before.revenueBasis ?? null) !== (after.revenueBasis ?? null)) return { rows: null, reason: `${before.fiscalYear} の会計基準か集計範囲が違う` };
+    const renamed = Object.entries(LABELS).filter(([, label]) => (before[label] ?? "") !== (after[label] ?? ""));
+    if (renamed.length > 0) return { rows: null, reason: `${before.fiscalYear} の行の名前が違う（${renamed.map(([field]) => FIELD_NAMES[/** @type {keyof typeof FIELD_NAMES} */ (field)]).join("・")}）` };
+    const was = mine.map((d) => `${before[LABELS[/** @type {keyof typeof LABELS} */ (d.field)]] ?? FIELD_NAMES[/** @type {keyof typeof FIELD_NAMES} */ (d.field)]}${d.field === "employees" ? `${Number(d.registered).toLocaleString("ja-JP")}人` : yen(/** @type {number} */ (d.registered))}`).join("、");
+    const replaced = { ...before, ...Object.fromEntries(mine.map((d) => [d.field, d.effective])), sourceIds: after.sourceIds };
+    rows.set(before.periodEnd, withNote(replaced, `${newest.fiscalYear}の有価証券報告書に印字された値です。それより前の有価証券報告書での値は、${was}です。`));
+  }
+  return { rows, reason: null };
+}
+
+/**
+ * A period that is not twelve months (JCE-448). One already registered with a note that says so is nothing new. A new one is
+ * noted from its own dates — the day after the last registered year to its end — when that span is the length the filing
+ * prints and the closing month moved; otherwise a person writes the note.
+ * @param {any[]} irregular @param {any[]} registered @param {any[]} added
+ * @returns {{ notes: Map<string, string>, held: any[] }}
+ */
+export function irregularNotes(irregular, registered, added) {
+  const notes = new Map();
+  const held = irregular.filter((x) => {
+    const sameMonth = (/** @type {any} */ r) => r.periodEnd.slice(0, 7) === x.yearEnd.slice(0, 7);
+    if (registered.some((r) => sameMonth(r) && /決算期|[0-9０-９一二三四五六七八九十]+\s*[かカヵヶケ箇][月]/.test(r.note ?? ""))) return false;
+    const record = added.find(sameMonth);
+    const before = record && [...registered].filter((r) => r.periodEnd < record.periodEnd).sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1);
+    if (!record || !before || registered.some(sameMonth)) return true;
+    const month = (/** @type {string} */ iso) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+    if (month(record.periodEnd) - month(before.periodEnd) !== x.months || record.periodEnd.slice(5, 7) === before.periodEnd.slice(5, 7)) return true;
+    notes.set(record.periodEnd, `決算期の変更により、${jaDate(nextDay(before.periodEnd))}から${jaDate(record.periodEnd)}までの${x.months}か月間です。`);
+    return false;
+  });
+  return { notes, held };
+}
+
 /**
  * What adding the new filing's year would change. Pure: no file, no process state.
  * @param {{ entry: any, draft: any, pack: any, today: string }} input
- * @returns {{ kind: "hold", reasons: string[] } | { kind: "current" } | { kind: "update", financials: any[], source: any | null, added: any[], dropped: any[], workforce: any | null, shareFacts: any | null, segmentRevenue: any | null, regionalRevenue: any | null, researchAndDevelopment: any | null }}
+ * @returns {{ kind: "hold", reasons: string[] } | { kind: "current" } | { kind: "update", financials: any[], source: any | null, added: any[], replaced: { before: any, after: any }[], dropped: any[], workforce: any | null, shareFacts: any | null, segmentRevenue: any | null, regionalRevenue: any | null, researchAndDevelopment: any | null }}
  */
 export function planFinancialsRefresh({ entry, draft, pack, today }) {
   const reasons = [];
   if (pack?.fiscalYearChange) reasons.push(`決算期の変更: 有報の決算年月 ${pack.fiscalYearChange.printed.join("・")} に対しパックは ${pack.fiscalYearChange.assumed.join("・")}`);
-  if ((pack?.irregularPeriods ?? []).length > 0) reasons.push(`変則決算: ${pack.irregularPeriods.map((/** @type {any} */ x) => `${x.yearEnd} の期は ${x.months} か月`).join("、")}`);
+  const known = new Set(entry.financials.map((/** @type {any} */ r) => r.periodEnd));
+  const irregular = irregularNotes(pack?.irregularPeriods ?? [], entry.financials, draft.financials.filter((/** @type {any} */ r) => !known.has(r.periodEnd)));
+  if (irregular.held.length > 0) reasons.push(`変則決算: ${irregular.held.map((/** @type {any} */ x) => `${x.yearEnd} の期は ${x.months} か月`).join("、")}`);
   if (draft._会計基準がそろわない項目) reasons.push("会計基準が年度の途中で揃わない項目がある");
   if (pack?.amendments?.status === "incomplete") reasons.push(`最新の訂正 ${pack.amendments.blockedBy} に必要な項目が無い`);
 
@@ -138,9 +198,15 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   if (existingSource && existingSource.url !== url) reasons.push(`出典 ${sourceIds[0]} が既に別の書類（${existingSource.url}）を指している`);
 
   const oldest = draft.financials.map((/** @type {any} */ f) => f.periodEnd).sort()[0];
-  const differences = financialsDifferences(entry.financials, draft.financials);
+  // The headcount is compared here too (AViC, キャリア): the correction audit leaves it out, and verify-financials then failed the company.
+  const headcounts = draft.financials.flatMap((/** @type {any} */ y) => {
+    const x = entry.financials.find((/** @type {any} */ r) => r.periodEnd === y.periodEnd);
+    return typeof x?.employees === "number" && typeof y.employees === "number" && x.employees !== y.employees ? [{ fiscalYear: x.fiscalYear, field: "employees", registered: x.employees, effective: y.employees }] : [];
+  });
+  const differences = [...financialsDifferences(entry.financials, draft.financials), ...headcounts];
   const restated = differences.filter((d) => d.field !== "(行)");
-  if (restated.length > 0) reasons.push(`登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: ${restated.slice(0, 3).map((d) => `${d.fiscalYear} ${d.field}`).join("、")}${restated.length > 3 ? ` ほか${restated.length - 3}件` : ""}`);
+  const restatement = restated.length > 0 ? restatedYears(entry.financials, draft.financials, restated) : null;
+  if (restatement?.reason) reasons.push(`登録済みの年度が新しい有報で別の値になっている（遡及修正の可能性）: ${restated.slice(0, 3).map((d) => `${d.fiscalYear} ${d.field}`).join("、")}${restated.length > 3 ? ` ほか${restated.length - 3}件` : ""} — ${restatement.reason}`);
 
   const registered = new Map(entry.financials.map((/** @type {any} */ r) => [r.periodEnd, r]));
   const drafted = new Set(draft.financials.map((/** @type {any} */ r) => r.periodEnd));
@@ -148,13 +214,24 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   const droppedInside = dropped.filter((/** @type {any} */ r) => r.periodEnd >= oldest);
   if (droppedInside.length > 0) reasons.push(`新しい有報に無い年度が登録値の途中にある: ${droppedInside.map((/** @type {any} */ r) => r.fiscalYear).join("、")}`);
 
-  const added = draft.financials.filter((/** @type {any} */ r) => !registered.has(r.periodEnd));
+  // The year a filer starts consolidating (JCE-448): its table then prints only the consolidated years, beside registered
+  // years that all say 提出会社単体. The scope is written on the new years, in the words already in use for such a filer.
+  const alone = (/** @type {any} */ r) => /^提出会社単体/.test(r.revenueBasis ?? "");
+  const starts = entry.financials.every(alone) && draft.financials.every((/** @type {any} */ r) => !r.revenueBasis && !registered.has(r.periodEnd))
+    ? `連結（${[...draft.financials].sort((/** @type {any} */ a, /** @type {any} */ b) => a.periodEnd.localeCompare(b.periodEnd))[0].fiscalYear}より連結財務諸表を作成）`
+    : null;
+  const added = draft.financials.filter((/** @type {any} */ r) => !registered.has(r.periodEnd)).map((/** @type {any} */ r) => {
+    const scoped = starts ? { ...r, revenueBasis: starts, netIncomeBasis: starts } : r;
+    const note = irregular.notes.get(r.periodEnd);
+    return note ? withNote(scoped, note) : scoped;
+  });
+  const arriving = new Map(added.map((/** @type {any} */ r) => [r.periodEnd, r]));
   // Years older than the new filing's table are kept: they were verified against their own filings, and a
   // five-year table that has moved past them says nothing against them (JCE-343). A registered year INSIDE
   // the table's range that the filing no longer prints is a different matter, and holds above.
   const financials = [
     ...dropped.filter((/** @type {any} */ r) => r.periodEnd < oldest),
-    ...draft.financials.map((/** @type {any} */ r) => registered.get(r.periodEnd) ?? r),
+    ...draft.financials.map((/** @type {any} */ r) => restatement?.rows?.get(r.periodEnd) ?? registered.get(r.periodEnd) ?? arriving.get(r.periodEnd)),
   ].sort((/** @type {any} */ a, /** @type {any} */ b) => a.periodEnd.localeCompare(b.periodEnd));
 
   // The scope note (revenueBasis) stands on every year or on none (the integrity rules), and a merge
@@ -213,25 +290,30 @@ export function planFinancialsRefresh({ entry, draft, pack, today }) {
   // year the refresh had retired, and the integrity rules failed the whole run (JCE-166).
   const researchAndDevelopment = stillInTable(entry.researchAndDevelopment);
   const interestBearingDebt = stillInTable(entry.interestBearingDebt);
-  return { kind: "update", financials, source, added, dropped: [], workforce, shareFacts, segmentRevenue, regionalRevenue, regionalRevenueAbsence, researchAndDevelopment, interestBearingDebt };
+  const replaced = [...(restatement?.rows?.keys() ?? [])].map((end) => ({ before: registered.get(end), after: restatement?.rows?.get(end) }));
+  return { kind: "update", financials, source, added, replaced, dropped: [], workforce, shareFacts, segmentRevenue, regionalRevenue, regionalRevenueAbsence, researchAndDevelopment, interestBearingDebt };
 }
 
 /**
  * The statement blocks with the new years read from the new filing (JCE-343), or null when the entry has no
  * statements or none of the new years passes the gates. The operating margin and the comparison read the
  * statements only when they reach the newest year, so a refresh that adds a year without them would blank both.
- * @param {{ entry: any, financials: any[], added: any[], docID: string, sourceId: string, rows: Record<string, string>[] }} input
- * @returns {{ statements: any[] | null, reasons: string[] }}
+ *
+ * A restated year's statements must be the restated ones (JCE-448): they are read again from the new filing, which prints
+ * the year before beside its own. `unread` names a restated year whose statements it does not give.
+ * @param {{ entry: any, financials: any[], added: any[], replaced?: { before: any, after: any }[], docID: string, sourceId: string, rows: Record<string, string>[] }} input
+ * @returns {{ statements: any[] | null, reasons: string[], unread?: string[] }}
  */
-export function withNewStatements({ entry, financials, added, docID, sourceId, rows }) {
+export function withNewStatements({ entry, financials, added, replaced = [], docID, sourceId, rows }) {
   const have = entry.financialStatements ?? [];
   if (have.length === 0) return { statements: null, reasons: [] };
   const byEnd = new Map(financials.map((r) => [r.periodEnd, r]));
   const newest = added.map((r) => r.periodEnd).sort().at(-1);
-  const { built, reasons } = readFilingYears(rows, { docID, periodEnd: newest }, byEnd, new Set(added.map((r) => r.periodEnd)));
-  if (built.size === 0) return { statements: null, reasons };
+  const { built, reasons } = readFilingYears(rows, { docID, periodEnd: newest }, byEnd, new Set([...added.map((r) => r.periodEnd), ...replaced.map((r) => r.after.periodEnd)]));
+  const unread = replaced.map((r) => r.after).filter((r) => have.some((/** @type {any} */ s) => s.periodEnd === r.periodEnd) && !built.has(r.periodEnd)).map((r) => r.fiscalYear);
+  if (built.size === 0) return { statements: null, reasons, unread };
   const blocks = [...built.values()].map((b) => ({ ...b, sourceIds: [sourceId] }));
-  return { statements: [...have, ...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)), reasons };
+  return { unread, statements: [...have.filter((/** @type {any} */ s) => !built.has(s.periodEnd)), ...blocks].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)), reasons };
 }
 
 /**
@@ -487,8 +569,9 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
 
   const zip = cachedZipPath(draft._docID);
   const details = zip
-    ? withNewStatements({ entry, financials: plan.financials, added: plan.added, docID: draft._docID, sourceId: draft.financials[0].sourceIds[0], rows: readCsvRows(zip) })
-    : { statements: null, reasons: [] };
+    ? withNewStatements({ entry, financials: plan.financials, added: plan.added, replaced: plan.replaced, docID: draft._docID, sourceId: draft.financials[0].sourceIds[0], rows: readCsvRows(zip) })
+    : { statements: null, reasons: [], unread: plan.replaced.filter((r) => (entry.financialStatements ?? []).some((/** @type {any} */ s) => s.periodEnd === r.after.periodEnd)).map((r) => r.after.fiscalYear) };
+  if ((details.unread ?? []).length > 0) return hold([`組み替えられた年度の財務諸表を新しい有報から読めない: ${details.unread?.join("、")}`]);
   if (zip) plan = /** @type {typeof plan} */ (withFilingDetails({ plan, entry, rows: readCsvRows(zip), labelDocs: cachedLabelDocuments(draft._docID), sourceId: draft.financials[0].sourceIds[0] }));
 
   const next = {
@@ -537,7 +620,7 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
 
   const years = plan.added.map((/** @type {any} */ r) => r.fiscalYear).join("・");
   const planned = { newFiling, added: plan.added, dropped: plan.dropped, source: plan.source ?? undefined };
-  if (!apply) return { ...base, ...planned, result: "would-update", detail: `${years} を追加（出典 ${plan.source?.id ?? "既存"}${details.statements ? "、財務諸表つき" : ""}）` };
+  if (!apply) return { ...base, ...planned, result: "would-update", detail: `${years} を追加（出典 ${plan.source?.id ?? "既存"}${details.statements ? "、財務諸表つき" : ""}${plan.replaced.length > 0 ? `、組み替え ${plan.replaced.map((r) => r.after.fiscalYear).join("・")}` : ""}）` };
 
   const revisionBase = `${today}-company-${id}-financials-refreshed`;
   let revisionId = revisionBase;
@@ -548,9 +631,9 @@ export function refreshOne(id, { apply, newest, today, retry = false, rehearse =
     targetType: "company",
     targetId: id,
     changedAt: today,
-    reason: "新しい有価証券報告書が提出されたため、財務データに新しい年度を追加した（登録済みの年度は変更していない。解説は変更していない）",
-    summary: `${strip(draft._有報)}（docID ${draft._docID}、提出 ${draft._提出日}）から ${years} を追加${details.statements ? "（財務諸表の明細を含む）" : ""}`,
-    ...revisionChange(plan.dropped, plan.added),
+    reason: "新しい有価証券報告書が提出されたため、財務データに新しい年度を追加した（" + (plan.replaced.length > 0 ? "会社が組み替えた年度は、新しい有価証券報告書の値に替えた" : "登録済みの年度は変更していない") + "。解説は変更していない）",
+    summary: `${strip(draft._有報)}（docID ${draft._docID}、提出 ${draft._提出日}）から ${years} を追加${details.statements ? "（財務諸表の明細を含む）" : ""}${plan.replaced.length > 0 ? `。${plan.replaced.map((r) => r.after.fiscalYear).join("・")} は組み替え後の値` : ""}`,
+    ...revisionChange([...plan.dropped, ...plan.replaced.map((r) => r.before)], [...plan.replaced.map((r) => r.after), ...plan.added]),
   };
   const stateBefore = identity ? loadState(id) : null;
   writeFileSync(entryPath, `${JSON.stringify(next, null, 2)}\n`);

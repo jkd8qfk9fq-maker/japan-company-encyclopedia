@@ -22,6 +22,9 @@
  * Usage: OFFICIAL_SITE_CACHE_DIR=<cache> node scripts/pipeline/official-site-weekly.mjs
  *   [--dry-run] [--shard N] [--shards 4] [--concurrency 12] [--limit N]
  * --dry-run selects and regenerates from cache in memory; it crawls and writes nothing.
+ * --job i/n (JCE-448, GitHub Actions): crawls only this parallel job's part and writes only its cache files. Sites that
+ *   refused us before are left out; business pages are read again on the four-week rotation, not every week.
+ *   `official-site.mjs --ids none --partial` then rebuilds the data from all parts.
  * Prints one JSON summary line (selection + the official-site.mjs summary).
  */
 import { spawnSync } from "node:child_process";
@@ -87,6 +90,20 @@ export function selectWeeklyIds({
   };
 }
 
+/** Sites that answered 403 or 429 once are not asked again (operator's rule). @param {string} root */
+export function refusedIds(root) {
+  return new Set(
+    ["business-detail", "company-logos"]
+      .map((name) => join(root, `scripts/pipeline/${name}-blocked.txt`))
+      .filter((path) => existsSync(path))
+      .flatMap((path) => readFileSync(path, "utf8").split("\n").map((l) => l.trim().split(/\s/)[0]))
+      .filter((id) => id && !id.startsWith("#")),
+  );
+}
+
+/** The part of a week's companies one parallel job crawls. @param {string[]} ids @param {Set<string>} refused @param {{ i: number, n: number }} job */
+export const jobIds = (ids, refused, { i, n }) => ids.filter((id) => !refused.has(id)).filter((_, at) => at % n === i);
+
 function argValue(name) {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : null;
@@ -98,6 +115,7 @@ function main() {
   const shard = Number(argValue("shard") ?? currentShard(new Date(), shards));
   const concurrency = argValue("concurrency") ?? "12";
   const limit = argValue("limit");
+  const jobArg = argValue("job");
   const cacheDir =
     process.env.OFFICIAL_SITE_CACHE_DIR ??
     join(process.cwd(), ".cache", "official-site");
@@ -127,12 +145,15 @@ function main() {
     websiteIds: Object.keys(websites.companies),
     brandIds: Object.keys(brand.companies),
     announcementIds: Object.keys(announcements.companies),
-    businessIds: Object.keys(business.companies),
-    cachedIds,
+    // On a runner nothing is cached and nothing needs to be: what is not crawled keeps its committed entry (--partial).
+    businessIds: jobArg ? [] : Object.keys(business.companies),
+    cachedIds: jobArg ? new Set(Object.keys(websites.companies)) : cachedIds,
     shard,
     shards,
   });
-  const ids = limit ? selection.ids.slice(0, Number(limit)) : selection.ids;
+  const job = jobArg ? { i: Number(jobArg.split("/")[0]), n: Number(jobArg.split("/")[1]) } : null;
+  const wanted = job ? jobIds(selection.ids, refusedIds(process.cwd()), job) : selection.ids;
+  const ids = limit ? wanted.slice(0, Number(limit)) : wanted;
   console.error(
     `weekly selection: ${ids.length} companies ` +
       `(displayed ${selection.displayed}, discovery shard ${shard}/${shards} ` +
@@ -157,7 +178,7 @@ function main() {
     const script = join(dirname(fileURLToPath(import.meta.url)), "official-site.mjs");
     const args = dryRun
       ? [script, "--dry-run"]
-      : [script, "--ids", ids.join(","), "--force", "--concurrency", concurrency];
+      : [script, "--ids", ids.join(","), "--force", "--concurrency", concurrency, ...(jobArg ? ["--cache-only"] : [])];
     const child = spawnSync(process.execPath, args, {
       cwd: process.cwd(),
       env: { ...process.env, OFFICIAL_SITE_CACHE_DIR: cacheDir },

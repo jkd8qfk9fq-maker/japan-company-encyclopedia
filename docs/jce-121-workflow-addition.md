@@ -26,7 +26,7 @@
 - 新しいジョブは EDINET_API_KEY / EDINETDB_API_KEY を一切使わない（使うのは鍵不要の
   公開された一次情報と FRED の CSV のみ）。single-detector の「鍵の使用箇所」検査にも触れない。
 - 登録パイプライン（autopilot 等）も呼ばない。
-- 自動マージはしない。AUTO_MERGE_FINANCIALS の対象にもしない。PR は常に人がマージする。
+- 自動マージはしない。AUTO_MERGE_FINANCIALS の対象にもしない。PR は常に人がマージする。（2026-12-28 から、全テストに合格すれば自動でマージする。JCE-448）
 
 ## 追加1: workflow_dispatch の入力を1つ足す
 

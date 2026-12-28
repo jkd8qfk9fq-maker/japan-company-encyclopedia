@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 
 /**
  * The daily refresh workflow: a read-only `detect` job, and a `propose` job that applies the verified updates on a
- * branch and opens a pull request (JCE-024). These checks pin what keeps it safe, so a later edit cannot quietly give
- * it a way to publish: the detect job stays read-only, the propose job can only push a branch and open a pull request,
- * never touches main, never merges, verifies before it proposes, and refuses changes outside the data it may write.
+ * branch and opens a pull request (JCE-024), which merges itself when every check passed (JCE-448, operator's
+ * instruction: no person and no AI between a filing and the site). These checks pin what keeps that safe: the detect job
+ * stays read-only; nothing is pushed to main; there is one way to merge, after the gate and every test; changes outside
+ * the data a job may write are refused; and the operator can turn merging off.
  * (A static read of the file — there is no YAML parser to depend on.)
  */
 
@@ -14,7 +15,11 @@ const text = readFileSync(join(process.cwd(), ".github/workflows/refresh-financi
 const code = text.split("\n").filter((l) => !l.trim().startsWith("#"));
 const body = code.join("\n");
 const detect = body.slice(body.indexOf("\n  detect:"), body.indexOf("\n  propose:"));
-const propose = body.slice(body.indexOf("\n  propose:"));
+const propose = body.slice(body.indexOf("\n  propose:"), body.indexOf("\n  backfill:"));
+/** One job of the file, from its name to the next one. */
+const job = (name: string) => new RegExp(`\\n  ${name}:\\n(?:(?!  [a-z-]+:\\n).*\\n?)*`).exec(body.slice(body.indexOf("\njobs:")))?.[0] ?? "";
+const granted = (text: string) => text.match(/\n    permissions:\n((?:[ ]{6}\S.*\n)+)/)?.[1].trim().split("\n").map((l) => l.trim());
+const script = (name: string) => readFileSync(join(process.cwd(), "scripts/pipeline", name), "utf8").split("\n").filter((l) => !l.startsWith("#")).join("\n");
 
 describe("refresh-financials workflow", () => {
   it("runs daily at 07:00 JST (22:00 UTC) and can be started by hand", () => {
@@ -22,13 +27,15 @@ describe("refresh-financials workflow", () => {
     expect(body).toContain("workflow_dispatch:");
   });
 
-  it("is read-only by default; only the propose job raises its permissions, to exactly what a pull request needs", () => {
+  it("is read-only by default; a job raises its permissions to exactly what its work needs", () => {
     const top = body.match(/^permissions:\n((?:[ ]+\S.*\n)+)/m)?.[1];
     expect(top?.trim()).toBe("contents: read");
     expect(detect).not.toMatch(/permissions:/);
     expect(detect).not.toMatch(/:\s*write\b/);
-    const own = propose.match(/\n    permissions:\n((?:[ ]{6}\S.*\n)+)/)?.[1].trim().split("\n").map((l) => l.trim());
-    expect(own).toEqual(["contents: write", "pull-requests: write"]);
+    // actions: write starts the deploy, which a merge made with a workflow's token does not (JCE-448).
+    for (const name of ["propose", "indicators", "layers"]) expect(granted(job(name)), name).toEqual(["contents: write", "pull-requests: write", "actions: write"]);
+    expect(granted(job("lanes"))).toEqual(["contents: read", "actions: write"]);
+    expect(granted(job("watch"))).toBeUndefined();
   });
 
   it("detects without writing: no --apply, no git, no credentials kept, and checks that src/data did not change", () => {
@@ -56,8 +63,10 @@ describe("refresh-financials workflow", () => {
 
   it("does not let one failed company hold back the rest, and still reports the failure", () => {
     expect(detect).toMatch(/set \+e\n\s+node scripts\/pipeline\/refresh-financials\.mjs --all --tier all[^\n]*\n\s+echo "exit=\$\?" >> "\$GITHUB_OUTPUT"/);
-    expect(detect).toMatch(/- name: Report companies that failed\n\s+if: always\(\)/);
-    expect(detect).toContain('steps.detect.outputs.exit }}" != "0"');
+    // Red only for what the last recorded run did not have (JCE-448); everything held stays in the summary.
+    expect(detect).toMatch(/- name: Report new problems\n\s+if: always\(\) && steps\.detect\.outputs\.exit != ''\n\s+shell: bash\n/);
+    expect(detect).toContain("node scripts/pipeline/new-problems.mjs --reports out;");
+    expect(propose).toContain('node scripts/pipeline/new-problems.mjs --reports out --not "$GITHUB_RUN_ID";');
   });
 
   it("verifies the whole repository and refuses any change outside the data before it proposes", () => {
@@ -82,18 +91,53 @@ describe("refresh-financials workflow", () => {
     expect(propose).toContain("gh pr create --base main");
   });
 
-  it("merges only when the operator switched it on AND the gate passed every change (JCE-058); otherwise a person merges (JCE-024)", () => {
-    // Exactly one merge, in exactly one step, and that step is guarded by the repository variable.
-    expect(body.match(/gh pr merge/g)).toHaveLength(1);
-    const step = propose.slice(propose.lastIndexOf("- name:", propose.indexOf("gh pr merge")), propose.indexOf("gh pr merge"));
-    expect(step).toContain("if: steps.pr.outputs.url != '' && vars.AUTO_MERGE_FINANCIALS == '1'");
-    // ...and inside it, only when the gate's verdict for this pull request is yes.
+  it("merges in one way only: after the gate, after every test, the very commit that was tested — and the operator can stop it (JCE-448)", () => {
+    expect(body).not.toContain("gh pr merge");
+    const merge = script("merge-verified.sh");
+    expect(merge.match(/gh pr merge/g)).toHaveLength(1);
+    expect(merge).toContain("set -euo pipefail");
+    const at = merge.indexOf("gh pr merge");
+    for (const before of ['if [ "${AUTO_MERGE:-}" = "0" ]; then', "npx tsc --noEmit", "npx vitest run --maxWorkers=2\n"]) {
+      expect(merge.indexOf(before), before).toBeGreaterThan(-1);
+      expect(merge.indexOf(before), before).toBeLessThan(at);
+    }
+    expect(merge).toContain('--match-head-commit "$(git rev-parse HEAD)"');
+    // The merge never bypasses review rules: no admin override.
+    expect(merge).not.toContain("--admin");
+    expect(merge.indexOf("gh workflow run deploy-static.yml --ref main")).toBeGreaterThan(at);
+
+    // The financial figures reach it only when the gate's verdict for this pull request is yes.
+    expect(propose.match(/merge-verified\.sh/g)).toHaveLength(1);
+    const step = propose.slice(propose.lastIndexOf("- name:", propose.indexOf("merge-verified.sh")), propose.indexOf("merge-verified.sh"));
+    expect(step).toContain("if: steps.pr.outputs.url != ''");
+    expect(step).toContain("AUTO_MERGE: ${{ vars.AUTO_MERGE_FINANCIALS }}");
     expect(step).toContain('require("./out/gate.json").eligible === true');
     // The verdict is computed for every pull request and written into its body before it is opened.
     expect(propose.indexOf("node scripts/pipeline/auto-merge-gate.mjs --base HEAD~1 --reports out --json out/gate.json")).toBeGreaterThan(-1);
     expect(propose.indexOf("cat out/gate.md; } >> out/summary.md")).toBeLessThan(propose.indexOf("gh pr create"));
-    // The merge never bypasses review rules: no admin override.
-    expect(body).not.toMatch(/gh pr merge[^\n]*--admin/);
+  });
+
+  it("publishes any other layer only through propose-data.sh: allowed paths, no layer that shrank, then the same merge", () => {
+    const script_ = script("propose-data.sh");
+    const order = ["changes outside the allowed data", "layer-guard.mjs", 'git push origin "HEAD:refs/heads/${branch}"', "gh pr create --base main", "merge-verified.sh"].map((t) => script_.indexOf(t));
+    expect(order).not.toContain(-1);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(script_).toContain("set -euo pipefail");
+    expect(script_).not.toMatch(/git push[^\n]*\bmain\b/);
+    for (const name of ["indicators", "layers"]) {
+      expect(job(name), name).toContain("bash scripts/pipeline/propose-data.sh");
+      expect(job(name), name).not.toMatch(/git (push|commit)/);
+      expect(job(name), name).toContain("AUTO_MERGE: ${{ vars.AUTO_MERGE_FINANCIALS }}");
+    }
+  });
+
+  it("rebuilds the layers from other EDINET documents after propose, so EDINET is never asked twice at once", () => {
+    const layers = job("layers");
+    expect(layers).toContain("needs: [detect, propose]");
+    expect(layers).toContain("if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.refresh_layers != '') }}");
+    expect(layers).toContain("- name: Report the layers that failed");
+    expect(job("lanes")).toContain("if: github.event_name == 'schedule'");
+    expect(job("watch")).toContain("node scripts/pipeline/automation-audit.mjs");
   });
 
   it("audits new 訂正有価証券報告書 daily, report only — reading each company's filing from its entry", () => {
@@ -115,21 +159,16 @@ describe("refresh-financials workflow", () => {
     expect(step).toBeGreaterThan(propose.indexOf("amendment-audit.mjs"));
     expect(step).toBeLessThan(propose.indexOf("npx vitest run tests/data-integrity.test.ts"));
     expect(propose.indexOf("cat out/amendment-auto-summary.md; } >> out/summary.md")).toBeLessThan(propose.indexOf("gh pr create"));
-    expect(propose).toContain('steps.amendapply.outputs.exit }}" != "0"');
   });
 
-  it("refreshes the indicator snapshots weekly or by hand (JCE-121) — a pull request only, no merge, no secret", () => {
-    const indicators = body.slice(body.indexOf("\n  indicators:"));
+  it("refreshes the indicator snapshots weekly or by hand (JCE-121) — no secret", () => {
+    const indicators = job("indicators");
     expect(body.indexOf("\n  indicators:")).toBeGreaterThan(body.indexOf("\n  backfill:"));
     expect(body).toMatch(/\n      refresh_indicators:\n[^\n]*\n\s+required: false\n\s+type: boolean\n\s+default: false\n/);
     expect(indicators).toContain("if: github.event_name == 'schedule' || inputs.refresh_indicators");
-    const own = indicators.match(/\n    permissions:\n((?:[ ]{6}\S.*\n)+)/)?.[1].trim().split("\n").map((l) => l.trim());
-    expect(own).toEqual(["contents: write", "pull-requests: write"]);
     expect(indicators).toContain("GH_TOKEN: ${{ github.token }}");
     expect(indicators).not.toMatch(/secrets\./);
-    expect(indicators).not.toContain("gh pr merge");
-    expect(indicators).not.toContain("AUTO_MERGE_FINANCIALS");
-    expect(indicators).toContain("gh pr create --base main");
+    expect(indicators.indexOf("validate-indicator-update.py")).toBeLessThan(indicators.indexOf("propose-data.sh"));
   });
 
   it("records the run in the repository, with the pull request", () => {
@@ -152,12 +191,12 @@ describe("refresh-financials workflow", () => {
     expect(uses.length).toBeGreaterThan(0);
     for (const l of uses) expect(l, l).toMatch(/@v\d+/);
     const inputLines = code.filter((l) => l.includes("${{ inputs."));
-    expect(inputLines.map((l) => l.trim().split(":")[0])).toEqual(["REHEARSE_ID", "LIMIT", "TIER", "PROBE", "CFX", "SEGP", "Q3", "STMT", "DUMP", "VOTES", "LARGE_HOLDINGS", "LARGE_HOLDINGS_PREVIOUS", "DUMP_PREVIOUS", "PREPARE_NEW", "LIMIT"]);
+    expect(inputLines.map((l) => l.trim().split(":")[0])).toEqual(["REHEARSE_ID", "LIMIT", "TIER", "PROBE", "CFX", "SEGP", "Q3", "STMT", "DUMP", "VOTES", "LARGE_HOLDINGS", "LARGE_HOLDINGS_PREVIOUS", "DUMP_PREVIOUS", "PREPARE_NEW", "LIMIT", "LAYERS"]);
   });
 
   it("keeps everything it downloads outside src/ and pipeline/", () => {
     expect(body).toContain("RESEARCH_CACHE: ${{ github.workspace }}/.cache/edinet");
     expect(body).toContain("RESEARCH_INDEX_CACHE: ${{ github.workspace }}/.cache/edinet/index");
-    for (const p of body.match(/path:\s*(\S+)/g) ?? []) expect(["path: .cache/edinet", "path: out/"]).toContain(p);
+    for (const p of body.match(/path:\s*(\S+)/g) ?? []) expect(["path: .cache/edinet", "path: out/", "path: out/dump", "path: out/dump-previous"]).toContain(p);
   });
 });

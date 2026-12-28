@@ -47,6 +47,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/indicators/") },
     { url: url("/indicators/compare/") },
     { url: url("/indicators/company/") },
+    { url: url("/indicators/outlook/") },
     { url: url("/indicators/industries/") },
     { url: url("/network/listed-parents/") },
     ...indicators.map((i) => ({ url: url(`/indicators/${i.id}/`), lastModified: i.updatedAt })),

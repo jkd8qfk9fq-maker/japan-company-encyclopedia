@@ -75,6 +75,26 @@ describe("extractInterim", () => {
     expect(extract([...rows, ...own("収益、経営指標等")], { docID: "S100TEST", sourceId: "s" })!.current.revenue).toBe(5_000_000_000);
   });
 
+  it("knows a top line of any name by last year's registered revenue, to the yen (JCE-448)", () => {
+    const line = (element: string, half: number, before: number, year: number) => [
+      row(`jpcrp040300-ssr_E02144-000:${element}`, "InterimDuration", half, ""),
+      row(`jpcrp040300-ssr_E02144-000:${element}`, "Prior1InterimDuration", before, ""),
+      row(`jpcrp040300-ssr_E02144-000:${element}`, "Prior1YearDuration", year, ""),
+    ];
+    const base = rows.filter((r) => !r.要素ID.includes("NetSales"));
+    const annual = [{ revenue: 50_000, revenueLabel: "営業収益", periodEnd: "2025-03-31" }, { revenue: 48_000, revenueLabel: "営業収益", periodEnd: "2024-03-31" }];
+    const read = (extra: object[], years = annual) => extractInterim([...base, ...extra], { docID: "S100TEST", sourceId: "s", annual: years }) as Extracted | null;
+    const own = line("AnyNameAtAllIFRSKeyFinancialData", 26_000, 24_000, 50_000);
+    const x = read([...own, ...line("GrossProfitKeyFinancialData", 5_000, 4_000, 9_000)])!;
+    expect(x.current).toMatchObject({ revenue: 26_000, revenueLabel: "営業収益" });
+    expect(x.prior).toMatchObject({ revenue: 24_000 });
+    // a yen off, or equal only to an older year: not the line
+    expect(read(line("AnyNameAtAllIFRSKeyFinancialData", 26_000, 24_000, 50_001))).toBeNull();
+    expect(read(line("AnyNameAtAllIFRSKeyFinancialData", 26_000, 24_000, 48_000))).toBeNull();
+    // two lines that agree on the year but not on the half
+    expect(read([...own, ...line("AnotherSummaryOfBusinessResults", 25_000, 24_000, 50_000)])).toBeNull();
+  });
+
   it("falls back to the parent-company table only when the filer has no consolidated statements", () => {
     const solo = rows.map((r) => (r.要素ID.endsWith("ArePreparedDEI") ? { ...r, 値: "false" } : r));
     const x = extract(solo, { docID: "S100TEST", sourceId: "s" })!;

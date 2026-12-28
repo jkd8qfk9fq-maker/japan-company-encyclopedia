@@ -7,7 +7,7 @@ import type { IndustryId } from "@/types/company";
  * aggregator the spec allows) — a monthly-average conversion, where one is used, is FRED's own
  * published conversion and is named in the unit — and the remaining Japanese series come from the
  * publisher's own distribution (Statistics Bureau, Bank of Japan, METI, and the MHLW / MOF files on
- * e-Stat; JCE-107). Nothing here is a forecast, and no observation is ever filled in by hand.
+ * e-Stat; JCE-107). Nothing here is a forecast (the estimates of JCE-449 are computed on their own page, never stored), and no observation is ever filled in by hand.
  */
 export type Indicator = {
   id: string;
