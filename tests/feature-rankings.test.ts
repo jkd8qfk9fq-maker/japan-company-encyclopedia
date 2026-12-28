@@ -15,12 +15,22 @@ import type { Company, IndustryId } from "@/types/company";
  */
 
 const released = companies.filter(isReleased);
+const byId = new Map(released.map((c) => [c.id, c]));
 const figures = buildIndustryFigures(released);
 
 const primaryId = (c: Company): IndustryId | null =>
   (c.industries.find((ref) => ref.primary) ?? c.industries[0])?.industryId ?? null;
 
 const links = featureRankingLinks(features);
+
+// Built once per pair: every test reads the same rankings, and building them again in each came to five seconds on the
+// CI machine, past the limit of a test.
+const built = new Map<string, ReturnType<typeof buildFeatureRanking>>();
+const rankingOf = (...pair: [featureId: Parameters<typeof buildFeatureRanking>[0], industryId: Parameters<typeof buildFeatureRanking>[1]]) => {
+  const key = pair.join("/");
+  if (!built.has(key)) built.set(key, buildFeatureRanking(...pair, released));
+  return built.get(key)!;
+};
 
 describe("feature rankings (JCE-119)", () => {
   it("links every industry row of the features' tables to a ranking, never to the industry page", () => {
@@ -59,7 +69,7 @@ describe("feature rankings (JCE-119)", () => {
   it("builds a non-empty ranking for every linked pair", () => {
     expect(links.length).toBeGreaterThan(0);
     for (const { featureId, industryId } of links) {
-      const ranking = buildFeatureRanking(featureId, industryId, released);
+      const ranking = rankingOf(featureId, industryId);
       expect(ranking, `${featureId}/${industryId}`).not.toBeNull();
       expect(ranking!.rows.length).toBeGreaterThan(0);
     }
@@ -67,7 +77,7 @@ describe("feature rankings (JCE-119)", () => {
 
   it("summarises the most common period for the first-screen scope line (JCE-237)", () => {
     for (const { featureId, industryId } of links) {
-      const ranking = buildFeatureRanking(featureId, industryId, released)!;
+      const ranking = rankingOf(featureId, industryId)!;
       const counts = new Map<string, number>();
       for (const row of ranking.rows) counts.set(row.detail, (counts.get(row.detail) ?? 0) + 1);
       expect(ranking.periodSummary.companies, `${featureId}/${industryId}`).toBe(Math.max(...counts.values()));
@@ -77,7 +87,7 @@ describe("feature rankings (JCE-119)", () => {
 
   it("orders every ranking by value descending, ties sharing a rank, names stable within a tie", () => {
     for (const { featureId, industryId } of links) {
-      const ranking = buildFeatureRanking(featureId, industryId, released)!;
+      const ranking = rankingOf(featureId, industryId)!;
       ranking.rows.forEach((row, k) => {
         const prev = ranking.rows[k - 1];
         if (prev) {
@@ -86,7 +96,7 @@ describe("feature rankings (JCE-119)", () => {
           else expect(row.rank).toBe(k + 1);
         }
         // Only released companies of this industry, counted under their primary industry.
-        const company = released.find((c) => c.id === row.companyId)!;
+        const company = byId.get(row.companyId)!;
         expect(primaryId(company)).toBe(industryId);
       });
     }
@@ -95,7 +105,7 @@ describe("feature rankings (JCE-119)", () => {
   it("overseas ranking values are the full-precision ratio of the printed regional revenue, and its median is the feature table's industry median", () => {
     const ranking = buildFeatureRanking("overseas-sales-geography", "semiconductors", released)!;
     for (const row of ranking.rows) {
-      const company = released.find((c) => c.id === row.companyId)!;
+      const company = byId.get(row.companyId)!;
       const regional = company.regionalRevenue!;
       const total = regional.items.reduce((sum, i) => sum + i.amount, 0);
       const overseas = regional.items.filter((i) => !i.domestic).reduce((sum, i) => sum + i.amount, 0);
@@ -113,7 +123,7 @@ describe("feature rankings (JCE-119)", () => {
     const ranking = buildFeatureRanking("employees-by-industry", "automotive", released)!;
     const values: number[] = [];
     for (const row of ranking.rows) {
-      const company = released.find((c) => c.id === row.companyId)!;
+      const company = byId.get(row.companyId)!;
       const latest = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).at(-1)!;
       expect(row.value).toBe(latest.employees);
       expect(row.detail).toBe(latest.fiscalYear);
@@ -125,13 +135,13 @@ describe("feature rankings (JCE-119)", () => {
   it("salary and dividend rankings carry the printed figures, not computed ones", () => {
     const salary = buildFeatureRanking("average-salary-by-industry", "finance", released)!;
     for (const row of salary.rows) {
-      const company = released.find((c) => c.id === row.companyId)!;
+      const company = byId.get(row.companyId)!;
       expect(row.value).toBe(company.workforce!.averageAnnualSalary);
     }
     const dividends = buildFeatureRanking("how-many-companies-pay-dividends", "finance", released)!;
     expect(dividends.caution).toContain("手厚さは測れません");
     for (const row of dividends.rows) {
-      const company = released.find((c) => c.id === row.companyId)!;
+      const company = byId.get(row.companyId)!;
       expect(row.value).toBe(company.shareFacts!.dividendPerShare);
     }
     // Companies whose dividend was 0円 as printed are ranked too — 0 is a printed figure, not a missing one.
