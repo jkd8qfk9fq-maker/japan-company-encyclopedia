@@ -53,6 +53,9 @@ variables, and never reference them in the application. Decision recorded in
    One exception (operator's task list 2026-12-24, JCE-342): the 最高株価・最低株価 the 有価証券報告書 itself prints for each
    fiscal year, as printed, apart from the results in the 「市場」 section — never a current or daily price, never an input to a ratio.
    **Prose** cites revenue and net income only (`docs/agent-brief.md`, checked by `scripts/pipeline/prose-policy.mjs`).
+   One exception to "never estimated" (operator instruction 2026-12-28, JCE-449): the 産業の見通し page may show an estimate of an
+   **industry's** median growth, labelled 見積もり（計算値）, always beside how far the same method missed in past years, computed
+   by `src/lib/industry-outlook.ts` at build time and never stored — never of one company, never a share price, never a judgment.
    The analysis layer's 「この会社の今」 sentences are not prose: code builds them from fixed templates and the decomposition
    rows shown beside them, with no judgment word (JCE-110, `src/lib/meaning-layer.ts`).
 5. **Users never edit content.** They can report errors. Corrections go through admin and leave a
@@ -96,7 +99,7 @@ npm run content:check         # integrity tests + typecheck + lint, before commi
 npm run content:diff          # read-only: changed data files, new revisions, diff
 npm run content:autopilot -- status          # registration queue → review sheets (docs/auto-registration.md); `approve` is the only step that registers
 npm run content:translate -- --kind company --fields description,businesses --status published   # English reference translations (JCE-128); resumes where it stopped; haiku first, sonnet for what fails, reuses identical texts (JCE-129); --dry-run shows the load
-npm run content:refresh-financials -- --all  # dry run: registered companies with a newer 有報 (Actions detects this daily — the one EDINET detector)
+npm run content:refresh-financials -- --all  # dry run: registered companies with a newer 有報 (Actions detects this daily — the one EDINET detector — and merges and deploys what passes every check, JCE-448, `docs/automation-map.md`)
 ```
 
 | Variable | Why |

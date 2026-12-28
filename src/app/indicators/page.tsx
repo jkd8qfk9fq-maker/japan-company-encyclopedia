@@ -10,7 +10,7 @@ import type { Indicator } from "@/types/indicator";
 
 /*
  * The list the articles, the indicators digest and the sitemap have linked to since JCE-180; it had no page (JCE-390).
- * The publishers' own values, the period each belongs to, and which industries' pages show it. No outlook, no judgment.
+ * The publishers' own values, the period each belongs to, and which industries' pages show it. No judgment; estimates are on their own page (JCE-449).
  */
 export const metadata: Metadata = {
   title: "経済指標",
@@ -50,11 +50,12 @@ export default function IndicatorsPage() {
       <h1 className="font-serif text-[1.625rem] leading-tight font-semibold md:text-[2.25rem]"><T m={{ ja: "経済指標", en: "Economic indicators" }} /></h1>
       <p className="mt-3 text-sm leading-7 text-muted-foreground">
         <T m={{
-          ja: `会社の売上や費用は、物価・雇用・為替などの環境の中で動きます。その環境を示す公的統計${indicators.length}件の最新値と前回値です。公表した機関の値をそのまま収録し、月に1回更新しています。業績や今後の動きを予測するものではありません。`,
-          en: `A company’s sales and costs move within an environment of prices, jobs and exchange rates. These are the latest and previous values of ${indicators.length} public statistics that describe it, as published and updated monthly. They do not predict results or future movements.`,
+          ja: `会社の売上や費用は、物価・雇用・為替などの環境の中で動きます。その環境を示す公的統計${indicators.length}件の最新値と前回値です。公表した機関の値をそのまま収録し、毎週更新しています。ここにある値は公表された実績で、見積もりは含みません。`,
+          en: `A company’s sales and costs move within an environment of prices, jobs and exchange rates. These are the latest and previous values of ${indicators.length} public statistics that describe it, as published and updated weekly. The values here are published figures, not estimates.`,
         }} />
       </p>
-      <p className="mt-4 flex flex-wrap gap-2"><Link href="/indicators/compare" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "2つの指標を比べる（変化率・時差・相関）", en: "Compare two indicators (change, time lag, correlation)" }} /></Link>
+      <p className="mt-4 flex flex-wrap gap-2"><Link href="/indicators/outlook" className="inline-flex min-h-11 items-center rounded-full border border-foreground px-5 text-sm font-medium hover:bg-muted"><T m={{ ja: "産業の見通し（過去の答え合わせつき）", en: "Industry outlook, checked against past years" }} /></Link>
+        <Link href="/indicators/compare" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "2つの指標を比べる（変化率・時差・相関）", en: "Compare two indicators (change, time lag, correlation)" }} /></Link>
         <Link href="/indicators/company" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "会社の業績と並べる", en: "Beside a company’s results" }} /></Link>
         <Link href="/indicators/industries" className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-foreground"><T m={{ ja: "経済の動きに触れている業界と会社", en: "Industries and companies that write about it" }} /></Link></p>
       {GROUPS.map((group) => (
