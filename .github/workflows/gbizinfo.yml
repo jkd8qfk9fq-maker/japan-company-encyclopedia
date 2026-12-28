@@ -1,0 +1,47 @@
+name: gbizinfo
+
+# JCE-324: take gBizINFO's bulk files with the operator's token (secret GBIZINFO_API_TOKEN). The token goes only into the
+# request body (scripts/pipeline/external/gbizinfo-download.mjs); it is never printed, and no other step receives it.
+
+on:
+  push:
+    branches: [claude/gbizinfo-bulk]
+    paths: [.github/workflows/gbizinfo.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gbizinfo
+  cancel-in-progress: false
+
+jobs:
+  take:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download
+        env:
+          GBIZINFO_API_TOKEN: ${{ secrets.GBIZINFO_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$GBIZINFO_API_TOKEN" ] || { echo "::error::GBIZINFO_API_TOKEN is empty"; exit 1; }
+          node --input-type=module -e '
+            const { downloadKind } = await import(process.cwd() + "/scripts/pipeline/external/gbizinfo-download.mjs");
+            for (const kind of ["commendation", "certification", "procurement"]) {
+              console.log(await downloadKind(kind, { dir: "out/gbiz/" + kind }));
+              await new Promise((r) => setTimeout(r, 5000));
+            }'
+      - name: Show what came
+        run: |
+          set -euo pipefail
+          for z in out/gbiz/*/*.zip; do ls -l "$z"; file "$z"; unzip -l "$z"; unzip -p "$z" | head -c 1800; echo; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gbizinfo-files
+          path: out/gbiz
+          retention-days: 7
