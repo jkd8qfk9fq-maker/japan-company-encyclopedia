@@ -13,6 +13,7 @@ import {
   diffTextBlocks,
   emptyIndex,
   ensureIndex,
+  citesFiling,
   entryMismatches,
   extendFromCache,
   filingCompleteness,
@@ -152,6 +153,19 @@ describe("figure differences", () => {
     const entry = { financials: [{ fiscalYear: "2024年12月期", periodEnd: "2024-12-31", revenue: 6_057_288_000, totalAssets: 5 }] };
     expect(entryMismatches(figures(6_057_288_000), entry)).toEqual([]);
     expect(entryMismatches(figures(875_908_000), entry)).toEqual([{ fiscalYear: "2024年12月期", field: "revenue", registered: 6_057_288_000, filing: [875_908_000] }]);
+  });
+
+  it("does not count the years older than the filing's own table, and counts a year missing inside it (JCE-452)", () => {
+    const table = figures(100);
+    table.revenue[0].years.push({ fiscalYearEnd: "2022-12-31", yen: 80 });
+    const year = (fiscalYear: string, revenue: number) => ({ fiscalYear: `${fiscalYear}年12月期`, periodEnd: `${fiscalYear}-12-31`, revenue });
+    expect(entryMismatches(table, { financials: [year("2016", 7), year("2022", 80), year("2024", 100)] })).toEqual([]);
+    expect(entryMismatches(table, { financials: [year("2022", 80), year("2023", 90), year("2024", 100)] })).toEqual([{ fiscalYear: "2023年12月期", field: "revenue", registered: 90, filing: [] }]);
+  });
+
+  it("knows a cited filing by its id or its PDF's address (JCE-452)", () => {
+    const entry = { sources: [{ id: "yuho-2026", url: "https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/S100YZ3S.pdf" }, { id: "x", docId: "S100AAAA" }, { id: "official" }] };
+    expect(["S100YZ3S", "S100AAAA", "S100BBBB"].map((d) => citesFiling(entry, d))).toEqual([true, true, false]);
   });
 
   it("lists the differences between two financials arrays, including a missing year", () => {

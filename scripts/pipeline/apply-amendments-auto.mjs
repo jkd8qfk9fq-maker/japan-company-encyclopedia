@@ -14,13 +14,16 @@
  *                      the same prose sections the entry rests on. Nothing in the entry can change;
  *                      the correction is recorded as processed and the company leaves the queue.
  *   already-current    figures differ between the original and the filing of record, but the entry
- *                      already matches the filing of record (an earlier refresh took it). No write.
+ *                      already matches the filing of record (an earlier refresh took it), or only the
+ *                      text differs and the entry cites the filing of record: written from it. No write.
  *   apply              action update-financials, the entry agrees with the ORIGINAL filing
  *                      (registeredMismatchOriginal = 0, so it is amended, not stale), and the entry
  *                      does not yet match the filing of record → apply-amendment.mjs --apply.
  *   apply-flag-text    action needs-attention (text only) or update-financials+needs-attention with
  *                      the same agreement → apply-amendment.mjs --apply --flag-text. Prose is never
  *                      rewritten; a published entry is only marked needs-attention.
+ *                      A change that would take a page readers can see off the site is held for a
+ *                      person instead (--keep-public, JCE-452): nobody watches this run.
  *   hold               anything else (incomplete correction, error, entry disagrees with the
  *                      original, no entry yet). Reported, never written.
  *
@@ -45,7 +48,7 @@ import { loadState, saveState } from "./company-state.mjs";
 
 /**
  * The fixed rule that turns one audit row into an auto-apply decision. Pure.
- * @param {{ action: string, status: string, tier: string, registeredMismatch: number|null, registeredMismatchOriginal: number|null }} row
+ * @param {{ action: string, status: string, tier: string, registeredMismatch: number|null, registeredMismatchOriginal: number|null, citesEffective?: boolean }} row
  * @returns {{ mode: "record-only"|"already-current"|"apply"|"apply-flag-text"|"hold", reason: string }}
  */
 export function autoApplyPlan(row) {
@@ -63,6 +66,7 @@ export function autoApplyPlan(row) {
   }
   if (row.action === "needs-attention") {
     if (row.registeredMismatch !== null && row.registeredMismatch !== 0) return { mode: "hold", reason: "財務の登録値が有効文書と一致しない" };
+    if (row.citesEffective) return { mode: "already-current", reason: "登録内容は既に有効文書に基づいている" };
     return { mode: "apply-flag-text", reason: "本文だけが変わった" };
   }
   return { mode: "hold", reason: `推奨 ${row.action} は自動適用の対象外` };
@@ -91,7 +95,7 @@ function synthesiseState(id, entry, identity) {
 }
 
 const runApplyAmendment = (/** @type {string} */ id, /** @type {boolean} */ apply, /** @type {boolean} */ flagText) => {
-  const args = ["scripts/pipeline/apply-amendment.mjs", id];
+  const args = ["scripts/pipeline/apply-amendment.mjs", id, "--keep-public"];
   if (apply) args.push("--apply");
   if (flagText) args.push("--flag-text");
   try {

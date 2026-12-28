@@ -28,6 +28,7 @@ import {
   diffFigures,
   diffTextBlocks,
   ensureIndex,
+  citesFiling,
   entryMismatches,
   filingCompleteness,
   loadIndex,
@@ -108,6 +109,7 @@ export async function auditCompany({ id, state, entry, index }) {
     workforceChangedFields: /** @type {string[]} */ ([]),
     registeredMismatch: /** @type {number|null} */ (null),
     registeredMismatchOriginal: /** @type {number|null} */ (null),
+    citesEffective: false,
     logCell: log,
     // A log that says 「なし」 while corrections exist contradicts the filing.
     logContradiction: amendments.length > 0 && log !== null && /^なし/.test(log),
@@ -151,6 +153,7 @@ export async function auditCompany({ id, state, entry, index }) {
       row.workforceChangedFields = workforceChanges(workforceFigures(originalRows), workforceFigures(effectiveRows));
       row.workforceChanged = row.workforceChangedFields.length > 0;
       if (entry) {
+        row.citesEffective = citesFiling(entry, choice.effectiveDocID);
         row.registeredMismatch = entryMismatches(after, entry).length;
         row.registeredMismatchOriginal = entryMismatches(before, entry).length;
       }
