@@ -156,7 +156,8 @@ function kindSpec(kind) {
 
 /** @param {Record<string, string | undefined>} [env] */
 export function requireDownloadToken(env = process.env) {
-  const token = env.GBIZINFO_API_TOKEN;
+  // The secret as pasted carried a line break, and the form then answers with its own page instead of a file (2026-12-28).
+  const token = env.GBIZINFO_API_TOKEN?.trim();
   if (!token) throw new GbizinfoConfigError("環境変数 GBIZINFO_API_TOKEN が設定されていません（ダウンロードにはアクセストークンが必要です）");
   return token;
 }
