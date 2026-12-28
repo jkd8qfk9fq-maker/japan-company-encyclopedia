@@ -405,14 +405,14 @@ export function financialsDifferences(registered, drafted) {
   return out;
 }
 
-/** Normalised text of every non-empty TextBlock by element local name. */
-export function textBlocks(/** @type {any[]} */ rows) {
+/** Normalised text of every non-empty TextBlock by element local name. With `between` " ", numbers of two cells stay apart. */
+export function textBlocks(/** @type {any[]} */ rows, /** @type {string} */ between = "") {
   /** @type {Record<string, string>} */
   const out = {};
   for (const r of rows) {
     const id = r["要素ID"] ?? "";
     if (!/TextBlock$/.test(id) || !String(r["値"] ?? "").trim()) continue;
-    out[id.replace(/^.*:/, "")] = textBlockToText(r["値"]).replace(/\s+/g, "").normalize("NFKC");
+    out[id.replace(/^.*:/, "")] = textBlockToText(r["値"]).replace(/\s+/g, between).normalize("NFKC");
   }
   return out;
 }
@@ -539,8 +539,8 @@ export function contentChanges(before, after) {
  * @param {any[]} before @param {any[]} after rows of the two filings @param {string} prose
  */
 export function staleNumbers(before, after, prose) {
-  const a = textBlocks(before);
-  const b = textBlocks(after);
+  const a = textBlocks(before, " ");
+  const b = textBlocks(after, " ");
   const numbers = (/** @type {string} */ text) => text.match(/\d{1,3}(?:,\d{3})+/g) ?? [];
   const kept = new Set(Object.values(b).flatMap(numbers));
   const gone = new Set(Object.keys(a).filter((k) => a[k] !== b[k]).flatMap((k) => numbers(a[k])).filter((n) => !kept.has(n)));
@@ -558,7 +558,7 @@ export function staleNumbers(before, after, prose) {
  * @param {any[]} rows @param {number[]} amounts in yen @param {RegExp} name
  */
 export function printsAmounts(rows, amounts, name) {
-  const text = Object.entries(textBlocks(rows)).filter(([k]) => name.test(k)).map(([, v]) => v).join(" ");
+  const text = Object.entries(textBlocks(rows, " ")).filter(([k]) => name.test(k)).map(([, v]) => v).join(" ");
   const wanted = amounts.filter((n) => n !== 0);
   return wanted.length > 0 && wanted.every((n) => [1_000_000, 1_000].some((unit) => n % unit === 0 && new RegExp(`(?<![\\d,])${(n / unit).toLocaleString("en-US")}(?![\\d,])`).test(text)));
 }
