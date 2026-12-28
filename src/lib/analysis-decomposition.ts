@@ -1,6 +1,6 @@
 import { median } from "@/lib/industry-figures";
 import { industryPosition, PEER_WINDOW_DAYS, profitLineKind, type IndustryPosition } from "@/lib/report-metrics";
-import { interestBearingDebt, statementChanges } from "@/lib/statement-metrics";
+import { interestBearingDebt, statementChanges, taxedProfit } from "@/lib/statement-metrics";
 import { remember } from "@/lib/utils/per-company";
 import type { Company, FinancialRecord, FinancialStatements, IndustryId, StatementRole } from "@/types/company";
 import type { AnalysisGroup, AnalysisPerspectiveId, AnalysisRow } from "@/lib/company-analysis";
@@ -1483,7 +1483,7 @@ type D2Year = { nopat: number; grossDebt: number; ic: number };
 /** One year's D2 inputs, or null where a line the module rests on is not printed that year. */
 function d2Year(s: FinancialStatements, grossDebt: number | null): D2Year | null {
   const op = sLine(s, "incomeStatement", "operating-income");
-  const preTax = sLine(s, "incomeStatement", "income-before-income-taxes");
+  const preTax = taxedProfit(s);
   const taxes = sLine(s, "incomeStatement", "income-taxes");
   const netAssets = sLine(s, "balanceSheet", "total-net-assets");
   const cash = sLine(s, "balanceSheet", "cash-and-deposits");
