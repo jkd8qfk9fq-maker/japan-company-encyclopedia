@@ -44,7 +44,7 @@ export function DiagnosisBanner() {
           src={typeIcon}
           alt=""
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-[72%_28%] opacity-[0.22] [mask-image:linear-gradient(to_right,transparent_18%,black_72%)] select-none sm:w-3/4"
+          className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-[70%_32%] opacity-[0.38] [mask-image:linear-gradient(to_right,transparent_0%,black_58%)] select-none sm:right-[150px] sm:w-[62%] sm:object-[88%_30%]"
         />
       ) : null}
       <div className="relative flex flex-col gap-2.5 p-3.5 sm:flex-row sm:items-center sm:justify-between md:px-5 md:py-4">
@@ -56,7 +56,7 @@ export function DiagnosisBanner() {
           {diagnosis ? (
             <>
               <h2 id="home-course" className="mt-1 font-serif text-base leading-snug font-semibold sm:text-lg md:text-xl">
-                あなたのタイプは「{diagnosis.typeName}」
+                あなたのタイプは<span className="whitespace-nowrap">「{diagnosis.typeName}」</span>
                 {diagnosis.typeCode ? <span className="ml-2 text-sm text-white/70">{diagnosis.typeCode}</span> : null}
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-white/75 md:text-sm">
