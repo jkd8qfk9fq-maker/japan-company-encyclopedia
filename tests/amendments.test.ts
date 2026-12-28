@@ -191,6 +191,7 @@ describe("figure differences", () => {
     // マツダ: only the rate was corrected, and the totals still stand.
     const balances = [{ opening: 580_237_000_000, closing: 725_148_000_000 }, { opening: 0, closing: 0 }];
     expect(printsBalances(block("短期借入金32,30031,0591.03 合計580,237725,148－"), balances, /ScheduleOfBorrowings/)).toBe(true);
+    expect(printsBalances(block("合計－－750(－)750(－)－"), [{ opening: 750_000_000, closing: 750_000_000 }], /ScheduleOfBorrowings/)).toBe(true);
     expect(printsBalances(block("合計1,580,237725,148"), balances, /ScheduleOfBorrowings/)).toBe(false);
   });
 
