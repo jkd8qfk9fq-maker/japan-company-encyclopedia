@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { amendedSectionsNote, sectionNames, withNotes } from "./amendment-note.mjs";
-import { amendmentIdentity, changedFacts, citesFiling, diffTextBlocks, entryMismatches, financialsDifferences } from "../research/amendments.mjs";
+import { amendmentIdentity, citesFiling, contentChanges, diffTextBlocks, entryMismatches, financialsDifferences, sameBlocks, staleNumbers } from "../research/amendments.mjs";
 import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { PROSE_ELEMENTS, fiveYearFiguresDated, indicatorsTextOf, packFor } from "../research/evidence-pack.mjs";
 import { loadState, saveState } from "./company-state.mjs";
@@ -145,19 +145,30 @@ if (staleAgainstOriginal.length > 0 && (figuresChanged || basis.length > 0)) {
 }
 
 // A figure outside the five-year series changed: the detail is read again, and the registered years stay (JCE-454).
-const detailChanges = changedFacts(originalRows, effectiveRows);
-const detailOnly = !plan.update && detailChanges > 0 && !citesFiling(entry, amend.effectiveDocID);
+const content = contentChanges(originalRows, effectiveRows);
+const detailOnly = !plan.update && content.any && !citesFiling(entry, amend.effectiveDocID);
 const inFiling = new Set(filingYears.map((/** @type {any} */ r) => r.periodEnd));
 const CASH = ["operatingCashFlow", "investingCashFlow", "financingCashFlow", "cashAndEquivalentsEnd"];
 const withoutCash = (/** @type {any} */ row) => Object.fromEntries(Object.entries(row).filter(([k]) => !CASH.includes(k)));
 if (detailOnly) draft.financials = entry.financials.map((/** @type {any} */ r) => (inFiling.has(r.periodEnd) ? withoutCash(r) : r));
 const update = plan.update || detailOnly;
+// A note about a year stays with it, unless it quotes an amount the correction may have moved.
+draft.financials = draft.financials.map((/** @type {any} */ r) => {
+  const note = entry.financials.find((/** @type {any} */ o) => o.periodEnd === r.periodEnd)?.note;
+  return note && !r.note && !note.includes("円") ? { ...r, note } : r;
+});
 let nextStatus = entry.status;
 const flagNotes = [];
+const FACTS_FIELDS = ["financials", "financialStatements", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence", "researchAndDevelopment", "interestBearingDebt"];
 // An entry that already cites the effective correction was written from it (クエスト, テリロジー): nothing in it rests on
 // the text before, and flagging it would take a published page down for no reason.
 const writtenFromEffective = citesFiling(entry, amend.effectiveDocID);
-if (flagText && textDiff.any && !writtenFromEffective) {
+// Unattended, a published page takes the corrected figures without the flag when its explanation quotes none of the
+// numbers the correction removed (JCE-454): the figures were left wrong on the page for as long as nobody came.
+const explanation = Object.fromEntries(Object.entries(entry).filter(([k]) => k !== "sources" && !FACTS_FIELDS.includes(k)));
+const stale = staleNumbers(originalRows, effectiveRows, JSON.stringify(explanation));
+const explanationHolds = keepPublic && tier === "published" && update && stale.length === 0;
+if (flagText && textDiff.any && !writtenFromEffective && !explanationHolds) {
   flagNotes.push(amendedSectionsNote(amend.effectiveDocID, textDiff.changed));
 }
 if (update && basis.length > 0) {
@@ -171,7 +182,7 @@ const statusChanged = JSON.stringify(nextStatus) !== JSON.stringify(entry.status
 // changed sections, which is written for its readers (JCE-348); the one on a changed basis is for an editor, and waits.
 const withItsNotes = ["released-with-notes", "released-with-printed-blanks"].some((f) => JSON.parse(readFileSync(join(root, `src/data/${f}.json`), "utf8")).companies.includes(id));
 if (keepPublic && statusChanged && (tier === "published" || (withItsNotes && update && basis.length > 0))) {
-  fail(`公開中のページの要確認が変わるため、人の確認を待ちます（${[...(textDiff.any ? [`本文: ${textDiff.changed.join("・")}`] : []), ...(update ? [`財務: 5年表 ${detailOnly ? 0 : differences.length}件・全体 ${detailChanges}件`] : [])].join("、")}）`, 6);
+  fail(`公開中のページの要確認が変わるため、人の確認を待ちます（${[...(textDiff.any ? [`本文: ${textDiff.changed.join("・")}`] : []), ...(update ? [`財務: 5年表 ${detailOnly ? 0 : differences.length}件・全体 ${content.facts}件`] : []), ...(stale.length > 0 ? [`解説に残る訂正前の数値: ${stale.join("・")}`] : [])].join("、")}）`, 6);
 }
 if (plan.driftOnly) {
   console.log(`登録値と現在の抽出結果の差 ${differences.length}件は、訂正による変更ではありません（原本→有効文書は同一）。財務は書き換えず、本文の確認だけを行います。`);
@@ -228,9 +239,13 @@ if (update) {
     researchAndDevelopment,
     statementBlocks: built,
     statementReasons: reasons,
+    debtUnchanged: sameBlocks(originalRows, effectiveRows, /ScheduleOf(Borrowings|\w*Bonds)/),
   });
+  // A correction can itself be wrong: クリアル's prints the average salary in 千円 under 円.
+  const pay = [entry.workforce?.averageAnnualSalary, factsPlan.fields.workforce?.averageAnnualSalary];
+  if (pay[0] && pay[1] && (pay[1] / pay[0] > 2 || pay[1] / pay[0] < 0.5)) fail(`平均年間給与が ${pay[0]} → ${pay[1]} と桁違いに変わるため、人の確認を待ちます`, 8);
+  if (detailOnly && factsPlan.dropped.some((d) => !d.startsWith("financialStatements: "))) fail(`訂正版から読み直せない項目があるため、人の確認を待ちます（${factsPlan.dropped.join("・")}）`, 8);
 }
-const FACTS_FIELDS = ["financials", "financialStatements", "workforce", "shareFacts", "segmentRevenue", "regionalRevenue", "regionalRevenueAbsence", "researchAndDevelopment", "interestBearingDebt"];
 const next = {
   ...entry,
   ...(update
@@ -311,7 +326,7 @@ const revision = {
   changedAt: today,
   reason: update
     ? detailOnly
-      ? "有価証券報告書に訂正有価証券報告書が提出され、5年間の主要財務以外の数値が変わったため、明細を有効な文書（最新の訂正）から取り直し、出典を訂正有報に合わせた"
+      ? "有価証券報告書に訂正有価証券報告書が提出され、5年間の主要財務以外の記載が変わったため、明細を有効な文書（最新の訂正）から取り直し、出典を訂正有報に合わせた"
       : "有価証券報告書に訂正有価証券報告書が提出され、主要財務の数値が変わったため、財務データを有効な文書（最新の訂正）から取り直し、出典を訂正有報に合わせた"
     : "訂正有価証券報告書で本文系の記載が変更されており、公開済みの解説が訂正前の記述に依拠している可能性があるため要確認にした",
   summary: update

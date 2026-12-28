@@ -521,23 +521,44 @@ export function classifyAmendment({ figures, baseRows, rows, proseElements }) {
 }
 
 /**
- * How many printed figures a correction changed, over the whole filing: a cash flow, a region's revenue or a segment's
- * profit is outside the five-year series diffFigures compares, and a correction of one passed for a change of text
- * (北陸電気工業 and 大和工業's cash flows, ヤマハ発動機's revenue by region, JCE-454). Pure.
+ * How much a correction changed anywhere in the filing: numbers tagged one by one, and text blocks — a table of revenue
+ * by region or of the major shareholders is one block, its cells untagged. The five-year series alone let these pass
+ * (北陸電気工業's cash flows, ヤマハ発動機's revenue by region, JCE-454). The cover and the auditor's report say nothing
+ * about the company. Pure.
  * @param {any[]} before @param {any[]} after rows of the two filings
  */
-export function changedFacts(before, after) {
-  const figures = (/** @type {any[]} */ rows) => {
-    const out = new Map();
-    for (const r of rows) {
-      const value = String(r["値"] ?? "").trim();
-      if (/^-?[\d.]+$/.test(value) && !/^jpdei/.test(r["要素ID"] ?? "")) out.set(`${r["要素ID"]}|${r["コンテキストID"]}`, Number(value));
-    }
-    return out;
-  };
-  const a = figures(before);
-  const b = figures(after);
-  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)).length;
+export function contentChanges(before, after) {
+  const numeric = diffNumericFacts(before, after);
+  const blocks = changedTextBlocks(before, after).filter((k) => !/Cover|AuditReport|Amendment/.test(k));
+  return { facts: numeric.financial.count + numeric.other.count, blocks, any: numeric.financial.count + numeric.other.count + blocks.length > 0 };
+}
+
+/**
+ * The numbers a correction took out of the filing that `prose` still quotes, as printed or in 億円. A published
+ * explanation with none of them is not contradicted by the corrected figures; one with any waits for a person. Pure.
+ * @param {any[]} before @param {any[]} after rows of the two filings @param {string} prose
+ */
+export function staleNumbers(before, after, prose) {
+  const a = textBlocks(before);
+  const b = textBlocks(after);
+  const numbers = (/** @type {string} */ text) => text.match(/\d{1,3}(?:,\d{3})+/g) ?? [];
+  const kept = new Set(Object.values(b).flatMap(numbers));
+  const gone = new Set(Object.keys(a).filter((k) => a[k] !== b[k]).flatMap((k) => numbers(a[k])).filter((n) => !kept.has(n)));
+  const text = prose.normalize("NFKC");
+  const shown = (/** @type {string} */ form) => new RegExp(`(?<![\\d,])${form}(?![\\d,])`).test(text);
+  return [...gone].filter((n) => {
+    const oku = Number(n.replaceAll(",", "")) / 100;
+    return shown(n) || (oku >= 10 && [Math.floor(oku), Math.round(oku)].some((v) => shown(`${v.toLocaleString("en-US")}億`)));
+  });
+}
+
+/**
+ * Whether a schedule reads the same in both filings, and is there at all. Pure.
+ * @param {any[]} before @param {any[]} after @param {RegExp} name local names of its text blocks
+ */
+export function sameBlocks(before, after, name) {
+  const pick = (/** @type {any[]} */ rows) => JSON.stringify(Object.entries(textBlocks(rows)).filter(([k]) => name.test(k)).sort());
+  return pick(before) !== "[]" && pick(before) === pick(after);
 }
 
 /**

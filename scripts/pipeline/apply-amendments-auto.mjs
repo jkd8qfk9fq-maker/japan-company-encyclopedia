@@ -24,6 +24,9 @@
  *                      rewritten; a published entry is only marked needs-attention.
  *                      A change that would take a page readers can see off the site is held for a
  *                      person instead (--keep-public, JCE-452): nobody watches this run.
+ *                      One whose explanation quotes none of the removed numbers takes the corrected figures
+ *                      and stays published (JCE-454).
+ *   (update-details, update-workforce: only the rest of the filing changed → apply, unless already cited)
  *   hold               anything else (incomplete correction, error, entry disagrees with the
  *                      original, no entry yet). Reported, never written.
  *
@@ -68,6 +71,11 @@ export function autoApplyPlan(row) {
     if (row.registeredMismatch !== null && row.registeredMismatch !== 0) return { mode: "hold", reason: "財務の登録値が有効文書と一致しない" };
     if (row.citesEffective) return { mode: "already-current", reason: "登録内容は既に有効文書に基づいている" };
     return { mode: "apply-flag-text", reason: "本文だけが変わった" };
+  }
+  // Only what lies outside the five-year table and the prose changed: read again from the filing of record (JCE-454).
+  if (row.action === "update-details" || row.action === "update-workforce") {
+    if (row.citesEffective) return { mode: "already-current", reason: "登録内容は既に有効文書に基づいている" };
+    return { mode: "apply", reason: "5年表と本文以外が変わった" };
   }
   return { mode: "hold", reason: `推奨 ${row.action} は自動適用の対象外` };
 }

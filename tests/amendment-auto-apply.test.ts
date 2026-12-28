@@ -17,6 +17,12 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("autoApplyPlan", () => {
+  it("reads the details again when only they were corrected, once (JCE-454)", () => {
+    expect(autoApplyPlan(row({ action: "update-details" })).mode).toBe("apply");
+    expect(autoApplyPlan(row({ action: "update-workforce" })).mode).toBe("apply");
+    expect(autoApplyPlan(row({ action: "update-details", citesEffective: true })).mode).toBe("already-current");
+  });
+
   it("closes a record-only correction without a write", () => {
     expect(autoApplyPlan(row()).mode).toBe("record-only");
   });
