@@ -1040,6 +1040,49 @@ export const gbizPatentSubsidySchema = z.strictObject({
 });
 export type GbizPatentSubsidy = z.infer<typeof gbizPatentSubsidySchema>["companies"][string];
 
+/**
+ * 国の記録 (JCE-447): written by scripts/pipeline/external/gbizinfo-records.mjs only, from gBizINFO's bulk files.
+ * Titles, issuers and prices are as published there. A company absent here has no record there — never 「なし」.
+ */
+const gbizRecord = z.strictObject({
+  title: z.string().min(1),
+  issuer: z.string(),
+  detail: z.string().min(1).optional(),
+  /** Newest first; empty when the source gives no date. */
+  years: z.array(z.number().int().min(1900).max(2100)),
+});
+const gbizContract = z.strictObject({
+  date: isoDate,
+  title: z.string().min(1),
+  price: z.number().int().nonnegative().nullable(),
+  buyer: z.string(),
+});
+export const gbizRecordsSchema = z.strictObject({
+  asOf: isoDate,
+  companies: z.record(
+    z.string(),
+    z
+      .strictObject({
+        /** The register's name for the same 法人番号, only when it is not the entry's. */
+        recordedName: z.string().min(1).optional(),
+        commendation: z.array(gbizRecord).min(1).optional(),
+        certification: z.array(gbizRecord).min(1).optional(),
+        procurement: z
+          .strictObject({
+            total: z.number().int().positive(),
+            byYear: z.array(z.strictObject({ year: z.number().int(), count: z.number().int().positive() })).min(1),
+            buyers: z.array(z.strictObject({ name: z.string().min(1), count: z.number().int().positive() })).max(5),
+            recent: z.array(gbizContract).min(1).max(8),
+            largest: z.array(gbizContract).max(5),
+          })
+          .refine((p) => p.byYear.reduce((n, y) => n + y.count, 0) === p.total, "年別の件数の合計が総数と一致しません")
+          .optional(),
+      })
+      .refine((c) => c.commendation || c.certification || c.procurement, "記録のない会社は載せません"),
+  ),
+});
+export type GbizRecords = z.infer<typeof gbizRecordsSchema>["companies"][string];
+
 /** 大量保有報告書 (JCE-423): written by scripts/pipeline/large-holdings.mjs only. */
 const holdingPercent = z.string().regex(/^-?\d{1,3}\.\d{2}$/);
 const edinetId = z.string().regex(/^S[0-9A-Z]{7}$/);

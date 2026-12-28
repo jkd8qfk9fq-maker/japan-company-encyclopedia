@@ -6,12 +6,11 @@
  * so the route is: download a file → stream it row by row → keep only the rows whose 法人番号 belongs to a listed
  * company → one ExternalDataRecord per non-blank item.
  *
- * What is known and what is not (2026-12-19, read from the public page https://info.gbiz.go.jp/hojin/DownloadTop):
+ * What is known and what is not (the public page https://info.gbiz.go.jp/hojin/DownloadTop):
  * - The form posts to /hojin/Download with `downfile` (the kind codes below), `meta`, `downenc`, `downtype` and the
- *   access token in `apiToken`. That is the page's markup, not a response anyone has seen: no download has been made
- *   from here, so `GBIZINFO_DOWNLOAD_FORM.responseVerifiedAt` is null and the first real download must be checked.
- * - The CSV column names are NOT known. The headers below are assumptions (like NTA_DEFAULT_COLUMNS), so the
- *   converter refuses a file that lacks a required header instead of guessing which column is which.
+ *   access token in `apiToken`. Taken for real on 2026-12-28; a refused token answers 200 with the form's own page.
+ * - The columns of 表彰・届出認定・調達 are the real files' (`verifiedAt`). The other kinds' headers are still
+ *   assumptions, so the converter refuses a file that lacks a required header instead of guessing.
  *
  * The token comes from GBIZINFO_API_TOKEN and goes only into the request body: never into a URL, a log line, an
  * error message or an output file.
@@ -27,12 +26,12 @@ import { GbizinfoConfigError, GbizinfoStopError } from "./gbizinfo-client.mjs";
 
 export const GBIZINFO_DOWNLOAD_PAGE_URL = "https://info.gbiz.go.jp/hojin/DownloadTop";
 
-/** Read from the page's form markup on 2026-12-19. The response has not been observed. */
+/** Read from the page's form markup on 2026-12-19; three files taken with it on 2026-12-28 (no session is needed). */
 export const GBIZINFO_DOWNLOAD_FORM = {
   url: "https://info.gbiz.go.jp/hojin/Download",
   method: "POST",
   formReadAt: "2026-12-19",
-  responseVerifiedAt: null,
+  responseVerifiedAt: "2026-12-28",
 };
 
 /**
@@ -77,16 +76,16 @@ export const GBIZINFO_DOWNLOAD_KINDS = {
     label: "届出・認定情報", downfile: "TodokedeNinteijoho", ext: "csv", dataCategory: "certification", verificationStatus: "officially-verified",
     sizeUtf8Csv: "25.9 MByte", sizeUtf8Zip: "3.7 MByte",
     columns: {
-      verifiedAt: null, dateHeaders: ["認定日", "届出・認定日"], departmentHeaders: ["府省", "府省庁"],
-      items: [{ dataItem: "title", headers: ["届出・認定", "届出認定名", "認定名"] }],
+      verifiedAt: "2026-12-28", dateHeaders: ["証明日"], departmentHeaders: ["発行元"],
+      items: [{ dataItem: "title", headers: ["名称"] }],
     },
   },
   commendation: {
     label: "表彰情報", downfile: "Hyoshojoho", ext: "csv", dataCategory: "commendation", verificationStatus: "officially-verified",
     sizeUtf8Csv: "3.6 MByte", sizeUtf8Zip: "587.8 KByte",
     columns: {
-      verifiedAt: null, dateHeaders: ["認定日", "表彰日"], departmentHeaders: ["府省", "府省庁"],
-      items: [{ dataItem: "title", headers: ["表彰名", "表彰"] }],
+      verifiedAt: "2026-12-28", dateHeaders: ["証明日"], departmentHeaders: ["発行元"],
+      items: [{ dataItem: "title", headers: ["名称"] }],
     },
   },
   subsidy: {
@@ -104,10 +103,10 @@ export const GBIZINFO_DOWNLOAD_KINDS = {
     label: "調達情報", downfile: "Chotatsujoho", ext: "csv", dataCategory: "procurement", verificationStatus: "officially-verified",
     sizeUtf8Csv: "70.7 MByte", sizeUtf8Zip: "9.5 MByte",
     columns: {
-      verifiedAt: null, dateHeaders: ["受注日", "契約日"], departmentHeaders: ["府省", "府省庁"],
+      verifiedAt: "2026-12-28", dateHeaders: ["受注日"], departmentHeaders: ["組織名"],
       items: [
-        { dataItem: "title", headers: ["事業名", "調達件名"] },
-        { dataItem: "amount", headers: ["金額", "契約金額"], numeric: true },
+        { dataItem: "title", headers: ["件名"] },
+        { dataItem: "amount", headers: ["落札価格"], numeric: true },
       ],
     },
   },
@@ -156,7 +155,8 @@ function kindSpec(kind) {
 
 /** @param {Record<string, string | undefined>} [env] */
 export function requireDownloadToken(env = process.env) {
-  const token = env.GBIZINFO_API_TOKEN;
+  // The secret as pasted carried a line break, and the form then answers with its own page instead of a file (2026-12-28).
+  const token = env.GBIZINFO_API_TOKEN?.trim();
   if (!token) throw new GbizinfoConfigError("環境変数 GBIZINFO_API_TOKEN が設定されていません（ダウンロードにはアクセストークンが必要です）");
   return token;
 }
