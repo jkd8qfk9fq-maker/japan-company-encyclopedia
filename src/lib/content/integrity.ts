@@ -271,7 +271,7 @@ export function checkCompany(company: Company, context: ContentContext): string[
       const one = (lines: typeof s.incomeStatement, role: string) => lines.find((l) => l.role === role)?.amount ?? null;
       const pairs: [string, number | null, number | null][] = [
         ["売上", one(s.incomeStatement, "revenue"), rec.revenue],
-        ["純利益", one(s.incomeStatement, /親会社|帰属/.test(rec.netIncomeLabel) ? "net-income-attributable-to-parent" : "net-income"), rec.netIncome],
+        ["純利益", one(s.incomeStatement, s.consolidated !== false && /親会社|帰属/.test(rec.netIncomeLabel) ? "net-income-attributable-to-parent" : "net-income"), rec.netIncome],
         ["総資産", one(s.balanceSheet, "total-assets"), rec.totalAssets],
         ["純資産", one(s.balanceSheet, "total-net-assets"), rec.netAssets],
       ];

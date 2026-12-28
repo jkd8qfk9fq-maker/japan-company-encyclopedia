@@ -68,6 +68,44 @@ describe("the full-statement reader", () => {
     expect(read.notes?.join()).toContain("販管費の内訳は付けない");
   });
 
+  // JCE-451: rows filers print beside 販管費 or below 売上原価 close the stage with their own amount; any other gap is still refused.
+  it("closes a stage with the named rows printed inside it, and refuses the gap when they do not add up", () => {
+    const d = "CurrentYearDuration";
+    const staged = (extra: Row[]) => [...filing({ deferred: 20 * M }), row("CostOfSales", "売上原価", 600 * M, d), row("GrossProfit", "売上総利益", 400 * M, d), row("OperatingIncome", "営業利益", 170 * M, d), ...extra];
+    const reason = (extra: Row[]) => readYear(staged(extra), "CurrentYear", record()).reason;
+    expect(reason([])).toContain("粗利−販管費＝営業利益");
+    expect(reason([row("ExplorationExpenses", "", 30 * M, d)])).toBeUndefined();
+    expect(reason([row("ExplorationExpenses", "", 20 * M, d)])).toContain("粗利−販管費＝営業利益");
+    expect(reason([row("GrossProfitNetGP", "差引売上総利益", 370 * M, d)])).toBeUndefined();
+    expect(reason([row("GrossProfitNetGP", "差引売上総利益", 380 * M, d)])).toContain("差引売上総利益");
+  });
+
+  it("turns the sign of 非支配持分 only where the profit closes with it turned", () => {
+    const nci = (amount: number) => readYear([...filing({ deferred: 20 * M }).map((r) => (r["要素ID"] === "jppfs_cor:ProfitLoss" ? { ...r, 値: String(70 * M) } : r)),
+      row("ProfitLossAttributableToNonControllingInterests", "非支配株主に帰属する当期純利益又は非支配株主に帰属する当期純損失（△）", amount, "CurrentYearDuration")], "CurrentYear", record());
+    expect(nci(-10 * M).block?.incomeStatement.find((l: { role: string }) => l.role === "non-controlling-interests")).toEqual({ role: "non-controlling-interests", label: "非支配株主に帰属する当期純利益", amount: 10 * M });
+    expect(nci(10 * M).reason).toBeUndefined();
+    expect(nci(-20 * M).reason).toContain("非支配帰属");
+  });
+
+  it("reads only the IFRS rows where a 単体 filer prints both sets of statements", () => {
+    const m = "_NonConsolidatedMember";
+    const [d, i] = [`CurrentYearDuration${m}`, `CurrentYearInstant${m}`];
+    const rows = [...filing({ member: m, deferred: 20 * M }),
+      row("RevenueIFRS", "売上収益（IFRS）", 1000 * M, d), row("OperatingProfitLossIFRS", "営業利益（△損失）（IFRS）", 120 * M, d), row("ProfitLossBeforeTaxIFRS", "税引前利益（△損失）（IFRS）", 110 * M, d),
+      row("ProfitLossIFRS", "当期利益（△損失）（IFRS）", 80 * M, d), row("AssetsIFRS", "資産（IFRS）", 950 * M, i), row("EquityIFRS", "資本（IFRS）", 520 * M, i)];
+    const read = readYear(rows, "CurrentYear", record({ ...solo, accountingStandard: "ifrs", profit: 110 * M, profitLabel: "税引前利益", netIncome: 80 * M, netIncomeLabel: "当期利益又は親会社の所有者に帰属する当期利益", totalAssets: 950 * M, netAssets: 520 * M }));
+    expect(amountOf(read.block?.incomeStatement, "net-income")).toBe(80 * M);
+    expect(amountOf(read.block?.incomeStatement, "ordinary-income")).toBeUndefined();
+    expect(amountOf(read.block?.balanceSheet, "total-net-assets")).toBe(520 * M);
+  });
+
+  it("drops 販管費 items tagged in the wrong unit, and keeps the total", () => {
+    const read = readYear(filing({ deferred: 20 * M, sgaItems: [61140, 271642] }), "CurrentYear", record());
+    expect(read.block?.incomeStatement.some((l: { role: string }) => l.role === "sga-item")).toBe(false);
+    expect(read.notes?.join()).toContain("単位の付け誤り");
+  });
+
   it("refuses a year without the row its entry names (親会社株主に帰属する純利益)", () => {
     const rows = filing({ deferred: 20 * M }).filter((r) => !r["要素ID"].includes("OwnersOfParent"));
     expect(readYear(rows, "CurrentYear", record()).reason).toContain("純利益");

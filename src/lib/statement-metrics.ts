@@ -245,9 +245,18 @@ const withDebt = (read: (b: Basis, debt: (edge: Edge) => number) => number | nul
 
 const netAssets = (s: FinancialStatements) => one(s, "total-net-assets");
 
+/**
+ * 税引前利益, where the printed 法人税等 is the tax on it. A filer whose 税引前 also counts a discontinued operation prints the tax
+ * of the continuing one alone (DMG森精機, JCE-451): the two make no rate.
+ */
+export function taxedProfit(s: FinancialStatements): number | null {
+  const [before, tax, continuing] = [one(s, "income-before-income-taxes"), one(s, "income-taxes"), one(s, "continuing-profit")];
+  return before !== null && tax !== null && continuing !== null && Math.abs(before - tax - continuing) > 2_000_000 ? null : before;
+}
+
 /** 営業利益 less the tax rate the company itself bore. A rate outside 0–50% is a one-off (繰越欠損金, 減損), and says nothing. */
 function operatingAfterTax(b: Basis): number | null {
-  const [profit, before, tax] = [operating(b), one(b.statement, "income-before-income-taxes"), one(b.statement, "income-taxes")];
+  const [profit, before, tax] = [operating(b), taxedProfit(b.statement), one(b.statement, "income-taxes")];
   if (profit === null || before === null || before <= 0 || tax === null) return null;
   const rate = tax / before;
   return rate >= 0 && rate <= 0.5 ? profit * (1 - rate) : null;
@@ -319,7 +328,7 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "advertising-ratio", group: "returns", title: "広告宣伝費率", formula: "広告宣伝費（販管費の内訳に印字がある会社だけ） ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(named(b.statement, "sga-item", /^広告宣伝費$/), revenue(b))) },
   { key: "ebitda", group: "returns", title: "EBITDA", formula: "営業利益 ＋ 減価償却費（キャッシュ・フロー計算書）", unit: "yen", sameStandard: true, positioned: false, read: fromStatement((b) => (isFinancial(b) ? null : ebitda(b))) },
   { key: "ebitda-margin", group: "returns", title: "EBITDAマージン", formula: "（営業利益 ＋ 減価償却費） ÷ 売上高", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(ebitda(b), revenue(b))) },
-  { key: "tax-rate", group: "returns", title: "税負担率", formula: "法人税等 ÷ 税引前利益（税引前利益がプラスで、0〜100%のときだけ）", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => { const rate = over(one(b.statement, "income-taxes"), beforeTax(b)); return rate !== null && rate >= 0 && rate <= 1 ? rate : null; }) },
+  { key: "tax-rate", group: "returns", title: "税負担率", formula: "法人税等 ÷ 税引前利益（税引前利益がプラスで、0〜100%のときだけ）", unit: "percent", sameStandard: false, positioned: true, read: fromStatement((b) => { const rate = over(one(b.statement, "income-taxes"), taxedProfit(b.statement)); return rate !== null && rate >= 0 && rate <= 1 ? rate : null; }) },
   { key: "impairment-to-revenue", group: "returns", title: "売上高に対する減損損失", formula: "減損損失（特別損失に印字がある年だけ） ÷ 売上高", unit: "percent", sameStandard: true, positioned: false, read: fromStatement((b) => over(named(b.statement, "extraordinary-loss-item", /^減損損失$/), revenue(b))) },
   { key: "asset-sale-gain-share", group: "returns", title: "税引前利益に対する資産の売却益", formula: "（固定資産売却益 ＋ 投資有価証券売却益） ÷ 税引前利益（特別利益に印字があり、税引前利益がプラスの年だけ）", unit: "percent", sameStandard: true, positioned: false, read: fromStatement((b) => { const parts = [/^固定資産売却益$/, /^投資有価証券売却益$/].flatMap((name) => named(b.statement, "extraordinary-income-item", name) ?? []); return parts.length > 0 ? over(parts.reduce((x, y) => x + y, 0), beforeTax(b)) : null; }) },
   { key: "exchange-gain-share", group: "returns", title: "税引前利益に対する為替差益", formula: "為替差益（営業外収益に印字がある年だけ） ÷ 税引前利益（プラスの年だけ）", unit: "percent", sameStandard: true, positioned: false, read: fromStatement((b) => over(named(b.statement, "non-operating-income-item", /^為替差益$/), beforeTax(b))) },
