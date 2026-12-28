@@ -14,6 +14,7 @@ export {
   filingTablesRepository,
   largeHoldingsRepository,
   gbizPatentSubsidyRepository,
+  gbizRecordsRepository,
   workplaceFactsRepository,
   meetingVotesRepository,
   headquartersRepository,

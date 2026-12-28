@@ -15,7 +15,7 @@ import type { CompanyAnnouncements } from "@/types/announcement";
 import type { CompanyBusinessDetail } from "@/types/business-detail";
 import type { CompanyShareholders } from "@/types/shareholders";
 import type { CompanyFilingTables } from "@/lib/filing-tables-data";
-import type { GbizPatentSubsidy, WorkplaceFacts } from "@/lib/content/schemas";
+import type { GbizPatentSubsidy, GbizRecords, WorkplaceFacts } from "@/lib/content/schemas";
 import type { LargeHoldings, MeetingVotes } from "@/types/filing-tables";
 
 /**
@@ -149,6 +149,11 @@ export interface WorkplaceFactsRepository {
 /** 特許・補助金 (JCE-446, gBizINFO); null when the layer has no record for the company (not 「なし」). */
 export interface GbizPatentSubsidyRepository {
   get(companyId: string): Promise<(GbizPatentSubsidy & { asOf: string }) | null>;
+}
+
+/** 国の記録 (JCE-447, gBizINFO): 表彰・届出認定・国の調達; null when gBizINFO holds none (not 「なし」). */
+export interface GbizRecordsRepository {
+  get(companyId: string): Promise<(GbizRecords & { asOf: string }) | null>;
 }
 
 export interface LargeHoldingsRepository {

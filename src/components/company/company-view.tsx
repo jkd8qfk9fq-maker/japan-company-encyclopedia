@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AdSlot } from "@/components/ads/ad-slot";
 import type { Company, RelationshipKind } from "@/types/company";
 import type { Revision } from "@/types/revision";
-import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, filingTablesRepository, gbizPatentSubsidyRepository, largeHoldingsRepository, meetingVotesRepository, shareholderRepository, websiteRepository, workplaceFactsRepository } from "@/lib/repositories";
+import { announcementRepository, brandCatalogRepository, businessDetailRepository, companyRepository, filingTablesRepository, gbizPatentSubsidyRepository, gbizRecordsRepository, largeHoldingsRepository, meetingVotesRepository, shareholderRepository, websiteRepository, workplaceFactsRepository } from "@/lib/repositories";
 import { formatDateJa } from "@/lib/utils/format";
 import { companyMetrics } from "@/lib/company-metrics";
 import { financialDeepDive } from "@/lib/financial-deep-dive";
@@ -38,6 +38,7 @@ import { PremiumGate } from "./premium-gate";
 import { RegistrationGate } from "./registration-gate";
 import { WorkplaceSection } from "./workplace-section";
 import { PatentSubsidySection } from "./patent-subsidy-section";
+import { GovernmentRecordsSection } from "./government-records-section";
 import { ShareholdersSection } from "./shareholders-section";
 import { BankFiguresSection, BorrowingsSection, DividendsSection, FacilitiesSection, FacilityPlansSection, GovernanceSection, RegionalAssetsSection, HoldingsSection, MarketSection, OrdersSection, BuybacksSection, PlansSection, ShareCountSection, TradingSection } from "./filing-tables-section";
 import { LargeHoldingsSection } from "./large-holdings-section";
@@ -134,6 +135,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const largeHoldings = await largeHoldingsRepository.get(company.id);
   const workplace = await workplaceFactsRepository.get(company.id);
   const patentSubsidy = await gbizPatentSubsidyRepository.get(company.id);
+  const governmentRecords = await gbizRecordsRepository.get(company.id);
   const meetings = await meetingVotesRepository.get(company.id);
   const hasOfficialSite = brandCatalog.length > 0 || announcements !== null;
   // The L1 head of the つながり section: how many ties this entry carries, by kind (its own filing's words only —
@@ -146,6 +148,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
   const extraSectionDefs: DetailSectionDef[] = [
     ...(workplace ? [{ id: "workplace", label: <T m={{ ja: "職場の実態", en: "The workplace" }} /> }] : []),
     ...(patentSubsidy ? [{ id: "patent-subsidy", label: <T m={{ ja: "特許と補助金", en: "Patents & subsidies" }} /> }] : []),
+    ...(governmentRecords ? [{ id: "government-records", label: <T m={{ ja: "表彰・認定・国の調達", en: "Awards & government contracts" }} /> }] : []),
     ...(hasConnections ? [{ id: "connections", label: <T m={{ ja: "つながりの詳細", en: "Connections in detail" }} /> }] : []),
     ...(tables.own?.customers || tables.sellers.length > 0 ? [{ id: "trading", label: <T m={{ ja: "主要な顧客", en: "Main customers" }} /> }] : []),
     ...(tables.own?.holdings || tables.holders.length > 0 ? [{ id: "holdings", label: <T m={{ ja: "政策保有株", en: "Strategic shareholdings" }} /> }] : []),
@@ -461,6 +464,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
 
       {workplace && <WorkplaceSection data={workplace} filing={company.workforce ?? null} />}
       {patentSubsidy && <PatentSubsidySection data={patentSubsidy} />}
+      {governmentRecords && <GovernmentRecordsSection data={governmentRecords} />}
       <TradingSection tables={tables} />
       <HoldingsSection tables={tables} />
       {shareholders && <ShareholdersSection data={shareholders} />}

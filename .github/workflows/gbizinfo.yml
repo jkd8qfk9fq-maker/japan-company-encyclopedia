@@ -1,42 +1,51 @@
 name: gbizinfo
 
-# JCE-324: take gBizINFO's bulk files with the operator's token (secret GBIZINFO_API_TOKEN). The token goes only into the
-# request body (scripts/pipeline/external/gbizinfo-download.mjs); it is never printed, and no other step receives it.
+# JCE-447: 表彰・届出認定・国の調達 from gBizINFO's bulk files, started by hand (the EDINET detector stays the one
+# scheduled workflow, tests/single-detector.test.ts). The operator's token (secret GBIZINFO_API_TOKEN) goes to one step only and only into the request body. The result is a pull request that changes one
+# data file; nothing is merged here. A run that finds nothing new opens none.
 
 on:
-  push:
-    branches: [claude/gbizinfo-bulk]
-    paths: [.github/workflows/gbizinfo.yml]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: gbizinfo
   cancel-in-progress: false
 
 jobs:
-  take:
+  records:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          sparse-checkout: scripts/pipeline/external
-      - name: Download
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Take the files and rebuild the data
         env:
           GBIZINFO_API_TOKEN: ${{ secrets.GBIZINFO_API_TOKEN }}
         run: |
           set -euo pipefail
-          node --input-type=module -e '
-            const { downloadKind } = await import(process.cwd() + "/scripts/pipeline/external/gbizinfo-download.mjs");
-            for (const kind of ["commendation", "certification", "procurement"]) {
-              console.log(await downloadKind(kind, { dir: "out/gbiz" }));
-              await new Promise((r) => setTimeout(r, 3000));
-            }'
-          for z in out/gbiz/*.zip; do ls -l "$z"; unzip -p "$z" | sed -n '1,4p' | cut -c1-900; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gbizinfo-files
-          path: out/gbiz
-          retention-days: 7
+          node scripts/pipeline/external/gbizinfo-records.mjs --download --dir "$RUNNER_TEMP/gbizinfo" | tee summary.txt
+          cat summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - run: npx vitest run tests/gbiz-records.test.ts
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Only the retrieval date moved: nothing for a reader.
+          if [ "$(git diff --numstat -- src/data/gbiz-records.json | cut -f1)" = 1 ] || git diff --quiet -- src/data/gbiz-records.json; then echo "no change"; exit 0; fi
+          branch="auto/gbizinfo-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add src/data/gbiz-records.json
+          git commit -m "表彰・届出認定・国の調達を更新（gBizINFO、JCE-447）"
+          git push origin "HEAD:refs/heads/${branch}"
+          gh pr create --base main --head "$branch" --title "表彰・届出認定・国の調達を更新（gBizINFO）" --body-file summary.txt
