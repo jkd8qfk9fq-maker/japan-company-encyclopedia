@@ -20,28 +20,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Download
+      - name: Is the token good, and what does the form answer
         env:
           GBIZINFO_API_TOKEN: ${{ secrets.GBIZINFO_API_TOKEN }}
         run: |
-          set -euo pipefail
-          [ -n "$GBIZINFO_API_TOKEN" ] || { echo "::error::GBIZINFO_API_TOKEN is empty"; exit 1; }
-          node --input-type=module -e '
-            const { downloadKind } = await import(process.cwd() + "/scripts/pipeline/external/gbizinfo-download.mjs");
-            for (const kind of ["commendation", "certification", "procurement"]) {
-              console.log(await downloadKind(kind, { dir: "out/gbiz/" + kind }));
-              await new Promise((r) => setTimeout(r, 5000));
-            }'
-      - name: Show what came
-        run: |
-          set -euo pipefail
-          for z in out/gbiz/*/*.zip; do ls -l "$z"; file "$z"; unzip -l "$z"; unzip -p "$z" | head -c 1800; echo; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gbizinfo-files
-          path: out/gbiz
-          retention-days: 7
+          set -uo pipefail
+          T="$GBIZINFO_API_TOKEN"
+          C=$(printf %s "$T" | tr -d '[:space:]'); [ "$C" = "$T" ] && echo "no blanks" || echo "the secret holds blanks"
+          [[ "$C" =~ ^[A-Za-z0-9]{32}$ ]] && echo "shape as the example" || echo "shape differs from the example"
+          for v in "$T" "$C"; do
+            printf 'X-hojinInfo-api-token: %s' "$C" > h; curl -s -H @h -H 'Accept: application/json' -o api.json -w 'api %{http_code}\n' https://api.info.gbiz.go.jp/hojin/v2/hojin/1010401033225/commendation; head -c 300 api.json; echo; sleep 3; break
+          done
+          curl -s -c cj -o page.html https://info.gbiz.go.jp/hojin/DownloadTop
+          printf %s "$C" > t
+          for m in plain session; do
+            A=(); [ $m = session ] && A=(-b cj -e https://info.gbiz.go.jp/hojin/DownloadTop)
+            curl -s "${A[@]}" -o out-$m -D head-$m -w "$m %{http_code} %{content_type} %{size_download}\n" -d downfile=Hyoshojoho -d meta= -d downenc=UTF-8 -d downtype=zip -d isZip=on --data-urlencode apiToken@t https://info.gbiz.go.jp/hojin/Download
+            file out-$m; if grep -q '<html' out-$m; then grep -n -i 'alert\|error\|エラー\|無効\|正しく' out-$m | cut -c1-300 | head; else unzip -l out-$m; unzip -p out-$m | head -c 1500; break; fi; sleep 5
+          done
+          rm -f t h
