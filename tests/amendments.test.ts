@@ -14,6 +14,7 @@ import {
   emptyIndex,
   ensureIndex,
   contentChanges,
+  printsAmounts,
   sameBlocks,
   staleNumbers,
   citesFiling,
@@ -187,6 +188,9 @@ describe("figure differences", () => {
     expect(sameBlocks(block("短期借入金 100"), block("短期借入金 100"), /ScheduleOfBorrowings/)).toBe(true);
     expect(sameBlocks(block("短期借入金 100"), block("短期借入金 200"), /ScheduleOfBorrowings/)).toBe(false);
     expect(sameBlocks([], [], /ScheduleOfBorrowings/)).toBe(false);
+    // マツダ: only the rate was corrected, and the totals still stand.
+    expect(printsAmounts(block("短期借入金 1.03 合計 580,237 725,148"), [580_237_000_000, 725_148_000_000, 0], /ScheduleOfBorrowings/)).toBe(true);
+    expect(printsAmounts(block("合計 1,580,237 725,148"), [580_237_000_000], /ScheduleOfBorrowings/)).toBe(false);
   });
 
   it("knows a cited filing by its id or its PDF's address (JCE-452)", () => {

@@ -553,6 +553,17 @@ export function staleNumbers(before, after, prose) {
 }
 
 /**
+ * Whether every amount is still printed in the schedules `name` finds, in 百万円 or 千円: マツダ corrected an interest rate
+ * in 借入金等明細表 and no balance. Zero is printed as a dash and says nothing. Pure.
+ * @param {any[]} rows @param {number[]} amounts in yen @param {RegExp} name
+ */
+export function printsAmounts(rows, amounts, name) {
+  const text = Object.entries(textBlocks(rows)).filter(([k]) => name.test(k)).map(([, v]) => v).join(" ");
+  const wanted = amounts.filter((n) => n !== 0);
+  return wanted.length > 0 && wanted.every((n) => [1_000_000, 1_000].some((unit) => n % unit === 0 && new RegExp(`(?<![\\d,])${(n / unit).toLocaleString("en-US")}(?![\\d,])`).test(text)));
+}
+
+/**
  * Whether a schedule reads the same in both filings, and is there at all. Pure.
  * @param {any[]} before @param {any[]} after @param {RegExp} name local names of its text blocks
  */
