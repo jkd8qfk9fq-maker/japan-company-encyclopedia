@@ -553,14 +553,16 @@ export function staleNumbers(before, after, prose) {
 }
 
 /**
- * Whether every amount is still printed in the schedules `name` finds, in 百万円 or 千円: マツダ corrected an interest rate
- * in 借入金等明細表 and no balance. Zero is printed as a dash and says nothing. Pure.
- * @param {any[]} rows @param {number[]} amounts in yen @param {RegExp} name
+ * Whether the schedules `name` finds still print each balance as 当期首 beside 当期末, in 百万円 or 千円: マツダ corrected an
+ * interest rate in 借入金等明細表 and no balance. The filing's CSV runs the cells together, so the pair is looked for as it
+ * stands there. A balance of zero at both ends has no schedule. Pure.
+ * @param {any[]} rows @param {{ opening: number, closing: number }[]} balances in yen @param {RegExp} name
  */
-export function printsAmounts(rows, amounts, name) {
-  const text = Object.entries(textBlocks(rows, " ")).filter(([k]) => name.test(k)).map(([, v]) => v).join(" ");
-  const wanted = amounts.filter((n) => n !== 0);
-  return wanted.length > 0 && wanted.every((n) => [1_000_000, 1_000].some((unit) => n % unit === 0 && new RegExp(`(?<![\\d,])${(n / unit).toLocaleString("en-US")}(?![\\d,])`).test(text)));
+export function printsBalances(rows, balances, name) {
+  const text = Object.entries(textBlocks(rows)).filter(([k]) => name.test(k)).map(([, v]) => v).join(" ");
+  const printed = (/** @type {number} */ n, /** @type {number} */ unit) => (n === 0 ? "[-―‐]" : (n / unit).toLocaleString("en-US"));
+  const wanted = balances.filter((b) => b.opening !== 0 || b.closing !== 0);
+  return wanted.length > 0 && wanted.every((b) => [1_000_000, 1_000].some((unit) => b.opening % unit === 0 && b.closing % unit === 0 && new RegExp(`(?<![\\d,])${printed(b.opening, unit)}${printed(b.closing, unit)}(?![\\d,])`).test(text)));
 }
 
 /**

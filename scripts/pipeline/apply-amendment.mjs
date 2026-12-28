@@ -30,7 +30,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { amendedSectionsNote, sectionNames, withNotes } from "./amendment-note.mjs";
-import { amendmentIdentity, citesFiling, contentChanges, diffTextBlocks, entryMismatches, financialsDifferences, printsAmounts, sameBlocks, staleNumbers } from "../research/amendments.mjs";
+import { amendmentIdentity, citesFiling, contentChanges, diffTextBlocks, entryMismatches, financialsDifferences, printsBalances, sameBlocks, staleNumbers } from "../research/amendments.mjs";
 import { cacheDir, downloadDocument, jstToday, readCsvRows } from "../research/edinet.mjs";
 import { PROSE_ELEMENTS, fiveYearFiguresDated, indicatorsTextOf, packFor } from "../research/evidence-pack.mjs";
 import { loadState, saveState } from "./company-state.mjs";
@@ -230,7 +230,7 @@ if (update) {
   );
   for (const block of built.values()) block.sourceIds = [sourceId];
   const DEBT = /ScheduleOf(Borrowings|\w*Bonds)/;
-  const debtAmounts = ["borrowings", "bonds"].flatMap((k) => [entry.interestBearingDebt?.[k]?.opening, entry.interestBearingDebt?.[k]?.closing]).filter((n) => typeof n === "number");
+  const debt = [entry.interestBearingDebt?.borrowings, entry.interestBearingDebt?.bonds].filter(Boolean);
   factsPlan = coherentAmendmentFacts({
     entry,
     draft,
@@ -241,7 +241,7 @@ if (update) {
     researchAndDevelopment,
     statementBlocks: built,
     statementReasons: reasons,
-    debtUnchanged: sameBlocks(originalRows, effectiveRows, DEBT) || printsAmounts(effectiveRows, debtAmounts, DEBT),
+    debtUnchanged: sameBlocks(originalRows, effectiveRows, DEBT) || printsBalances(effectiveRows, debt, DEBT),
     replacedDocId: identity.docID,
   });
   // A correction can itself be wrong: クリアル's prints the average salary in 千円 under 円.
