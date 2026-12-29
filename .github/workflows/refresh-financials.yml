@@ -312,6 +312,8 @@ jobs:
           set +e
           node scripts/pipeline/apply-amendments-auto.mjs --apply --limit 20 --report out/amendment-auto-report.json --summary out/amendment-auto-summary.md
           echo "exit=$?" >> "$GITHUB_OUTPUT"
+          # A correction's PDF may print only its own pages: the filing it corrects is cited beside it (JCE-368).
+          node scripts/pipeline/cite-originals.mjs --write --changed || echo "::warning::the original filings were not cited"
 
       - name: Verify the whole repository
         run: |
@@ -842,6 +844,7 @@ jobs:
             echo "## 有報の全文から作る項目の更新（JCE-448）"
             echo '```'
             node scripts/pipeline/filing-tables.mjs --dump out/dump --write
+            node scripts/pipeline/cite-originals.mjs --write
             node scripts/pipeline/summary-cash-flows.mjs --dump out/dump --write
             node scripts/pipeline/shareholders/register-shareholders.mjs --dump out/dump --previous-dump out/dump-previous --force | tail -40
             node scripts/filing-text/topics.mjs --dump out/dump --previous out/dump-previous
