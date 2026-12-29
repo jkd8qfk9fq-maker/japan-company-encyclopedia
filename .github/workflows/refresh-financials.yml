@@ -444,6 +444,7 @@ jobs:
           set +e
           mkdir -p out
           export EDINET_MIN_INTERVAL_MS=400
+          node scripts/pipeline/apply-amendments-auto.mjs "$PROBE" --apply > out/auto.log 2>&1
           node scripts/pipeline/apply-amendment.mjs "$PROBE" --apply --filing-years-only > out/apply.log 2>&1; echo "exit $?" >> out/apply.log
           node scripts/pipeline/cite-originals.mjs --write > out/cite.log 2>&1
           git add -A src/data pipeline; git diff --cached > out/data.patch
