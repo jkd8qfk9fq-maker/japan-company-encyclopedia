@@ -10,8 +10,12 @@
  * id after the correction's id wherever that is cited. After, not before: the pipeline reads an entry's first source as the filing
  * it rests on.
  *
- *   node scripts/pipeline/cite-originals.mjs [--write]
+ *   node scripts/pipeline/cite-originals.mjs [--write] [--changed]
+ *
+ * --changed reads only the entries that differ from the last commit: the daily run may merge itself only when every entry
+ * it touches is one its reports name (auto-merge-gate.mjs).
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -84,7 +88,10 @@ if (process.argv[1]?.endsWith("cite-originals.mjs")) {
   const dir = join(process.cwd(), "src/data/companies");
   let changed = 0;
   let unknown = 0;
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+  const changedNow = process.argv.includes("--changed")
+    ? new Set(execFileSync("git", ["diff", "--name-only", "HEAD", "--", "src/data/companies"], { encoding: "utf8" }).split("\n").map((f) => f.split("/").at(-1)))
+    : null;
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json") && (!changedNow || changedNow.has(f)))) {
     const text = readFileSync(join(dir, file), "utf8");
     const entry = JSON.parse(text);
     const result = citeOriginals(entry, known);

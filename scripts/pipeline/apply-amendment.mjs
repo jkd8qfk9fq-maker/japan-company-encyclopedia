@@ -4,6 +4,7 @@
  *   node scripts/pipeline/apply-amendment.mjs <company-id>                    dry run: show what would change, run the gates, write nothing
  *   node scripts/pipeline/apply-amendment.mjs <company-id> --apply            write the entry, a Revision and the state
  *   node scripts/pipeline/apply-amendment.mjs <company-id> --apply --flag-text   also mark a published entry needs-attention if the corrected text differs
+ *   node scripts/pipeline/apply-amendment.mjs <company-id> --apply --filing-years-only   leave out the years the correction's table no longer prints
  *
  * A correction that exists is not a reason to rewrite anything. The entry changes only when
  * the filing of record prints DIFFERENT five-year figures from the original the entry was
@@ -22,6 +23,10 @@
  * entry predates a better extractor, which is a different problem from an amendment and
  * must not be repaired under its name.
  *
+ * `--filing-years-only` is an operator's decision about one company and never set by the unattended run: アルファクス・
+ * フード・システム's correction starts consolidating, and its older years, all of the filing company alone, were left out
+ * (JCE-455). The years taken out are recorded in the Revision with their values.
+ *
  * Text is never rewritten. `--flag-text` only sets `needs-attention` (with the sections
  * that changed) on a published entry, because its prose may quote what the correction
  * replaced — yamaha-motor's regional revenue, restated in 2026-08 with every total unchanged.
@@ -38,7 +43,7 @@ import { assertMachineWrite } from "./ownership.mjs";
 import { amendmentPlan, basisChanges, coherentAmendmentFacts } from "./amendment-facts.mjs";
 import { deiStandardFromRows, financialRows } from "../research/financial-rows.mjs";
 import { cachedLabelDocuments, priorRecordFor, segmentRevenueBlock, segmentRevenuePreviousBlock, withSegmentDetails } from "./segment-revenue.mjs";
-import { comparableYears } from "./refresh-financials.mjs";
+import { comparableYears, revisionChange } from "./refresh-financials.mjs";
 import { cashRows } from "./summary-cash-flows.mjs";
 import { researchDevelopmentFact } from "./research-development.mjs";
 import { readFilingYears } from "../research/statement-details.mjs";
@@ -48,6 +53,7 @@ const id = args.find((a) => !a.startsWith("--"));
 const apply = args.includes("--apply");
 const flagText = args.includes("--flag-text");
 const keepPublic = args.includes("--keep-public");
+const filingYearsOnly = args.includes("--filing-years-only");
 if (!id) {
   console.error("usage: node scripts/pipeline/apply-amendment.mjs <company-id> [--apply] [--flag-text]");
   process.exit(1);
@@ -92,7 +98,8 @@ const amend = summary.amendments;
 // Years older than the filing of record's table were read from their own filings and stay as they are (JCE-343, JCE-452).
 const filingYears = draft.financials;
 const oldestYear = filingYears.map((/** @type {any} */ r) => r.periodEnd).sort()[0];
-draft.financials = [...entry.financials.filter((/** @type {any} */ r) => r.periodEnd < oldestYear), ...filingYears];
+const olderYears = entry.financials.filter((/** @type {any} */ r) => r.periodEnd < oldestYear);
+draft.financials = [...(filingYearsOnly ? [] : olderYears), ...filingYears];
 
 console.log(`${id}（${tier}） 原本 ${original} → 訂正 ${amend.amendmentDocIDs.join(", ") || "なし"} → 有効文書 ${amend.effectiveDocID}（${amend.status}、索引 ${amend.checkedThrough} まで）`);
 if (amend.originalDocID !== original) fail(`原本を取り違えています（${original} のはずが ${amend.originalDocID}）。何もしません`, 7);
@@ -265,6 +272,13 @@ const next = {
   status: nextStatus,
   updatedAt: today,
 };
+// A filing that only the years taken out rested on is no longer a source of this page.
+if (update && filingYearsOnly) {
+  const { sources, ...rest } = next;
+  const text = JSON.stringify(rest);
+  const left = new Set(olderYears.flatMap((/** @type {any} */ r) => r.sourceIds));
+  next.sources = sources.filter((/** @type {any} */ s) => !left.has(s.id) || text.includes(`"${s.id}"`));
+}
 // The cash rows of the five-year table are facts of the same filing (JCE-406).
 if (update) {
   const cash = cashRows(next, { docId: amend.effectiveDocID, periodEnd, facts: effectiveRows.map((/** @type {any} */ r) => [String(r["要素ID"] ?? "").replace(/^.*:/, ""), r["コンテキストID"], String(r["値"] ?? "").trim()]) });
@@ -342,9 +356,9 @@ const revision = {
       : "有価証券報告書に訂正有価証券報告書が提出され、主要財務の数値が変わったため、財務データを有効な文書（最新の訂正）から取り直し、出典を訂正有報に合わせた"
     : "訂正有価証券報告書で本文系の記載が変更されており、公開済みの解説が訂正前の記述に依拠している可能性があるため要確認にした",
   summary: update
-    ? `${draft._有報.replace(/\s*\(docID [^)]+\)/, "")}（docID ${draft._docID}、提出 ${draft._提出日}）に基づき、${changedFields.length}項目を更新（原本 docID ${original}）${basis.length > 0 ? `。前提の変更: ${basis.join("／")}` : ""}${factsPlan.replaced.length > 0 ? `。有効文書から読み直した項目: ${factsPlan.replaced.join("・")}` : ""}${factsPlan.dropped.length > 0 ? `。読み直せず外した項目: ${factsPlan.dropped.join("・")}` : ""}`
+    ? `${draft._有報.replace(/\s*\(docID [^)]+\)/, "")}（docID ${draft._docID}、提出 ${draft._提出日}）に基づき、${changedFields.length}項目を更新（原本 docID ${original}）${filingYearsOnly && olderYears.length > 0 ? `。訂正版の表にない年度を外した: ${olderYears.map((/** @type {any} */ r) => r.fiscalYear).join("・")}` : ""}${basis.length > 0 ? `。前提の変更: ${basis.join("／")}` : ""}${factsPlan.replaced.length > 0 ? `。有効文書から読み直した項目: ${factsPlan.replaced.join("・")}` : ""}${factsPlan.dropped.length > 0 ? `。読み直せず外した項目: ${factsPlan.dropped.join("・")}` : ""}`
     : `訂正（docID ${amend.effectiveDocID}）で${sectionNames(textDiff.changed)}の記載が変更。解説は自動では書き換えていない`,
-  ...(update && !detailOnly ? { before: differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.registered })), after: differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.effective })) } : {}),
+  ...(update && !detailOnly ? { before: [...differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.registered })), ...(filingYearsOnly ? revisionChange(olderYears, []).before : [])], after: differences.map((d) => ({ fiscalYear: d.fiscalYear, field: d.field, value: d.effective })) } : {}),
 };
 try {
   writeFileSync(entryPath, `${JSON.stringify(next, null, 2)}\n`);
