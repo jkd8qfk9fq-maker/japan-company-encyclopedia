@@ -1168,14 +1168,14 @@ className={activeTab === section.id? `${styles.chip} ${styles.chipActive}`: styl
 <div className={styles.summaryCell}>
 <p className={styles.summaryLabel}>{B(`${fin.revenueLabel}（最新期）`, `${fin.revenueLabelEn} (latest)`)}</p>
 <p className={styles.summaryValue}>{formatYen(latestRow.revenue)}</p>
-<p className={styles.summarySub}>{B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.revenueYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.revenueYoYPercent)}`)}</p>
+<p className={styles.summarySub}>{latestRow.revenueYoYPercent === null ? latestRow.fiscalYear : B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.revenueYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.revenueYoYPercent)}`)}</p>
 </div>
 )}
 {latestRow.profit !== null && fin.profitLabel && (
 <div className={styles.summaryCell}>
 <p className={styles.summaryLabel}>{B(`${fin.profitLabel}（最新期）`, `${fin.profitLabelEn} (latest)`)}</p>
 <p className={styles.summaryValue}>{formatYen(latestRow.profit)}</p>
-<p className={styles.summarySub}>{B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.profitYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.profitYoYPercent)}`)}</p>
+<p className={styles.summarySub}>{latestRow.profitYoYPercent === null ? latestRow.fiscalYear : B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.profitYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.profitYoYPercent)}`)}</p>
 </div>
 )}
 {latestRow.netIncome !== null && (
@@ -1580,8 +1580,8 @@ strong: i === fin.rows.length - 1,
 </div>
 <DetailDisclosure id="detail-financials-detail" label={B("財務推移の読み方を詳しく見る", "How to read the financial trend")} labelText="財務推移の読み方を詳しく見る">
 <p>{B(
-`${fin.revenueLabel}（左軸）と${fin.profitLabel?? "利益"}（右軸）は目盛りが異なるため高さ同士は比べられません。金額は億円に丸めているため、表から計算し直すと前期比や純利益率がわずかにずれる場合があります。`,
-`${fin.revenueLabelEn} (left axis) and ${fin.profitLabelEn?? "profit"} (right axis) use different scales, so their heights cannot be compared. Amounts are rounded to ¥100M, so recomputing from the table may differ slightly.`,
+`${fin.revenueLabel}（左軸）と${fin.profitLabel?? "利益"}（右軸）は目盛りが異なるため高さ同士は比べられません。金額は億円に丸めているため、表から計算し直すと前期比や純利益率がわずかにずれる場合があります。会計基準や集計の範囲が前期と違う年と、前期が0以下の項目には、前期比を付けていません。`,
+`${fin.revenueLabelEn} (left axis) and ${fin.profitLabelEn?? "profit"} (right axis) use different scales, so their heights cannot be compared. Amounts are rounded to ¥100M, so recomputing from the table may differ slightly. No year-on-year change is given where the accounting standard or scope differs from the prior year, or where the prior figure is zero or below.`,
 )}</p>
 </DetailDisclosure>
 </RegistrationGate>

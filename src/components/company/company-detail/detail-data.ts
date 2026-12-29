@@ -2,6 +2,8 @@ import { tseDelistingOf } from "@/lib/tse-delistings";
 import { companyIdentifierRepository, companyRepository, disclosureRepository, headquartersRepository, industryRepository, translationRepository} from "@/lib/repositories";
 import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
 import { hasCompanyLogo} from "@/lib/company-logos";
+import { comparableYears} from "@/lib/financial-history";
+import { changeBetween} from "@/lib/financial-summary";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
 import { displayCompanyName, formerName} from "@/lib/company-name";
@@ -244,8 +246,15 @@ const names: Record<string, string> = { プライム: "Prime", スタンダー�
 return names[m]?? market;
 }
 
-const yoY = (now: number | null, before: number | null): number | null =>
-now!== null && before!== null && before!== 0? ((now - before) / Math.abs(before)) * 100: null;
+/**
+* 前期比 under the one rule every other block follows (JCE-047, JCE-456): only between comparable years, and never on a
+* base of zero or below — a loss turning into a profit is not a percentage.
+*/
+function yoY(record: FinancialRecord, before: FinancialRecord | undefined, key: "revenue" | "profit"): number | null {
+if (!before || !comparableYears(before, record, key === "revenue")) return null;
+const change = changeBetween(record[key], before[key]);
+return change === null? null: change * 100;
+}
 
 const ratioPercent = (numerator: number | null, denominator: number | null): number | null =>
 numerator!== null && denominator!== null && denominator!== 0? (numerator / denominator) * 100: null;
@@ -373,9 +382,9 @@ const before = i > 0? sorted[i - 1]: undefined;
 return {
 fiscalYear: record.fiscalYear,
 revenue: record.revenue,
-revenueYoYPercent: before? yoY(record.revenue, before.revenue): null,
+revenueYoYPercent: yoY(record, before, "revenue"),
 profit: record.profit,
-profitYoYPercent: before? yoY(record.profit, before.profit): null,
+profitYoYPercent: yoY(record, before, "profit"),
 netIncome: record.netIncome,
 netMarginPercent: ratioPercent(record.netIncome, record.revenue),
 };

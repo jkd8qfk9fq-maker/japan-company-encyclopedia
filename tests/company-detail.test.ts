@@ -52,6 +52,23 @@ describe("buildCompanyDetailData", () => {
     // First call loads the whole released-company index; CI needs more than 5s.
   }, 30_000);
 
+  it("gives no 前期比 on a loss, or across a change of standard or scope (JCE-456)", async () => {
+    // アルファクス: 経常損失 2億8,515万円 → 経常利益 7,213万円 was shown as +125.3%.
+    const alphax = await buildCompanyDetailData((await companyRepository.get("alphax-food-system"))!);
+    const latest = alphax.financials!.rows.at(-1)!;
+    expect(latest.profitYoYPercent).toBeNull();
+    expect(latest.revenueYoYPercent).toBeCloseTo(21.4, 1);
+
+    const company = (await companyRepository.get("yokogawa-electric"))!;
+    const [a, b] = [...company.financials].sort((x, y) => x.periodEnd.localeCompare(y.periodEnd)).slice(-2);
+    const rowOf = async (before: Partial<typeof a>) =>
+      (await buildCompanyDetailData({ ...company, financials: [{ ...a!, ...before }, b!] })).financials!.rows[1]!;
+    expect((await rowOf({})).profitYoYPercent).not.toBeNull();
+    expect((await rowOf({ profit: 0 })).profitYoYPercent).toBeNull();
+    const otherStandard = await rowOf({ accountingStandard: a!.accountingStandard === "ifrs" ? "jgaap" : "ifrs" });
+    expect([otherStandard.revenueYoYPercent, otherStandard.profitYoYPercent]).toEqual([null, null]);
+  }, 30_000);
+
   it("omits the segment section for トヨタ自動車, whose entry has no segment note", async () => {
     const company = await companyRepository.get("toyota");
     expect(company).not.toBeNull();
