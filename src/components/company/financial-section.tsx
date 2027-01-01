@@ -1,5 +1,6 @@
 import { Donut, partsOf } from "@/components/industry/industry-charts";
 import { SourceList } from "@/components/sources/source-list";
+import { employeesLabel } from "@/lib/company-metrics";
 import { changeBetween, financialCsv } from "@/lib/financial-summary";
 import { REGIONAL_ABSENCE } from "@/lib/regional-absence";
 import { formatChange, formatMillionYen, formatYen } from "@/lib/utils/format";
@@ -348,7 +349,7 @@ export function FinancialSection({
       label: <T m={{ ja: "従業員数", en: "Employees" }} />,
       panel: (
         <div className="max-w-2xl">
-          <FinancialBars records={sorted} pick={(r) => r.employees} title="従業員数（連結）" fill="var(--chart-revenue)" latestFill="var(--chart-net-income)" breakOnBasis={false} people />
+          <FinancialBars records={sorted} pick={(r) => r.employees} title={employeesLabel(sorted.at(-1)!).ja} fill="var(--chart-revenue)" latestFill="var(--chart-net-income)" breakOnBasis={false} people />
         </div>
       ),
     },

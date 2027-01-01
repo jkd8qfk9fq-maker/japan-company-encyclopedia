@@ -1,4 +1,5 @@
 import type { FinancialRecord } from "@/types/company";
+import { employeesLabel } from "@/lib/company-metrics";
 import { comparableYears } from "@/lib/financial-history";
 
 /**
@@ -54,7 +55,7 @@ const LINES: LineDef[] = [
   { key: "netIncome", label: (r) => r.netIncomeLabel, pick: (r) => r.netIncome, kind: "yen", scopeBound: true },
   { key: "totalAssets", label: (r) => r.totalAssetsLabel ?? "総資産", pick: (r) => r.totalAssets, kind: "yen", scopeBound: false },
   { key: "netAssets", label: (r) => r.netAssetsLabel ?? "純資産", pick: (r) => r.netAssets, kind: "yen", scopeBound: false },
-  { key: "employees", label: () => "従業員数（連結）", pick: (r) => r.employees, kind: "people", scopeBound: false },
+  { key: "employees", label: (r) => employeesLabel(r).ja, pick: (r) => r.employees, kind: "people", scopeBound: false },
 ];
 
 const ratio = (num: number | null, den: number | null): number | null => (num === null || den === null || den <= 0 ? null : num / den);

@@ -1027,6 +1027,7 @@ export const UI_DICTIONARY_EN: Record<string, string> = {
   "従業員数は5期でどう変わったか": "How did employee numbers change over five years?",
   "従業員数は各社の有価証券報告書「主要な経営指標等の推移」の印字どおりで、計算値ではありません。並びはその人数によるものです。": "Employees are shown as printed in each company's annual securities report under \"Key Management Indicators\" and are not computed. The ordering is based on those figures.",
   "従業員数（人）": "Employees",
+  "従業員数（提出会社）": "Employees (filing company)",
   "従業員数（連結）": "Employees (consolidated)",
   "従業員給料": "Employee salaries",
   "従業員給料及び手当": "Employee salaries and allowances",

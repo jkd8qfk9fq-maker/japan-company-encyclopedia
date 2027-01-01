@@ -1,4 +1,15 @@
-import type { Company } from "@/types/company";
+import type { Company, FinancialRecord } from "@/types/company";
+
+/**
+ * A company that files no consolidated statements: every figure of the year, 従業員数 included, is the 提出会社's own
+ * (JCE-460). Such a count was labelled 連結 on 491 companies' pages, beside the same number labelled 提出会社.
+ */
+export const isFilingCompanyOnly = (record: Pick<FinancialRecord, "revenueBasis">) => record.revenueBasis?.startsWith("提出会社単体") ?? false;
+
+export const employeesLabel = (record: Pick<FinancialRecord, "revenueBasis">) =>
+  isFilingCompanyOnly(record)
+    ? { ja: "従業員数（提出会社）", en: "Employees (filing company)" }
+    : { ja: "従業員数（連結）", en: "Employees (consolidated)" };
 
 /**
  * The figures readers use to compare companies (JCE-038): the latest year's size from the filing as printed, two
