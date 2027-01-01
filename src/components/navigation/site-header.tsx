@@ -6,6 +6,7 @@ import { SearchSuggest } from "@/components/search/search-suggest";
 import { featureRepository, termRepository } from "@/lib/repositories";
 import { LANGUAGE_NOTE } from "@/lib/i18n";
 import { SITE_NAME, SITE_NAME_EN, SITE_TAGLINE, SITE_TAGLINE_EN, TRAINING_APP_NAME } from "@/lib/site";
+import { HomeSearchButton } from "@/components/home/home-search";
 import { HeaderBrand } from "./header-brand";
 import { MainNav } from "./main-nav";
 import { NavLink } from "./nav-link";
@@ -28,6 +29,7 @@ export async function SiteHeader() {
     <>
     <header data-site-header className="sticky top-0 z-40 h-(--header-height) px-2 py-1.5 md:px-3">
       <div data-header-glass className="glass-under mx-auto flex h-full max-w-[78.5rem] items-center justify-between gap-1 rounded-full px-4 md:gap-4 md:px-5">
+        <HomeSearchButton />
         <HeaderBrand siteName={SITE_NAME} siteNameEn={SITE_NAME_EN} tagline={SITE_TAGLINE} taglineEn={SITE_TAGLINE_EN} appName={TRAINING_APP_NAME} />
 
         <MainNav items={items.map(({ href, label }) => ({ href, label }))} />

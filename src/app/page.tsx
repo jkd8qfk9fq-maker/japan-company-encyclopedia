@@ -12,6 +12,7 @@ import { JapanMap, JapanMapLegend } from "@/components/region/japan-map";
 import { ReaderTrail } from "@/components/company/reader-trail";
 import { FeaturedCompanyCard } from "@/components/home/featured-company-card";
 import { DiagnosisBanner } from "@/components/home/diagnosis-banner";
+import { HomeSearchPanel } from "@/components/home/home-search";
 import { HomeGateway } from "@/components/home/home-gateway";
 import { SaveStarButton } from "@/components/home/save-star-button";
 import { buildHomeIndustries } from "@/lib/home-gateway";
@@ -58,9 +59,8 @@ function SectionTitle({ id, children }: { id: string; children: React.ReactNode 
 }
 
 /**
- * The front page. Since the operator's 2026-12-06 spec the first screen is visual: a compact search, the
- * diagnosis banner (JCE-188's one first walk), then the gateway — eight parent tiles over the twenty
- * industries, a 就活生 / 投資・NISA mode switch, three comparison cards, a VS pair and theme cards, with
+ * The front page. The first screen is the search, the gateway's industry tabs (JCE-457: eight groups over the
+ * twenty industries, and すべて) and the diagnosis banner (JCE-188's one first walk), then the chosen list, a 就活生 / 投資・NISA mode switch, three comparison cards, a VS pair and theme cards, with
  * ★ saving to the followed lists. Cards carry short headings and figures only; sources and formulas sit
  * behind the ⓘ line. Below stand the service doors, 分析訓練, DISCOVER, the map and reading. Everything
  * shown is something the site has, computed from printed filing figures; no stock data, no dividend
@@ -92,43 +92,37 @@ export default async function HomePage() {
         ? { heading: { ja: "用語を知る", en: "Glossary" } as Message, href: "/terms", all: { ja: "用語集を見る", en: "Open the glossary" } as Message, items: terms.slice(0, 3).map((t) => ({ key: t.id, href: `/terms#${t.id}`, title: t.term, text: t.description })) }
         : null;
 
+  const exampleChips = examples.length > 0 && (
+    <div className="-mx-4 mt-3 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
+      <span className="shrink-0 text-xs text-muted-foreground"><T m={{ ja: "検索例", en: "Try" }} /></span>
+      {examples.slice(0, 6).map((c) => (
+        <Link
+          key={c.id}
+          href={`/companies/${c.id}`}
+          className="inline-flex min-h-9 shrink-0 items-center rounded-full glass-button px-3.5 text-xs hover:border-foreground"
+        >
+          <L s={c.name} />
+        </Link>
+      ))}
+    </div>
+  );
+
   return (
     <>
       {/* The page opens on search by design, with no visible title: this names it for screen readers and crawlers (JCE-390). */}
       <h1 className="sr-only"><T m={{ ja: "日本企業百科事典：上場企業が何をしている会社かを調べる", en: "Japan Company Encyclopedia: what each listed company does" }} /></h1>
-      {/* OPENING (operator spec 2026-12-06): search, then the diagnosis banner, then the visual gateway —
-          parent tiles, the job/invest mode switch, comparison cards, VS and theme cards. The counts strip
-          and the source line left the home page; what each figure is sits behind the gateway's ⓘ line. */}
-      <section aria-label="検索 / Search">
-        <div className="mx-auto max-w-page px-gutter pt-4 md:pt-6">
-          <div className="max-w-2xl">
-            <SearchSuggest id="home-search" variant="hero" />
-          </div>
-          {examples.length > 0 && (
-            <div className="-mx-4 mt-3 flex items-center gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
-              <span className="shrink-0 text-xs text-muted-foreground"><T m={{ ja: "検索例", en: "Try" }} /></span>
-              {examples.slice(0, 6).map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/companies/${c.id}`}
-                  className="inline-flex min-h-9 shrink-0 items-center rounded-full glass-button px-3.5 text-xs hover:border-foreground"
-                >
-                  <L s={c.name} />
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {/* The one first walk (JCE-188) as the diagnosis banner, compressed and de-illustrated
-              (JCE-241): a flat navy panel in the editorial voice of the company pages — serif
-              headline, thin rules, no artwork — so search, the banner and the industry tiles
-              share the first screen. The course button stands its marker in the reader's browser,
-              so the company page it leads to can show the way (FirstCourseBand). */}
-          <DiagnosisBanner />
+      {/* OPENING (JCE-457): on a phone the search is the button in the header and folds out here; on a wide screen it
+          stays in the open. Then the industry tabs, and between them and their list the one first walk (JCE-188) as a
+          one-line banner (JCE-241), whose button stands the course marker in the reader's browser. */}
+      <HomeSearchPanel>{exampleChips}</HomeSearchPanel>
+      <section aria-label="検索 / Search" className="mx-auto hidden max-w-page px-gutter pt-6 md:block">
+        <div className="max-w-2xl">
+          <SearchSuggest id="home-search" variant="hero" />
         </div>
+        {exampleChips}
       </section>
 
-      <HomeGateway industries={homeIndustries} />
+      <HomeGateway industries={homeIndustries} banner={<DiagnosisBanner />} />
 
       {/* The largest written companies, swiped sideways: a dense card each — mark, name, code, industry, one line. */}
       {examples.length > 0 && (
