@@ -82,8 +82,23 @@ API 関連資料 <https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure
 | **未確認** | shinetsu.co.jp、mitsubishicorp.com、nissan-global.com、advantest.com、tel.co.jp、sony.com、global.toyota、global.honda（および honda の IR 資料を置く第三者のホスティング data.swcms.net）、nintendo.co.jp、daikin.co.jp、fanuc.co.jp、komatsu.jp、honda.co.jp、itochu.co.jp、yamato-hd.co.jp |
 | 方針 | 各サイトの規約を、公開前に運営者が確認する（リンクと事実の記述が許される範囲か）。確認できないサイトの資料は、EDINET の有報で代えられるなら代える |
 
-## 4. 確認の記録
+## 4. 経済指標の提供元（確認 2027-01-01）
+
+系列ごとの提供元と区分は `src/data/indicators/catalog.json`。ここは規約の文言を読んだ記録。
+
+| 提供元 | 規約の定め | 扱い |
+|---|---|---|
+| e-Stat <https://www.e-stat.go.jp/terms-of-use> | 複製・公衆送信・翻案を自由にできる。商用も可。出典の記載と、編集・加工したことの記載が要る | 各指標のページに出典。計算した値は「計算値」と書く |
+| 内閣府 <https://www.cao.go.jp/notice/rule.html> | 公共データ利用規約（第1.0版） | 同上 |
+| 日本銀行 API <https://www.stat-search.boj.or.jp/info/api_notice.pdf> | APIを使うサービスを公開したら**調査統計局へ知らせる**。決められたクレジット文を表示する。短時間の高頻度アクセスは禁止 | クレジット文を各指標のページに表示。取得は1秒に1回まで。**連絡は運営者が行う（未）** |
+| 日本銀行 サイト <https://www.stat-search.boj.or.jp/info/notice.html> | 出所を明記すれば転載できる。ただし**商用目的の転載・複製は、あらかじめ情報サービス局へ相談** | このサイトは有料プランと広告があるので、相談の対象になりうる。**運営者が相談する（未）**。返事があるまで、日銀の系列は新しく足さない |
+| FRED <https://fred.stlouisfed.org/legal/> | 区分は系列ごと。「Public Domain: Citation requested」は許可なしで使える。「Copyrighted: Citation required」は出典とFREDの表示が条件。「Pre-approval required」は許可が要る。**第三者のデータを商用で再配布するには、提供者の許可が要る** | 30系列のうち21が1つ目、9が2つ目、3つ目は無い。2つ目の9系列（OECD 4、Eurostat 2、セントルイス連銀 2、内閣府 1）は、商用の再配布に当たるかを原典の規約で確かめる（未） |
+| 経済産業省 | **未確認**。この環境からの閲覧を断られたので、読みに行かない | 鉱工業指数1系列。運営者がブラウザで確かめる |
+| OECD | **未確認**。規約のページが自動の閲覧を断る（403） | FRED経由の4系列 |
+
+## 5. 確認の記録
 
 | 日付 | 内容 |
 |---|---|
 | 2026-10-17 | EDINET 利用規約を確認。コードリストの取得方針を決定（`--file` が既定、定期実行なし、解釈が確定するまで保留）。PDL 表示を未実装として記録。各社サイト 16 ドメインを未確認として記録 |
+| 2027-01-01 | 経済指標の提供元を確認（JCE-462）。日本銀行への連絡・相談と、OECD・Eurostat・経済産業省の確認が残る |
