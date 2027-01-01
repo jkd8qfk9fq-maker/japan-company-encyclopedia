@@ -54,7 +54,6 @@ import unicodedata
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date
-from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -66,6 +65,9 @@ try:
     TODAY = datetime.now(ZoneInfo("Asia/Tokyo")).date()
 except Exception:
     TODAY = date.today()
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from provenance import begin, note_raw, once, record  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "src" / "data" / "indicators"
@@ -109,13 +111,15 @@ IPPAN_KNOWN_ID = ("000040518983", "0")
 MAIKIN_KNOWN_ID = ("000032189738", "4")
 
 
-def fetch(url: str) -> bytes:
+def fetch(url: str, note: bool = True) -> bytes:
     result = subprocess.run(
         ["curl", "-sS", "--fail", "--max-time", "120", "-H", f"User-Agent: {UA}", url],
         capture_output=True,
     )
     if result.returncode != 0:
         raise SystemExit(f"fetch failed for {url}: {result.stderr.decode(errors='replace')}")
+    if note:
+        note_raw(result.stdout)
     return result.stdout
 
 
@@ -210,10 +214,12 @@ def sheet_titles(data: bytes) -> list[str]:
 
 def boj_observations(db: str, code: str, quarterly: bool) -> tuple[dict, list[tuple[str, float]]]:
     url = f"{BOJ_API}?format=json&lang=jp&db={db}&startDate={START_YEAR}01&code={code}"
-    doc = json.loads(fetch(url))
+    # The answer carries the time it was asked for; only the series itself is noted.
+    doc = json.loads(fetch(url, note=False))
     if doc.get("NEXTPOSITION") not in (None, ""):
         raise SystemExit(f"BOJ response truncated for {code}; refusing partial data")
     result = doc["RESULTSET"][0]
+    note_raw(json.dumps(result, ensure_ascii=False, sort_keys=True).encode())
     dates = result["VALUES"]["SURVEY_DATES"]
     values = result["VALUES"]["VALUES"]
     observations = []
@@ -228,6 +234,12 @@ def boj_observations(db: str, code: str, quarterly: bool) -> tuple[dict, list[tu
             month = int(text[4:6])
         observations.append((f"{year:04d}-{month:02d}-01", value))
     return result, observations
+
+
+def boj_published(result: dict) -> str | None:
+    """The day the bank last updated the series, as it states it (YYYYMMDD)."""
+    day = str(result.get("LAST_UPDATE") or "")
+    return f"{day[:4]}-{day[4:6]}-{day[6:]}" if re.fullmatch(r"20\d{6}", day) else None
 
 
 # --------------------------------------------------------------------------
@@ -460,7 +472,7 @@ def trade_year_file_ids(listing_url: str) -> dict[int, str]:
     return mapping
 
 
-@lru_cache(maxsize=None)
+@once
 def trade_files(listing_url: str) -> dict[int, list[list[str]]]:
     """The annual files of one trade table, read once however many series come from it."""
     mapping = trade_year_file_ids(listing_url)
@@ -530,7 +542,7 @@ def titled_file(listing_url: str, title: str) -> bytes:
     return estat_download(*found[0])
 
 
-@lru_cache(maxsize=None)
+@once
 def retail_index_rows(title: str) -> list[tuple[int, list]]:
     data = titled_file(RETAIL_LISTING, title)
     sheets = [name for name in sheet_titles(data) if "原指数" in name and "Monthly" in name]
@@ -561,7 +573,7 @@ def retail_index_observations(title: str, heading: list[str]) -> list[tuple[str,
     return [(f"{y:04d}-{m:02d}-01", value) for (y, m), value in observations]
 
 
-@lru_cache(maxsize=None)
+@once
 def housing_rows() -> list[tuple[int, list]]:
     return read_xlsx(converted_xls(titled_file(HOUSING_LISTING, "利用関係別\\s+戸数")), "jyuu")
 
@@ -603,7 +615,7 @@ def validate(indicator_id: str, observations: list[tuple[str, float]]) -> None:
         raise SystemExit(f"{indicator_id}: non-numeric value present")
 
 
-def write_snapshot(payload: dict, observations: list[tuple[str, float]]) -> None:
+def write_snapshot(payload: dict, observations: list[tuple[str, float]], published_on: str | None = None) -> None:
     validate(payload["id"], observations)
     payload["observations"] = [
         {"date": day, "value": value} for day, value in observations
@@ -611,6 +623,7 @@ def write_snapshot(payload: dict, observations: list[tuple[str, float]]) -> None
     payload["updatedAt"] = UPDATED_AT
     path = OUT_DIR / f"{payload['id']}.json"
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    record(payload["id"], published_on)
     print(
         f"{payload['id']}: {len(observations)} observations "
         f"({observations[0][0]} .. {observations[-1][0]})"
@@ -643,6 +656,7 @@ def japan_cgpi() -> None:
             "frequency": "monthly",
         },
         observations,
+        boj_published(result),
     )
 
 
@@ -711,6 +725,7 @@ def japan_current_account() -> None:
             "frequency": "monthly",
         },
         observations,
+        boj_published(result),
     )
 
 
@@ -728,6 +743,7 @@ def boj_tankan_di() -> None:
             "frequency": "quarterly",
         },
         observations,
+        boj_published(result),
     )
 
 
@@ -787,7 +803,7 @@ ORDERS_PAGE = f"{ESRI}/jp/stat/juchu/juchu.html"
 CYCLE_PAGE = f"{ESRI}/jp/stat/di/di.html"
 
 
-@lru_cache(maxsize=None)
+@once
 def linked(page: str, pattern: str) -> str:
     """The one address on the page whose link matches; two would mean the page has changed."""
     found = sorted({urljoin(page, h) for h in re.findall(r'href="([^"]+)"', fetch(page).decode("utf-8", errors="replace")) if re.search(pattern, h)})
@@ -796,7 +812,7 @@ def linked(page: str, pattern: str) -> str:
     return found[0]
 
 
-@lru_cache(maxsize=None)
+@once
 def gdp_rows(table: str) -> list[list[str]]:
     return list(csv.reader(io.StringIO(fetch(linked(linked(GDP_PAGE, r"/gdemenuja\.html$"), rf"/{table}\d{{4}}\.csv$")).decode("cp932"))))
 
@@ -901,6 +917,7 @@ def boj_series(row: tuple):
         write_snapshot(
             {"id": indicator_id, "name": name, "source": {"name": source, "url": BOJ_SITE}, "unit": unit, "frequency": "quarterly" if quarterly else "monthly"},
             observations,
+            boj_published(result),
         )
 
     series.__name__ = indicator_id
@@ -916,6 +933,7 @@ def main() -> int:
     # A hand run may name the series it wants; the schedule names none and reads them all.
     chosen = [s for s in SERIES if not sys.argv[1:] or s.__name__.replace("_", "-") in sys.argv[1:]]
     for series in chosen:
+        begin()
         try:
             series()
         except (Exception, SystemExit) as error:

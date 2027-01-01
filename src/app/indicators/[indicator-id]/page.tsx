@@ -17,6 +17,7 @@ import {
 import { cyclesFor } from "@/lib/business-cycles";
 import { seriesFor } from "@/lib/indicator-series";
 import { isDifference, shiftMonths } from "@/lib/series-math";
+import { IndicatorRecord } from "@/components/indicators/indicator-record";
 import { IndicatorHistory } from "@/components/indicators/indicator-history";
 import { formatDateJa } from "@/lib/utils/format";
 import { SITE_NAME } from "@/lib/site";
@@ -203,6 +204,8 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
           <p className="mt-2 text-xs leading-5 text-muted-foreground"><T m={{ ja: "確認日は、このサイトが値の変化を見つけた日です。公表機関が改定した日とは違うことがあります。2026年12月25日より前の改定は記録していません。", en: "“Seen on” is the day this site found the change, which may differ from the day the publisher made it. Revisions before December 25, 2026 were not recorded." }} /></p>
         </section>
       )}
+
+      <IndicatorRecord id={indicator.id} latest={latest?.date} />
 
       {related.length > 0 && (
         <section className="mt-10">

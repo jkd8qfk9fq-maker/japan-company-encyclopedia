@@ -26,6 +26,9 @@ import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from provenance import begin, note_raw, record  # noqa: E402
+
 OUT_DIR = Path(__file__).resolve().parents[2] / "src" / "data" / "indicators"
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 
@@ -100,7 +103,7 @@ SERIES = [
     ("us-treasury-10y", "DGS10", "米国債利回り（10年）", "米国連邦準備制度理事会 H.15（FRED収録）", "％（月平均）", "monthly", "&fq=Monthly&fam=avg"),
     ("us-treasury-2y", "DGS2", "米国債利回り（2年）", "米国連邦準備制度理事会 H.15（FRED収録）", "％（月平均）", "monthly", "&fq=Monthly&fam=avg"),
     ("us-unemployment-rate", "UNRATE", "失業率（米国）", "米国労働統計局 BLS（FRED収録）", "％（季節調整済）", "monthly", ""),
-    ("us-industrial-production", "INDPRO", "鉱工業生産指数（米国）", "米国連邦準備制度理事会 G.17（FRED収録）", "指数（2017年=100・季節調整済）", "monthly", ""),
+    ("us-industrial-production", "INDPRO", "鉱工業生産指数（米国）", "米国連邦準備制度理事会 G.17（FRED収録）", "指数（2022年=100・季節調整済）", "monthly", ""),
     ("us-retail-sales", "RSAFS", "小売売上高（米国）", "米国商務省センサス局（FRED収録）", "百万ドル（季節調整済）", "monthly", ""),
     ("us-housing-starts", "HOUST", "住宅着工件数（米国）", "米国商務省センサス局・住宅都市開発省（FRED収録）", "千戸（季節調整済年率）", "monthly", ""),
     ("us-core-pce-prices", "PCEPILFE", "コアPCE物価指数（米国）", "米国経済分析局 BEA（FRED収録）", "指数（2017年=100・季節調整済）", "monthly", ""),
@@ -118,7 +121,7 @@ SERIES = [
     ("us-yield-curve", "T10Y2Y", "長短金利差（米国・10年−2年）", "セントルイス連邦準備銀行（FRED収録）", "％ポイント（月平均）", "monthly", "&fq=Monthly&fam=avg"),
     ("japan-government-bond-10y", "IRLTLT01JPM156N", "国債利回り（日本・10年）", "OECD（FRED収録）", "％（月平均）", "monthly", ""),
     ("eurozone-real-gdp", "CLVMEURSCAB1GQEA19", "実質GDP（ユーロ圏）", "Eurostat（FRED収録）", "百万ユーロ（2010年連鎖価格・季節調整済）", "quarterly", ""),
-    ("eurozone-consumer-prices", "CP0000EZ19M086NEST", "消費者物価指数・HICP（ユーロ圏）", "Eurostat（FRED収録）", "指数（2015年=100）", "monthly", ""),
+    ("eurozone-consumer-prices", "CP0000EZ19M086NEST", "消費者物価指数・HICP（ユーロ圏）", "Eurostat（FRED収録）", "指数（2025年=100）", "monthly", ""),
     ("oecd-leading-china", "CHNLOLITOAASTSAM", "OECD景気先行指数（中国）", "OECD（FRED収録）", "指数（長期平均=100・振幅調整済）", "monthly", ""),
     ("oecd-leading-g7", "G7LOLITOAASTSAM", "OECD景気先行指数（G7）", "OECD（FRED収録）", "指数（長期平均=100・振幅調整済）", "monthly", ""),
 ]
@@ -154,6 +157,7 @@ def fetch(series_id: str, extra: str, since: str) -> list[dict]:
         raise SystemExit(f"{series_id}: fetch failed after retries: {last_error}")
     if "<html" in text[:200].lower():
         raise SystemExit(f"{series_id}: FRED returned an HTML challenge instead of CSV — retry later")
+    note_raw(text.encode())
     rows = list(csv.reader(io.StringIO(text)))
     observations = []
     for row in rows[1:]:
@@ -174,6 +178,7 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     failed = []
     for indicator_id, series_id, name, source_name, unit, frequency, extra in SERIES:
+        begin()
         try:
             observations = fetch(series_id, extra, since)
         except SystemExit as error:
@@ -194,6 +199,7 @@ def main() -> None:
         }
         path = OUT_DIR / f"{indicator_id}.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        record(indicator_id)
         print(f"{indicator_id}: {len(observations)} observations, latest {observations[-1]['date']} = {observations[-1]['value']}")
     if len(failed) == len(SERIES):
         raise SystemExit("no series could be fetched")
