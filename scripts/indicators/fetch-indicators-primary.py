@@ -479,6 +479,9 @@ def trade_files(listing_url: str) -> dict[int, list[list[str]]]:
     files = {}
     for year in range(max(START_YEAR, min(mapping)), TODAY.year + 1):
         if year not in mapping:
+            # January's figures come out at the end of February; until then the new year has no file.
+            if year == TODAY.year and TODAY.month <= 3:
+                continue
             raise SystemExit(f"trade listing has no annual file for {year}")
         text = estat_download(mapping[year], "1").decode("shift_jis", errors="replace")
         files[year] = [row for row in csv.reader(io.StringIO(text)) if row]
