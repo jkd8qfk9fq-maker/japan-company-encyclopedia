@@ -24,6 +24,9 @@ import { DataProvenance } from "./data-provenance";
 import { ReportPrintButton } from "./report-print-button";
 import { ShindanContextSummary, ShindanFocusMark } from "./shindan-context";
 import { PositioningMap } from "./positioning-map";
+import { ValuationLab } from "./valuation-lab";
+import { valuationBasis } from "@/lib/valuation-basis";
+import type { NoBasis } from "@/lib/valuation";
 import { ReportChangeTracker } from "./report-change-tracker";
 import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
 import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-charts";
@@ -133,6 +136,13 @@ function Composition({ title, parts, fiscalYear }: { title: React.ReactNode; par
   );
 }
 
+const NO_VALUATION: Record<NoBasis, { ja: string; en: string }> = {
+  financial: { ja: "算出不可：銀行・保険・金融の会社では、お金の貸し借りそのものが事業なので、この計算は当てはまりません。", en: "Cannot be computed: for banks, insurers and lenders, borrowing and lending are the business itself, and this method does not fit." },
+  years: { ja: "算出不可：直近5期分の財務諸表がそろっていません。", en: "Cannot be computed: full statements for the latest five fiscal years are not all held." },
+  basis: { ja: "算出不可：直近5期の途中で、会計基準・連結の範囲・決算期のどれかが変わっていて、同じ基準で比べられません。", en: "Cannot be computed: the accounting standard, the scope or the fiscal year-end changed within the latest five years." },
+  rows: { ja: "算出不可：直近5期のどこかで、売上高か営業利益の行が有価証券報告書にないか、読み取れていません。", en: "Cannot be computed: in one of the latest five years the filing has no row for revenue or operating profit, or it could not be read." },
+};
+
 /** A full table folded under its chart: closed on screen, opened by the print path so the PDF holds it.
  * On the print page (JCE-135) the fold is rendered open from the start (`defaultOpen`). */
 function Fold({ label, defaultOpen = false, children }: { label: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode }) {
@@ -215,6 +225,7 @@ export function CompanyReport({
   const analysis = companyAnalysis(company, companies);
   const reportId = resultId(company, layer, analysis);
   const meaning = meaningSummary(analysis.perspectives.flatMap((p) => p.groups));
+  const valuation = valuationBasis(company);
   const axes = radarAxes(analysis);
   const positionedAxes = axes.filter((a) => a.percentile !== null).length;
 
@@ -263,6 +274,7 @@ export function CompanyReport({
     { id: "map", title: <T m={{ ja: "業界のポジショニングマップ", en: "Industry positioning map" }} />, shown: Boolean(primary) },
     { id: "skill-perspectives", title: <T m={{ ja: "資格・語学の観点から読む", en: "Reading through skill and language perspectives" }} />, shown: perspectives.length > 0 },
     { id: "analysis", title: <T m={{ ja: "5観点の分析", en: "Five-perspective analysis" }} />, shown: analysis.perspectives.length > 0 },
+    { id: "valuation", title: <T m={{ ja: "事業価値の試算", en: "Estimating the value of the business" }} />, shown: true },
     { id: "check", title: <T m={{ ja: "予測と答え合わせ", en: "Forecasts and results check" }} />, shown: true },
     { id: "sources", title: <T m={{ ja: "出典とデータの来歴", en: "Sources and data provenance" }} />, shown: true },
   ]
@@ -1017,6 +1029,17 @@ export function CompanyReport({
               </ReportChapterGate>
             </Chapter>
           )}
+
+          <Chapter
+            id="valuation"
+            number={ch("valuation").number}
+            title={ch("valuation").title}
+            lead={<T m={{ ja: "前提を入れると、これから事業が生むお金を今の価値に直して合計します（DCF法）。前提を変えると結果がどれだけ動くかを見るための章です。", en: "Enter your assumptions and the cash the business would generate is brought back to today’s value and added up (the DCF method). The chapter is for seeing how far the result moves with the assumptions." }} />}
+          >
+            <ReportChapterGate>
+              {typeof valuation === "string" ? <p className="max-w-3xl text-sm leading-6"><T m={NO_VALUATION[valuation]} /></p> : <ValuationLab companyId={company.id} basis={valuation} />}
+            </ReportChapterGate>
+          </Chapter>
 
           <Chapter id="check" number={ch("check").number} title={ch("check").title} lead={<T m={{ ja: "次の期の数字を予想し、有報が出たら答え合わせをします（この章は無料です）。", en: "Forecast the next fiscal year's figures, then check the results once the annual securities report is out (this chapter is free)." }} />}>
             <PredictionPanel companyId={company.id} data={predictionDataFor(company, { explain: true })} />

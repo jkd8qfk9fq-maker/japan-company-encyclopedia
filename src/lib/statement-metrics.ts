@@ -47,10 +47,10 @@ function basisOf(company: Company): Basis | null {
   return basis;
 }
 
-const rowsOf = (s: FinancialStatements, role: StatementRole) => [...s.incomeStatement, ...s.balanceSheet, ...(s.cashFlowStatement ?? [])].filter((l) => l.role === role);
+export const rowsOf = (s: FinancialStatements, role: StatementRole) => [...s.incomeStatement, ...s.balanceSheet, ...(s.cashFlowStatement ?? [])].filter((l) => l.role === role);
 
 /** A role that must be printed once; two rows of it are two different things, and none is not zero. */
-function one(s: FinancialStatements, role: StatementRole): number | null {
+export function one(s: FinancialStatements, role: StatementRole): number | null {
   const rows = rowsOf(s, role);
   return rows.length === 1 ? rows[0]!.amount : null;
 }
@@ -255,14 +255,14 @@ export function taxedProfit(s: FinancialStatements): number | null {
 }
 
 /** The tax rate the company itself bore. A rate outside 0–50% is a one-off (繰越欠損金, 減損), and says nothing. */
-function ordinaryTaxRate(b: Basis): number | null {
-  const rate = over(one(b.statement, "income-taxes"), taxedProfit(b.statement));
+export function ordinaryTaxRate(s: FinancialStatements): number | null {
+  const rate = over(one(s, "income-taxes"), taxedProfit(s));
   return rate !== null && rate >= 0 && rate <= 0.5 ? rate : null;
 }
 
 /** 営業利益 less that tax. */
 function operatingAfterTax(b: Basis): number | null {
-  const [profit, rate] = [operating(b), ordinaryTaxRate(b)];
+  const [profit, rate] = [operating(b), ordinaryTaxRate(b.statement)];
   return profit !== null && rate !== null ? profit * (1 - rate) : null;
 }
 
@@ -367,7 +367,7 @@ export const STATEMENT_METRICS: StatementMetric[] = [
   { key: "net-debt-to-equity", group: "safety", title: "ネットD/Eレシオ（マイナスは現金及び預金のほうが多い）", formula: "（有利子負債 − 現金及び預金） ÷ 自己資本（期末。自己資本がプラスのときだけ）", unit: "times", sameStandard: true, positioned: true, read: withDebt((b, debt) => over(netDebt(b, debt), ownEquity(b.statement, b.standard))) },
   { key: "debt-to-ebitda", group: "safety", title: "有利子負債 ÷ EBITDA", formula: "有利子負債（期末） ÷（営業利益 ＋ 減価償却費）", unit: "times", sameStandard: true, positioned: true, read: withDebt((b, debt) => over(debt("closing"), ebitda(b))) },
   { key: "borrowing-cost", group: "safety", title: "有利子負債に対する支払利息", formula: "支払利息 ÷ 有利子負債の期首・期末平均（20%以下のときだけ）", unit: "percent", sameStandard: true, positioned: true, read: withDebt(interestRate) },
-  { key: "borrowing-cost-after-tax", group: "safety", title: "負債コスト（税引後）", formula: "支払利息 ÷ 有利子負債の期首・期末平均 ×（1 − 法人税等 ÷ 税引前利益）（利率が20%以下、税の割合が0〜50%のときだけ）", unit: "percent", sameStandard: true, positioned: true, read: withDebt((b, debt) => { const [rate, tax] = [interestRate(b, debt), ordinaryTaxRate(b)]; return rate !== null && tax !== null ? rate * (1 - tax) : null; }) },
+  { key: "borrowing-cost-after-tax", group: "safety", title: "負債コスト（税引後）", formula: "支払利息 ÷ 有利子負債の期首・期末平均 ×（1 − 法人税等 ÷ 税引前利益）（利率が20%以下、税の割合が0〜50%のときだけ）", unit: "percent", sameStandard: true, positioned: true, read: withDebt((b, debt) => { const [rate, tax] = [interestRate(b, debt), ordinaryTaxRate(b.statement)]; return rate !== null && tax !== null ? rate * (1 - tax) : null; }) },
   { key: "liabilities-to-equity", group: "safety", title: "負債 ÷ 自己資本", formula: "負債合計 ÷ 自己資本（期末）", unit: "times", sameStandard: false, positioned: true, read: fromStatement((b) => over(one(b.statement, "total-liabilities"), ownEquity(b.statement, b.standard))) },
   { key: "goodwill-to-net-assets", group: "safety", title: "のれん ÷ 純資産", formula: "のれん ÷ 純資産（期末）", unit: "percent", sameStandard: true, positioned: true, read: fromStatement((b) => over(one(b.statement, "goodwill"), one(b.statement, "total-net-assets"))) },
   { key: "interest-cover", group: "safety", title: "営業利益 ÷ 支払利息", formula: "営業利益 ÷ 支払利息（営業利益がプラスの年だけ）", unit: "times", sameStandard: true, positioned: true, read: fromStatement((b) => { const profit = operating(b); return profit !== null && profit > 0 ? over(profit, interestPaid(b.statement)) : null; }) },

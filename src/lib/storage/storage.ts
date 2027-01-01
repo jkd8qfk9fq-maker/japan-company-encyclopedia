@@ -44,6 +44,8 @@ export const STORAGE_KEYS = {
   notebooks: "analysis-notebooks",
   /** JCE-445: that the reader keeps their notebooks on the account too, and the versions this device last met. */
   notebookSync: "analysis-notebooks-sync",
+  /** JCE-472: what the reader typed into 事業価値の試算, by company, in this browser only — so the print page shows the same result. */
+  valuations: "valuation-assumptions",
   /** JCE-065: the link this browser last mailed to move its lists — the key to withdraw it, and when it ends. */
   syncPending: "sync-pending",
   /** JCE-069: this browser's e-mail notification sign-up — its key, a masked address to show, and what it receives. */

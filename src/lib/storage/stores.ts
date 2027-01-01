@@ -631,6 +631,21 @@ export const notebookSyncStore = createStore<NotebookSync | null>(STORAGE_KEYS.n
 export const savedScreeningsStore = createStore<SavedScreening[]>(STORAGE_KEYS.screeningSaved, [], parseSavedScreenings);
 
 // ---------------------------------------------------------------------------
+// JCE-472: only the fields the reader changed, as typed; the rest follow the company's own figures when a new filing arrives.
+
+export type TypedAssumptions = Record<string, string>;
+export const MAX_VALUATIONS = 50;
+
+export const valuationsStore = createStore<Record<string, TypedAssumptions>>(STORAGE_KEYS.valuations, {}, (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter((e): e is [string, Record<string, unknown>] => !!e[1] && typeof e[1] === "object")
+      .map(([id, typed]) => [id, Object.fromEntries(Object.entries(typed).filter((f): f is [string, string] => typeof f[1] === "string" && f[1].length <= 12))]),
+  );
+});
+
+// ---------------------------------------------------------------------------
 // JCE-065: the link this browser mailed to move its lists, until it is used or expires.
 
 export type SyncPending = { cancelKey: string; expiresAt: number };
@@ -657,3 +672,17 @@ export const mailNotifyStore = createStore<MailNotify | null>(STORAGE_KEYS.mailN
 export const trainingInstallDismissedStore = createStore<boolean>(STORAGE_KEYS.trainingInstallDismissed, false, (value) =>
   typeof value === "boolean" ? value : null,
 );
+
+/** An empty string is a field the reader cleared, which is not the same as one never touched (`null` puts it back). */
+export function typeAssumption(companyId: string, key: string, text: string | null): void {
+  const { [companyId]: mine = {}, ...others } = valuationsStore.get();
+  const next = { ...mine };
+  if (text === null) delete next[key];
+  else next[key] = text.slice(0, 12);
+  const rest = Object.entries(others).slice(0, MAX_VALUATIONS - 1);
+  valuationsStore.set(Object.fromEntries(Object.keys(next).length > 0 ? [[companyId, next], ...rest] : rest));
+}
+
+export function clearAssumptions(companyId: string): void {
+  valuationsStore.set(Object.fromEntries(Object.entries(valuationsStore.get()).filter(([id]) => id !== companyId)));
+}
