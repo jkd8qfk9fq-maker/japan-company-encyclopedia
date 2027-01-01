@@ -52,7 +52,7 @@ export function HomeSearchButton() {
       onClick={toggle}
       className="-ml-3 flex size-11 shrink-0 items-center justify-center rounded-full md:hidden"
     >
-      <span className={cn("flex size-[2.625rem] items-center justify-center rounded-full border transition-colors", expanded ? "border-ink bg-ink text-background" : "border-border")}>
+      <span className={cn("flex size-[2.625rem] items-center justify-center rounded-full border transition-colors", expanded ? "border-ink bg-ink text-popover" : "border-border")}>
         <Search className="size-[1.15rem]" aria-hidden />
       </span>
       <span className="sr-only"><T m={{ ja: "検索", en: "Search" }} /></span>

@@ -153,7 +153,7 @@ export function SearchSuggest({
             aria-label="候補"
             className={cn(
               "absolute top-full z-50 mt-2 glass-panel overflow-hidden rounded-3xl p-1.5 text-left",
-              variant === "hero" ? "inset-x-0" : "right-0 w-[min(26rem,calc(100vw-2rem))]",
+              variant === "header" ? "right-0 w-[min(26rem,calc(100vw-2rem))]" : short ? "left-0 w-[calc(100vw-2.5rem)]" : "inset-x-0",
             )}
           >
             {suggestions.map((entry, i) => (
