@@ -70,7 +70,7 @@ on:
         type: boolean
         default: false
       backfill_statements:
-        description: "Instead of detection: add the full statements (JCE-353) to entries that hold none, from the filing each entry already cites, and open a pull request into the branch this runs on"
+        description: "Instead of detection: add the full statements to entries that hold none (JCE-353) and the missing years among the newest five (JCE-458), and open a pull request into the branch this runs on"
         required: false
         type: boolean
         default: false
@@ -498,6 +498,14 @@ jobs:
             echo
             echo "written だけが追加した会社。ほかは変更していない。会社ごとの理由はこの実行の成果物 statement-gaps-log にある。"
           } > out/summary.md
+          # JCE-458: the older years of the entries that lack some of their newest five, under the same gates.
+          node scripts/research/statement-details.mjs --write --extend-history --recent-gaps --scan-to "$(date -u -d yesterday +%F)" > out/history.log
+          {
+            echo
+            echo "## 直近5期のうち抜けていた年度の追加（JCE-458）"
+            echo
+            grep -a '^HIST-RESULT' out/history.log | awk '{for (i=1;i<=NF;i++) if ($i ~ /^added=/) {split($i,a,"="); n+=a[2]; if (a[2]>0) c++}} END {print "- 対象 " NR "社のうち " c+0 "社に " n+0 "年分を追加。既にある年度は変えていない。"}'
+          } >> out/summary.md
           # Read-only: which elements these filings carry, so the next field is planned on counts, not guesses.
           node --max-old-space-size=8192 scripts/research/element-census.mjs --out out/census.json | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -600,7 +608,7 @@ jobs:
             branch="auto/statement-gaps-$(date -u +%Y-%m-%d)-${{ github.run_id }}"
             git switch -c "$branch"
             git add src/data/companies
-            git commit -m "財務諸表のない会社に、有報の損益計算書・貸借対照表・CFを追加（JCE-353）" -m "Read by statement-details.mjs --bulk --missing from the filing each entry already cites; a year is kept only when it passes that script's gates."
+            git commit -m "財務諸表のない会社に、有報の損益計算書・貸借対照表・CFを追加（JCE-353）" -m "Read by statement-details.mjs --bulk --missing and --extend-history --recent-gaps (JCE-458); a year is kept only when it passes that script's gates."
             git push origin "HEAD:refs/heads/${branch}"
             gh pr create --base "$BASE" --head "$branch" --title "財務諸表のない会社に、有報の損益計算書・貸借対照表・CFを追加" --body-file out/summary.md
             exit 0

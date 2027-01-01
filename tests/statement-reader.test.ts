@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { samePrinted as samePrintedInSuite } from "@/lib/content/integrity";
-import { addMissingYears, lacksNewestStatements, readYear, samePrinted } from "../scripts/research/statement-details.mjs";
+import { addMissingYears, lacksNewestStatements, lacksRecentStatements, readYear, samePrinted } from "../scripts/research/statement-details.mjs";
 
 /** JCE-364: what the statement reader takes, and what it must still refuse. */
 
@@ -177,6 +177,13 @@ describe("an entry whose newest year has no statements (JCE-387)", () => {
     expect(lacksNewestStatements({ financials: years("2025-03-31", "2026-03-31"), financialStatements: years("2025-03-31") })).toBe(true);
     expect(lacksNewestStatements({ financials: years("2026-03-31") })).toBe(true);
     expect(lacksNewestStatements({ financials: years("2026-03-31", "2025-03-31"), financialStatements: years("2026-03-31") })).toBe(false);
+  });
+  it("is taken for its older years only when it holds the newest and lacks one of the newest five (JCE-458)", () => {
+    const six = ["2021-03-31", "2022-03-31", "2023-03-31", "2024-03-31", "2025-03-31", "2026-03-31"];
+    expect(lacksRecentStatements({ financials: years(...six), financialStatements: years("2025-03-31", "2026-03-31") })).toBe(true);
+    expect(lacksRecentStatements({ financials: years(...six), financialStatements: years(...six.slice(1)) })).toBe(false);
+    expect(lacksRecentStatements({ financials: years(...six), financialStatements: years(...six.slice(0, 5)) })).toBe(false);
+    expect(lacksRecentStatements({ financials: years(...six) })).toBe(false);
   });
   it("gains only the years it lacks: what is on file is never replaced", () => {
     const have = [{ periodEnd: "2025-03-31", docId: "S100OLD1" }];
