@@ -1032,11 +1032,12 @@ pre-sized WebP in the static export, with no optimizer server to run on. */}
 {data.description && data.images.stages.length === 0 && (
 <p className={styles.description}>{data.descriptionEn? B(data.description, data.descriptionEn): data.description}</p>
 )}
-{data.images.stages.length > 0 && (
+{/* Only when one is marked: without a mark the row lists the industry's stages and says nothing about this company. */}
+{data.images.stages.some((st) => st.placed) && (
 <div
 className={styles.positionMap}
 role="img"
-aria-label={`${data.industryName}の工程・分類の中で、当社が置かれた分類は${data.images.stages.filter((st) => st.placed).map((st) => st.label).join("、") || "未登録"}です。`}
+aria-label={`${data.industryName}の工程・分類の中で、当社が置かれた分類は${data.images.stages.filter((st) => st.placed).map((st) => st.label).join("、")}です。`}
 >
 <p className={styles.positionMapLabel}>
 {B(`${data.industryName}の工程・分類の中で当社の位置`, `Where this company sits in the ${data.industryNameEn} structure`)}
