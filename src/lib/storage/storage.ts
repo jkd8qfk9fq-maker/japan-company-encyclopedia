@@ -24,6 +24,8 @@ export const STORAGE_KEYS = {
   discovered: "discovered-companies",
   /** Industries the reader follows in DISCOVER (JCE-048): their companies come first in the feed. */
   followedIndustries: "followed-industries",
+  /** JCE-457: the industry tab chosen on the front page. */
+  homeIndustryTab: "home-industry-tab",
   /** JCE-052: the days (JST) this reader explored something — for the streak and the achievements. */
   activityDays: "activity-days",
   /** JCE-052: the daily quiz's answers, by day. */
