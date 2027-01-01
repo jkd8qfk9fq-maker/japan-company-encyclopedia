@@ -69,7 +69,7 @@ except Exception:
     TODAY = date.today()
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from provenance import begin, note_raw, once, record  # noqa: E402
+from provenance import attempted, begin, note_raw, once, record  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "src" / "data" / "indicators"
@@ -946,12 +946,15 @@ def main() -> int:
     # A hand run may name the series it wants; the schedule names none and reads them all.
     chosen = [s for s in SERIES if not sys.argv[1:] or s.__name__.replace("_", "-") in sys.argv[1:]]
     for series in chosen:
+        indicator_id = series.__name__.replace("_", "-")
         begin()
         try:
             series()
+            attempted(indicator_id)
         except (Exception, SystemExit) as error:
             # One publisher's trouble must not hold back the rest: this series keeps its committed snapshot and date.
             failed += 1
+            attempted(indicator_id, error)
             print(f"::warning::{series.__name__} not refreshed: {error}")
     return 1 if failed == len(chosen) else 0
 
