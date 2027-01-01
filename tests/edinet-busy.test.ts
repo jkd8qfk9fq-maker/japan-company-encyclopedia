@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { downloadDocument, isBusyAnswer } from "../scripts/research/edinet.mjs";
+import { documentsOn, downloadDocument, isBusyAnswer } from "../scripts/research/edinet.mjs";
 
 /** JCE-453: EDINET's 「too many requests」 comes as a 200, and one refused layer does not hold back the others. */
 
@@ -31,6 +31,20 @@ describe("a busy EDINET", () => {
     vi.stubGlobal("fetch", fetched);
     expect(readFileSync((await downloadDocument("S100TEST", 1)) as string, "utf8")).toBe("PK-the-document");
     expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  // JCE-458: a walk over five years of day indexes stopped for good on one busy answer.
+  it("is waited out for a day index as well, and a day that stays busy is an error, never an empty day", async () => {
+    vi.stubEnv("RESEARCH_CACHE", dir);
+    vi.stubEnv("EDINET_API_KEY", "test-key");
+    vi.stubEnv("EDINET_BUSY_WAIT_MS", "0");
+    vi.stubEnv("EDINET_MIN_INTERVAL_MS", "0");
+    const day = JSON.stringify({ metadata: { status: "200", parameter: { date: "2021-06-28" }, resultset: { count: 1 }, processDateTime: "2021-06-29 00:03" }, results: [{ docID: "S100TEST" }] });
+    const answers = [BUSY, BUSY, day];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(answers.shift())));
+    expect((await documentsOn("2021-06-28")).results).toHaveLength(1);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(BUSY)));
+    await expect(documentsOn("2021-06-29")).rejects.toThrow(/2021-06-29/);
   });
 });
 

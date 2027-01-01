@@ -177,8 +177,14 @@ export async function documentsOn(date) {
   if (date > jstToday()) return { metadata: { status: "200" }, results: [] };
   let json;
   try {
-    const text = await fetchWithRetry(`${API}/documents.json?date=${date}&type=2&Subscription-Key=${apiKey()}`);
-    json = JSON.parse(text);
+    for (let attempt = 1; ; attempt++) {
+      const text = await fetchWithRetry(`${API}/documents.json?date=${date}&type=2&Subscription-Key=${apiKey()}`);
+      json = JSON.parse(text);
+      // The busy answer arrives as a 200, as it does for a document (downloadDocument): wait it out the same way, so a
+      // walk over years of days is paused rather than thrown away (JCE-458). Still busy after that: the error below.
+      if (Number(json?.StatusCode ?? json?.statusCode) !== 429 || attempt === 6) break;
+      await new Promise((r) => setTimeout(r, Number(process.env.EDINET_BUSY_WAIT_MS ?? 60_000)));
+    }
   } catch (error) {
     if (cached && indexProblem(cached, date)?.kind === "not-final") return cached;
     throw error;

@@ -40,6 +40,7 @@
  * restated) may still supply it. Purely additive: existing blocks, `updatedAt` and revisions are
  * untouched (the JCE-097/098 bulk precedent), and each filing actually read is added to the
  * entry's `sources` so the block's docId resolves. One HIST-RESULT line per company.
+ * `--extend-history --recent-gaps` takes the entries that lack a year among their newest five (JCE-458).
  *
  * Cash flow (JCE-102): the same reading also takes the two cash-flow rows the analysis layer's
  * C2 module rests on — the operating-cash-flow total and the filer's own acquisition-of-fixed-assets
@@ -967,8 +968,6 @@ function balanceSheetBackfill(ids, write) {
 
 /* ---------- history extension (JCE-223) ---------- */
 
-const HISTORY_TODAY = "2026-12-06";
-
 /**
  * The compact filing map: every 有価証券報告書 / 訂正有価証券報告書 row with a securities code in
  * the scanned window, kept in the cache so the day indexes are walked once. A map that already
@@ -1135,7 +1134,7 @@ async function extendHistory(ids, write, scanFrom, scanTo) {
             publisher: filing.filerName,
             url: `https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/${filing.docID}.pdf`,
             publishedAt: filing.submitDateTime.slice(0, 10),
-            accessedAt: HISTORY_TODAY,
+            accessedAt: new Date().toISOString().slice(0, 10),
             docId: filing.docID,
             asOf: filing.periodEnd,
           };
@@ -1158,6 +1157,16 @@ async function extendHistory(ids, write, scanFrom, scanTo) {
 export function lacksNewestStatements(entry) {
   const newest = (/** @type {any[]} */ rows) => rows.map((r) => r.periodEnd).sort().at(-1) ?? "";
   return newest(entry.financialStatements ?? []) < newest(entry.financials ?? []);
+}
+
+/**
+ * An entry that holds its newest statements but lacks some of the four years before them. Entries whose statements came
+ * from a single filing after the history extension was run (JCE-223) stay that way until someone looks. Pure.
+ */
+export function lacksRecentStatements(entry) {
+  const held = new Set((entry.financialStatements ?? []).map((r) => r.periodEnd));
+  const recent = (entry.financials ?? []).map((r) => r.periodEnd).sort().slice(-5);
+  return held.has(recent.at(-1)) && recent.some((end) => !held.has(end));
 }
 
 /** The blocks on file with the years they lack; a year already on file is never replaced. Pure. */
@@ -1197,6 +1206,13 @@ async function main() {
       .filter((f) => f.endsWith(".json"))
       .map((f) => f.slice(0, -5))
       .filter((id) => lacksNewestStatements(JSON.parse(readFileSync(join(root, "src/data/companies", `${id}.json`), "utf8"))))
+      .sort();
+  }
+  if (args.includes("--recent-gaps")) {
+    ids = readdirSync(join(root, "src/data/companies"))
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => f.slice(0, -5))
+      .filter((id) => lacksRecentStatements(JSON.parse(readFileSync(join(root, "src/data/companies", `${id}.json`), "utf8"))))
       .sort();
   }
   if (ids.length === 0) throw new Error("company id を1つ以上指定してください");

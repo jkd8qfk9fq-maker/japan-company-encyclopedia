@@ -409,11 +409,14 @@ export function statementChanges(company: Company): StatementChanges {
   };
 }
 
+/** As far back as a run is counted: the screener prints this bound, and some companies hold seven or eight years (JCE-458). */
+const RUN_YEARS = 6;
+
 /** Years in a row, back from the newest statement, with a positive figure. A missing year ends the count: it is not a year met. */
 export function statementRuns(company: Company): { operatingProfit: number | null; freeCashFlow: number | null } {
   const b = basisOf(company);
   if (!b || isFinancial(b)) return { operatingProfit: null, freeCashFlow: null };
-  const statements = [...(company.financialStatements ?? [])].sort((x, y) => y.periodEnd.localeCompare(x.periodEnd));
+  const statements = [...(company.financialStatements ?? [])].sort((x, y) => y.periodEnd.localeCompare(x.periodEnd)).slice(0, RUN_YEARS);
   const run = (read: (s: FinancialStatements) => number | null): number | null => {
     if (read(statements[0]!) === null) return null;
     let n = 0;
