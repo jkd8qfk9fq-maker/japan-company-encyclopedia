@@ -11,7 +11,10 @@ from functools import wraps
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-PATH = Path(__file__).resolve().parents[2] / "src" / "data" / "indicators" / "provenance.json"
+ROOT = Path(__file__).resolve().parents[2]
+PATH = ROOT / "src" / "data" / "indicators" / "provenance.json"
+# This run only, and not content: record-status.py reads it (JCE-467).
+ATTEMPTS = ROOT / "out" / "indicator-attempts.json"
 
 _read: list[str] = []
 
@@ -42,6 +45,15 @@ def once(function):
 def begin() -> None:
     """Forget what a previous series read; one that failed half-way must not lend its files to the next."""
     _read.clear()
+
+
+def attempted(indicator_id: str, error: object = None) -> None:
+    """Whether the series could be read in this run, and if not, why."""
+    log = json.loads(ATTEMPTS.read_text(encoding="utf-8")) if ATTEMPTS.exists() else {}
+    at = datetime.now(ZoneInfo("Asia/Tokyo")).isoformat(timespec="seconds")
+    log[indicator_id] = {"at": at, "ok": error is None, **({"reason": str(error)[:300] or type(error).__name__} if error is not None else {})}
+    ATTEMPTS.parent.mkdir(parents=True, exist_ok=True)
+    ATTEMPTS.write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 def record(indicator_id: str, published_on: str | None = None) -> None:

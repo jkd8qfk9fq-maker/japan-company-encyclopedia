@@ -28,7 +28,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from provenance import begin, note_raw, record  # noqa: E402
+from provenance import attempted, begin, note_raw, record  # noqa: E402
 
 OUT_DIR = Path(__file__).resolve().parents[2] / "src" / "data" / "indicators"
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
@@ -190,6 +190,7 @@ def main() -> None:
         except SystemExit as error:
             # One publisher's trouble must not hold back the rest: this series keeps its committed snapshot and date.
             failed.append(f"{indicator_id}: {error}")
+            attempted(indicator_id, error)
             print(f"::warning::{indicator_id} not refreshed: {error}")
             continue
         if extra:
@@ -206,6 +207,7 @@ def main() -> None:
         path = OUT_DIR / f"{indicator_id}.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         record(indicator_id)
+        attempted(indicator_id)
         print(f"{indicator_id}: {len(observations)} observations, latest {observations[-1]['date']} = {observations[-1]['value']}")
     if len(failed) == len(SERIES):
         raise SystemExit("no series could be fetched")

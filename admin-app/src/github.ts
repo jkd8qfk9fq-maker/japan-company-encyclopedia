@@ -24,10 +24,10 @@ export class GitHub {
     return (await response.json()) as T;
   }
 
-  /** A file on main: its text and blob sha (the version an edit starts from). Null when it does not exist. */
-  async file(path: string): Promise<{ text: string; sha: string } | null> {
+  /** A file on main (or on a record branch): its text and blob sha (the version an edit starts from). Null when it does not exist. */
+  async file(path: string, ref = "main"): Promise<{ text: string; sha: string } | null> {
     try {
-      const meta = await this.call<{ sha: string; content?: string; encoding?: string; size: number }>(`/contents/${path}?ref=main`);
+      const meta = await this.call<{ sha: string; content?: string; encoding?: string; size: number }>(`/contents/${path}?ref=${encodeURIComponent(ref)}`);
       if (meta.content && meta.encoding === "base64") {
         const bytes = Uint8Array.from(atob(meta.content.replace(/\n/g, "")), (c) => c.charCodeAt(0));
         return { text: new TextDecoder().decode(bytes), sha: meta.sha };
@@ -104,9 +104,9 @@ export class GitHub {
     );
   }
 
-  /** One file's JSON on main, parsed; null when missing or not JSON. */
-  async json<T>(path: string): Promise<T | null> {
-    const file = await this.file(path);
+  /** One file's JSON, parsed; null when missing or not JSON. */
+  async json<T>(path: string, ref = "main"): Promise<T | null> {
+    const file = await this.file(path, ref);
     if (!file) return null;
     try {
       return JSON.parse(file.text) as T;

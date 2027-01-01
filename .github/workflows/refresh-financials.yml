@@ -730,6 +730,15 @@ jobs:
           set -e
           cat out/indicators-summary.md >> "$GITHUB_STEP_SUMMARY"
 
+      # JCE-467: which series could not be read, and which simply have nothing newer. Also when a step above failed —
+      # that is the run a person needs to read about.
+      - name: Record what happened to each series
+        if: ${{ !cancelled() && steps.gate.outputs.run == 'true' }}
+        run: |
+          bash scripts/indicators/publish-status.sh fetch out/previous-status.json
+          python3 scripts/indicators/record-status.py --report out/indicators-report.json --previous out/previous-status.json \
+            --out out/indicator-status.json --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Stop on an anomaly (no pull request)
         if: steps.gate.outputs.run == 'true' && steps.validate.outputs.exit != '0'
         run: |
@@ -751,6 +760,11 @@ jobs:
       - name: Propose, check and publish
         if: steps.gate.outputs.run == 'true' && steps.validate.outputs.exit == '0'
         run: bash scripts/pipeline/propose-data.sh indicators "経済指標の更新" out/indicators-summary.md 'src/data/indicators/[a-z0-9-]+\.json'
+
+      # Last, so that a record that cannot be kept never holds back the figures.
+      - name: Keep the record for the admin app
+        if: ${{ !cancelled() && steps.gate.outputs.run == 'true' }}
+        run: bash scripts/indicators/publish-status.sh push out/indicator-status.json
 
   # JCE-448: the layers read from other EDINET documents than the figures. Here and not in a workflow of their own,
   # because EDINET is asked from one place (tests/single-detector.test.ts); after propose, so the two never ask at once.

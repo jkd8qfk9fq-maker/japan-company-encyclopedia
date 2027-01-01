@@ -7,7 +7,7 @@
 export const esc = (value: unknown) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export type NavKey = "dashboard" | "companies" | "terms" | "approvals" | "entrance" | "registrations" | "revisions" | "settings";
+export type NavKey = "dashboard" | "companies" | "terms" | "approvals" | "entrance" | "registrations" | "indicators" | "revisions" | "settings";
 
 export const NAV: { key: NavKey; href: string; label: string; icon: string }[] = [
   { key: "dashboard", href: "/", label: "ダッシュボード", icon: "M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z" },
@@ -16,6 +16,7 @@ export const NAV: { key: NavKey; href: string; label: string; icon: string }[] =
   { key: "approvals", href: "/approvals", label: "承認管理", icon: "M9 12l2 2 4-4M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" },
   { key: "entrance", href: "/entrance", label: "入口フォーム", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
   { key: "registrations", href: "/registrations", label: "登録者", icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6" },
+  { key: "indicators", href: "/indicators", label: "経済指標の取得", icon: "M3 3v18h18M7 15l4-5 3 3 5-7" },
   { key: "revisions", href: "/revisions", label: "変更履歴", icon: "M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4" },
   { key: "settings", href: "/settings", label: "システム設定", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z" },
 ];
@@ -27,6 +28,7 @@ export const navFor = (path: string): NavKey | null => {
   if (path.startsWith("/approvals")) return "approvals";
   if (path.startsWith("/entrance")) return "entrance";
   if (path.startsWith("/registrations")) return "registrations";
+  if (path.startsWith("/indicators")) return "indicators";
   if (path.startsWith("/revisions")) return "revisions";
   if (path.startsWith("/settings")) return "settings";
   return null;

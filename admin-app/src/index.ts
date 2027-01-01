@@ -5,6 +5,7 @@ import { accessIdentity } from "./access";
 import { applySection, isCompanyTab, renderBasicForm, renderHistoryForm, renderIndustriesForm, renderOverview, renderReadOnly, renderSourcesForm, tabBar } from "./company-form";
 import { CHECK_LABEL, dashboardData, parseRevisionNames, renderDashboard } from "./dashboard";
 import { isEntranceStatus, loadEntrance, renderEntrance, updateEntranceEntry } from "./entrance";
+import { loadIndicatorStatus, renderIndicatorStatus } from "./indicators";
 import { loadRegistrations, renderRegistrations } from "./registrations";
 import { allowedEmails, missingSettings, ROLE_LABEL, roleOf, usesAccess, type AdminEnv } from "./env";
 import { GitHub, mergeBlockers } from "./github";
@@ -261,6 +262,10 @@ ${sent ? `<div class="card ok">登録されているアドレスであれば、�
     if (path === "/registrations" && request.method === "GET") {
       const registrationsView = await loadRegistrations(env.REGISTRATIONS_DB).catch(() => null);
       return view("登録者", renderRegistrations(registrationsView), { crumbs: [["登録者"]] });
+    }
+
+    if (path === "/indicators" && request.method === "GET") {
+      return view("経済指標の取得", renderIndicatorStatus(await loadIndicatorStatus(github)), { crumbs: [["経済指標の取得"]] });
     }
 
     if (path === "/entrance" && request.method === "GET") {
