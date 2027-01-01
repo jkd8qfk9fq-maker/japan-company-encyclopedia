@@ -6,6 +6,13 @@ import type { Company, FinancialRecord } from "@/types/company";
  */
 export const isFilingCompanyOnly = (record: Pick<FinancialRecord, "revenueBasis">) => record.revenueBasis?.startsWith("提出会社単体") ?? false;
 
+/** What a run of years covers, for a heading over them. Seven companies began consolidating within their five years. */
+export const scopeLabel = (records: Pick<FinancialRecord, "revenueBasis">[]) => {
+  const own = records.filter(isFilingCompanyOnly).length;
+  if (own === 0) return { ja: "連結", en: "consolidated" };
+  return own === records.length ? { ja: "単体", en: "non-consolidated" } : { ja: "連結・単体", en: "consolidated and non-consolidated" };
+};
+
 export const employeesLabel = (record: Pick<FinancialRecord, "revenueBasis">) =>
   isFilingCompanyOnly(record)
     ? { ja: "従業員数（提出会社）", en: "Employees (filing company)" }

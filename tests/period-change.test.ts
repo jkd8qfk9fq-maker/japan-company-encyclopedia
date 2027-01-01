@@ -1,3 +1,4 @@
+import { scopeLabel } from "@/lib/company-metrics";
 import { describe, expect, it } from "vitest";
 import { periodComparisons } from "../src/lib/period-change";
 import { companies } from "../src/data/companies";
@@ -37,6 +38,15 @@ const series = [
   rec("2025年3月期", "2025-03-31", { revenue: 950, netIncome: 48, netAssets: 760, totalAssets: 1900, employees: 95 }),
   rec("2026年3月期", "2026-03-31", { revenue: 1000, netIncome: 50, netAssets: 800, totalAssets: 2000, employees: 100 }),
 ];
+
+describe("the scope named over a run of years (JCE-460)", () => {
+  it("is 連結, 単体, or both when consolidation began within the run", () => {
+    const own = { revenueBasis: "提出会社単体（連結財務諸表を作成していないため）" };
+    expect(scopeLabel([{}, {}]).ja).toBe("連結");
+    expect(scopeLabel([own, own]).ja).toBe("単体");
+    expect(scopeLabel([own, {}]).ja).toBe("連結・単体");
+  });
+});
 
 describe("the employee count of a company without consolidated statements (JCE-460)", () => {
   it("is labelled 提出会社, never 連結", () => {

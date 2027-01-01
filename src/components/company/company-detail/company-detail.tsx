@@ -854,8 +854,8 @@ id: "annotations-financials",
 title: B("財務推移", "Financial trend"),
 notes: [
 B(
-`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（連結）。有価証券報告書「主要な経営指標等の推移」の印字値をそのまま並べています。利益の行は報告書が印字する${fin.profitLabel?? "利益"}で、純利益率は${fin.netIncomeLabel} ÷ ${fin.revenueLabel}の計算値です。`,
-`Periods: ${fin.rows[0]?.fiscalYear} to ${latestRow?.fiscalYear} (consolidated). Printed figures from "Key financial indicators" in the annual securities report, shown as printed. The profit line is the ${fin.profitLabelEn?? "profit"} the report prints; net margin is ${fin.netIncomeLabelEn} ÷ ${fin.revenueLabelEn}, computed.`,
+`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（${fin.scope.ja}）。有価証券報告書「主要な経営指標等の推移」の印字値をそのまま並べています。利益の行は報告書が印字する${fin.profitLabel?? "利益"}で、純利益率は${fin.netIncomeLabel} ÷ ${fin.revenueLabel}の計算値です。`,
+`Periods: ${fin.rows[0]?.fiscalYear} to ${latestRow?.fiscalYear} (${fin.scope.en}). Printed figures from "Key financial indicators" in the annual securities report, shown as printed. The profit line is the ${fin.profitLabelEn?? "profit"} the report prints; net margin is ${fin.netIncomeLabelEn} ÷ ${fin.revenueLabelEn}, computed.`,
 ),
 B(
 `単位は億円、▲はマイナス。棒は${fin.revenueLabel}（左軸）、折れ線は${fin.profitLabel?? "利益"}（右軸）で、前期比と純利益率は印字値からの計算値です。`,
@@ -1483,7 +1483,7 @@ data.segments.previousFiscalYear && `Where divisions changed, ${data.segments.pr
 <section id="detail-financials" data-tab-panel="detail-financials" className={`${styles.section} ${styles.orderFinancials}`} aria-label="財務推移">
 <div className={styles.sectionHead}>
 <h2 className={styles.sectionTitle}>{B("財務推移", "Financial trend")}</h2>
-<span className={styles.sectionPeriod}>{B(`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（連結）`, `Periods: ${fin.rows[0]?.fiscalYear}–${latestRow?.fiscalYear} (consolidated)`)}</span>
+<span className={styles.sectionPeriod}>{B(`対象期：${fin.rows[0]?.fiscalYear}〜${latestRow?.fiscalYear}（${fin.scope.ja}）`, `Periods: ${fin.rows[0]?.fiscalYear}–${latestRow?.fiscalYear} (${fin.scope.en})`)}</span>
 </div>
 {financialNote && <p className="mb-3 text-sm text-muted-foreground">{B(financialNote.ja, financialNote.en)}</p>}
 <RegistrationGate title={B("財務推移", "Financial trend")}>

@@ -4,7 +4,7 @@ import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
 import { hasCompanyLogo} from "@/lib/company-logos";
 import { comparableYears} from "@/lib/financial-history";
 import { changeBetween} from "@/lib/financial-summary";
-import { isFilingCompanyOnly} from "@/lib/company-metrics";
+import { isFilingCompanyOnly, scopeLabel} from "@/lib/company-metrics";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
 import { displayCompanyName, formerName} from "@/lib/company-name";
@@ -132,6 +132,8 @@ netIncome: number | null;
 netMarginPercent: number | null;
 }[];
 sourceNote: Message;
+/** 連結 or 単体, from the years shown (JCE-460). */
+scope: { ja: string; en: string};
 } | null;
 peers: {
 industryName: string;
@@ -373,6 +375,7 @@ let financials: CompanyDetailData["financials"] = null;
 const sorted = [...company.financials].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-5);
 if (sorted.length > 0 && latest) {
 financials = {
+scope: scopeLabel(sorted),
 revenueLabel: latest.revenueLabel,
 revenueLabelEn: labelEn(latest.revenueLabel),
 profitLabel: latest.profitLabel,
