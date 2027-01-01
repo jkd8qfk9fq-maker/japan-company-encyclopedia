@@ -155,7 +155,7 @@ export function ValuationLab({ companyId, basis }: { companyId: string; basis: V
                   {"value" in result ? (
                     <>
                       <p className="figures mt-1 text-xl font-semibold"><F s={formatYen(result.value)} /></p>
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground"><T m={{ ja: `売上高が毎年${percent(number(`growth-${c}`)!)}ずつ伸び、営業利益率が${percent(number(`margin-${c}`)!)}の前提`, en: `if revenue grows ${percent(number(`growth-${c}`)!)} every year at an operating margin of ${percent(number(`margin-${c}`)!)}` }} /></p>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground"><T m={{ ja: `売上高の伸びが毎年${percent(number(`growth-${c}`)!)}、営業利益率が${percent(number(`margin-${c}`)!)}の前提`, en: `with revenue growth of ${percent(number(`growth-${c}`)!)} every year and an operating margin of ${percent(number(`margin-${c}`)!)}` }} /></p>
                       <dl className="figures mt-2 space-y-0.5 text-xs leading-5 text-muted-foreground">
                         <div className="flex justify-between gap-3"><dt><T m={{ ja: "5年分の現在価値", en: "First five years" }} /></dt><dd><F s={formatYen(result.explicit)} /></dd></div>
                         <div className="flex justify-between gap-3"><dt><T m={{ ja: "6年目以降（永続価値）", en: "Sixth year onwards" }} /></dt><dd><F s={formatYen(result.terminal)} /></dd></div>
