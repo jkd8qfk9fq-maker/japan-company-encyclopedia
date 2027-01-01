@@ -8,6 +8,7 @@ import { indicators } from "@/data/indicators";
 import industryIndicatorsData from "@/data/industry-indicators.json";
 import { industries } from "@/data/industries";
 import { terms } from "@/data/terms";
+import { filingTopics } from "@/lib/filing-topics";
 import { extractReferences, findMalformedMarkup } from "@/lib/rich-text";
 import type { Business, Company } from "@/types/company";
 import { INDUSTRY_IDS, RELATIONSHIP_KINDS } from "@/types/company";
@@ -433,6 +434,9 @@ describe("indicators (JCE-078)", () => {
       pairs.add(pair);
       // A mapping note explains the structure of the link; it never asserts causality.
       expect(link.note, pair).not.toMatch(/上がれば|下がれば|押し上げ|押し下げ/);
+      // What it rests on (JCE-468): a topic the filings are counted for, about the same thing as the indicator.
+      const { basis } = link;
+      if (basis.kind === "filing-risk") expect(filingTopics.topics.find((t) => t.id === basis.topic)?.indicators, pair).toContain(link.indicatorId);
     }
   });
 });
