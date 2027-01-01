@@ -52,7 +52,7 @@ const cell = "px-3 py-2.5 text-right whitespace-nowrap figures";
 const head = "min-w-[8.5rem] px-3 py-2.5 text-left font-medium";
 const OWN: Text = { ja: "あなたの値", en: "your value" };
 
-export function ValuationLab({ companyId, basis }: { companyId: string; basis: ValuationBasis }) {
+export function ValuationLab({ companyId, basis, openFolds = false }: { companyId: string; basis: ValuationBasis; /** The print page shows every fold open (JCE-135). */ openFolds?: boolean }) {
   const typed = useLocalStore(valuationsStore)[companyId] ?? {};
   // What is computed is what is shown: a starting point rounded on screen is rounded in the arithmetic too.
   const initial: Record<string, string> = {
@@ -78,7 +78,7 @@ export function ValuationLab({ companyId, basis }: { companyId: string; basis: V
     <div className="space-y-8">
       <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm leading-6">
         <T m={{
-          ja: "あなたの前提による試算です。この会社の価値についての見解でも、これからの予想でもありません。株価・1株当たりの価値・割安かどうかは出しません。入れた数字はこのブラウザにだけ保存され、送信されません。",
+          ja: "あなたの前提による試算です。この会社の価値についての見解でも、これからの予想でもありません。市場での値段、1株当たりの価値、割安かどうかは出しません。入れた数字はこのブラウザにだけ保存され、送信されません。",
           en: "An estimate under your own assumptions. It is not a view on what this company is worth, nor a forecast, and it gives no share price, per-share value or comparison with the market. What you type stays in this browser and is not sent.",
         }} />
       </p>
@@ -90,7 +90,7 @@ export function ValuationLab({ companyId, basis }: { companyId: string; basis: V
           {field("discount", NAMES.discount)}
           {field("terminal", NAMES.terminal, { ja: "6年目からずっと続く伸び", en: "growth for ever from the sixth year" })}
         </div>
-        <details className="mt-4 rounded-lg border border-border print:hidden">
+        <details open={openFolds || undefined} className="mt-4 rounded-lg border border-border print:hidden">
           <summary className="flex min-h-11 cursor-pointer items-center px-4 py-2 text-sm font-medium"><T m={{ ja: "割引率を、株主資本と負債のコストから計算する", en: "Work out the discount rate from the cost of equity and debt" }} /></summary>
           <div className="border-t border-border px-4 py-4">
             <div className="flex flex-wrap gap-x-8 gap-y-4">

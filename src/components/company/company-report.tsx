@@ -1037,7 +1037,7 @@ export function CompanyReport({
             lead={<T m={{ ja: "前提を入れると、これから事業が生むお金を今の価値に直して合計します（DCF法）。前提を変えると結果がどれだけ動くかを見るための章です。", en: "Enter your assumptions and the cash the business would generate is brought back to today’s value and added up (the DCF method). The chapter is for seeing how far the result moves with the assumptions." }} />}
           >
             <ReportChapterGate>
-              {typeof valuation === "string" ? <p className="max-w-3xl text-sm leading-6"><T m={NO_VALUATION[valuation]} /></p> : <ValuationLab companyId={company.id} basis={valuation} />}
+              {typeof valuation === "string" ? <p className="max-w-3xl text-sm leading-6"><T m={NO_VALUATION[valuation]} /></p> : <ValuationLab companyId={company.id} basis={valuation} openFolds={printView} />}
             </ReportChapterGate>
           </Chapter>
 
