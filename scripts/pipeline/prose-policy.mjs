@@ -48,7 +48,9 @@ const FILING_AS_SUBJECT = /(?:有価証券報告書|有報)(?:は|が|では|に
 /** Keys whose string values are identifiers or machine values, not prose. */
 const NON_PROSE_KEYS = new Set(["id", "companyId", "industryId", "sourceIds", "relationship", "kind", "exchange", "market", "type", "state", "url", "publishedAt", "accessedAt", "year", "fiscalYear", "periodEnd", "term", "termId", "asOf", "locator", "docId"]);
 /** Top-level keys that hold no prose (or whose prose is checked elsewhere). */
-const NON_PROSE_TOP = new Set(["id", "code", "officialName", "officialNameNote", "nameEn", "nameEnNote", "shortNameEn", "name", "listings", "industries", "sources", "status", "updatedAt", "financials", "registeredAt"]);
+const NON_PROSE_TOP = new Set(["id", "code", "officialName", "officialNameNote", "nameEn", "nameEnNote", "shortNameEn", "name", "listings", "industries", "sources", "status", "updatedAt", "financials", "registeredAt",
+  // Row names and figures transcribed from the filing by program, like financials (JCE-459): 売上総利益 is the filing's word there, not prose.
+  "financialStatements", "interestBearingDebt", "interimFinancials", "quarterlyEarnings"]);
 
 /** Visible text of a rich-text string: [[kind:id|label]] → label. */
 export const visibleText = (/** @type {string} */ s) => s.replace(/\[\[[a-z]+:[^|\]]+\|([^\]]+)\]\]/g, "$1");

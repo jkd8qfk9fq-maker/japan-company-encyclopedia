@@ -27,7 +27,7 @@ import { finishRegistration } from "./registration-tail.mjs";
 import { policyFindings } from "./policy-context.mjs";
 import { enrichSources, stampAccessedAt } from "./source-meta.mjs";
 import { changedFields } from "./ownership.mjs";
-import { inScope, retainPublished, updateScope } from "./update-scope.mjs";
+import { inScope, keepTranscribed, retainPublished, updateScope } from "./update-scope.mjs";
 import { loadState, saveState, setStage, syncAgentStages } from "./company-state.mjs";
 
 const companyId = process.argv[2];
@@ -231,6 +231,8 @@ function stageEntry() {
     if (!scope) throw new Error("--update ですが pipeline/state に更新の範囲（identity.retainedStages）がありません。start-update.mjs から始めること");
     if (!existsSync(entryPath)) throw new Error("--update ですが登録済みのエントリーがありません");
     merged.entry = retainPublished(merged.entry, JSON.parse(readFileSync(entryPath, "utf8")), scope);
+  } else if (existsSync(entryPath)) {
+    merged.entry = keepTranscribed(merged.entry, JSON.parse(readFileSync(entryPath, "utf8")), pack?.filing?.docID);
   }
   merged.entry.sources = enrichSources(merged.entry.sources, loadState(companyId).identity);
   merged.entry.sources = stampAccessedAt(merged.entry.sources, pack?.filing?.docID ?? loadState(companyId).identity?.docID, pack?.generatedAt, today);
