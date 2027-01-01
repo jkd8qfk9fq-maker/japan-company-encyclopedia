@@ -244,6 +244,11 @@ export function recordDiscovered(companyId: string): void {
 
 export const followedIndustriesStore = createStore<string[]>(STORAGE_KEYS.followedIndustries, [], parseIdList);
 
+/** The front page's industry tab (JCE-457), so that coming back to the page finds the same list. */
+export const homeIndustryTabStore = createStore<string>(STORAGE_KEYS.homeIndustryTab, "manufacturing", (value) =>
+  typeof value === "string" && ID_PATTERN.test(value) ? value : null,
+);
+
 export function toggleFollowedIndustry(industryId: string): boolean {
   const current = followedIndustriesStore.get();
   const next = current.includes(industryId) ? current.filter((id) => id !== industryId) : [...current, industryId];

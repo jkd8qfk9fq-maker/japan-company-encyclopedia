@@ -2,20 +2,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, Briefcase, Info, Star, TrendingUp, X } from "lucide-react";
 import { INDUSTRY_IMAGES } from "@/assets/industries";
-import { PARENT_TILE_IMAGES } from "@/assets/home";
 import { T } from "@/components/i18n/t";
 import { useLocalStore } from "@/hooks/use-local-store";
 import { HOME_PARENTS, type HomeIndustry } from "@/lib/home-gateway";
 import type { Message } from "@/lib/i18n";
-import { followedIndustriesStore, toggleFollowedIndustry } from "@/lib/storage/stores";
+import { followedIndustriesStore, homeIndustryTabStore, toggleFollowedIndustry } from "@/lib/storage/stores";
 import { cn } from "@/lib/utils";
 import type { IndustryId } from "@/types/company";
 
 /**
- * The new home gateway (operator spec 2026-12-06): parent tiles → industries → a job/invest mode switch →
+ * The home gateway (operator spec 2026-12-06; tabs since JCE-457): industry tabs → industries → a job/invest mode switch →
  * three comparison cards, a VS pair and theme cards, with ★ saving industries to the followed list.
  * Cards carry a short heading and figures only; what each figure is and where it comes from sits behind
  * the ⓘ line, not on the card. All figures arrive computed from the filings (src/lib/home-gateway.ts).
@@ -128,10 +127,78 @@ function IndustryStar({ industry }: { industry: HomeIndustry }) {
   );
 }
 
-export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
+type IndustryTab = { id: string; label: Message; industries: HomeIndustry[] };
+
+/** One row that scrolls sideways; the last tab in view is cut by the edge of the screen, which says there is more. */
+function IndustryTabs({ tabs, current, onSelect }: { tabs: IndustryTab[]; current: string; onSelect: (id: string) => void }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const settled = useRef(false);
+
+  // Scrolls the row alone, never the page. The first time it is simply there; after that it glides.
+  useEffect(() => {
+    const list = listRef.current;
+    const tab = list?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (!list || !tab) return;
+    const still = !settled.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    settled.current = true;
+    const box = tab.getBoundingClientRect();
+    const row = list.getBoundingClientRect();
+    list.scrollBy({ left: box.left + box.width / 2 - (row.left + row.width / 2), behavior: still ? "instant" : "smooth" });
+  }, [current]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const index = tabs.findIndex((tab) => tab.id === current);
+    const target = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = tabs[(target + tabs.length) % tabs.length];
+    onSelect(next.id);
+    document.getElementById(`home-tab-${next.id}`)?.focus({ preventScroll: true });
+  };
+
+  return (
+    <div
+      ref={listRef}
+      role="tablist"
+      aria-labelledby="home-gateway-industries"
+      onKeyDown={onKeyDown}
+      className="-mx-gutter flex overflow-x-auto border-b border-border px-gutter [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {tabs.map((tab) => {
+        const selected = tab.id === current;
+        const companies = tab.industries.reduce((sum, industry) => sum + industry.companies, 0);
+        return (
+          <button
+            key={tab.id}
+            id={`home-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls="home-industry-list"
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onSelect(tab.id)}
+            className={cn(
+              "mr-5 flex min-h-12 shrink-0 items-center gap-1 border-b-3 pt-0.5 text-base whitespace-nowrap outline-offset-[-2px] transition-colors last:mr-0",
+              selected ? "border-ink font-bold" : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <T m={tab.label} />
+            {companies > 0 && (
+              <span className="figures text-[0.6875rem] font-normal text-muted-foreground">
+                {companies.toLocaleString("ja-JP")}
+                <T m={{ ja: "社", en: "" }} />
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function HomeGateway({ industries, banner }: { industries: HomeIndustry[]; banner: ReactNode }) {
   const byId = useMemo(() => new Map(industries.map((i) => [i.id, i])), [industries]);
   const [mode, setMode] = useState<Mode>("job");
-  const [parentId, setParentId] = useState("manufacturing");
   const [compareIds, setCompareIds] = useState<IndustryId[]>(["automotive", "finance", "it"]);
   const [vsIds, setVsIds] = useState<[IndustryId, IndustryId]>(["finance", "it"]);
   const [detail, setDetail] = useState<HomeIndustry | null>(null);
@@ -144,7 +211,16 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
     if (!detail && dialog.open) dialog.close();
   }, [detail]);
 
-  const parent = HOME_PARENTS.find((p) => p.id === parentId) ?? HOME_PARENTS[0];
+  const tabs = useMemo((): IndustryTab[] => {
+    const groups = HOME_PARENTS.map((p) => ({
+      id: p.id,
+      label: { ja: p.label, en: p.labelEn },
+      industries: p.industries.map((id) => byId.get(id)).filter((i): i is HomeIndustry => i !== undefined),
+    }));
+    return [{ id: "all", label: { ja: "すべて", en: "All" }, industries: groups.flatMap((g) => g.industries) }, ...groups];
+  }, [byId]);
+  const tabId = useLocalStore(homeIndustryTabStore);
+  const tab = tabs.find((t) => t.id === tabId) ?? tabs.find((t) => t.id === homeIndustryTabStore.fallback)!;
   const compare = compareIds.map((id) => byId.get(id)).filter((i): i is HomeIndustry => i !== undefined);
   const metrics = METRICS[mode];
   const maxOf = (metric: Metric, list: HomeIndustry[]) =>
@@ -155,37 +231,22 @@ export function HomeGateway({ industries }: { industries: HomeIndustry[] }) {
 
   return (
     <div className="mx-auto max-w-page px-gutter">
-      {/* Step 1: eight parent tiles; tapping one opens its industries. */}
-      <section aria-labelledby="home-gateway-industries" className="pt-5">
-        <h2 id="home-gateway-industries" className="font-serif text-lg font-semibold">
+      {/* Step 1: one tab per group of industries; choosing one swaps the list under the banner. */}
+      <section aria-labelledby="home-gateway-industries" className="pt-1 md:pt-3">
+        <h2 id="home-gateway-industries" className="sr-only">
           <T m={{ ja: "業界を選ぶ", en: "Pick an industry" }} />
         </h2>
-        <ul className="mt-3 grid grid-cols-4 gap-2 md:gap-3">
-          {HOME_PARENTS.map((p) => {
-            const active = p.id === parentId;
-            return (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  aria-expanded={active}
-                  onClick={() => setParentId(p.id)}
-                  className={cn(
-                    "group relative block aspect-[4/3] w-full overflow-hidden rounded-lg text-left border border-border ring-ink transition-shadow",
-                    active && "ring-2",
-                  )}
-                >
-                  <Image src={PARENT_TILE_IMAGES[p.id]} alt="" fill placeholder="blur" sizes="(min-width: 48rem) 18rem, 25vw" className="object-cover saturate-[0.45] transition-transform duration-500 group-hover:scale-[1.04]" />
-                  <span className="absolute bottom-1.5 left-1.5 rounded-sm bg-white/95 px-1.5 py-0.5 font-serif text-[0.8125rem] leading-tight font-semibold text-illustration-foreground md:bottom-2 md:left-2 md:text-sm">
-                    <T m={{ ja: p.label, en: p.labelEn }} />
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <IndustryTabs tabs={tabs} current={tab.id} onSelect={homeIndustryTabStore.set} />
+        <div className="mt-3">{banner}</div>
 
-        <ul key={parent.id} className="mt-3 grid animate-in grid-cols-1 gap-2 fade-in duration-300 sm:grid-cols-2 lg:grid-cols-3">
-          {parent.industries.map((id) => byId.get(id)).filter((i): i is HomeIndustry => i !== undefined).map((industry) => {
+        <ul
+          key={tab.id}
+          id="home-industry-list"
+          role="tabpanel"
+          aria-labelledby={`home-tab-${tab.id}`}
+          className="mt-3 grid animate-in grid-cols-1 gap-2 fade-in duration-300 motion-reduce:animate-none sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {tab.industries.map((industry) => {
             const selected = compareIds[0] === industry.id;
             return (
               <li key={industry.id} className={cn("flex items-center gap-3 rounded-2xl border bg-card p-2.5", selected ? "border-ink ring-1 ring-ink" : "border-border")}>

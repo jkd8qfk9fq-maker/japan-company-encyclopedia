@@ -49,15 +49,18 @@ export function loadIndex() {
 export function SearchSuggest({
   id,
   variant,
+  short = variant === "header",
   placeholder: placeholderProp,
 }: {
   id: string;
   variant: "header" | "hero";
+  /** The short placeholder, where the field is too narrow for the full one. */
+  short?: boolean;
   placeholder?: string;
 }) {
   const language = useLocalStore(settingsStore).language;
   const label = placeholderProp ?? PLACEHOLDER[language];
-  const placeholder = placeholderProp ?? (variant === "header" ? PLACEHOLDER_SHORT : PLACEHOLDER)[language];
+  const placeholder = placeholderProp ?? (short ? PLACEHOLDER_SHORT : PLACEHOLDER)[language];
   const router = useRouter();
   const listId = useId();
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
@@ -140,7 +143,7 @@ export function SearchSuggest({
           }}
           className={cn(
             "w-full rounded-full bg-transparent pr-3 outline-offset-2 placeholder:text-muted-foreground",
-            variant === "hero" ? "h-12 pl-11 text-base" : "h-11 w-full pl-9 text-sm text-ellipsis",
+            variant === "hero" ? cn("h-12 text-base text-ellipsis", short ? "pl-10" : "pl-11") : "h-11 w-full pl-9 text-sm text-ellipsis",
           )}
         />
         {shown && (
@@ -184,7 +187,7 @@ export function SearchSuggest({
         )}
       </div>
       {variant === "hero" && (
-        <button type="submit" className="h-12 shrink-0 rounded-full bg-ink px-7 text-base font-medium text-background hover:opacity-90">
+        <button type="submit" className={cn("h-12 shrink-0 rounded-full bg-ink text-base font-medium text-background hover:opacity-90", short ? "px-4" : "px-7")}>
           <T m={{ ja: "検索", en: "Search" }} />
         </button>
       )}
