@@ -20,6 +20,8 @@ const PRIMARY_SERIES: {
   { id: "japan-industrial-production", frequency: "monthly", sourceHost: "www.meti.go.jp" },
   { id: "japan-job-offers-ratio", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
   { id: "japan-real-wages", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-cash-earnings", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
+  { id: "japan-household-spending", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
   { id: "japan-exports", frequency: "monthly", sourceHost: "www.e-stat.go.jp" },
   { id: "japan-current-account", frequency: "monthly", sourceHost: "www.stat-search.boj.or.jp" },
   { id: "boj-tankan-di", frequency: "quarterly", sourceHost: "www.stat-search.boj.or.jp" },
@@ -84,7 +86,7 @@ describe("primary-source indicator snapshots (JCE-107)", () => {
     ]) {
       expect(ids).toContain(id);
     }
-    expect(ids).toHaveLength(79);
+    expect(ids).toHaveLength(81);
   });
 
   it.each(PRIMARY_SERIES)(

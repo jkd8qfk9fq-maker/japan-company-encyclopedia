@@ -115,3 +115,33 @@ print(json.dumps([read(date(2027,1,1),range(2000,2027)),read(date(2027,3,1),rang
     expect(years).toEqual([2026, 2027, null, null]);
   });
 });
+
+describe("the wage and household tables (JCE-466)", () => {
+  const load = `sys.path.insert(0,"scripts/indicators")\ns=importlib.util.spec_from_file_location("f","scripts/indicators/fetch-indicators-primary.py");f=importlib.util.module_from_spec(s);s.loader.exec_module(f)\n`;
+
+  it("takes only the table whose head states every condition, and stops when two do", () => {
+    const read = python(`${load}def table(measure,size,deflator="",base="令和２年平均＝１００"):
+    months=["年",*["-"]*7,*range(1,13)]
+    row=lambda y,v:[y,*[0]*7,*[v]*12]
+    return [(1,[f"{measure}(x) 現金給与総額(y) {deflator}"]),(2,[size]),(3,["就業形態計(Total)"]),(4,["調査産業計(z)"]),(6,[base]),(7,months),(8,row(2024,98)),(9,row(2025,99)),(10,row(2024,1))]
+def read(*a):
+    try: return f.wage_observations(*a)[-1]
+    except SystemExit: return None
+cpi="消費者物価指数（持家の帰属家賃を除く総合）"
+right=table("実質賃金指数","５人以上",cpi)
+print(json.dumps([read([right,table("実質賃金指数","３０人以上",cpi),table("実質賃金指数","５人以上","消費者物価指数（総合）")],"実質賃金指数",cpi),
+ read([right,table("賃金指数","５人以上")],"賃金指数"),
+ read([right],"賃金指数"),read([right,right],"実質賃金指数",cpi),read([table("賃金指数","５人以上",base="令和７年平均＝１００")],"賃金指数")]))`);
+    expect(read).toEqual([["2025-12-01", 99], ["2025-12-01", 99], null, null, null]);
+  });
+
+  it("reads household spending under its own year and month, and refuses another household or a missing month", () => {
+    const read = python(`${load}def rows(head="二人以上の世帯_支出金額[円]",months=("11月","12月"," 1月")):
+    return [[head,*[""]*8],[*[""]*6,"2025年","","2026年"],[""]*9,[*[""]*6,*months],["11","1","-","-","-","消費支出","300000","310000","320000"]]
+def read(r):
+    try: return f.household_observations(r)
+    except SystemExit: return None
+print(json.dumps([read(rows()),read(rows(head="総世帯_支出金額[円]")),read(rows(months=("10月","12月"," 1月")))]))`);
+    expect(read).toEqual([[["2025-11-01", 300000], ["2025-12-01", 310000], ["2026-01-01", 320000]], null, null]);
+  });
+});

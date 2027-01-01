@@ -34,6 +34,7 @@ export function IndicatorRecord({ id, latest }: { id: string; latest: string | u
           </div>
         ))}
       </dl>
+      {entry.note && <p className="mt-3 text-sm leading-6"><T m={entry.note} /></p>}
       {entry.provider === "boj" && (
         // The bank asks services that use its API to print this sentence as it stands.
         <p className="mt-3 text-xs leading-5 text-muted-foreground"><T m={{ ja: "このサービスは、日本銀行時系列統計データ検索サイトのAPI機能を使用しています。サービスの内容は日本銀行によって保証されたものではありません。", en: "This service uses the API of the Bank of Japan Time-Series Data Search. Its contents are not guaranteed by the Bank of Japan." }} /></p>
