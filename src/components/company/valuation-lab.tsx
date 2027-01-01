@@ -134,7 +134,7 @@ export function ValuationLab({ companyId, basis, openFolds = false }: { companyI
             </tbody>
           </table>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
+        <div className="mt-4 grid break-inside-avoid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
           {COMMON.map((k) => field(k, NAMES[k], typed[k] !== undefined ? OWN : basis[k] === null
             ? k === "tax" ? { ja: "ふつうの年が3期に足りず空欄", en: "blank: fewer than three ordinary years" } : { ja: "有報の行から読み取れず空欄", en: "blank: not readable from the filing’s rows" }
             : k === "workingCapital" ? { ja: `${basis.fiscalYear}の値`, en: "latest fiscal year" } : { ja: "5期の平均", en: "five-year average" }))}

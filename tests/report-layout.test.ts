@@ -36,12 +36,12 @@ describe("report charts", () => {
 
 describe("report page", async () => {
   // The report holds async Server Components (rich text, provenance), so it is rendered as a stream and read whole.
-  const stream = await renderToReadableStream(createElement(CompanyReport, { company: agc, companies: released, revisions: [] }));
+  const stream = await renderToReadableStream(createElement(CompanyReport, { company: agc, companies: released, revisions: [], auditMatters: ["のれんの評価"] }));
   await stream.allReady;
   const html = await new Response(stream).text();
 
   it("lists its chapters in a table of contents that points at real anchors", () => {
-    for (const id of ["overview", "performance", "structure", "position", "analysis", "check", "sources"]) {
+    for (const id of ["overview", "performance", "structure", "position", "analysis", "valuation", "risks", "check", "sources"]) {
       expect(html).toContain(`href="#${id}"`);
       expect(html).toContain(`id="${id}"`);
     }

@@ -51,6 +51,7 @@ const CHAPTERS: { title: Message; note: Message }[] = [
   { title: { ja: "資格・語学の観点から読む", en: "Reading through skill and language perspectives" }, note: { ja: "語学・会計・ITの知識が結びつく数字", en: "Figures your languages, accounting or IT connect to" } },
   { title: { ja: "5観点の分析", en: "Five-perspective analysis" }, note: { ja: "分布・推移", en: "Distribution and trend" } },
   { title: { ja: "事業価値の試算", en: "Estimating the value of the business" }, note: { ja: "自分で置いた前提から計算し、前提を動かして確かめる", en: "Computed from assumptions you set, and how far it moves with them" } },
+  { title: { ja: "リスクと監査", en: "Risks and audit" }, note: { ja: "監査法人が重視した点と、リスクの書き方の前年からの変化", en: "What the auditor weighed, and how the wording on risk changed" } },
   { title: { ja: "予測と答え合わせ", en: "Forecasts and results check" }, note: { ja: "次の決算を予想し、発表後に確かめる", en: "Call the next result, then check it" } },
   { title: { ja: "出典とデータの来歴", en: "Sources and data provenance" }, note: { ja: "計算式と、もとの有価証券報告書", en: "Formulas and the filings behind them" } },
 ];

@@ -56,7 +56,7 @@ const sentences = meaningSummary(companyAnalysis(company, released).perspectives
 
 const renderReport = async (printView: boolean): Promise<string> => {
   const stream = await renderToReadableStream(
-    createElement(CompanyReport, { company, companies: released, revisions: [], printView }),
+    createElement(CompanyReport, { company, companies: released, revisions: [], auditMatters: null, printView }),
   );
   await stream.allReady;
   return new Response(stream).text();

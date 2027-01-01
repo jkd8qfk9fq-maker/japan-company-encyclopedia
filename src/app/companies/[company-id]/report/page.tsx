@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyReport } from "@/components/company/company-report";
 import { ReportGate } from "@/components/company/analysis-gate";
-import { companyRepository, revisionRepository } from "@/lib/repositories";
+import { companyRepository, filingTablesRepository, revisionRepository } from "@/lib/repositories";
 import { SITE_NAME } from "@/lib/site";
 
 /*
@@ -38,9 +38,10 @@ export default async function CompanyReportPage({ params }: PageProps<"/companie
   if (!company) notFound();
   const companies = await companyRepository.list();
   const revisions = await revisionRepository.listCorrectionsForTarget("company", company.id);
+  const auditMatters = (await filingTablesRepository.get(company.id)).own?.auditMatters ?? null;
   return (
     <ReportGate>
-      <CompanyReport company={company} companies={companies} revisions={revisions} />
+      <CompanyReport company={company} companies={companies} revisions={revisions} auditMatters={auditMatters} />
     </ReportGate>
   );
 }

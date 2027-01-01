@@ -114,7 +114,14 @@
   }
 }
 
+/* Page numbers in the sheet's margin; a browser without margin boxes prints what its own dialog is set to. */
 @page {
   size: A4;
   margin: 14mm 12mm;
+
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font-size: 9px;
+    color: #555;
+  }
 }

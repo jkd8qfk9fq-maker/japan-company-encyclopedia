@@ -4,7 +4,7 @@ import { CompanyReport } from "@/components/company/company-report";
 import { ReportGate } from "@/components/company/analysis-gate";
 import { ReportPrintToolbar } from "@/components/company/report-print-toolbar";
 import reportStyles from "@/components/company/company-report.module.css";
-import { companyRepository, revisionRepository } from "@/lib/repositories";
+import { companyRepository, filingTablesRepository, revisionRepository } from "@/lib/repositories";
 import { SITE_NAME } from "@/lib/site";
 
 /*
@@ -39,11 +39,12 @@ export default async function CompanyReportPrintPage({ params }: PageProps<"/com
   if (!company) notFound();
   const companies = await companyRepository.list();
   const revisions = await revisionRepository.listCorrectionsForTarget("company", company.id);
+  const auditMatters = (await filingTablesRepository.get(company.id)).own?.auditMatters ?? null;
   return (
     <ReportGate>
       <div className={reportStyles.sheet}>
         <ReportPrintToolbar companyId={company.id} />
-        <CompanyReport company={company} companies={companies} revisions={revisions} printView />
+        <CompanyReport company={company} companies={companies} revisions={revisions} auditMatters={auditMatters} printView />
       </div>
     </ReportGate>
   );
