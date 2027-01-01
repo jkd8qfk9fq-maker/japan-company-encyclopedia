@@ -89,6 +89,22 @@ describe("statement metrics", () => {
     expect(read(oneOff, "roic")).toBeNull();
   });
 
+  it("divides net debt by equity and takes the tax off the interest, and gives neither where a part is missing (JCE-469)", () => {
+    const statements = (over: Lines = {}, equity: Lines = {}) => {
+      const s = year(2026, { is: { "income-before-income-taxes": 100, "income-taxes": 30, ...over }, bs: equity });
+      return [year(2025), { ...s, incomeStatement: [...s.incomeStatement, line("non-operating-expense-item", 6 * M, "支払利息")] } as FinancialStatements];
+    };
+    const debt = { interestBearingDebt: { fiscalYear: "f", periodEnd: "2026-03-31", borrowings: { opening: 200 * M, closing: 400 * M }, bonds: { opening: 0, closing: 0 }, sourceIds: ["d"] } };
+    const c = { ...company(statements()), ...debt } as Company;
+    expect(read(c, "net-debt-to-equity")).toBeCloseTo((400 - 300) / 640);
+    expect(read(c, "borrowing-cost-after-tax")).toBeCloseTo((6 / 300) * 0.7);
+    // More cash than debt is a minus, not a gap; equity below zero is no base for a ratio.
+    expect(read({ ...company(statements({}, { "cash-and-deposits": 500 })), ...debt } as Company, "net-debt-to-equity")).toBeCloseTo(-100 / 640);
+    expect(read({ ...company(statements({}, { "total-shareholders-equity": -100, "total-net-assets": 0 })), ...debt } as Company, "net-debt-to-equity")).toBeNull();
+    for (const other of [company(statements()), { ...company(statements({ "income-taxes": 90 })), ...debt } as Company, { ...company(statements({ "income-before-income-taxes": -10 })), ...debt } as Company])
+      expect(read(other, "borrowing-cost-after-tax")).toBeNull();
+  });
+
   it("does not call a part of a balance the whole of it (JCE-393)", () => {
     const named = (label: string, extra: unknown[] = [], total = 260) => {
       const y = [year(2025), year(2026)];

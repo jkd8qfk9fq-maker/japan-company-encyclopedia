@@ -640,6 +640,7 @@ export const filingTablesSchema = z.strictObject({
         .optional(),
       auditMatters: z.array(text.max(160)).max(12).optional(),
       dividends: z.array(z.strictObject({ kind: text.nullable(), record: isoDate, effective: isoDate, total: z.number().int().nonnegative(), perShare: z.string().regex(/^\d[\d,]*(\.\d+)?$/) })).min(1).optional(),
+      payout: z.array(z.strictObject({ period: isoDate, ratio: z.string().regex(/^-?\d+(\.\d+)?$/).nullable() })).min(1).max(5).optional(),
       shareHistory: z
         .strictObject({
           items: z.array(z.strictObject({ when: text, change: z.number().int(), total: z.number().int().positive(), reasons: z.array(z.enum(SHARE_CHANGE_REASONS)).min(1).optional() })),

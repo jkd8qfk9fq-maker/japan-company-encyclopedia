@@ -7,7 +7,7 @@ import type { Company } from "@/types/company";
 /** The metrics that already have one definition on this site (statement-metrics.ts): read there, never defined twice. */
 const FROM_METRICS: Partial<Record<MoreFieldId, string>> = {
   grossMargin: "gross-margin", sgaRatio: "sga-ratio", rdRatio: "rd-to-revenue", roe: "roe", roa: "roa", roce: "roce", roic: "roic",
-  interestBearingDebt: "interest-bearing-debt", netDebt: "net-debt", debtToEbitda: "debt-to-ebitda", borrowingCost: "borrowing-cost",
+  interestBearingDebt: "interest-bearing-debt", netDebt: "net-debt", debtToEbitda: "debt-to-ebitda", borrowingCost: "borrowing-cost", netDebtToEquity: "net-debt-to-equity", borrowingCostAfterTax: "borrowing-cost-after-tax",
   assetTurnover: "asset-turnover", equityMultiplier: "equity-multiplier", freeCashFlow: "fcf", fcfMargin: "fcf-margin",
   cashToIncome: "cash-to-net-income", capexRatio: "capex-to-revenue", capexToDepreciation: "capex-to-depreciation", currentRatio: "current-ratio",
   liabilitiesToEquity: "liabilities-to-equity", goodwillToNetAssets: "goodwill-to-net-assets", receivableDays: "receivable-days",

@@ -35,6 +35,8 @@ export interface FilingTables {
   auditMatters?: string[];
   /** 配当に関する事項 (JCE-417): the dividends whose 基準日 falls in the year. `total` in yen; `perShare` in yen as printed. */
   dividends?: { kind: string | null; record: string; effective: string; total: number; perShare: string }[];
+  /** 配当性向 of the 提出会社, in % as printed (JCE-469), newest first; null where the filing prints 「－」. */
+  payout?: { period: string; ratio: string | null }[];
   /** 発行済株式総数の推移 (JCE-418), oldest first. `reasons`: the kinds of change the row's own note names; absent when it names none known. */
   shareHistory?: { items: { when: string; change: number; total: number; reasons?: ShareChangeReason[] }[]; total: number };
   /** 決議による自己株式の取得 (JCE-420), by the date decided. `year` is what was bought in the fiscal year, `before` earlier under the same decision. */

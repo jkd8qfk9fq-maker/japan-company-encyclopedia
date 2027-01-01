@@ -10,6 +10,7 @@ import { employeesLabel } from "@/lib/company-metrics";
 import { periodComparisons } from "@/lib/period-change";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { companyAnalysis } from "@/lib/company-analysis";
+import { CALCULATION_VERSION, resultId } from "@/lib/result-id";
 import { financialSummary, type SummaryKey } from "@/lib/financial-summary";
 import { meaningSummary } from "@/lib/meaning-layer";
 import { MIN_RADAR_AXES, radarAxes } from "@/lib/perspective-radar";
@@ -50,7 +51,7 @@ const byPeriod = (records: FinancialRecord[]): FinancialRecord[] => [...records]
 
 const percent = (v: number) => `${(v * 100).toFixed(1).replace("-", "−")}%`;
 const percentChange = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(1)}%`;
-const times = (v: number) => `${v.toFixed(2)}倍`;
+const times = (v: number) => `${v.toFixed(2).replace("-", "−")}倍`;
 
 function formatValue(metric: Pick<ReportMetric, "unit">, value: number): string {
   switch (metric.unit) {
@@ -212,6 +213,7 @@ export function CompanyReport({
   const industryName = primary ? INDUSTRY_LABELS[primary.industryId].name : null;
   const summary = financialSummary(company.financials);
   const analysis = companyAnalysis(company, companies);
+  const reportId = resultId(company, layer, analysis);
   const meaning = meaningSummary(analysis.perspectives.flatMap((p) => p.groups));
   const axes = radarAxes(analysis);
   const positionedAxes = axes.filter((a) => a.percentile !== null).length;
@@ -320,6 +322,8 @@ export function CompanyReport({
             <span><span data-l="ja">データ時点 <F s={formatDateJa(company.updatedAt)} /></span><span data-l="en">Data as of <F s={formatDateJa(company.updatedAt)} /></span></span>
             <span aria-hidden className="hidden sm:inline">|</span>
             <span><T m={{ ja: "出典：有価証券報告書（EDINET）", en: "Sources: annual securities reports (EDINET)" }} /></span>
+            <span aria-hidden className="hidden sm:inline">|</span>
+            <span><T m={{ ja: "結果ID", en: "Result ID" }} /> <span className="whitespace-nowrap">{reportId}</span></span>
           </p>
         </div>
       </header>
@@ -1036,6 +1040,13 @@ export function CompanyReport({
               </ul>
             )}
             <DataProvenance company={company} metrics={layer.metrics} revisions={revisions} />
+            <h3 className="mt-8 font-serif text-base font-semibold"><T m={{ ja: "この結果の記録", en: "Record of this result" }} /></h3>
+            <dl className="figures mt-2 grid max-w-md grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 text-sm">
+              <dt className="text-muted-foreground"><T m={{ ja: "結果ID", en: "Result ID" }} /></dt><dd>{reportId}</dd>
+              <dt className="text-muted-foreground"><T m={{ ja: "データ時点", en: "Data as of" }} /></dt><dd><F s={formatDateJa(company.updatedAt)} /></dd>
+              <dt className="text-muted-foreground"><T m={{ ja: "計算の版", en: "Calculation version" }} /></dt><dd><Link href="/data-quality/metrics" className="underline underline-offset-4">{CALCULATION_VERSION}</Link></dd>
+            </dl>
+            <p className="mt-2 max-w-3xl text-xs leading-5 text-muted-foreground"><T m={{ ja: "結果IDは、会社のデータ、計算した値、計算の版から作る番号です。どれか1つでも変わると番号が変わります。同じ番号なら、中身の数字は同じです。", en: "The result ID is made from the company’s data, the computed values and the calculation version. If any of them changes, so does the ID; the same ID means the same figures." }} /></p>
             <footer className="mt-8 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">
               <p>
                 {/* Since JCE-171 the report is read only inside its door (ReportGate), so the reader here
