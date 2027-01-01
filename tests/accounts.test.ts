@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleAccount, LOGIN_TOKEN_TTL_MS, SESSION_COOKIE } from "../worker/accounts/api";
 import { memoryAccountStore } from "../worker/accounts/store";
 import { ANALYSIS_PRODUCT_ID, handleBilling } from "../worker/billing/api";
@@ -336,6 +336,10 @@ describe("the client's merge (src/lib/plan)", () => {
     expect(accountStateFromAnswer({ email: "r@example.com", active: false }, 7).plan).toBeNull();
     expect(accountStateFromAnswer({ email: null, active: false }, 7).email).toBeNull();
   });
+
+  // resolvePlan reads the clock itself: held at NOW, or the fixture's period ends and the test with it (it did, 2027-01-01).
+  beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
 
   it("an entitled answer from either side opens the layer; neither side entitled keeps the code's plan", () => {
     const accountWith = (p: StoredPlan | null) => ({ email: "r@example.com", plan: p, checkedAt: 0 });

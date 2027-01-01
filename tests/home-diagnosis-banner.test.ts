@@ -23,10 +23,9 @@ describe("home diagnosis banner (JCE-241)", () => {
     expect(read("src/components/home/course-start-link.tsx")).toContain('trackEvent("home_to_diagnosis")');
   });
 
-  it("keeps the parent tiles muted and compressed", () => {
-    const gateway = read("src/components/home/home-gateway.tsx");
-    expect(gateway).toContain("saturate-[0.45]");
-    expect(gateway).toContain("aspect-[4/3]");
-    expect(gateway).not.toContain("aspect-square");
+  // JCE-457: one line and its button, so the industry list shares the first screen.
+  it("carries a title and a button, no description", () => {
+    expect(banner).not.toContain("16の質問");
+    expect(banner).not.toContain("<p");
   });
 });

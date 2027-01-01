@@ -38,6 +38,19 @@ const series = [
   rec("2026年3月期", "2026-03-31", { revenue: 1000, netIncome: 50, netAssets: 800, totalAssets: 2000, employees: 100 }),
 ];
 
+describe("the employee count of a company without consolidated statements (JCE-460)", () => {
+  it("is labelled 提出会社, never 連結", () => {
+    const years = [
+      rec("2024年3月期", "2024-03-31", {}),
+      rec("2025年3月期", "2025-03-31", {}),
+      rec("2026年3月期", "2026-03-31", {}),
+    ];
+    const label = (records: typeof years) => periodComparisons(records)[0].rows.find((r) => r.key === "employees")!.label;
+    expect(label(years)).toBe("従業員数（連結）");
+    expect(label(years.map((r) => ({ ...r, revenueBasis: "提出会社単体（連結財務諸表を作成していないため）" })))).toBe("従業員数（提出会社）");
+  });
+});
+
 describe("periodComparisons", () => {
   it("offers every earlier year, newest base first, with periods back counted from the latest", () => {
     const options = periodComparisons(series);

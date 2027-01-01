@@ -102,3 +102,28 @@ export function retainPublished(assembled, existing, scope) {
   out.status = notes.length > 0 ? { state: "needs-attention", notes } : { state: "published" };
   return out;
 }
+
+/**
+ * The entry to register when a figures-only entry gets its explanation. What was read from the same filing since the
+ * draft was made — 財務諸表, 借入金, キャッシュ・フロー — is not in the draft, so replacing the entry with the assembled one
+ * dropped it (JCE-459). Everything the published entry has and the assembled one lacks is kept; nothing is overwritten.
+ * Only for the same filing: figures of an older one must not stand beside a newer explanation.
+ * @param {any} assembled the entry merged from the fragments
+ * @param {any} existing the figures-only entry
+ * @param {string | null | undefined} docID the filing the explanation was written from
+ */
+export function keepTranscribed(assembled, existing, docID) {
+  if (existing?.status?.state !== "figures-only" || !docID) return assembled;
+  if (!(existing.sources ?? []).some((/** @type {any} */ s) => String(s.url).includes(docID))) return assembled;
+  const out = { ...existing, ...assembled };
+  out.financials = (assembled.financials ?? []).map((/** @type {any} */ row) => ({
+    ...(existing.financials ?? []).find((/** @type {any} */ r) => r.periodEnd === row.periodEnd),
+    ...row,
+  }));
+  // The exchange is read from the filing's cover when the figures are registered; a fragment seldom repeats it.
+  if (!assembled.listings?.length) out.listings = existing.listings;
+  const have = new Set((assembled.sources ?? []).map((/** @type {any} */ s) => s.id));
+  const cited = sourceIdsIn(out);
+  out.sources = [...(assembled.sources ?? []), ...(existing.sources ?? []).filter((/** @type {any} */ s) => !have.has(s.id) && cited.has(s.id))];
+  return out;
+}

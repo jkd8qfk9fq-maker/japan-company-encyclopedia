@@ -6,6 +6,7 @@ import { predictionDataFor } from "@/lib/predictions";
 import { peerTable, reportMetrics, type MetricGroup, type ReportMetric } from "@/lib/report-metrics";
 import { overseasCoverage, skillPerspectives, SKILL_PERSPECTIVE_NOTE } from "@/lib/skill-perspectives";
 import { segmentChange } from "@/lib/segment-change";
+import { employeesLabel } from "@/lib/company-metrics";
 import { periodComparisons } from "@/lib/period-change";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
 import { companyAnalysis } from "@/lib/company-analysis";
@@ -91,7 +92,7 @@ function printedLines(records: FinancialRecord[]): Line[] {
     { label: latest.netIncomeLabel, pick: (r) => r.netIncome, format: yen, shown: any((r) => r.netIncome) , unit: "oku" },
     { label: latest.totalAssetsLabel ?? "総資産", pick: (r) => r.totalAssets, format: yen, shown: any((r) => r.totalAssets) , unit: "oku" },
     { label: latest.netAssetsLabel ?? "純資産", pick: (r) => r.netAssets, format: yen, shown: any((r) => r.netAssets) , unit: "oku" },
-    { label: <T m={{ ja: "従業員数（連結）", en: "Employees (consolidated)" }} />, pick: (r) => r.employees, format: (v) => `${v.toLocaleString("ja-JP")}人`, shown: any((r) => r.employees), unit: "people" },
+    { label: <T m={employeesLabel(latest)} />, pick: (r) => r.employees, format: (v) => `${v.toLocaleString("ja-JP")}人`, shown: any((r) => r.employees), unit: "people" },
   ];
   return lines.filter((l) => l.shown);
 }
