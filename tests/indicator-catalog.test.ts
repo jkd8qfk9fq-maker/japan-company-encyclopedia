@@ -95,3 +95,23 @@ print(p.PATH.read_text())`);
     expect(log.b.publishedOn).toBeUndefined();
   });
 });
+
+describe("the turn of a month and of a year", () => {
+  const load = (name: string) => `sys.path.insert(0,"scripts/indicators")\ns=importlib.util.spec_from_file_location("f","scripts/indicators/${name}.py");f=importlib.util.module_from_spec(s);s.loader.exec_module(f)\nfrom datetime import date\n`;
+
+  it("a monthly average waits until the month's last days are in", () => {
+    const kept = python(`${load("fetch-indicators")}o=[{"date":f"2026-{m}-01","value":1} for m in ("10","11","12")]+[{"date":"2027-01-01","value":1}]
+print(json.dumps([f.complete_months(o,d)[-1]["date"] for d in (date(2026,12,28),date(2027,1,1),date(2027,1,10),date(2027,1,11))]))`);
+    expect(kept).toEqual(["2026-11-01", "2026-11-01", "2026-11-01", "2026-12-01"]);
+  });
+
+  it("trade figures do without this year's file until spring, and never without last year's", () => {
+    const years = python(`${load("fetch-indicators-primary")}f.estat_download=lambda i,k:b"a"
+def read(today,listed):
+    f.TODAY=today; f.trade_year_file_ids=lambda u:{y:str(y) for y in listed}
+    try: return list(f.trade_files(f"{today}{listed}"))[-1]
+    except SystemExit: return None
+print(json.dumps([read(date(2027,1,1),range(2000,2027)),read(date(2027,3,1),range(2000,2028)),read(date(2027,4,1),range(2000,2027)),read(date(2027,1,1),range(2000,2026))]))`);
+    expect(years).toEqual([2026, 2027, null, null]);
+  });
+});

@@ -23,6 +23,7 @@ import csv
 import io
 import json
 import sys
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -170,8 +171,13 @@ def fetch(series_id: str, extra: str, since: str) -> list[dict]:
     return observations
 
 
+def complete_months(observations: list[dict], today: date) -> list[dict]:
+    """A daily or weekly series averaged by month: a month counts once its last days are in. Until then FRED's figure is
+    the average of the days so far. The slowest publisher here posts a week at a time, so ten days are enough."""
+    return [o for o in observations if o["date"] < (today - timedelta(days=10)).replace(day=1).isoformat()]
+
+
 def main() -> None:
-    from datetime import datetime
 
     today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
     since = "2000-01-01"
@@ -186,8 +192,8 @@ def main() -> None:
             failed.append(f"{indicator_id}: {error}")
             print(f"::warning::{indicator_id} not refreshed: {error}")
             continue
-        if extra:  # a daily series averaged by month: the running month is an average of the days so far, not a 月平均
-            observations = [o for o in observations if o["date"] < today.replace(day=1).isoformat()]
+        if extra:
+            observations = complete_months(observations, today)
         payload = {
             "id": indicator_id,
             "name": name,
