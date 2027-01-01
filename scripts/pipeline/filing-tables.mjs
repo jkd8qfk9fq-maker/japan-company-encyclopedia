@@ -676,6 +676,35 @@ export const eraDate = (/** @type {unknown} */ s) => {
   if (m) m.splice(1, 2, String(m[1] ? 2018 + (m[2] === "元" ? 1 : Number(m[2])) : m[2]));
   return m && m[1].length === 4 ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : undefined;
 };
+const NUMBER = /^-?\d+(?:\.\d+)?$/;
+/**
+ * 配当性向 as the 提出会社's table of indicators prints it (JCE-469), newest first; `periods` are the year-ends its columns stand
+ * for. A dash is null. The tag holds a fraction of one (0.373 for 37.3%), and a few filers tagged the percentage itself wrongly:
+ * a value a hundred times off the same column's 1株当たり配当額 ÷ 1株当たり当期純利益 is that, and the table is left out. Any other
+ * difference stands — a split restates one of the two.
+ * @param {[string, string, string][] | undefined} facts @param {string[]} periods
+ */
+export function readPayout(facts, periods) {
+  const columns = ["CurrentYearDuration", "Prior1YearDuration", "Prior2YearDuration", "Prior3YearDuration", "Prior4YearDuration"];
+  const value = [];
+  for (const [i, period] of periods.slice(0, columns.length).entries()) {
+    const cells = (/** @type {RegExp} */ element) => [...new Set((facts ?? []).filter(([e, c]) => c === `${columns[i]}_NonConsolidatedMember` && element.test(e)).map(([, , v]) => v))];
+    const printed = cells(/^PayoutRatio(IFRS)?SummaryOfBusinessResults$/);
+    if (printed.length === 0 && i > 0) break;
+    if (printed.length !== 1 || !(DASH.test(printed[0]) || NUMBER.test(printed[0]))) return { reason: printed.length === 0 ? "記載なし" : "値を1つに決められない" };
+    if (DASH.test(printed[0])) {
+      value.push({ period, ratio: null });
+      continue;
+    }
+    const [dividend, earnings] = [cells(/^DividendPaidPerShare/), cells(/^(Basic)?EarningsLossPerShare/)].map((v) => (v.length === 1 && NUMBER.test(v[0]) ? Number(v[0]) : null));
+    const own = dividend && earnings ? dividend / earnings : null;
+    const ratio = Number(printed[0]);
+    if (own && ratio && (Math.abs(ratio / own / 100 - 1) < 0.05 || Math.abs((ratio / own) * 100 - 1) < 0.05)) return { reason: "桁が100倍ずれている" };
+    value.push({ period, ratio: (ratio * 100).toFixed(Math.max(0, (printed[0].split(".")[1] ?? "").length - 2)) });
+  }
+  return value.some((v) => v.ratio !== null) ? { value } : { reason: value.length > 0 ? "全期が－" : "記載なし" };
+}
+
 /**
  * 配当に関する事項 (JCE-417): each dividend whose 基準日 falls in the year, so the year's own dividends stand together whether
  * they were paid in it or after it. Left out whole when one of the year's rows cannot be read, or when the 普通株式 rows do
@@ -998,6 +1027,13 @@ export function readFacilities(note, totalAssets) {
   return { value: { items: [...items].sort((a, b) => b.book - a.book).slice(0, FACILITIES), count: items.length } };
 }
 
+/** The year-ends back from `periodEnd` while each is one normal year before the next: a changed year-end ends the run. @param {{periodEnd: string}[]} records @param {string} periodEnd */
+export function yearEnds(records, periodEnd) {
+  const ends = records.map((r) => r.periodEnd).filter((p) => p <= periodEnd).sort().reverse();
+  const broken = ends.findIndex((p, i) => i > 0 && Math.abs((Date.parse(ends[i - 1]) - Date.parse(p)) / 86_400_000 - 365) > 5);
+  return broken < 0 ? ends : ends.slice(0, broken);
+}
+
 /** @param {string} dir */
 export function readDump(dir) {
   return readdirSync(dir).filter((f) => /^dump-\d+\.jsonl\.gz$/.test(f)).flatMap((f) => gunzipSync(readFileSync(join(dir, f))).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
@@ -1009,7 +1045,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
   /** @type {Record<string, any>} */
   const companies = {};
   /** @type {Record<string, Record<string, number>>} */
-  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, shareHistory: {}, buybacks: {}, facilities: {}, capitalRatio: {}, loanClasses: {} };
+  const tally = { price: {}, customers: {}, holdings: {}, orders: {}, plans: {}, borrowings: {}, bonds: {}, governance: {}, regionalAssets: {}, auditMatters: {}, facilityPlans: {}, dividends: {}, payout: {}, shareHistory: {}, buybacks: {}, facilities: {}, capitalRatio: {}, loanClasses: {} };
   for (const line of lines.sort((a, b) => a.id.localeCompare(b.id))) {
     const entry = JSON.parse(readFileSync(`src/data/companies/${line.id}.json`, "utf8"));
     const source = entry.sources.find((/** @type {any} */ s) => (s.docId ?? s.url ?? "").includes(line.docId ?? "?"));
@@ -1040,6 +1076,7 @@ if (process.argv[1]?.endsWith("filing-tables.mjs")) {
       shareHistory: readShareHistory(line.notes?.shares, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.issuedShares : undefined),
       dividends: readDividends(line.notes?.dividends, line.periodEnd, entry.shareFacts?.fiscalYear === year.fiscalYear ? entry.shareFacts.dividendPerShare : undefined),
       facilityPlans: readFacilityPlans(line.notes?.["facility-plans"]),
+      payout: readPayout(line.facts, yearEnds(entry.financials, line.periodEnd)),
     };
     if (args.includes("--write")) {
       const debt = "value" in read.borrowings && "value" in read.bonds

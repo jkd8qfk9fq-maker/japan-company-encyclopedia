@@ -348,21 +348,26 @@ export function RegionalAssetsSection({ tables }: { tables: CompanyFilingTables 
   );
 }
 
-/** 配当に関する事項 (JCE-417): the dividends of the year and when they take effect. No yield, no payout ratio, no view of the amount. */
+/**
+ * 配当に関する事項 (JCE-417): the dividends of the year and when they take effect, and 配当性向 as the filing prints it (JCE-469).
+ * No yield, and no view of the amount.
+ */
 export function DividendsSection({ tables }: { tables: CompanyFilingTables }) {
   const own = tables.own;
-  const dividends = own?.dividends;
-  if (!own || !dividends) return null;
-  const kinds = new Set(dividends.map((d) => d.kind)).size > 1;
+  const { dividends, payout } = own ?? {};
+  if (!own || (!dividends && !payout)) return null;
+  const kinds = new Set(dividends?.map((d) => d.kind)).size > 1;
   return (
     <CompanySection
       id="dividends"
       eyebrow="Dividends"
-      title={<T m={{ ja: "この1年の配当と、その総額", en: "Dividends for the year, and their total" }} />}
-      lead={<T m={{ ja: "配当は、会社が利益などから株主に配るお金です。基準日に株主だった人が受け取ります。ここには、基準日がこの事業年度に入る配当を載せています。", en: "A dividend is money a company distributes to its shareholders. It goes to those who held shares on the record date. These are the dividends whose record date falls in this fiscal year." }} />}
+      title={dividends ? <T m={{ ja: "この1年の配当と、その総額", en: "Dividends for the year, and their total" }} /> : <T m={{ ja: "利益のうち配当にあてた割合", en: "Share of profit paid as dividends" }} />}
+      lead={dividends
+        ? <T m={{ ja: "配当は、会社が利益などから株主に配るお金です。基準日に株主だった人が受け取ります。ここには、基準日がこの事業年度に入る配当を載せています。", en: "A dividend is money a company distributes to its shareholders. It goes to those who held shares on the record date. These are the dividends whose record date falls in this fiscal year." }} />
+        : <T m={{ ja: "配当は、会社が利益などから株主に配るお金です。", en: "A dividend is money a company distributes to its shareholders." }} />}
     >
-      <div className="max-w-2xl">
-        <Rows
+      <div className="grid max-w-5xl gap-10 md:grid-cols-2 [&>*]:min-w-0">
+        {dividends && <Rows
           caption={<T m={{ ja: "配当の基準日・1株あたりの額・総額", en: "Record date, amount per share and total" }} />}
           heads={[<T key="r" m={{ ja: "基準日", en: "Record date" }} />, <T key="p" m={{ ja: "1株あたり", en: "Per share" }} />, <T key="t" m={{ ja: "総額", en: "Total" }} />]}
           rows={dividends.map((d, i) => ({
@@ -378,7 +383,13 @@ export function DividendsSection({ tables }: { tables: CompanyFilingTables }) {
             ],
           }))}
           note={<T m={{ ja: "効力発生日は、配当が払われ始める日です。有報の提出後の株主総会で決める予定の配当を含むことがあります。", en: "The effective date is when payment starts. Some may still have been awaiting a shareholders’ vote when the report was filed." }} />}
-        />
+        />}
+        {payout && <Rows
+          caption={<T m={{ ja: "配当性向（印字のまま・新しい順）", en: "Payout ratio, as printed, newest first" }} />}
+          heads={[<T key="y" m={{ ja: "事業年度の末日", en: "Year-end" }} />, <T key="r" m={{ ja: "配当性向", en: "Payout ratio" }} />]}
+          rows={payout.map((y) => ({ key: y.period, cells: [<F key="p" s={formatDateJa(y.period)} />, y.ratio === null ? "－" : `${y.ratio.replace("-", "▲")}%`] }))}
+          note={<T m={{ ja: "配当性向は、1株あたりの配当が1株あたりの純利益の何%にあたるかです。提出会社（単体）の欄の値で、グループ全体（連結）の利益に対する割合ではありません。「－」は有報の印字のままです。", en: "The dividend per share as a percentage of net income per share. It is the figure for the filing company alone, not a share of the group’s profit. “－” is as printed." }} />}
+        />}
       </div>
       <Source tables={own} />
     </CompanySection>

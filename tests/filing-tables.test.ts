@@ -3,7 +3,7 @@ import { companies } from "@/data/companies";
 import { entryNamed, legalNameKey } from "@/lib/entry-named";
 import { OFFICER_CATEGORY_IDS } from "@/types/filing-tables";
 import { filingTables, filingTablesOf, registeredTableCount } from "@/lib/filing-tables-data";
-import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilities, readFacilityPlans, readBuybacks, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPrice, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
+import { OFFICER_CATEGORIES, readAuditMatters, readDividends, readFacilities, readFacilityPlans, readBuybacks, readShareHistory, readBonds, readBorrowings, readCustomers, readGovernance, readRegionalAssets, readHoldings, readOrders, readWorkInHand, readPlans, readPayout, readPrice, yearEnds, yearMonth } from "../scripts/pipeline/filing-tables.mjs";
 
 const table = (rows: string[][]) => ({ type: "table", rows });
 const text = (t: string) => ({ type: "paragraph", text: t });
@@ -312,6 +312,39 @@ describe("reading the year's dividends (JCE-417)", () => {
   it("is left out when it does not add up to the year's dividend per share on file", () => {
     expect(readDividends(note(interim), "2026-03-31", 45.5)).toHaveProperty("reason");
     expect(readDividends(note(interim), "2026-03-31", null)).toHaveProperty("reason");
+  });
+});
+
+describe("reading the payout ratio (JCE-469)", () => {
+  const at = ["CurrentYearDuration", "Prior1YearDuration", "Prior2YearDuration"];
+  const facts = (...years: [string, string, string][]) =>
+    years.flatMap(([ratio, dividend, earnings], i): [string, string, string][] => [
+      ["PayoutRatioSummaryOfBusinessResults", `${at[i]}_NonConsolidatedMember`, ratio],
+      ["DividendPaidPerShareSummaryOfBusinessResults", `${at[i]}_NonConsolidatedMember`, dividend],
+      ["BasicEarningsLossPerShareSummaryOfBusinessResults", `${at[i]}_NonConsolidatedMember`, earnings],
+    ]);
+  const ends = ["2026-03-31", "2025-03-31", "2024-03-31"];
+
+  it("keeps the printed figure and its digits, a dash as a dash, and a loss year's minus", () => {
+    expect(readPayout(facts(["0.373", "37.3", "100"], ["－", "0", "12"], ["-0.4780", "60", "-125.43"]), ends)).toEqual({
+      value: [{ period: "2026-03-31", ratio: "37.3" }, { period: "2025-03-31", ratio: null }, { period: "2024-03-31", ratio: "-47.80" }],
+    });
+  });
+
+  it("keeps a figure a stock split explains, and refuses one that is a hundred times off", () => {
+    expect(readPayout(facts(["0.315", "63", "100"]), ends)).toHaveProperty("value");
+    expect(readPayout(facts(["0.146", "50", "3.43"]), ends)).toHaveProperty("reason");
+    expect(readPayout(facts(["37.3", "37.3", "100"]), ends)).toHaveProperty("reason");
+  });
+
+  it("says nothing of a company that pays none, or whose filing prints two figures", () => {
+    expect(readPayout(facts(["－", "－", "10"]), ends)).toHaveProperty("reason");
+    expect(readPayout([...facts(["0.3", "3", "10"]), ...facts(["0.4", "3", "10"])], ends)).toHaveProperty("reason");
+    expect(readPayout(undefined, ends)).toHaveProperty("reason");
+  });
+
+  it("does not put a figure under a year-end a changed fiscal year has moved", () => {
+    expect(yearEnds([{ periodEnd: "2024-03-31" }, { periodEnd: "2026-12-31" }, { periodEnd: "2025-12-31" }, { periodEnd: "2025-03-31" }], "2026-12-31")).toEqual(["2026-12-31", "2025-12-31"]);
   });
 });
 
