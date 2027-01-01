@@ -9,7 +9,7 @@ import { nextPrintPanelState, PRINT_FALLBACK_DELAY_MS, type PrintPanelState } fr
  * The report's one action: print it, or save it as a PDF, with the browser's own print path
  * (JCE-073). JCE-101: the button says so in words — the printout is the PDF this site offers.
  * What the PDF holds follows the same boundary as the screen: the full analysis (5観点の分布・
- * 推移・経済指標) is in it only when this browser's entitlement opens the analysis layer;
+ * 推移) is in it only when this browser's entitlement opens the analysis layer;
  * without one the PDF is the free part of the report, and the gate note itself never prints.
  *
  * JCE-114: on screen the report folds its full tables into 「数字の表」 disclosures so the page reads as charts

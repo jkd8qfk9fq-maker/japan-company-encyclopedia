@@ -88,7 +88,7 @@ describe("the print page (CompanyReport with printView)", async () => {
     const markers = [
       "5期の数字の表",
       "— 分布の全体像",
-      "分析の詳細（分布・推移・経済指標）",
+      "分析の詳細（分布・推移）",
       ...sentences.map((s) => sentenceText(s)),
     ];
     for (const marker of markers) expect(html.includes(marker)).toBe(reportHtml.includes(marker));

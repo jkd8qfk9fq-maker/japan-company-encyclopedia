@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { formatAnalysisValue } from "@/lib/analysis-format";
 import { companyAnalysis, type AnalysisRow, type CompanyAnalysis } from "@/lib/company-analysis";
-import { formatIndicatorValue, indicatorsForIndustry, observationPeriodLabel } from "@/lib/indicators";
 import { MEANING_QUESTIONS, meaningQuestions, meaningSummary, type MeaningSentence } from "@/lib/meaning-layer";
 import { formatYen } from "@/lib/utils/format";
 import type { Company } from "@/types/company";
@@ -15,7 +13,7 @@ import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stack
  * The five-perspective analysis on the report page (JCE-078, Phase 1–2). The free part — each
  * perspective's own values with the industry median, and the questions of 「この会社の今」 — is
  * rendered for every reader; the meaning layer's answers, the full distributions, the printed
- * trends, the segment composition and the linked economic indicators sit behind the analysis
+ * trends and the segment composition sit behind the analysis
  * layer's own gate (see analysis-gate.tsx). Nothing here is a score or a verdict: positions are
  * shown per perspective, never combined (spec §7).
  */
@@ -242,7 +240,6 @@ export function CompanyAnalysisSection({
 
   const segmentTotal = company.segmentRevenue?.items.reduce((acc, i) => acc + i.amount, 0) ?? 0;
   const meaning = meaningSummary(analysis.perspectives.flatMap((p) => p.groups));
-  const linkedIndicators = analysis.industryId ? indicatorsForIndustry(analysis.industryId) : [];
 
   return (
     <section className={folded ? "" : "mt-12"}>
@@ -265,7 +262,7 @@ export function CompanyAnalysisSection({
           ? `${analysis.industryMembers}社のうち、最新期がこの会社と1年以内に終わる${analysis.comparableMembers}社から作り、分布を示せる会社が5社に満たない指標では中央値も出しません`
           : <T m={{ ja: "から作ります", en: "is built from" }} />}. Each perspective shows a position; no composite score or rating of the five is created.</span></p>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-        <T m={{ ja: "無料で見られるのは各観点の要点（自社の値と業界の中央値）と、「この会社の今」の問いまでです。その答え（数字を文章に組み立てた要約）、分布の全体像・推移・経済指標との接続は分析レイヤーの範囲で、有効な購入コードで開きます。開いた状態で印刷・PDF保存すると、分析を含むレポート全体が1つの文書になります。", en: "For free, you can see the key points for each perspective (the company's value and the industry median) and the \"This company now\" questions. The answers (summaries that turn the numbers into sentences), the full distribution, trends, and links to economic indicators are part of the analysis layer, which opens with a valid purchase code. If you print or save as PDF while it is open, the entire report, including the analysis, becomes a single document." }} />
+        <T m={{ ja: "無料で見られるのは各観点の要点（自社の値と業界の中央値）と、「この会社の今」の問いまでです。その答え（数字を文章に組み立てた要約）、分布の全体像・推移は分析レイヤーの範囲で、有効な購入コードで開きます。開いた状態で印刷・PDF保存すると、分析を含むレポート全体が1つの文書になります。", en: "For free, you can see the key points for each perspective (the company's value and the industry median) and the \"This company now\" questions. The answers (summaries that turn the numbers into sentences), the full distribution and trends are part of the analysis layer, which opens with a valid purchase code. If you print or save as PDF while it is open, the entire report, including the analysis, becomes a single document." }} />
       </p>
         </>
       )}
@@ -399,33 +396,6 @@ export function CompanyAnalysisSection({
                     </table>
                   </div>
                 )}
-                {p.id === "environment" && linkedIndicators.length > 0 && (
-                  <div className="mt-5">
-                    <h4 className="font-serif text-base font-semibold"><T m={{ ja: "関連する経済指標", en: "Related economic indicators" }} /></h4>
-                    <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
-                      <T m={{ ja: "この業界に対応づけた公的統計です。環境の提示であり、この会社の業績との因果を示すものではありません。", en: "Official statistics matched to this industry. They show the environment and do not indicate a causal link to this company's results." }} />
-                    </p>
-                    <ul className="mt-2 space-y-3">
-                      {linkedIndicators.map(({ indicator, note }) => {
-                        const latest = indicator.observations.at(-1);
-                        return (
-                          <li key={indicator.id} className="text-sm leading-6">
-                            <Link href={`/indicators/${indicator.id}`} className="font-medium underline underline-offset-4">
-                              <L s={indicator.name} />
-                            </Link>
-                            {latest && (
-                              <span className="figures ml-2 whitespace-nowrap">
-                                {observationPeriodLabel(indicator, latest.date)}: {formatIndicatorValue(indicator, latest.value)}
-                                <L s={indicator.unit} />
-                              </span>
-                            )}
-                            <span className="block text-muted-foreground"><L s={note} /></span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
               </div>
             ))}
           </div>
@@ -435,8 +405,8 @@ export function CompanyAnalysisSection({
           <details open={openFolds || undefined} className="group mt-3 rounded-xl border border-border bg-card px-4 py-3 sm:px-5">
             <summary className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
               <span>
-                <span className="block font-serif text-base font-semibold"><T m={{ ja: "分布の全体像・推移・経済指標", en: "Full distribution, trends, and economic indicators" }} /></span>
-                <span className="mt-0.5 block text-sm leading-6 text-muted-foreground"><T m={{ ja: "5観点それぞれの四分位・順位・パーセンタイルと、5期の推移、業界に対応づけた公的統計。", en: "Quartiles, rank, and percentile for each of the 5 perspectives, the 5-fiscal-year trend, and official statistics matched to the industry." }} /></span>
+                <span className="block font-serif text-base font-semibold"><T m={{ ja: "分布の全体像・推移", en: "Full distribution and trends" }} /></span>
+                <span className="mt-0.5 block text-sm leading-6 text-muted-foreground"><T m={{ ja: "5観点それぞれの四分位・順位・パーセンタイルと、5期の推移。", en: "Quartiles, rank, and percentile for each of the 5 perspectives, and the 5-fiscal-year trend." }} /></span>
               </span>
               <span className="mt-1 shrink-0 text-xs font-medium text-muted-foreground print:hidden">
                 <span className="group-open:hidden"><T m={{ ja: "開く ＋", en: "Open +" }} /></span>

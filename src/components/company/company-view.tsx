@@ -27,6 +27,7 @@ import { CompanySection } from "./company-section";
 import { ConnectionMap, placeConnections } from "./connection-map";
 import { ConnectionNetwork } from "./connection-network";
 import { FinancialSection, financialSectionAnnotations } from "./financial-section";
+import { LinkedIndicators } from "./linked-indicators";
 import { LongHistorySection, longHistoryAnnotations } from "./long-history-section";
 import { FinancialSummaryRow, financialSummaryAnnotations } from "./financial-summary";
 import { financialSummary } from "@/lib/financial-summary";
@@ -364,6 +365,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
           band directly under the hero (ReportCta), and one page does not carry the same door twice. */}
 
         </RegistrationGate>
+        <LinkedIndicators industryId={(company.industries.find((ref) => ref.primary) ?? company.industries[0])?.industryId ?? null} />
     </CompanySection>
   );
 
