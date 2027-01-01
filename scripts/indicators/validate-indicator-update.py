@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import date, datetime
@@ -144,6 +145,10 @@ FRED_IDS = [
 ]
 
 REVISIONS = DATA_DIR / "revisions.json"
+FIRST_SEEN = DATA_DIR / "first-seen.json"
+PROVENANCE = DATA_DIR / "provenance.json"
+# Files about the series, not series: what they are (catalog, kept by hand) and the records of fetching them.
+RECORDS = {REVISIONS.name, FIRST_SEEN.name, PROVENANCE.name, "catalog.json"}
 DEEP_CHANGE_MONTHS = 37
 MASS_CHANGE_RATIO = 0.10
 
@@ -263,6 +268,17 @@ def validate_series(
     return anomalies, report
 
 
+def base_year_problem(payload: dict) -> str | None:
+    """An index averages 100 over the year it is based on. When it does not, the publisher has moved the base and our
+    unit still names the old one (found 2027-01-01 in two series, JCE-462)."""
+    base = re.search(r"(\d{4})(?:暦年|年平均|年)=100", payload["unit"])
+    values = [o["value"] for o in payload["observations"] if base and o["date"].startswith(base.group(1))]
+    if len(values) != 12 // step_months(payload["frequency"]):
+        return None
+    average = sum(values) / len(values)
+    return None if abs(average - 100) < 0.5 else f"unit says {payload['unit']} but {base.group(1)} averages {average:.2f}"
+
+
 def record_revisions(log: dict, revised: dict[str, list], seen_on: str) -> dict:
     """Add each changed value to the log: what it was, what it became, and the day this site saw it."""
     for indicator_id, changes in revised.items():
@@ -278,6 +294,23 @@ def record_revisions(log: dict, revised: dict[str, list], seen_on: str) -> dict:
     return {k: v for k, v in sorted(log.items()) if v}
 
 
+def record_first_seen(log: dict, added: dict[str, list], seen_on: str) -> dict:
+    """The day this site first held each new reading. An earlier day stands: a re-run must not make a reading look newer."""
+    for indicator_id, readings in added.items():
+        days = log.setdefault(indicator_id, {})
+        for day, _value in readings:
+            days.setdefault(day, seen_on)
+        log[indicator_id] = dict(sorted(days.items()))
+    return {k: v for k, v in sorted(log.items()) if v}
+
+
+def without_record(base: str) -> list[str]:
+    """Series whose source files have never been recorded: a reason to propose even when no figure moved."""
+    held = load_base(base, "provenance") or {}
+    now = json.loads(PROVENANCE.read_text(encoding="utf-8")) if PROVENANCE.exists() else {}
+    return sorted(set(now) - set(held))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="HEAD")
@@ -289,7 +322,7 @@ def main() -> int:
     all_ids = PRIMARY_IDS + FRED_IDS
 
     expected_files = {f"{indicator_id}.json" for indicator_id in all_ids}
-    present_files = {p.name for p in DATA_DIR.glob("*.json")} - {REVISIONS.name}
+    present_files = {p.name for p in DATA_DIR.glob("*.json")} - RECORDS
     problems: list[str] = []
     if present_files != expected_files:
         problems.append(
@@ -311,6 +344,8 @@ def main() -> int:
         new = json.loads(path.read_text(encoding="utf-8"))
         anomalies, report = validate_series(indicator_id, old, new, today)
         series_reports[indicator_id] = report
+        if moved := base_year_problem(new):
+            anomalies.append(moved)
         if anomalies:
             anomalies_by_series[indicator_id] = anomalies
 
@@ -331,6 +366,13 @@ def main() -> int:
         log = record_revisions(log, revised_series, today.isoformat())
         REVISIONS.write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
+    added_series = {k: r["added"] for k, r in changed_series.items() if r["added"]}
+    if added_series and not anomalies:
+        log = json.loads(FIRST_SEEN.read_text(encoding="utf-8")) if FIRST_SEEN.exists() else {}
+        log = record_first_seen(log, added_series, today.isoformat())
+        FIRST_SEEN.write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    newly_recorded = without_record(args.base)
+
     lines: list[str] = ["## 経済指標スナップショットの更新", ""]
     if anomalies:
         lines.append("検証で異常が見つかったため、更新は提案されません。")
@@ -339,7 +381,9 @@ def main() -> int:
             lines.append(f"- ⚠️ {message}")
         lines.append("")
     elif not changed_series:
-        lines.append("観測値の変更はありませんでした（updatedAt のみ更新）。")
+        lines.append("観測値の変更はありませんでした（取得の記録だけの更新）。")
+        if newly_recorded:
+            lines.append(f"{len(newly_recorded)}系列に、取得元のファイルの記録を初めて付けました。")
         lines.append("")
     else:
         lines.append(
@@ -386,7 +430,7 @@ def main() -> int:
             json.dumps(
                 {
                     "anomalies": anomalies,
-                    "hasChanges": bool(changed_series) and not anomalies,
+                    "hasChanges": bool(changed_series or newly_recorded) and not anomalies,
                     "changedSeries": sorted(changed_series),
                 },
                 ensure_ascii=False,
