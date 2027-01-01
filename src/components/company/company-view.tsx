@@ -28,6 +28,7 @@ import { ConnectionMap, placeConnections } from "./connection-map";
 import { ConnectionNetwork } from "./connection-network";
 import { FinancialSection, financialSectionAnnotations } from "./financial-section";
 import { LinkedIndicators } from "./linked-indicators";
+import { CompanySensitivitySection } from "./company-sensitivity";
 import { LongHistorySection, longHistoryAnnotations } from "./long-history-section";
 import { FinancialSummaryRow, financialSummaryAnnotations } from "./financial-summary";
 import { financialSummary } from "@/lib/financial-summary";
@@ -366,6 +367,7 @@ export async function CompanyView({ company, corrections = [] }: { company: Comp
 
         </RegistrationGate>
         <LinkedIndicators company={company} />
+        <CompanySensitivitySection company={company} />
     </CompanySection>
   );
 
