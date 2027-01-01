@@ -61,6 +61,13 @@ describe("statement figures in the screener", () => {
     expect(statementRuns({ ...one, financialStatements: [] })).toEqual({ operatingProfit: null, freeCashFlow: null });
   });
 
+  it("counts a run over six years at most, as the picker says, however many statements are held", () => {
+    const long = all.filter((c) => (c.financialStatements ?? []).length > 6);
+    expect(long.length).toBeGreaterThan(0);
+    const runs = long.map((c) => statementRuns(c).operatingProfit).filter((n) => n !== null);
+    expect(Math.max(...runs)).toBe(6);
+  });
+
   it("passes only companies whose figure is there, and says the others could not be computed", () => {
     const base = { industries: [], prefecture: null, fiscalYear: null, revenue: 1, growth5y: null, netMargin: null, overseas: null, employees: null, topLine: null, operatingMargin: null, equityRatio: null, operatingCashFlow: null, growthStreak: null, salary: null, backlog: null };
     const empty = Object.fromEntries(MORE_FIELD_IDS.map((id) => [id, [null, null]])) as unknown as NonNullable<ScreeningIndex["more"]>;
