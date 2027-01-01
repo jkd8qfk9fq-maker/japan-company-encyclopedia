@@ -68,6 +68,8 @@ PRIMARY_IDS = [
     "japan-industrial-production",
     "japan-job-offers-ratio",
     "japan-real-wages",
+    "japan-cash-earnings",
+    "japan-household-spending",
     "japan-exports",
     "japan-real-effective-exchange-rate",
     "japan-import-prices",

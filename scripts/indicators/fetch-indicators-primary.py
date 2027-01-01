@@ -13,6 +13,8 @@ distribution — never from a secondary aggregator:
   japan-industrial-production   経済産業省 鉱工業指数 (公式 Excel)
   japan-job-offers-ratio        厚生労働省 一般職業紹介状況 (e-Stat 長期時系列表)
   japan-real-wages              厚生労働省 毎月勤労統計調査 (e-Stat 長期時系列表)
+  japan-cash-earnings           厚生労働省 毎月勤労統計調査 (同上)
+  japan-household-spending      総務省 家計調査 (e-Stat 長期時系列表)
   japan-exports                 財務省 貿易統計 (e-Stat 主要商品別時系列表)
 
 Added by JCE-424, from the same publishers' files: exports and imports by
@@ -87,6 +89,7 @@ IIP_XLSX = "https://www.meti.go.jp/statistics/tyo/iip/xls/b2020_gsm1j.xlsx"
 IIP_PAGE = "https://www.meti.go.jp/statistics/tyo/iip/index.html"
 ESTAT_DOWNLOAD = "https://www.e-stat.go.jp/stat-search/file-download"
 IPPAN_LISTING = "https://www.e-stat.go.jp/stat-search/files?iroha=2&layout=dataset&toukei=00450222"
+HOUSEHOLD_LISTING = "https://www.e-stat.go.jp/stat-search/files?page=1&layout=datalist&toukei=00200561&tstat=000000330001&cycle=0&tclass1=000001228280&tclass2val=0"
 MAIKIN_LISTING = "https://www.e-stat.go.jp/stat-search/files?iroha=2&layout=dataset&toukei=00450071"
 TRADE_LISTING = (
     "https://www.e-stat.go.jp/stat-search/files?iroha=2&layout=dataset&page=1"
@@ -108,7 +111,6 @@ HOUSING_LISTING = (
 # Last verified statInfIds (2026-11-24). Used as the first candidates only;
 # the file contents are always verified, and the listing page is the fallback.
 IPPAN_KNOWN_ID = ("000040518983", "0")
-MAIKIN_KNOWN_ID = ("000032189738", "4")
 
 
 def fetch(url: str, note: bool = True) -> bytes:
@@ -387,56 +389,74 @@ def converted_xls(data: bytes) -> bytes:
         return converted.read_bytes()
 
 
-def real_wage_observations() -> list[tuple[str, float]]:
-    if not (shutil.which("soffice") or shutil.which("libreoffice")):
-        raise SystemExit("real-wage source is a legacy .xls and LibreOffice (soffice) is not on PATH")
-    candidates = [MAIKIN_KNOWN_ID] + [
-        pair for pair in estat_listing_ids(MAIKIN_LISTING) if pair != MAIKIN_KNOWN_ID
-    ]
-    for stat_inf_id, file_kind in candidates[:40]:
-        try:
-            data = estat_download(stat_inf_id, file_kind)
-        except SystemExit:
+@once
+def wage_tables() -> list[list[tuple[int, list]]]:
+    """The 調査産業計 sheets of the long tables for 就業形態計（５人以上）. On this listing a file's title follows its link."""
+    page = fetch(MAIKIN_LISTING).decode("utf-8", errors="replace")
+    links = list(re.finditer(r"file-download\?statInfId=(\d+)&(?:amp;)?fileKind=(\d+)", page))
+    tables = []
+    for link, following in zip(links, [*links[1:], None]):
+        title = page[link.end() : following.start() if following else link.end() + 3000]
+        if "就業形態計（５人以上）" not in title or not re.search("現金給与総額|実質賃金", title):
             continue
-        if zipfile.is_zipfile(io.BytesIO(data)) or not data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
-            continue  # not the legacy .xls we are looking for
-        try:
-            rows = read_xlsx(converted_xls(data), "TL")
-        except (Exception, SystemExit):
+        data = estat_download(link.group(1), link.group(2))
+        tables.append(read_xlsx(data if data[:2] == b"PK" else converted_xls(data), "TL"))
+    return tables
+
+
+# What the head of the sheet must print besides the measure: the same table exists for larger establishments, for
+# part-time workers and for each industry, and a wrong one would look just as plausible.
+WAGE_COVERAGE = ["現金給与総額", "５人以上", "就業形態計", "調査産業計", "令和２年平均＝１００"]
+
+
+def wage_observations(tables: list[list[tuple[int, list]]], measure: str, deflator: str | None = None) -> list[tuple[str, float]]:
+    def head(rows: list[tuple[int, list]]) -> str:
+        return " ".join(str(cell) for number, values in rows if number <= 6 for cell in values if cell is not None)
+
+    wanted = [*WAGE_COVERAGE, *([deflator] if deflator else [])]
+    found = [rows for rows in tables if re.search(rf"(?<!実質){measure}\(", head(rows)) and all(text in head(rows) for text in wanted)]
+    if len(found) != 1:
+        raise SystemExit(f"{len(found)} wage tables for {measure} under {wanted}")
+    rows = found[0]
+    start = next((i for i, (_n, v) in enumerate(rows) if v and v[0] == "年" and v[8:20] == list(range(1, 13))), None)
+    if start is None:
+        raise SystemExit(f"wage table for {measure} has no row of months")
+    observations: list[tuple[str, float]] = []
+    previous = 0
+    for _number, values in rows[start + 1 :]:
+        if not values or not isinstance(values[0], (int, float)):
             continue
-        title_ok = any(
-            isinstance(cell, str) and "実質賃金指数" in cell
-            for _no, values in rows[:4]
-            for cell in values
-        )
-        header_idx = None
-        for idx, (_no, values) in enumerate(rows):
-            if values and values[0] == "年" and len(values) > 19 and values[8] == 1:
-                header_idx = idx
-                break
-        if not title_ok or header_idx is None:
-            continue
-        observations = []
-        seen_years: set[int] = set()
-        for _no, values in rows[header_idx + 1 :]:
-            if values and isinstance(values[0], str) and "増減率" in values[0]:
-                break
-            if not values or not isinstance(values[0], (int, float)):
-                continue
-            year = int(values[0])
-            if year in seen_years:
-                break  # the growth-rate section repeats the years
-            if not 1900 <= year <= 2199:
-                continue
-            seen_years.add(year)
-            for offset in range(12):
-                value = values[8 + offset] if 8 + offset < len(values) else None
-                if isinstance(value, (int, float)):
-                    observations.append((f"{year:04d}-{offset + 1:02d}-01", value))
-        observations = [obs for obs in observations if int(obs[0][:4]) >= START_YEAR]
-        if len(observations) >= MIN_OBSERVATIONS:
-            return observations
-    raise SystemExit("real-wage file could not be located/verified on e-Stat")
+        year = int(values[0])
+        if year <= previous:
+            break  # the growth-rate section repeats the years
+        previous = year
+        if year >= START_YEAR:
+            observations += [(f"{year:04d}-{m:02d}-01", v) for m, v in enumerate(values[8:20], 1) if isinstance(v, (int, float))]
+    require_every_month(measure, [(int(d[:4]), int(d[5:7])) for d, _ in observations])
+    return observations
+
+
+def household_observations(rows: list[list[str]]) -> list[tuple[str, float]]:
+    """消費支出 of two-or-more-person households. The year stands over January only, the months under it."""
+    if rows[0][0] != "二人以上の世帯_支出金額[円]":
+        raise SystemExit(f"household file is headed {rows[0][0]!r}")
+    found = [row for row in rows if row[1:6] == ["1", "-", "-", "-", "消費支出"]]
+    if len(found) != 1:
+        raise SystemExit(f"household file has {len(found)} rows of 消費支出")
+    observations, year = [], None
+    for column in range(6, len(rows[3])):
+        printed = re.fullmatch(r"(\d{4})年", rows[1][column].strip())
+        year = int(printed.group(1)) if printed else year
+        month = re.fullmatch(r"(\d{1,2})月", rows[3][column].strip())
+        if year is None or not month:
+            raise SystemExit(f"household file column {column + 1} has no month")
+        observations.append(((year, int(month.group(1))), int(found[0][column])))
+    require_every_month("household spending", [key for key, _ in observations])
+    return [(f"{y:04d}-{m:02d}-01", value) for (y, m), value in observations if y >= START_YEAR]
+
+
+def household_rows() -> list[list[str]]:
+    return list(csv.reader(io.StringIO(titled_file(HOUSEHOLD_LISTING, r"支出金額（2000年1月～）\s+調査年月").decode("cp932"))))
 
 
 # --------------------------------------------------------------------------
@@ -689,19 +709,6 @@ def japan_job_offers_ratio() -> None:
     )
 
 
-def japan_real_wages() -> None:
-    write_snapshot(
-        {
-            "id": "japan-real-wages",
-            "name": "実質賃金指数（日本）",
-            "source": {"name": "厚生労働省 毎月勤労統計調査", "url": MAIKIN_LISTING},
-            "unit": "指数（2020年平均=100）",
-            "frequency": "monthly",
-        },
-        real_wage_observations(),
-    )
-
-
 def japan_exports() -> None:
     write_snapshot(
         {
@@ -767,10 +774,13 @@ BOJ_SERIES = [
 ]
 
 
-MOF, METI, MLIT = "財務省 貿易統計", "経済産業省 商業動態統計", "国土交通省 建築着工統計"
+MOF, METI, MLIT, MHLW = "財務省 貿易統計", "経済産業省 商業動態統計", "国土交通省 建築着工統計", "厚生労働省 毎月勤労統計調査"
 RETAIL_UNIT = "指数（2020年=100・季節調整なし）"
 # JCE-424, one row each: id, name, source, listing page, unit, and how to read it.
 ESTAT_SERIES = [
+    ("japan-real-wages", "実質賃金指数（日本）", MHLW, MAIKIN_LISTING, "指数（2020年平均=100）", lambda: wage_observations(wage_tables(), "実質賃金指数", "消費者物価指数（持家の帰属家賃を除く総合）")),
+    ("japan-cash-earnings", "賃金指数・現金給与総額（日本・名目）", MHLW, MAIKIN_LISTING, "指数（2020年平均=100）", lambda: wage_observations(wage_tables(), "賃金指数")),
+    ("japan-household-spending", "家計の消費支出（日本・二人以上の世帯）", "総務省 家計調査", HOUSEHOLD_LISTING, "円（1世帯あたり・1か月・名目）", lambda: household_observations(household_rows())),
     ("japan-exports-motor-vehicles", "輸出額・自動車（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "MOTOR VEHICLES")),
     ("japan-exports-vehicle-parts", "輸出額・自動車の部分品（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "PARTS OF MOTOR VEHICLES")),
     ("japan-exports-semiconductors", "輸出額・半導体等電子部品（通関）", MOF, TRADE_LISTING, "千円", lambda: trade_observations(TRADE_LISTING, "SEMICONDUCTORS ETC")),
@@ -927,7 +937,7 @@ def boj_series(row: tuple):
     return series
 
 
-SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_real_wages, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES), *map(estat_series, ESTAT_SERIES), *map(cabinet_series, CABINET_SERIES)]
+SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES), *map(estat_series, ESTAT_SERIES), *map(cabinet_series, CABINET_SERIES)]
 
 
 def main() -> int:

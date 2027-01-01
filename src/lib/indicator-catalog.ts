@@ -24,6 +24,8 @@ const series = z.strictObject({
   seasonallyAdjusted: z.boolean().nullable(),
   baseYear: z.number().int().nullable(),
   /** FRED states a copyright class for each series; the other publishers' terms cover everything they publish. */
+  /** A warning the publisher itself gives about reading the series over time. */
+  note: z.strictObject({ ja: z.string().min(1), en: z.string().min(1) }).optional(),
   rights: z.enum(["public-domain-citation-requested", "copyrighted-citation-required"]).optional(),
 });
 export type IndicatorCatalogEntry = z.infer<typeof series>;
