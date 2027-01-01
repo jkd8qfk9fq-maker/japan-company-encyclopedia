@@ -4,6 +4,7 @@ import { UI_DICTIONARY_EN} from "@/lib/ui-dictionary-en";
 import { hasCompanyLogo} from "@/lib/company-logos";
 import { comparableYears} from "@/lib/financial-history";
 import { changeBetween} from "@/lib/financial-summary";
+import { isFilingCompanyOnly} from "@/lib/company-metrics";
 import { toPlainText} from "@/lib/rich-text";
 import type { Message} from "@/lib/i18n";
 import { displayCompanyName, formerName} from "@/lib/company-name";
@@ -317,7 +318,8 @@ wf.averageTenureYears!== null
 : `${wf.averageTenureYears} yrs`
 : null,
 employeesFilingCompany: wf.employees,
-employeesConsolidated: latest?.employees?? null,
+// A company without consolidated statements has one count, its own; it is already shown as 提出会社 (JCE-460).
+employeesConsolidated: latest && !isFilingCompanyOnly(latest) ? latest.employees : null,
 consolidatedFiscalYear: latest?.fiscalYear?? null,
 industryName,
 industryNameEn: industryNameEn!,
