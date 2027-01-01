@@ -49,7 +49,7 @@ const CHAPTERS: { title: Message; note: Message }[] = [
   { title: { ja: "業界の中での位置", en: "Position within the industry" }, note: { ja: "ROE・ROIC・回転日数などの順位と中央値", en: "ROE, ROIC, turnover days: places and medians" } },
   { title: { ja: "業界のポジショニングマップ", en: "Industry positioning map" }, note: { ja: "縦と横の数値を選んで見る図", en: "A map whose two axes you choose" } },
   { title: { ja: "資格・語学の観点から読む", en: "Reading through skill and language perspectives" }, note: { ja: "語学・会計・ITの知識が結びつく数字", en: "Figures your languages, accounting or IT connect to" } },
-  { title: { ja: "5観点の分析", en: "Five-perspective analysis" }, note: { ja: "分布・推移・経済指標とのつながり", en: "Distribution, trend and economic indicators" } },
+  { title: { ja: "5観点の分析", en: "Five-perspective analysis" }, note: { ja: "分布・推移", en: "Distribution and trend" } },
   { title: { ja: "予測と答え合わせ", en: "Forecasts and results check" }, note: { ja: "次の決算を予想し、発表後に確かめる", en: "Call the next result, then check it" } },
   { title: { ja: "出典とデータの来歴", en: "Sources and data provenance" }, note: { ja: "計算式と、もとの有価証券報告書", en: "Formulas and the filings behind them" } },
 ];
@@ -275,7 +275,7 @@ export default function PremiumPage() {
             </figure>
             <figure className="md:col-span-2">
               <Screen phone={FivePhone} desk={FiveDesk} alt="企業レポート「5観点の分析」の実際の画面（ミスミグループ本社）" className="md:mx-auto md:max-w-4xl" />
-              <figcaption className="mt-3 text-sm leading-7 md:mx-auto md:max-w-4xl"><T m={{ ja: "5観点の分析。分布の全体像、複数期の推移、業界に対応づけた経済指標まで開きます。5つを足した点数は作りません。", en: "Five perspectives, down to the full distribution, the trend and the economic indicators matched to the industry. They are never added into a score." }} /></figcaption>
+              <figcaption className="mt-3 text-sm leading-7 md:mx-auto md:max-w-4xl"><T m={{ ja: "5観点の分析。分布の全体像と複数期の推移まで開きます。5つを足した点数は作りません。", en: "Five perspectives, down to the full distribution and the trend. They are never added into a score." }} /></figcaption>
             </figure>
           </div>
           <p className="mt-6 text-xs leading-6 text-muted-foreground">
@@ -367,7 +367,7 @@ export default function PremiumPage() {
                 <span className="text-sm text-muted-foreground"><T m={{ ja: "プレミアム（有料β・税込）", en: "Premium (paid beta, tax included)" }} /></span>
               </p>
               <p className="prose-ja mt-2 text-sm leading-7 text-muted-foreground">
-                <T m={{ ja: "このページのプランです。企業レポートと「この会社の今」の答え、業界のポジショニングマップ、分布・推移・経済指標の分析、決算定期便のメール配信と先行案内が開き、広告も表示されません。学習のレッスン自体は無料のままです。決算が出た夜に、気になる会社の数字を分解して読む。就活で、志望企業の事業と給与・勤続を同じ物差しで比べる——そういう場面で開く段です。", en: "The plan on this page. It opens the company report with the answers of “This company, now”, the industry positioning map, distributions, trends and economic indicators, the results digest by email and early invitations, and shows no ads. The lessons themselves stay free. It is the step for the evening results come out, or for setting the business, pay and tenure of employers you are considering against one yardstick." }} />
+                <T m={{ ja: "このページのプランです。企業レポートと「この会社の今」の答え、業界のポジショニングマップ、分布・推移の分析、決算定期便のメール配信と先行案内が開き、広告も表示されません。学習のレッスン自体は無料のままです。決算が出た夜に、気になる会社の数字を分解して読む。就活で、志望企業の事業と給与・勤続を同じ物差しで比べる——そういう場面で開く段です。", en: "The plan on this page. It opens the company report with the answers of “This company, now”, the industry positioning map, distributions and trends, the results digest by email and early invitations, and shows no ads. The lessons themselves stay free. It is the step for the evening results come out, or for setting the business, pay and tenure of employers you are considering against one yardstick." }} />
               </p>
               <p className="mt-auto pt-4 text-sm">
                 <a href="#premium-signup" className="underline underline-offset-4"><T m={{ ja: "申し込みへ（このページの下）", en: "To enrolment (below)" }} /></a>

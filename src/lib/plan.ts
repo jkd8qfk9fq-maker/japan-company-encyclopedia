@@ -48,7 +48,7 @@ export { PREMIUM_FEATURES_OPEN } from "@/lib/premium-open";
  * re-closes them.
  *
  * JCE-101 (SaaS Step 2): the layer is live. This flag is now the layer's on/off switch — while it
- * is true, the full analysis (distributions, trends, indicator links and the printable full
+ * is true, the full analysis (distributions, trends and the printable full
  * report) opens only for a reader whose purchase code the billing record (JCE-100: this site's
  * own entitlements, with the 診断 site's check as the migration fallback) says is paid, through
  * `analysisEntitled` below. The free part — each perspective's own values and the industry
