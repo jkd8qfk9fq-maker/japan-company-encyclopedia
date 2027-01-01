@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { agentPrompt, approvalProblems, buildReviewSheet, precheck } from "../scripts/pipeline/autopilot-lib.mjs";
 import { changeRatio, explanationDocId, periodLabels, periodOfDoc, planUpdate, signature, staleReferences } from "../scripts/pipeline/diff-filings.mjs";
 import { updatePlan } from "../scripts/pipeline/start-update.mjs";
-import { CONTENT_STAGES, fieldOf, fragmentFromEntry, inScope, retainPublished, sourceIdsIn, updateScope } from "../scripts/pipeline/update-scope.mjs";
+import { checkProsePolicy } from "../scripts/pipeline/prose-policy.mjs";
+import { CONTENT_STAGES, fieldOf, fragmentFromEntry, inScope, keepTranscribed, retainPublished, sourceIdsIn, updateScope } from "../scripts/pipeline/update-scope.mjs";
 
 /**
  * Updating a registered explanation from a newer 有報 (docs/continuous-pipeline-design.md §4.5): only what the filing
@@ -135,6 +136,46 @@ describe("the scope", () => {
   it("refuses one source id that names two documents", () => {
     const assembled = { ...published, sources: [{ id: "yuho-2025", url: url("S100CCCC") }] };
     expect(() => retainPublished(assembled, published, scope)).toThrow(/2つの文書/);
+  });
+});
+
+describe("explaining a figures-only entry (JCE-459)", () => {
+  const figures = {
+    ...published,
+    description: null,
+    businesses: [],
+    status: { state: "figures-only" },
+    financials: [{ fiscalYear: "2026年3月期", periodEnd: "2026-03-31", revenue: 120, operatingCashFlow: 9, sourceIds: ["yuho-2026"] }],
+    financialStatements: [{ periodEnd: "2026-03-31", incomeStatement: [{ label: "売上総利益", value: 30 }], sourceIds: ["yuho-2026"] }],
+    interestBearingDebt: { total: 5, sourceIds: ["yuho-2025"] },
+  };
+  const assembled = {
+    id: "acme",
+    description: "鉄を売る商社です。",
+    listings: [],
+    financials: [{ fiscalYear: "2026年3月期", periodEnd: "2026-03-31", revenue: 120, sourceIds: ["yuho-2026"] }],
+    sources: [{ id: "yuho-2026", url: url("S100BBBB") }],
+    status: { state: "published" },
+  };
+
+  it("keeps what was read from the same filing after the draft, and the sources it cites", () => {
+    const out = keepTranscribed(assembled, figures, "S100BBBB");
+    expect(out.description).toBe("鉄を売る商社です。");
+    expect(out.status).toEqual({ state: "published" });
+    expect(out.financialStatements).toEqual(figures.financialStatements);
+    expect(out.financials[0].operatingCashFlow).toBe(9);
+    expect(out.listings).toEqual(published.listings);
+    expect(out.sources.map((s: { id: string }) => s.id)).toEqual(["yuho-2026", "yuho-2025"]);
+  });
+
+  it("keeps nothing when the explanation was written from another filing, or the entry is already described", () => {
+    expect(keepTranscribed(assembled, figures, "S100CCCC")).toBe(assembled);
+    expect(keepTranscribed(assembled, published, "S100BBBB")).toBe(assembled);
+  });
+
+  it("does not read the transcribed row names as prose", () => {
+    const found = checkProsePolicy({ ...figures, status: { state: "published" } }).filter((f) => f.path.startsWith("financialStatements"));
+    expect(found).toEqual([]);
   });
 });
 
