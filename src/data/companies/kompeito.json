@@ -4,15 +4,76 @@
   "name": "KOMPEITO",
   "officialName": "株式会社KOMPEITO",
   "nameEn": "KOMPEITO Inc.",
-  "description": null,
+  "description": "オフィスに冷蔵庫・冷凍庫を置き、野菜や惣菜などの健康的な食事を届ける「オフィスでやさい」を運営する会社です。",
   "listings": [
     {
       "exchange": "tse",
       "market": "グロース"
     }
   ],
-  "industries": [],
-  "businesses": [],
+  "industries": [
+    {
+      "industryId": "food",
+      "primary": true
+    }
+  ],
+  "businesses": [
+    {
+      "id": "welfare",
+      "name": "福利厚生サービス事業",
+      "description": "オフィスに冷蔵庫や冷凍庫を置き、健康的な食事を届ける福利厚生サービスを中心とする事業です。グループの事業はこの1つのセグメントだけです。2026年8月期の売上高構成比は、OFFICE DE YASAIが88.9％、連結子会社が10.4％、その他事業が0.7％です。",
+      "customers": [
+        "従業員の食環境を整えたい企業",
+        "高齢者や個人の家庭",
+        "介護施設"
+      ],
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【事業の内容】",
+      "children": [
+        {
+          "id": "office-de-yasai",
+          "name": "OFFICE DE YASAI（オフィスでやさい）",
+          "description": "オフィスに置いた冷蔵庫・冷凍庫で、サラダやフルーツ、惣菜、お弁当などを従業員が買えるようにする「設置型健康社食」です。冷蔵と冷凍の2つのプランがあり、商品は原則1品100円から購入できます。2026年8月期末の本契約社数は7,056社で、契約先の約81％を従業員数100名以下の企業が占めます。",
+          "customers": [
+            "従業員の食環境を整えたい企業"
+          ],
+          "sourceIds": [
+            "yuho-2026"
+          ],
+          "locator": "【事業の内容】"
+        },
+        {
+          "id": "subsidiaries",
+          "name": "連結子会社の事業",
+          "description": "株式会社ODYデリバリーズは東京都内の個人向けの乳製品宅配とOFFICE DE YASAIの配送の一部を、株式会社優食は岡山県内を中心に高齢者向けの配食と介護施設向けの食材提供を担います。米国のKOMPEITO USA Inc.は「Lumeal（ルミール）」ブランドで、オフィス向けの設置型冷凍庫のサービスを展開しています。",
+          "customers": [
+            "東京都内の個人",
+            "高齢者や介護施設",
+            "米国のオフィス"
+          ],
+          "sourceIds": [
+            "yuho-2026"
+          ],
+          "locator": "【事業の内容】"
+        },
+        {
+          "id": "other",
+          "name": "その他のサービス",
+          "description": "次世代自動販売機「SALAD STAND」や、オフィスで働く人に地方の特産品や新商品を紹介する広告サービス「OFFICE DE MEDIA」などを手がけています。",
+          "customers": [
+            "オフィスで働く人",
+            "商品を紹介したい企業や地域"
+          ],
+          "sourceIds": [
+            "yuho-2026"
+          ],
+          "locator": "【事業の内容】"
+        }
+      ]
+    }
+  ],
   "financials": [
     {
       "fiscalYear": "2024年8月期",
@@ -114,8 +175,99 @@
     ],
     "locator": "【関連情報】（地域ごとの情報）"
   },
-  "history": [],
-  "relatedCompanies": [],
+  "history": [
+    {
+      "year": 2012,
+      "title": "株式会社KOMPEITOを設立",
+      "description": "2012年9月に東京都港区東麻布で設立し、野菜の生産者と消費者をつなぐECサイト「Agrich」の提供を始めました。",
+      "significance": "野菜を届ける会社としての出発点です。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2013,
+      "title": "実店舗での野菜販売を開始",
+      "description": "事業の方針を転換し、2013年2月に実店舗での野菜の販売を始めました。",
+      "significance": "顧客と直接向き合うなかで、オフィス向けサービスの可能性に着目するきっかけになりました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2014,
+      "title": "「OFFICE DE YASAI」の提供を開始",
+      "description": "2014年4月に、設置型健康社食サービス「OFFICE DE YASAI（オフィスでやさい）」の提供を始めました。",
+      "significance": "現在の基幹事業の始まりです。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2018,
+      "title": "冷凍惣菜の「オフィスでごはん」を開始",
+      "description": "2018年7月に、冷凍の惣菜を届けるサービスの提供を始めました。",
+      "significance": "野菜や果物だけでなく、主食となる食事まで品ぞろえを広げました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2020,
+      "title": "関西・沖縄・北海道に製造と配送の拠点",
+      "description": "2020年9月に関西、10月に沖縄と北海道で、外部委託による製造拠点と配送拠点を立ち上げました。",
+      "significance": "全国へ生鮮食品を届ける配送網の土台になりました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2024,
+      "title": "米国法人とODYデリバリーズを設立",
+      "description": "2024年5月に米国でKOMPEITO USA Inc.を、9月に株式会社ODYデリバリーズを設立しました。11月には東京都大田区を基盤とする牛乳販売店の事業を譲り受けました。",
+      "significance": "米国への参入と、自社グループによる配送網づくりが始まりました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2025,
+      "title": "株式会社優食を完全子会社化",
+      "description": "2025年10月に、高齢者向けの配食と介護施設向けの調理済み食材の配食を行う株式会社優食を完全子会社にしました。",
+      "significance": "オフィスの外の給食市場へ事業を広げました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2026,
+      "title": "東京証券取引所グロース市場に上場",
+      "description": "2026年9月に、東京証券取引所グロース市場に株式を上場しました。",
+      "significance": "上場会社としての歩みが始まりました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    }
+  ],
+  "relatedCompanies": [
+    {
+      "companyId": "kewpie",
+      "relationship": "major-shareholder",
+      "description": "2026年8月31日現在で、発行済株式（自己株式を除く。）の総数の4.15％を所有する大株主の事業会社です。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【大株主の状況】"
+    }
+  ],
   "sources": [
     {
       "id": "yuho-2026",
@@ -123,15 +275,15 @@
       "publisher": "株式会社KOMPEITO",
       "url": "https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/S100ZJLJ.pdf",
       "publishedAt": "2026-11-24",
-      "accessedAt": "2026-12-25",
       "docId": "S100ZJLJ",
-      "asOf": "2026-08-31"
+      "asOf": "2026-08-31",
+      "accessedAt": "2026-12-25"
     }
   ],
   "status": {
-    "state": "figures-only"
+    "state": "published"
   },
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2027-01-01",
   "financialStatements": [
     {
       "fiscalYear": "2025年8月期",
@@ -903,5 +1055,107 @@
     "sourceIds": [
       "yuho-2026"
     ]
+  },
+  "businessModel": {
+    "description": "オフィスに置いた冷蔵庫や冷凍庫へ食事を定期的に届け、契約企業から毎月の利用料を受け取る事業モデルです。",
+    "products": [
+      "設置型健康社食「OFFICE DE YASAI（オフィスでやさい）」",
+      "次世代自動販売機「SALAD STAND」",
+      "広告サービス「OFFICE DE MEDIA」",
+      "乳製品の宅配",
+      "高齢者向けの配食・介護施設向けの食材"
+    ],
+    "customers": [
+      "従業員の食環境を整えたい企業（中小企業が中心）",
+      "東京都内の個人",
+      "高齢者や介護施設"
+    ],
+    "revenueSources": [
+      "OFFICE DE YASAIのサービスによる売上",
+      "連結子会社の乳製品宅配や配食による売上",
+      "その他のサービスによる売上"
+    ],
+    "suppliers": [
+      {
+        "name": "食品メーカー",
+        "description": "商品の製造は、大部分を外部の食品メーカーや食品工場に委託しています。委託先の分散も進めています。",
+        "businessIds": [
+          "welfare"
+        ]
+      }
+    ],
+    "flow": [
+      {
+        "kind": "company",
+        "title": "「設置型健康社食」を運営する会社",
+        "description": "KOMPEITOは、当社と連結子会社3社のグループで、「はたらく人をエンパワメントする」というパーパスを掲げています。"
+      },
+      {
+        "kind": "offering",
+        "title": "オフィスに冷蔵庫を置き、食事を届ける",
+        "description": "オフィスに冷蔵庫や冷凍庫を貸し出し、サラダ、フルーツ、惣菜、お弁当などを補充します。支払いは専用アプリによるキャッシュレス決済です。配送は、社員が商品の交換や陳列まで行う方式と、宅配便の2種類があります。"
+      },
+      {
+        "kind": "customer",
+        "title": "全国の中小企業が中心の顧客",
+        "description": "2026年8月期末の本契約社数は7,056社です。社員食堂を設けにくい中小企業でも導入しやすく、地方銀行などの営業提携先を通じて全国に契約を広げています。"
+      },
+      {
+        "kind": "revenue",
+        "title": "2026年8月期の売上高は9,865百万円",
+        "description": "2026年8月期の売上高は9,865百万円で、前年同期から71.9％増えました。契約社数が積み上がると、毎月の売上が増えていく仕組みです。"
+      },
+      {
+        "kind": "profit",
+        "title": "2026年8月期は黒字に転換",
+        "description": "2026年8月期の親会社株主に帰属する当期純利益は1,079百万円でした。前年同期は161百万円の純損失でした。"
+      }
+    ],
+    "sourceIds": [
+      "yuho-2026"
+    ],
+    "locator": "【事業の内容】"
+  },
+  "shareFacts": {
+    "fiscalYear": "2026年8月期",
+    "asOf": "2026-08-31",
+    "dividendPerShare": null,
+    "issuedShares": 9848300,
+    "sourceIds": [
+      "yuho-2026"
+    ],
+    "locator": "【主要な経営指標等の推移】（提出会社の経営指標等）"
+  },
+  "perspectives": {
+    "strategy": {
+      "disclosed": {
+        "text": "代理店との連携による契約の拡大、冷凍プランなど品ぞろえの拡充、牛乳販売店の事業の譲受による自社グループの配送網づくりを進めています。健康志向と福利厚生の需要が高い北米市場への参入も、成長戦略の柱の一つとしています。",
+        "asOf": "2026-11-24",
+        "sourceIds": [
+          "yuho-2026"
+        ],
+        "locator": "【事業の内容】"
+      }
+    },
+    "competitiveAdvantage": {
+      "disclosed": {
+        "text": "野菜を含む生鮮食品を週次で全国に届ける配送網、地方銀行などの金融機関85行と事業会社234社を中心とする合計319の営業提携先、中小企業でも導入しやすい仕組みを強みとしています。直近12カ月の平均月次解約率は、2026年8月期に1.1％でした。",
+        "asOf": "2026-11-24",
+        "sourceIds": [
+          "yuho-2026"
+        ],
+        "locator": "【事業の内容】"
+      }
+    },
+    "industryPosition": {
+      "analysis": {
+        "text": "オフィスに置く形の社食サービスのなかで、中小企業と地方への広がりが目立ちます。契約先の約81％が従業員数100名以下の企業で、本契約社数の地方比率は60％です。",
+        "basis": "【事業の内容】に、従業員数100名以下の企業が契約先全体の約81％を占めること、2026年8月期末の本契約社数が7,056社で地方比率が60％であることが印字されているため。",
+        "asOf": "2026-11-24",
+        "sourceIds": [
+          "yuho-2026"
+        ]
+      }
+    }
   }
 }

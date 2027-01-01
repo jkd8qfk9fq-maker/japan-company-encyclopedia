@@ -4,15 +4,80 @@
   "name": "ティアフォー",
   "officialName": "株式会社ティアフォー",
   "nameEn": "TIER IV，Inc．",
-  "description": null,
+  "description": "公開された自動運転ソフトウェア「Autoware」を土台に、自動運転バスなどのシステムを開発・提供する会社です。",
   "listings": [
     {
       "exchange": "tse",
       "market": "グロース"
     }
   ],
-  "industries": [],
-  "businesses": [],
+  "industries": [
+    {
+      "industryId": "it",
+      "primary": true
+    },
+    {
+      "industryId": "automotive",
+      "primary": false
+    }
+  ],
+  "businesses": [
+    {
+      "id": "autonomous-driving",
+      "name": "自動運転事業",
+      "description": "誰でも無償で使える自動運転ソフトウェア「Autoware（オートウェア）」を土台に、自動運転の車両やシステムを開発・提供する事業です。グループの事業はこの1つのセグメントだけで、顧客の段階に合わせた3つのサービスに分かれます。現在は自動運転バスを中心に展開しています。",
+      "customers": [
+        "地方自治体・交通事業者",
+        "自動車メーカー・特殊用途車両のメーカー",
+        "研究機関・政府機関"
+      ],
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【事業の内容】",
+      "children": [
+        {
+          "id": "mobility-service",
+          "name": "Mobility Service（モビリティサービス）",
+          "description": "自動車メーカーから車両を調達して自動運転システムを載せ、地方自治体や交通事業者などに提供します。地図の作成、運行の支援、自動運転レベル4の認可取得の支援、保守も行います。2026年9月期の売上高は3,005百万円です。",
+          "customers": [
+            "地方自治体・交通事業者",
+            "移動サービスの事業者"
+          ],
+          "sourceIds": [
+            "yuho-2026"
+          ],
+          "locator": "【事業の内容】"
+        },
+        {
+          "id": "solution-service",
+          "name": "Solution Service（ソリューションサービス）",
+          "description": "Autowareや自社製品の導入を進める企業や団体に、技術の研修、導入のコンサルティング、機器の販売などを行います。政府の委託事業も含まれます。2026年9月期の売上高は2,855百万円です。",
+          "customers": [
+            "研究機関・教育機関",
+            "技術の導入を考える企業・政府機関"
+          ],
+          "sourceIds": [
+            "yuho-2026"
+          ],
+          "locator": "【事業の内容】"
+        },
+        {
+          "id": "development-service",
+          "name": "Development Service（デベロップメントサービス）",
+          "description": "自動車メーカーなどと共同で、量産する車両に向けた自動運転システムを開発します。建設機械などの特殊用途車両も対象です。量産が始まった後は、販売台数などに応じた継続的な収益を得る仕組みです。2026年9月期の売上高は2,717百万円です。",
+          "customers": [
+            "自動車メーカー",
+            "特殊用途車両のメーカー"
+          ],
+          "sourceIds": [
+            "yuho-2026"
+          ],
+          "locator": "【事業の内容】"
+        }
+      ]
+    }
+  ],
   "financials": [
     {
       "fiscalYear": "2024年9月期",
@@ -114,8 +179,154 @@
     ],
     "locator": "【関連情報】（地域ごとの情報）"
   },
-  "history": [],
-  "relatedCompanies": [],
+  "history": [
+    {
+      "year": 2015,
+      "title": "「Autoware」を公開し、ティアフォーを設立",
+      "description": "2015年8月に、名古屋大学の研究室で開発された自動運転ソフトウェア「Autoware」を初めて公開し、12月に愛知県名古屋市で株式会社ティアフォーを設立しました。",
+      "significance": "事業の土台となる技術と会社が生まれました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2017,
+      "title": "ヤマハ発動機と資本業務提携",
+      "description": "2017年8月にヤマハ発動機株式会社と資本業務提携契約を結びました。12月には、運転席が無人の遠隔制御型の自動運転の公道実証実験に成功しました。",
+      "significance": "大手メーカーとの連携と、公道での実証が進み始めました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2018,
+      "title": "「The Autoware Foundation」を設立",
+      "description": "2018年2月にKDDI株式会社と資本業務提携契約を結び、12月に当社が中心となって一般社団法人「The Autoware Foundation」を設立しました。",
+      "significance": "Autowareを国際的に開発していく体制ができました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2020,
+      "title": "eve autonomyと米国法人を設立",
+      "description": "2020年2月にヤマハ発動機との合弁で、自動搬送サービスを提供する株式会社eve autonomyを設立しました。12月には米国にTierIV North America Inc.を設立しました。",
+      "significance": "工場内の搬送と北米へ、活動の場を広げました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2022,
+      "title": "「Pilot.Auto」と「Web.Auto」の提供を開始",
+      "description": "2022年11月に、車載用のソフトウェア「Pilot.Auto」と、クラウド型の開発プラットフォーム「Web.Auto」の提供を始めました。",
+      "significance": "Autowareを商用で使うための自社製品がそろい始めました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2023,
+      "title": "自動運転レベル4の認可を取得",
+      "description": "2023年10月に、神奈川県の物流施設GLP ALFALINK相模原で、道路運送車両法に基づく自動運転レベル4の認可を取得しました。",
+      "significance": "運転者を必要としない自動運転の実現に向けた節目です。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2024,
+      "title": "いすゞ自動車・スズキと資本業務提携",
+      "description": "2024年3月にいすゞ自動車株式会社、5月にスズキ株式会社と資本業務提携契約を結びました。10月には長野県塩尻市の一般道で、自動運転レベル4の認可を取得しました。",
+      "significance": "自動車メーカーとの連携と、一般道での自動運転が進みました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2025,
+      "title": "東海旅客鉄道と資本業務提携",
+      "description": "2025年3月に石川県小松市で自動運転レベル4の認可を取得し、12月に東海旅客鉄道株式会社と資本業務提携契約を結びました。",
+      "significance": "地域の交通を支える取り組みが広がりました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "year": 2026,
+      "title": "東京証券取引所グロース市場に上場",
+      "description": "2026年7月に、東京証券取引所グロース市場に新規上場しました。",
+      "significance": "上場会社としての歩みが始まりました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    }
+  ],
+  "relatedCompanies": [
+    {
+      "companyId": "yamaha-motor",
+      "relationship": "major-shareholder",
+      "description": "2026年9月30日現在で、発行済株式（自己株式を除く。）の総数の5.45％を所有する大株主の事業会社です。2017年8月に資本業務提携契約を結び、2020年2月に合弁で株式会社eve autonomyを設立しました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【大株主の状況】"
+    },
+    {
+      "companyId": "isuzu-motors",
+      "relationship": "major-shareholder",
+      "description": "2026年9月30日現在で、発行済株式（自己株式を除く。）の総数の4.72％を所有する大株主の事業会社です。2024年3月に資本業務提携契約を結び、大型EVバスの自動運転の共同開発を進めています。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【大株主の状況】"
+    },
+    {
+      "companyId": "aisan-technology",
+      "relationship": "customer",
+      "description": "2026年9月期の売上高が1,195百万円の主要な顧客です。2026年9月30日現在で、発行済株式（自己株式を除く。）の総数の2.48％を所有する大株主でもあります。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【セグメント情報等】"
+    },
+    {
+      "companyId": "kddi",
+      "relationship": "customer",
+      "description": "2026年9月期に、同じ企業集団の顧客を含めた売上高が904百万円の主要な顧客です。2018年2月に資本業務提携契約を結び、2026年9月30日現在で発行済株式（自己株式を除く。）の総数の3.26％を所有しています。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【セグメント情報等】"
+    },
+    {
+      "companyId": "suzuki",
+      "relationship": "business-partner",
+      "description": "2024年5月に資本業務提携契約を結びました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    },
+    {
+      "companyId": "central-japan-railway",
+      "relationship": "business-partner",
+      "description": "2025年12月に資本業務提携契約を結びました。",
+      "sourceIds": [
+        "yuho-2026"
+      ],
+      "locator": "【沿革】"
+    }
+  ],
   "sources": [
     {
       "id": "yuho-2026",
@@ -123,15 +334,15 @@
       "publisher": "株式会社ティアフォー",
       "url": "https://disclosure2dl.edinet-fsa.go.jp/searchdocument/pdf/S100ZOBK.pdf",
       "publishedAt": "2026-12-16",
-      "accessedAt": "2026-12-25",
       "docId": "S100ZOBK",
-      "asOf": "2026-09-30"
+      "asOf": "2026-09-30",
+      "accessedAt": "2026-12-25"
     }
   ],
   "status": {
-    "state": "figures-only"
+    "state": "published"
   },
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2027-01-01",
   "financialStatements": [
     {
       "fiscalYear": "2025年9月期",
@@ -863,5 +1074,114 @@
     "sourceIds": [
       "yuho-2026"
     ]
+  },
+  "businessModel": {
+    "description": "無償で公開されたソフトウェアに、商用化に必要な製品と技術支援を組み合わせ、車両の販売や共同開発の対価を得る事業モデルです。",
+    "products": [
+      "車載用の自動運転ソフトウェア「Pilot.Auto」",
+      "クラウド型の開発運用プラットフォーム「Web.Auto」",
+      "ハードウェアとソフトウェアを統合した「Edge.Auto」",
+      "自動運転システムを載せた車両"
+    ],
+    "customers": [
+      "地方自治体・交通事業者",
+      "自動車メーカー・特殊用途車両のメーカー",
+      "研究機関・教育機関・政府機関"
+    ],
+    "revenueSources": [
+      "自動運転システムを載せた車両の販売と運行の支援",
+      "自動車メーカーなどとの共同開発の対価",
+      "ソフトウェアのライセンスと保守のサービス",
+      "政府の委託事業"
+    ],
+    "suppliers": [
+      {
+        "name": "自動車メーカー",
+        "description": "モビリティサービスで使うベース車両を調達しています。",
+        "businessIds": [
+          "autonomous-driving"
+        ]
+      },
+      {
+        "name": "委託先企業",
+        "description": "調達した車両に自動運転システムを載せる作業を委託しています。",
+        "businessIds": [
+          "autonomous-driving"
+        ]
+      }
+    ],
+    "flow": [
+      {
+        "kind": "company",
+        "title": "「自動運転の民主化」を掲げる会社",
+        "description": "ティアフォーは、名古屋大学で生まれた自動運転ソフトウェア「Autoware」の開発を主導しています。2026年9月30日現在の連結の従業員数は417人です。"
+      },
+      {
+        "kind": "offering",
+        "title": "公開された技術を、商用で使える形にする",
+        "description": "Autowareは誰でも無償で使えますが、商用の車両に載せるには安全性や品質を高める作業が必要です。その部分を自社の製品と技術支援で補います。"
+      },
+      {
+        "kind": "customer",
+        "title": "自治体のバスから自動車メーカーの量産車まで",
+        "description": "地方自治体や交通事業者には自動運転バスなどを、自動車メーカーなどには量産に向けた共同開発を提供します。主な顧客には、アイサンテクノロジー株式会社や経済産業省があります。"
+      },
+      {
+        "kind": "revenue",
+        "title": "2026年9月期の売上高は8,579百万円",
+        "description": "2026年9月期の売上高は8,579百万円で、前連結会計年度から33.8％増えました。Development Serviceの大幅な増収などが理由です。"
+      },
+      {
+        "kind": "profit",
+        "title": "2026年9月期は6,313百万円の純損失",
+        "description": "2026年9月期の親会社株主に帰属する当期純損失は6,313百万円でした。前連結会計年度は4,799百万円の純損失でした。"
+      }
+    ],
+    "sourceIds": [
+      "yuho-2026"
+    ],
+    "locator": "【事業の内容】"
+  },
+  "shareFacts": {
+    "fiscalYear": "2026年9月期",
+    "asOf": "2026-09-30",
+    "dividendPerShare": null,
+    "issuedShares": 63524090,
+    "sourceIds": [
+      "yuho-2026"
+    ],
+    "locator": "【主要な経営指標等の推移】（提出会社の経営指標等）"
+  },
+  "perspectives": {
+    "strategy": {
+      "disclosed": {
+        "text": "現在は自動運転バスを中心とするMobility Serviceを進めています。自動運転の車両の需要が高まるにつれて、量産を見据えたDevelopment Serviceが事業の中心を担っていくと想定しています。",
+        "asOf": "2026-12-16",
+        "sourceIds": [
+          "yuho-2026"
+        ],
+        "locator": "【事業の内容】"
+      }
+    },
+    "competitiveAdvantage": {
+      "disclosed": {
+        "text": "さまざまな車種や用途に応用できる独自の設計の考え方と、検証済みの標準設計「リファレンスデザイン」を強みとしています。顧客は自動運転の技術を一から開発する必要がなくなり、商用化までの期間と費用を抑えられるとしています。",
+        "asOf": "2026-12-16",
+        "sourceIds": [
+          "yuho-2026"
+        ],
+        "locator": "【事業の内容】"
+      }
+    },
+    "industryPosition": {
+      "analysis": {
+        "text": "自社だけで技術を囲い込まず、公開されたソフトウェアを多くの参加者と育てる点が特徴です。2026年9月30日現在のAutowareへの貢献者は730人で、そのうち76.3％が当社とパートナー企業に属さない人です。",
+        "basis": "【事業の内容】に、2026年9月30日現在のAutowareへの貢献者数が730人であり、そのうち76.3％が当社及びパートナー企業に属さない貢献者であることが印字されているため。",
+        "asOf": "2026-12-16",
+        "sourceIds": [
+          "yuho-2026"
+        ]
+      }
+    }
   }
 }
