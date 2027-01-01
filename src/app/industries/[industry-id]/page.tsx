@@ -59,10 +59,13 @@ async function load(id: string) {
     ? indicatorsForIndustry(industryId).flatMap(({ indicator, note }) => {
         const series = indicatorIndex(indicator, index);
         return series ? [{ indicator, note, series }] : [];
-      })
+      }).slice(0, MAX_BESIDE)
     : [];
   return { listing, industry, companies, features, map: buildIndustryMap(all), figures, reference: data.reference, index, indexAll: data.index.all, assetsIndex, employeesIndex, beside };
 }
+
+/** Two charts of three; every match is on the company pages and the indicators' own. */
+const MAX_BESIDE = 6;
 
 export async function generateMetadata({ params }: PageProps<"/industries/[industry-id]">): Promise<Metadata> {
   const data = await load((await params)["industry-id"]);

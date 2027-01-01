@@ -2,8 +2,9 @@ import { indicators } from "@/data/indicators";
 import revisionsData from "@/data/indicators/revisions.json";
 import industryIndicatorsData from "@/data/industry-indicators.json";
 import { industryIndicatorsSchema, parseContent } from "@/lib/content/schemas";
+import { topicShareOf } from "@/lib/filing-topics";
 import { z } from "zod";
-import type { Indicator, IndustryIndicatorLink } from "@/types/indicator";
+import type { Indicator, IndicatorBasis, IndustryIndicatorLink } from "@/types/indicator";
 import type { IndustryId } from "@/types/company";
 import type { IndexSeries } from "@/lib/industry-figures";
 
@@ -15,11 +16,24 @@ import type { IndexSeries } from "@/lib/industry-figures";
 
 export { indicators };
 
+/**
+ * A link that rests on the filings is shown while at least a fifth of the industry's companies write the topic, in an
+ * industry of twenty or more (JCE-468). Checked here and not by a failing test: the counts are refreshed from new filings
+ * without a person, and a link that lost its ground should go, not stop the refresh.
+ */
+const MIN_TOPIC_SHARE = 0.2;
+const MIN_TOPIC_COMPANIES = 20;
+export function stands({ industryId, basis }: Pick<IndustryIndicatorLink, "industryId" | "basis">): boolean {
+  if (basis.kind !== "filing-risk") return true;
+  const share = topicShareOf(basis.topic, industryId);
+  return share !== null && share.companies >= MIN_TOPIC_COMPANIES && share.mentions / share.companies >= MIN_TOPIC_SHARE;
+}
+
 const links: IndustryIndicatorLink[] = parseContent(
   industryIndicatorsSchema,
   industryIndicatorsData,
   "src/data/industry-indicators.json",
-).links;
+).links.filter(stands);
 
 const byId = new Map(indicators.map((i) => [i.id, i]));
 
@@ -27,15 +41,15 @@ export function getIndicator(id: string): Indicator | null {
   return byId.get(id) ?? null;
 }
 
-export function indicatorsForIndustry(industryId: IndustryId): { indicator: Indicator; note: string }[] {
+export function indicatorsForIndustry(industryId: IndustryId): { indicator: Indicator; note: string; basis: IndicatorBasis }[] {
   return links
     .filter((l) => l.industryId === industryId)
-    .map((l) => ({ indicator: byId.get(l.indicatorId)!, note: l.note }))
+    .map((l) => ({ indicator: byId.get(l.indicatorId)!, note: l.note, basis: l.basis }))
     .filter((x) => x.indicator !== undefined);
 }
 
-export function industriesForIndicator(indicatorId: string): { industryId: IndustryId; note: string }[] {
-  return links.filter((l) => l.indicatorId === indicatorId).map((l) => ({ industryId: l.industryId, note: l.note }));
+export function industriesForIndicator(indicatorId: string): { industryId: IndustryId; note: string; basis: IndicatorBasis }[] {
+  return links.filter((l) => l.indicatorId === indicatorId).map((l) => ({ industryId: l.industryId, note: l.note, basis: l.basis }));
 }
 
 export function latestObservation(indicator: Indicator): { date: string; value: number } | null {

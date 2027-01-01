@@ -482,13 +482,17 @@ export function IndustryFiguresBlock({
         <div className="mt-10">
           <h3 className="font-serif text-lg font-semibold"><T m={{ ja: "経済指標と並べて見る（指数）", en: "Beside economic indicators (index)" }} /></h3>
           <p className="mt-1 text-sm text-muted-foreground"><T m={{ ja: "5期前＝100。指標は、この業界でいちばん多い決算月までの12か月の平均（計算値）です。並べて示すだけで、指標が業績を動かしたという意味ではありません。", en: "5 fiscal years ago = 100. Each indicator is the average of the 12 months ending with this industry's most common closing month (computed). They are shown side by side only; this does not mean the indicator moved the results." }} /></p>
-          <div className="mt-4 max-w-lg">
-            <MultiIndexChart
-              lines={[
-                { series: index, name: `業界の売上高（${index.companies}社）`, nameEn: `Industry revenue (${index.companies})`, style: "strong" },
-                ...beside.map(({ indicator, series }, i) => ({ series, name: indicator.name, nameEn: UI_DICTIONARY_EN[indicator.name], style: (["medium", "dashed", "faint"] as const)[Math.min(i, 2)]! })),
-              ]}
-            />
+          {/* The chart has three styles besides the industry's own: a fourth indicator starts a second chart. */}
+          <div className="mt-4 grid gap-8 lg:grid-cols-2 [&>*]:min-w-0 [&>*]:max-w-lg">
+            {[beside.slice(0, 3), beside.slice(3)].filter((part) => part.length > 0).map((part) => (
+              <MultiIndexChart
+                key={part[0]!.indicator.id}
+                lines={[
+                  { series: index, name: `業界の売上高（${index.companies}社）`, nameEn: `Industry revenue (${index.companies})`, style: "strong" },
+                  ...part.map(({ indicator, series }, i) => ({ series, name: indicator.name, nameEn: UI_DICTIONARY_EN[indicator.name], style: (["medium", "dashed", "faint"] as const)[i]! })),
+                ]}
+              />
+            ))}
           </div>
           <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">
             {beside.map(({ indicator, note }) => (

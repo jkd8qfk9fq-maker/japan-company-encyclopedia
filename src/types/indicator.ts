@@ -19,11 +19,19 @@ export type Indicator = {
   updatedAt: string;
 };
 
+/**
+ * What a link rests on (JCE-468). `filing-risk`: companies of the industry write the topic in 事業等のリスク — the count is
+ * src/data/filing-topics.json's. `public-statistic`: the statistic itself covers this industry; `covers` names its own
+ * category. `editorial`: neither, the site's choice, and the page says so.
+ */
+export type IndicatorBasis = { kind: "filing-risk"; topic: string } | { kind: "public-statistic"; covers: string } | { kind: "editorial" };
+
 /** One industry → indicator link of the mapping table, with its structural (never causal) note. */
 export type IndustryIndicatorLink = {
   industryId: IndustryId;
   indicatorId: string;
   note: string;
+  basis: IndicatorBasis;
 };
 
 export type IndustryIndicators = {

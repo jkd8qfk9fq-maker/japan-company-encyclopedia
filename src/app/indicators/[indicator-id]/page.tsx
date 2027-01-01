@@ -17,6 +17,7 @@ import {
 import { cyclesFor } from "@/lib/business-cycles";
 import { seriesFor } from "@/lib/indicator-series";
 import { isDifference, shiftMonths } from "@/lib/series-math";
+import { LinkBasis } from "@/components/indicators/link-basis";
 import { IndicatorRecord } from "@/components/indicators/indicator-record";
 import { IndicatorHistory } from "@/components/indicators/indicator-history";
 import { formatDateJa } from "@/lib/utils/format";
@@ -211,12 +212,13 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
         <section className="mt-10">
           <h2 className="font-serif text-lg font-semibold"><T m={{ ja: "この指標を並べる業界", en: "Industries shown with this indicator" }} /></h2>
           <ul className="mt-3 space-y-2 text-sm leading-6">
-            {related.map(({ industryId, note }) => (
+            {related.map(({ industryId, note, basis }) => (
               <li key={industryId}>
                 <Link href={`/industries/${industryId}`} className="underline underline-offset-4">
                   <T m={{ ja: INDUSTRY_LABELS[industryId].name, en: INDUSTRY_LABELS[industryId].nameEn }} />
                 </Link>
                 <span className="block text-muted-foreground"><L s={note} /></span>
+                <LinkBasis basis={basis} industryId={industryId} />
               </li>
             ))}
           </ul>

@@ -34,5 +34,12 @@ export function topicShares(topicId: string): TopicShare[] {
   );
 }
 
+export type TopicShareOf = { term: string; mentions: number; companies: number };
+export function topicShareOf(topicId: string, industryId: IndustryId): TopicShareOf | null {
+  const topic = filingTopics.topics.find((t) => t.id === topicId);
+  const companies = filingTopics.base[industryId];
+  return topic && companies ? { term: topic.term, mentions: topic.companies[industryId] ?? 0, companies } : null;
+}
+
 export const topicSearch = (term: string, industryId?: IndustryId): string =>
   `/filing-search#${new URLSearchParams({ q: term, section: "risks", ...(industryId ? { industry: industryId } : {}) })}`;

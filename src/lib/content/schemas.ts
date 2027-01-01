@@ -441,8 +441,14 @@ export const indicatorSchema = z.strictObject({
 });
 
 /** The industry → indicator mapping (JCE-078 §4): an editorial table, versioned like other content. */
+const indicatorBasisSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("filing-risk"), topic: kebab }),
+  z.strictObject({ kind: z.literal("public-statistic"), covers: text }),
+  z.strictObject({ kind: z.literal("editorial") }),
+]);
+
 export const industryIndicatorsSchema = z.strictObject({
-  links: z.array(z.strictObject({ industryId: z.enum(INDUSTRY_IDS), indicatorId: kebab, note: text })),
+  links: z.array(z.strictObject({ industryId: z.enum(INDUSTRY_IDS), indicatorId: kebab, note: text, basis: indicatorBasisSchema })),
 });
 
 const approverSchema = z.strictObject({ id: kebab, name: text, kind: z.enum(["operator", "person", "agent"]) });

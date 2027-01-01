@@ -26,7 +26,7 @@
 
 ## 3. 業界↔指標の対応（既存を拡張）
 
-`basis` を足す：`filing-risk`（有報のリスクに書く会社の割合）／`public-statistic`（公的統計の区分）／`editorial`（編集部の選択）。
+`basis` を足す：`filing-risk`（有報のリスクに書く会社の割合）／`public-statistic`（公的統計の区分）／`editorial`（編集部の選択）。全件に付いている（JCE-468）。
 
 ## 4. 会社のエクスポージャー
 
