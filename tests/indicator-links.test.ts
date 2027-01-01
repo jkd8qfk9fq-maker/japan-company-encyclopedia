@@ -28,7 +28,7 @@ describe("industry ↔ indicator links", () => {
 
   it("have English for the note and for the statistic's category", () => {
     for (const l of industryIndicatorsSchema.parse(data).links) {
-      expect(UI_DICTIONARY_EN[l.note], l.note).toBeTruthy();
+      expect(l.noteEn ?? UI_DICTIONARY_EN[l.note], l.note).toBeTruthy();
       if (l.basis.kind === "public-statistic") expect(UI_DICTIONARY_EN[l.basis.covers], l.basis.covers).toBeTruthy();
     }
   });

@@ -384,7 +384,7 @@ export function IndustryFiguresBlock({
   assetsIndex: IndexSeries | null;
   employeesIndex: IndexSeries | null;
   /** The indicators this industry is set beside, already drawn as an index over its own five years (JCE-366). */
-  beside: { indicator: Indicator; note: string; series: IndexSeries }[];
+  beside: { indicator: Indicator; note: { ja: string; en: string }; series: IndexSeries }[];
 }) {
   const revenueParts = companyParts(figures.ranking.map((c) => ({ id: c.id, name: c.name, value: c.revenue })), figures.revenue.total, figures.revenue.companies);
   const employeeParts = companyParts(figures.rankingByEmployees, figures.employees.total, figures.employees.companies);
@@ -498,7 +498,7 @@ export function IndustryFiguresBlock({
             {beside.map(({ indicator, note }) => (
               <li key={indicator.id}>
                 <Link href={`/indicators/${indicator.id}`} className="underline underline-offset-4"><L s={indicator.name} /></Link>
-                {" "}<L s={note} />
+                {" "}<T m={note} />
                 {" "}<T m={{ ja: "出典：", en: "Source: " }} /><L s={indicator.source.name} />
               </li>
             ))}

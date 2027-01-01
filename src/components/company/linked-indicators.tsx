@@ -50,7 +50,7 @@ export function LinkedIndicators({ company }: { company: Company }) {
                   <T m={{ ja: observationPeriodLabel(indicator, latest.date), en: observationPeriodLabelEn(indicator, latest.date) }} />: {formatIndicatorValue(indicator, latest.value)} <L s={indicator.unit} />
                 </span>
               )}
-              <span className="block text-muted-foreground"><L s={note} /></span>
+              <span className="block text-muted-foreground"><T m={note} /></span>
               <LinkBasis basis={basis} industryId={industryId!} />
               <a href={indicator.source.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-xs underline underline-offset-4"><T m={{ ja: "提供元のページを開く", en: "Open the publisher’s page" }} /></a>
             </li>

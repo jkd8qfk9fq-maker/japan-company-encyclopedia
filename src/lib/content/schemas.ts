@@ -448,7 +448,7 @@ const indicatorBasisSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const industryIndicatorsSchema = z.strictObject({
-  links: z.array(z.strictObject({ industryId: z.enum(INDUSTRY_IDS), indicatorId: kebab, note: text, basis: indicatorBasisSchema })),
+  links: z.array(z.strictObject({ industryId: z.enum(INDUSTRY_IDS), indicatorId: kebab, note: text, noteEn: text.optional(), basis: indicatorBasisSchema })),
 });
 
 const approverSchema = z.strictObject({ id: kebab, name: text, kind: z.enum(["operator", "person", "agent"]) });
