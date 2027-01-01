@@ -66,7 +66,7 @@ describe("company observations", () => {
       profitLabel: "営業利益",
       profitLabelEn: "Operating profit",
       netIncomeLabel: "当期純利益",
-      netIncomeLabelEn: "Net income",
+      netIncomeLabelEn: "Net income", scope: { ja: "連結", en: "consolidated" },
       sourceNote: { ja: "", en: "" },
       rows: [
         { fiscalYear: "2024年3月期", revenue: 100_000_000_000, revenueYoYPercent: null, profit: 10_000_000_000, profitYoYPercent: null, netIncome: -1_000_000_000, netMarginPercent: -1 },

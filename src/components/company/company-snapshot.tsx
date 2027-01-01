@@ -3,6 +3,7 @@ import { quarterlyTrend, type QuarterlyTrend } from "@/lib/quarterly";
 import { segmentShares } from "@/lib/strategy";
 import { basisChangeShortNotes } from "@/lib/financial-history";
 import { formatYenAxis } from "@/lib/utils/format";
+import { scopeLabel } from "@/lib/company-metrics";
 import type { Company, FinancialRecord, RelationshipKind } from "@/types/company";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
@@ -238,12 +239,13 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
   const trend = quarterlyTrend(company);
   const hasChart = trend !== null || company.financials.filter((r) => r.revenue !== null).length >= 2;
   if (!hasChart && !shares && ties.length === 0) return null;
+  const scope = scopeLabel(company.financials);
 
   return (
     <div className="mt-3 grid gap-2.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       {hasChart && (
         <a href="#financials" className="block rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40">
-          <p className="seal-mark text-[0.8125rem] font-semibold"><T m={{ ja: "業績の推移（連結）", en: "Performance trends (consolidated)" }} /></p>
+          <p className="seal-mark text-[0.8125rem] font-semibold"><T m={{ ja: `業績の推移（${scope.ja}）`, en: `Performance trends (${scope.en})` }} /></p>
           <div className="mt-1.5">
             {trend ? <QuarterlyTrendChart trend={trend} /> : <TrendChart records={company.financials} />}
           </div>
