@@ -190,7 +190,7 @@ export default function PremiumPage() {
           <div>
             <h2 id="premium-contents" className={h2}><Phrases ja="企業レポートの|中身" en="Inside the company report" /></h2>
             <p className={body}>
-              <T m={{ ja: "1社につき、最大9章。上場企業の会社ページから、そのまま開けます。数字のない章は出しません。", en: "Up to nine chapters a company, opened straight from its page. A chapter with no figures is left out." }} />
+              <T m={{ ja: "1社につき、最大11章。上場企業の会社ページから、そのまま開けます。数字のない章は出しません。", en: "Up to 11 chapters a company, opened straight from its page. A chapter with no figures is left out." }} />
             </p>
           </div>
           <ol className="mt-6 border-t border-foreground/60 md:mt-0 lg:grid lg:grid-cols-2 lg:gap-x-10">

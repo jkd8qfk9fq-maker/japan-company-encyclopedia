@@ -217,7 +217,7 @@ export default async function IndicatorPage({ params }: PageProps<"/indicators/[
                 <Link href={`/industries/${industryId}`} className="underline underline-offset-4">
                   <T m={{ ja: INDUSTRY_LABELS[industryId].name, en: INDUSTRY_LABELS[industryId].nameEn }} />
                 </Link>
-                <span className="block text-muted-foreground"><L s={note} /></span>
+                <span className="block text-muted-foreground"><T m={note} /></span>
                 <LinkBasis basis={basis} industryId={industryId} />
               </li>
             ))}

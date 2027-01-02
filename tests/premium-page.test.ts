@@ -13,6 +13,9 @@ describe("/premium", () => {
     const real = names(report.slice(report.indexOf("const chapters = ["), report.indexOf(".filter((c) => c.shown)")));
     expect(real.length).toBeGreaterThan(5);
     expect(listed).toEqual(real);
+    // The count is written out in the sentence above the list: it said nine for a list of eleven (2027-01-02).
+    expect(page).toContain(`最大${listed.length}章`);
+    expect(page).toContain(`Up to ${listed.length} chapters`);
   });
 
   it("counts the axes and the ready-made pairs from the map's own lists", () => {

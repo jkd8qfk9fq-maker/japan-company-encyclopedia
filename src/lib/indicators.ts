@@ -2,7 +2,8 @@ import { indicators } from "@/data/indicators";
 import revisionsData from "@/data/indicators/revisions.json";
 import industryIndicatorsData from "@/data/industry-indicators.json";
 import { industryIndicatorsSchema, parseContent } from "@/lib/content/schemas";
-import { topicShareOf } from "@/lib/filing-topics";
+import { topicShareOf, topicStands } from "@/lib/filing-topics";
+import { UI_DICTIONARY_EN } from "@/lib/ui-dictionary-en";
 import { z } from "zod";
 import type { Indicator, IndicatorBasis, IndustryIndicatorLink } from "@/types/indicator";
 import type { IndustryId } from "@/types/company";
@@ -17,16 +18,13 @@ import type { IndexSeries } from "@/lib/industry-figures";
 export { indicators };
 
 /**
- * A link that rests on the filings is shown while at least a fifth of the industry's companies write the topic, in an
- * industry of twenty or more (JCE-468). Checked here and not by a failing test: the counts are refreshed from new filings
- * without a person, and a link that lost its ground should go, not stop the refresh.
+ * Whether a link that rests on the filings still does (JCE-468). Checked here and not by a failing test: the counts are
+ * refreshed from new filings without a person, and a link that lost its ground should go, not stop the refresh.
  */
-const MIN_TOPIC_SHARE = 0.2;
-const MIN_TOPIC_COMPANIES = 20;
 export function stands({ industryId, basis }: Pick<IndustryIndicatorLink, "industryId" | "basis">): boolean {
   if (basis.kind !== "filing-risk") return true;
   const share = topicShareOf(basis.topic, industryId);
-  return share !== null && share.companies >= MIN_TOPIC_COMPANIES && share.mentions / share.companies >= MIN_TOPIC_SHARE;
+  return share !== null && topicStands(share);
 }
 
 const links: IndustryIndicatorLink[] = parseContent(
@@ -41,15 +39,18 @@ export function getIndicator(id: string): Indicator | null {
   return byId.get(id) ?? null;
 }
 
-export function indicatorsForIndustry(industryId: IndustryId): { indicator: Indicator; note: string; basis: IndicatorBasis }[] {
+type Note = { ja: string; en: string };
+const noteOf = (l: IndustryIndicatorLink): Note => ({ ja: l.note, en: l.noteEn ?? UI_DICTIONARY_EN[l.note] ?? l.note });
+
+export function indicatorsForIndustry(industryId: IndustryId): { indicator: Indicator; note: Note; basis: IndicatorBasis }[] {
   return links
     .filter((l) => l.industryId === industryId)
-    .map((l) => ({ indicator: byId.get(l.indicatorId)!, note: l.note, basis: l.basis }))
+    .map((l) => ({ indicator: byId.get(l.indicatorId)!, note: noteOf(l), basis: l.basis }))
     .filter((x) => x.indicator !== undefined);
 }
 
-export function industriesForIndicator(indicatorId: string): { industryId: IndustryId; note: string; basis: IndicatorBasis }[] {
-  return links.filter((l) => l.indicatorId === indicatorId).map((l) => ({ industryId: l.industryId, note: l.note, basis: l.basis }));
+export function industriesForIndicator(indicatorId: string): { industryId: IndustryId; note: Note; basis: IndicatorBasis }[] {
+  return links.filter((l) => l.indicatorId === indicatorId).map((l) => ({ industryId: l.industryId, note: noteOf(l), basis: l.basis }));
 }
 
 export function latestObservation(indicator: Indicator): { date: string; value: number } | null {

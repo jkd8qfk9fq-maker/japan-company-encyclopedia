@@ -41,5 +41,11 @@ export function topicShareOf(topicId: string, industryId: IndustryId): TopicShar
   return topic && companies ? { term: topic.term, mentions: topic.companies[industryId] ?? 0, companies } : null;
 }
 
+/** Enough of an industry writes the topic for a link to rest on it: a fifth of its companies, in an industry of twenty or more (JCE-468). */
+const MIN_TOPIC_SHARE = 0.2;
+const MIN_TOPIC_COMPANIES = 20;
+export const topicStands = (share: { mentions: number; companies: number }): boolean =>
+  share.companies >= MIN_TOPIC_COMPANIES && share.mentions / share.companies >= MIN_TOPIC_SHARE;
+
 export const topicSearch = (term: string, industryId?: IndustryId): string =>
   `/filing-search#${new URLSearchParams({ q: term, section: "risks", ...(industryId ? { industry: industryId } : {}) })}`;

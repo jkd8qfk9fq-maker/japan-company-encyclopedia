@@ -31,6 +31,8 @@ export type IndustryIndicatorLink = {
   industryId: IndustryId;
   indicatorId: string;
   note: string;
+  /** The note in English, for one written in the admin app; the older notes' English is in the UI dictionary. */
+  noteEn?: string;
   basis: IndicatorBasis;
 };
 
