@@ -26,7 +26,8 @@ import { ShindanContextSummary, ShindanFocusMark } from "./shindan-context";
 import { PositioningMap } from "./positioning-map";
 import { ValuationLab } from "./valuation-lab";
 import { valuationBasis } from "@/lib/valuation-basis";
-import type { NoBasis } from "@/lib/valuation";
+import { NO_VALUATION, reportAvailability } from "@/lib/report-availability";
+import { FilingChanges } from "./filing-changes";
 import { ReportChangeTracker } from "./report-change-tracker";
 import { StackedRows, StackedOkuNote, formatOku, shortFiscalYear } from "./stacked-rows";
 import { Donut, PerspectiveRadar, PositionBar, TrendChart } from "./report-charts";
@@ -136,13 +137,6 @@ function Composition({ title, parts, fiscalYear }: { title: React.ReactNode; par
   );
 }
 
-const NO_VALUATION: Record<NoBasis, { ja: string; en: string }> = {
-  financial: { ja: "算出不可：銀行・保険・金融の会社では、お金の貸し借りそのものが事業なので、この計算は当てはまりません。", en: "Cannot be computed: for banks, insurers and lenders, borrowing and lending are the business itself, and this method does not fit." },
-  years: { ja: "算出不可：直近5期分の財務諸表がそろっていません。", en: "Cannot be computed: full statements for the latest five fiscal years are not all held." },
-  basis: { ja: "算出不可：直近5期の途中で、会計基準・連結の範囲・決算期のどれかが変わっていて、同じ基準で比べられません。", en: "Cannot be computed: the accounting standard, the scope or the fiscal year-end changed within the latest five years." },
-  rows: { ja: "算出不可：直近5期のどこかで、売上高か営業利益の行が有価証券報告書にないか、読み取れていません。", en: "Cannot be computed: in one of the latest five years the filing has no row for revenue or operating profit, or it could not be read." },
-};
-
 /** A full table folded under its chart: closed on screen, opened by the print path so the PDF holds it.
  * On the print page (JCE-135) the fold is rendered open from the start (`defaultOpen`). */
 function Fold({ label, defaultOpen = false, children }: { label: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode }) {
@@ -194,11 +188,14 @@ export function CompanyReport({
   company,
   companies,
   revisions,
+  auditMatters,
   printView = false,
 }: {
   company: Company;
   companies: Company[];
   revisions: Revision[];
+  /** 監査上の主要な検討事項 as printed; empty when the report says there is none, null when it was not read. */
+  auditMatters: string[] | null;
   /**
    * The print page (JCE-135): the same report laid out as the sheet itself — light theme, no table of
    * contents or chapter nav, and every fold open from the start, so a browser whose print path is
@@ -226,6 +223,8 @@ export function CompanyReport({
   const reportId = resultId(company, layer, analysis);
   const meaning = meaningSummary(analysis.perspectives.flatMap((p) => p.groups));
   const valuation = valuationBasis(company);
+  const availability = reportAvailability(company, layer, valuation, auditMatters !== null);
+  const unavailable = availability.filter((a) => a.missing);
   const axes = radarAxes(analysis);
   const positionedAxes = axes.filter((a) => a.percentile !== null).length;
 
@@ -275,6 +274,7 @@ export function CompanyReport({
     { id: "skill-perspectives", title: <T m={{ ja: "資格・語学の観点から読む", en: "Reading through skill and language perspectives" }} />, shown: perspectives.length > 0 },
     { id: "analysis", title: <T m={{ ja: "5観点の分析", en: "Five-perspective analysis" }} />, shown: analysis.perspectives.length > 0 },
     { id: "valuation", title: <T m={{ ja: "事業価値の試算", en: "Estimating the value of the business" }} />, shown: true },
+    { id: "risks", title: <T m={{ ja: "リスクと監査", en: "Risks and audit" }} />, shown: true },
     { id: "check", title: <T m={{ ja: "予測と答え合わせ", en: "Forecasts and results check" }} />, shown: true },
     { id: "sources", title: <T m={{ ja: "出典とデータの来歴", en: "Sources and data provenance" }} />, shown: true },
   ]
@@ -403,6 +403,21 @@ export function CompanyReport({
                 <span data-l="ja"><F s={summary.fiscalYear} />の印字値。前期比は計算値（最新期 ÷ 前期 − 1）で、会計基準と売上の範囲が前期と同じ場合だけ示します。
               </span><span data-l="en">Printed values for <F s={summary.fiscalYear} />. Year on year is a computed value (latest fiscal year ÷ prior fiscal year − 1) and is shown only when the accounting standard and revenue scope match the prior fiscal year.</span></p>
             )}
+            <details open={printView || undefined} className="mt-6 max-w-3xl rounded-lg border border-border">
+              <summary className="flex min-h-11 cursor-pointer items-center px-4 py-2.5 text-sm font-medium">
+                <T m={{ ja: `このレポートで出せる分析：${availability.length}種類のうち${availability.length - unavailable.length}`, en: `Analyses available for this company: ${availability.length - unavailable.length} of ${availability.length}` }} />
+              </summary>
+              <ul className="divide-y divide-border border-t border-border px-4 text-sm">
+                {availability.map((a) => (
+                  <li key={a.key} className="grid gap-x-4 py-2 leading-6 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
+                    <span className="font-medium"><T m={a.name} /></span>
+                    {a.missing
+                      ? <span className="text-muted-foreground"><T m={{ ja: `算出不可：${a.missing.ja}`, en: `Not available: ${a.missing.en}` }} /></span>
+                      : chapters.some((c) => c.id === a.chapter) && <a href={`#${a.chapter}`} className="underline underline-offset-4"><T m={{ ja: `${ch(a.chapter).number}章にあります`, en: `in chapter ${ch(a.chapter).number}` }} /></a>}
+                  </li>
+                ))}
+              </ul>
+            </details>
             {meaning.length > 0 && (
               <MeaningGate fallback={<MeaningEntrance sentences={meaning} />}>
                 <MeaningBlock sentences={meaning} />
@@ -1037,7 +1052,29 @@ export function CompanyReport({
             lead={<T m={{ ja: "前提を入れると、これから事業が生むお金を今の価値に直して合計します（DCF法）。前提を変えると結果がどれだけ動くかを見るための章です。", en: "Enter your assumptions and the cash the business would generate is brought back to today’s value and added up (the DCF method). The chapter is for seeing how far the result moves with the assumptions." }} />}
           >
             <ReportChapterGate>
-              {typeof valuation === "string" ? <p className="max-w-3xl text-sm leading-6"><T m={NO_VALUATION[valuation]} /></p> : <ValuationLab companyId={company.id} basis={valuation} openFolds={printView} />}
+              {typeof valuation === "string" ? <p className="max-w-3xl text-sm leading-6"><T m={{ ja: `算出不可：${NO_VALUATION[valuation].ja}。`, en: `Cannot be computed: ${NO_VALUATION[valuation].en}.` }} /></p> : <ValuationLab companyId={company.id} basis={valuation} openFolds={printView} />}
+            </ReportChapterGate>
+          </Chapter>
+
+          <Chapter
+            id="risks"
+            number={ch("risks").number}
+            title={ch("risks").title}
+            lead={<T m={{ ja: "監査法人がとくに重要と判断した点と、リスクの書き方が前年からどう変わったかを、有価証券報告書のとおりに示します。危なさの点数は付けません。", en: "What the audit firm judged most significant, and how the wording on risk changed from the year before, as filed. No score of danger is given." }} />}
+          >
+            <ReportChapterGate>
+              <h3 className="font-serif text-base font-semibold"><T m={{ ja: "監査上の主要な検討事項", en: "Key audit matters" }} /></h3>
+              {auditMatters === null ? (
+                <p className="mt-2 text-sm leading-6"><T m={{ ja: "有価証券報告書から読み取れていません。", en: "They could not be read from the filing." }} /></p>
+              ) : auditMatters.length === 0 ? (
+                <p className="mt-2 text-sm leading-6"><T m={{ ja: "監査報告書に、書くべき点はないと記載されています。", en: "The audit report states that there is none to report." }} /></p>
+              ) : (
+                <>
+                  <ul className="mt-2 max-w-3xl divide-y divide-border border-y border-border text-sm">{auditMatters.map((m) => <li key={m} lang="ja" className="py-2 leading-6">{m}</li>)}</ul>
+                  <p className="mt-2 max-w-3xl text-xs leading-5 text-muted-foreground"><T m={{ ja: "見積もりや判断が大きく入る項目が選ばれます。問題があったという意味ではありません。", en: "These are usually items that rest on estimates and judgement. Being listed does not mean that something was wrong. Titles are shown in Japanese, as printed." }} /></p>
+                </>
+              )}
+              <FilingChanges companyId={company.id} />
             </ReportChapterGate>
           </Chapter>
 
