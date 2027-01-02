@@ -57,12 +57,14 @@ describe("the workflows a schedule starts", () => {
   const read = (f: string) => readFileSync(join(process.cwd(), ".github/workflows", f), "utf8");
   it("exist, can be started, and publish only through propose-data.sh", () => {
     const started = [...read("refresh-financials.yml").matchAll(/gh workflow run ([a-z-]+\.yml)/g)].map((m) => m[1]);
-    expect(started.sort()).toEqual(["filing-text.yml", "gbizinfo.yml", "official-site.yml"]);
+    expect(started.sort()).toEqual(["company-logos.yml", "filing-text.yml", "gbizinfo.yml", "official-site.yml"]);
     for (const f of started) {
       expect(existsSync(join(process.cwd(), ".github/workflows", f)), f).toBe(true);
       expect(read(f), f).toContain("workflow_dispatch:");
       expect(read(f), f).not.toMatch(/gh pr merge|git push/);
     }
-    for (const f of ["gbizinfo.yml", "official-site.yml"]) expect(read(f), f).toContain("bash scripts/pipeline/propose-data.sh");
+    for (const f of ["company-logos.yml", "gbizinfo.yml", "official-site.yml"]) expect(read(f), f).toContain("bash scripts/pipeline/propose-data.sh");
+    // JCE-475: an automatic choice can be another company's logo, so a person looks before it is merged.
+    expect(read("company-logos.yml")).toContain('AUTO_MERGE: "0"');
   });
 });

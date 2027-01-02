@@ -1,17 +1,21 @@
 name: company-logos
 
-# Fetch remaining company logos (JCE-320) on GitHub-hosted runners so the
-# per-domain approval prompts of the local environment are not raised.
-# Manual dispatch only. The fetcher itself enforces: official sites only,
-# concurrency 2 per shard, 403/429 stops that company (never retried, see
-# scripts/pipeline/company-logos-blocked.txt), quality gates unchanged.
-# Results are returned as artifacts; nothing is committed by this workflow.
-#
-# The code under test lives on feature/company-logo until JCE-320 merges.
-# After the merge, change the checkout ref below to main.
+# Fetch the logo of every released company that has none (JCE-320, JCE-475), from official sites only.
+# Started every Wednesday (JST) by the `lanes` job of refresh-financials.yml, the repository's one schedule,
+# so companies registered or released since the last run do not pile up; also by hand.
+# The fetcher enforces the manners: two companies at a time per shard, its own User-Agent, and a 403/429 ends that
+# company for good (scripts/pipeline/company-logos-unavailable.json). The image gates are the script's own.
+# The result is a pull request that is never merged by itself: about one automatic choice in twenty is another
+# company's mark or a button, so a person looks at company-logos-review.html (run artifact) before merging.
 
 on:
   workflow_dispatch:
+    inputs:
+      harvest:
+        description: "Also collect candidates in a browser, for a person to choose from, for the companies still without a logo"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,17 +25,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  fetch:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      waiting: ${{ steps.count.outputs.waiting }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/pipeline/company-logos-queue.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          waiting=$(node scripts/pipeline/company-logos-queue.mjs --waiting | grep -c . || true)
+          # An earlier proposal still waiting for a look would be fetched and proposed a second time.
+          open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '[.[]|select(.head.ref|startswith("auto/company-logos-"))]|length')
+          if [ "$open" != 0 ]; then echo "確認待ちのロゴのプルリクエストがあるので、今回は取得しません。" >> "$GITHUB_STEP_SUMMARY"; waiting=0; fi
+          echo "waiting=$waiting" >> "$GITHUB_OUTPUT"
+
+  fetch:
+    needs: plan
+    if: ${{ needs.plan.outputs.waiting != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: feature/company-logo
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -41,7 +69,6 @@ jobs:
         run: >
           node scripts/pipeline/company-logos.mjs
           --skip-registered
-          --exclude-file scripts/pipeline/company-logos-blocked.txt
           --shard ${{ matrix.shard }}/4
           --concurrency 2
           --record logo-fetch-record.jsonl
@@ -55,4 +82,69 @@ jobs:
             src/data/company-logos.json
             logo-fetch-record.jsonl
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 14
+      # What the fetcher could not settle: candidates and a header view for a person to choose from. Registers nothing.
+      - name: Collect candidates for shard ${{ matrix.shard }}/4
+        if: ${{ inputs.harvest }}
+        env:
+          PLAYWRIGHT_MODULE: playwright-core
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.56.1
+          node scripts/pipeline/company-logos.mjs --skip-registered --emit-targets targets.json
+          node scripts/pipeline/company-logos-harvest.mjs targets.json harvest ${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && inputs.harvest }}
+        with:
+          name: company-logos-harvest-${{ matrix.shard }}
+          path: harvest
+          if-no-files-found: warn
+          retention-days: 14
+
+  propose:
+    needs: fetch
+    if: ${{ !cancelled() && needs.fetch.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: company-logos-shard-*
+          path: ${{ runner.temp }}/shards
+      - name: Take in, pack and check
+        run: |
+          node scripts/expand-company-logos.mjs
+          node scripts/pipeline/company-logos-queue.mjs --merge "$RUNNER_TEMP"/shards/*
+          node scripts/pipeline/pack-company-logos.mjs
+          node scripts/expand-company-logos.mjs
+          npx vitest run tests/company-logo.test.ts tests/company-logos-queue.test.ts
+          mv company-logos-review.html "$RUNNER_TEMP"/
+          {
+            echo "ロゴのなかった会社を公式サイトで確かめた結果です。**自動ではマージされません。**"
+            echo
+            echo "マージの前に、[この実行](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)の company-logos-review を開き、別の会社のロゴ・サービスだけのロゴ・写真・見えない画像がないかを見てください。"
+            echo
+            echo '```'
+            node scripts/pipeline/company-logos-queue.mjs
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: company-logos-review
+          path: ${{ runner.temp }}/company-logos-review.html
+          retention-days: 90
+      # "0" always: a person looks at every new logo, whatever AUTO_MERGE_FINANCIALS says for figures.
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO_MERGE: "0"
+        run: bash scripts/pipeline/propose-data.sh company-logos "企業ロゴを追加（確認待ち、JCE-475）" "$RUNNER_TEMP/body.md" 'src/data/company-logos\.json|src/data/company-logo-images-[0-9]+\.json|scripts/pipeline/company-logos-unavailable\.json'

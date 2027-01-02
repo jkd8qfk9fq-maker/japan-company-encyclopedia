@@ -909,6 +909,7 @@ jobs:
       - name: Start what is due (JST)
         run: |
           if [ "$(TZ=Asia/Tokyo date +%u)" = 2 ]; then gh workflow run official-site.yml --ref main; fi
+          if [ "$(TZ=Asia/Tokyo date +%u)" = 3 ]; then gh workflow run company-logos.yml --ref main; fi
           if [ "$(TZ=Asia/Tokyo date +%d)" = 03 ]; then gh workflow run gbizinfo.yml --ref main; fi
 
   # JCE-448: a lane that stops leaves no trace on the site; this is what says so.

@@ -258,10 +258,12 @@
    "corporateNumber": "8270001005096"
   },
   "beable": {
-   "url": "http://www.abl-fukushima.co.jp/",
-   "source": "gbizinfo-company-url",
+   "url": "https://www.able-can.jp/",
+   "source": "official-jump-page",
+   "override": true,
    "corporateNumber": "5380001016457",
-   "gbizUpdateDate": "2024-08-08T00:00:00+09:00"
+   "evidence": "登録 http://www.abl-fukushima.co.jp/ 自身が「公式サイト able-can.jp へジャンプします」と案内（2027-01-02確認）",
+   "readAt": "2027-01-02"
   },
   "being-holdings": {
    "url": "https://being-group.jp/",
@@ -2152,10 +2154,12 @@
    "gbizUpdateDate": "2026-04-20T00:00:00+09:00"
   },
   "mos-food-services": {
-   "url": "https://mos-recruit.jp/career/worklife.html",
-   "source": "gbizinfo-company-url",
+   "url": "https://www.mos.co.jp/company/",
+   "source": "corporate-governance-report",
+   "override": true,
    "corporateNumber": "5010701019713",
-   "gbizUpdateDate": "2026-04-14T00:00:00+09:00"
+   "evidence": "会社のコーポレート・ガバナンス報告書（2026-06-12、JPX）が企業サイトとして www.mos.co.jp/company/ 配下を記載。表題「モスフードサービス企業サイト」。以前の候補は採用サイトで404（2027-01-02確認）",
+   "readAt": "2027-01-02"
   },
   "mt-genex": {
    "url": "https://www.mt-genex.co.jp/",
@@ -2625,10 +2629,12 @@
    "readAt": "2026-12-27"
   },
   "renaissance": {
-   "url": "https://www.s-renaissance.co.jp/csr/employee/",
-   "source": "gbizinfo-company-url",
+   "url": "https://www.s-renaissance.co.jp/",
+   "source": "root-of-gbizinfo-url",
+   "override": true,
    "corporateNumber": "3010601020797",
-   "gbizUpdateDate": "2025-05-08T00:00:00+09:00"
+   "evidence": "gBizINFOの登録URL（同じホストの個別ページ）が404。入口の表題は「株式会社ルネサンス」（2027-01-02確認）",
+   "readAt": "2027-01-02"
   },
   "rise": {
    "url": "http://www.rise-i.co.jp/",
@@ -2711,10 +2717,12 @@
    "readAt": "2026-12-27"
   },
   "sanoh-industrial": {
-   "url": "https://www.sanoh.com/ja/",
-   "source": "gbizinfo-company-url",
+   "url": "https://www.sanoh.com/",
+   "source": "root-of-gbizinfo-url",
+   "override": true,
    "corporateNumber": "6011001045853",
-   "gbizUpdateDate": "2026-07-24T00:00:00+09:00"
+   "evidence": "gBizINFOの登録URL https://www.sanoh.com/ja/ が404。入口の表題は「三桜工業株式会社」（2027-01-02確認）",
+   "readAt": "2027-01-02"
   },
   "sansei-technologies": {
    "url": "https://www.sansei-technologies.com/",
@@ -3426,10 +3434,12 @@
    "readAt": "2026-12-27"
   },
   "topcon": {
-   "url": "https://www.topcon.co.jp/recruit/environment/workstyle/",
-   "source": "gbizinfo-company-url",
+   "url": "https://www.topcon.co.jp/",
+   "source": "root-of-gbizinfo-url",
+   "override": true,
    "corporateNumber": "4011401004725",
-   "gbizUpdateDate": "2025-02-21T00:00:00+09:00"
+   "evidence": "gBizINFOの登録URL（同じホストの採用ページ）が404。同じホストの入口（2027-01-02確認）",
+   "readAt": "2027-01-02"
   },
   "toso": {
    "url": "http://www.toso.co.jp/",
@@ -3836,6 +3846,41 @@
    "source": "gbizinfo-company-url",
    "corporateNumber": "6120001023916",
    "gbizUpdateDate": "2024-01-16T00:00:00+09:00"
+  },
+  "kudan": {
+   "url": "https://www.kudan.io/jp/",
+   "source": "company-press-release",
+   "override": true,
+   "evidence": "登録 https://japan.kudan.eu/ は接続を拒否（手元とGitHubの両方）。会社の適時開示（2025-06-18）が公式サイトとして https://www.kudan.io/jp/ を記載し、そのページの表題は「Kudan株式会社」（2027-01-02確認）",
+   "readAt": "2027-01-02"
+  },
+  "emergency-assistance-japan": {
+   "url": "https://emergency.co.jp/",
+   "source": "registered-domain-without-www",
+   "override": true,
+   "evidence": "登録 http://www.emergency.co.jp/ の www はDNSに存在しない。同じドメインの https://emergency.co.jp/ が公式サイト（表題「日本エマージェンシーアシスタンス株式会社（EAJ）」）（2027-01-02確認）",
+   "readAt": "2027-01-02"
+  },
+  "genky-drugstores": {
+   "url": "https://genky.co.jp/",
+   "source": "official-frame",
+   "override": true,
+   "evidence": "登録 https://www.genkydrugstores.co.jp/ 自身が https://genky.co.jp/「ゲンキー コーポレートサイト」を枠で表示（2027-01-02確認）",
+   "readAt": "2027-01-02"
+  },
+  "mamezo-digital-holdings": {
+   "url": "https://mamezo.tech/",
+   "source": "official-domain-change-notice",
+   "override": true,
+   "evidence": "登録 https://www.mamezo-dhd.com/ 自身が社名変更（株式会社豆蔵）とドメイン変更を案内（2027-01-02確認）",
+   "readAt": "2027-01-02"
+  },
+  "showa-system-engineering": {
+   "url": "https://www.sss-inc.co.jp/",
+   "source": "official-notice",
+   "override": true,
+   "evidence": "会社の2027-01-02のお知らせ「社名変更およびコーポレートサイトURL変更」（2027-01-02確認）",
+   "readAt": "2027-01-02"
   }
  }
 }
