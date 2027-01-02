@@ -66,6 +66,7 @@ PRIMARY_IDS = [
     "boj-tankan-di",
     "japan-current-account",
     "japan-industrial-production",
+    "japan-capacity-utilization",
     "japan-job-offers-ratio",
     "japan-real-wages",
     "japan-cash-earnings",

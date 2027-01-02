@@ -4,6 +4,7 @@ import japanRealGdp from "./japan-real-gdp.json";
 import japanCpi from "./japan-cpi.json";
 import japanCgpi from "./japan-cgpi.json";
 import japanIndustrialProduction from "./japan-industrial-production.json";
+import japanCapacityUtilization from "./japan-capacity-utilization.json";
 import japanUnemploymentRate from "./japan-unemployment-rate.json";
 import japanJobOffersRatio from "./japan-job-offers-ratio.json";
 import japanRealWages from "./japan-real-wages.json";
@@ -95,6 +96,7 @@ export const indicators: Indicator[] = [
   japanCpi,
   japanCgpi,
   japanIndustrialProduction,
+  japanCapacityUtilization,
   japanUnemploymentRate,
   japanJobOffersRatio,
   japanRealWages,
