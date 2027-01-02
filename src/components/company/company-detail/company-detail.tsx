@@ -21,12 +21,15 @@ import { SegmentBridge} from "@/components/company/segment-bridge";
 import { MarginDistribution, SegmentTreemap} from "@/components/charts/chart-types";
 import { formatDateEn, formatDateJa, formatYen} from "@/lib/utils/format";
 import { T} from "@/components/i18n/t";
+import { F } from "@/components/i18n/figure";
+import { figureEn } from "@/lib/figure-en";
 import { displayCompanyName } from "@/lib/company-name";
 import type { CompanyDetailData} from "./detail-data";
 import styles from "./company-detail.module.css";
 
 /** Bilingual interface text (JCE-123): both languages render, CSS shows the reader's. */
-const B = (ja: string, en: string) => <T m={{ ja, en}} />;
+// A fiscal year inside an English sentence is printed in Japanese in the data; it is put in English here, in one place (JCE-479).
+const B = (ja: string, en: string) => <T m={{ ja, en: en.replace(/\d{4}年\d{1,2}月期/g, figureEn)}} />;
 
 /**
 * Company detail page (operator spec 2026-12-07, applied to production 2026-12-08, JCE-231). Eight sections,
@@ -1146,7 +1149,7 @@ className={activeTab === section.id? `${styles.chip} ${styles.chipActive}`: styl
 <div className={styles.summaryCell}>
 <p className={styles.summaryLabel}>{B("従業員数（連結）", "Employees (consolidated)")}</p>
 <p className={styles.summaryValue}>{B(`${grouped.format(hc.employeesConsolidated)}人`, grouped.format(hc.employeesConsolidated))}</p>
-<p className={styles.summarySub}>{hc.consolidatedFiscalYear?? ""}</p>
+<p className={styles.summarySub}><F s={hc.consolidatedFiscalYear?? ""} /></p>
 </div>
 ) : hc.salaryMedianManYen !== null ? (
 <div className={styles.summaryCell}>
@@ -1168,22 +1171,22 @@ className={activeTab === section.id? `${styles.chip} ${styles.chipActive}`: styl
 {latestRow.revenue !== null && (
 <div className={styles.summaryCell}>
 <p className={styles.summaryLabel}>{B(`${fin.revenueLabel}（最新期）`, `${fin.revenueLabelEn} (latest)`)}</p>
-<p className={styles.summaryValue}>{formatYen(latestRow.revenue)}</p>
-<p className={styles.summarySub}>{latestRow.revenueYoYPercent === null ? latestRow.fiscalYear : B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.revenueYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.revenueYoYPercent)}`)}</p>
+<p className={styles.summaryValue}><F s={formatYen(latestRow.revenue)} /></p>
+<p className={styles.summarySub}>{latestRow.revenueYoYPercent === null ? <F s={latestRow.fiscalYear} /> : B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.revenueYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.revenueYoYPercent)}`)}</p>
 </div>
 )}
 {latestRow.profit !== null && fin.profitLabel && (
 <div className={styles.summaryCell}>
 <p className={styles.summaryLabel}>{B(`${fin.profitLabel}（最新期）`, `${fin.profitLabelEn} (latest)`)}</p>
-<p className={styles.summaryValue}>{formatYen(latestRow.profit)}</p>
-<p className={styles.summarySub}>{latestRow.profitYoYPercent === null ? latestRow.fiscalYear : B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.profitYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.profitYoYPercent)}`)}</p>
+<p className={styles.summaryValue}><F s={formatYen(latestRow.profit)} /></p>
+<p className={styles.summarySub}>{latestRow.profitYoYPercent === null ? <F s={latestRow.fiscalYear} /> : B(`${latestRow.fiscalYear}／前期比 ${signedPercent(latestRow.profitYoYPercent)}`, `${latestRow.fiscalYear} / YoY ${signedPercent(latestRow.profitYoYPercent)}`)}</p>
 </div>
 )}
 {latestRow.netIncome !== null && (
 <div className={styles.summaryCell}>
 <p className={styles.summaryLabel}>{B(`${fin.netIncomeLabel}（最新期）`, `${fin.netIncomeLabelEn} (latest)`)}</p>
-<p className={styles.summaryValue}>{formatYen(latestRow.netIncome)}</p>
-<p className={styles.summarySub}>{latestRow.fiscalYear}</p>
+<p className={styles.summaryValue}><F s={formatYen(latestRow.netIncome)} /></p>
+<p className={styles.summarySub}><F s={latestRow.fiscalYear} /></p>
 </div>
 )}
 {latestRow.netMarginPercent !== null && (

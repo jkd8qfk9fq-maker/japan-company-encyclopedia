@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { Company, FinancialRecord } from "@/types/company";
 import {
   STANDARD_NAME,
@@ -212,7 +212,7 @@ export function LongHistorySection({ company }: { company: Company }) {
 
       <div className="mt-5">
         <ChartTabs tabs={charts.map((c) => ({ id: c.id, label: <L s={c.label!} /> }))}>
-          {charts.map((c) => c.panel)}
+          {charts.map((c) => <Fragment key={c.id}>{c.panel}</Fragment>)}
         </ChartTabs>
       </div>
       <p className="figures mt-4 text-xs text-muted-foreground">

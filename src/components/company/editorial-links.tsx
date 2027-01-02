@@ -4,6 +4,7 @@ import { companyOneQuestion } from "@/lib/company-one-question";
 import { features } from "@/data/features";
 import { T } from "@/components/i18n/t";
 import { L } from "@/components/i18n/label";
+import { labelEn } from "@/lib/label-en";
 import type { Company } from "@/types/company";
 
 /**
@@ -45,7 +46,7 @@ export function EditorialLinks({ company, hasPrediction = false }: { company: Co
           }}
         />
       </p>
-      {oneQuestion ? <div data-learning><CompanyOneQuestion question={oneQuestion} hasPrediction={hasPrediction} /></div> : null}
+      {oneQuestion ? <div data-learning><CompanyOneQuestion question={oneQuestion} labelsEn={{ revenue: labelEn(oneQuestion.revenueLabel) ?? oneQuestion.revenueLabel, netIncome: labelEn(oneQuestion.netIncomeLabel) ?? oneQuestion.netIncomeLabel }} hasPrediction={hasPrediction} /></div> : null}
       <ul className="mt-5 grid gap-3 sm:grid-cols-2">
         {picked.map((feature) => (
           <li key={feature.id}>

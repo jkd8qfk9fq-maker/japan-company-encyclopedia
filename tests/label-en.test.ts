@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { labelEn } from "@/lib/label-en";
+import { figuresOnlyNoteText } from "@/lib/release";
 
 describe("the English of a filing's label (JCE-362)", () => {
   it("puts known words together", () => {
@@ -29,5 +30,13 @@ describe("places in the filings' tables (JCE-414)", () => {
 
   it("leaves a place it does not know, and a business, as printed", () => {
     for (const ja of ["環インド洋", "アジア・某地域", "不動産・建設", "その他サービス"]) expect(labelEn(ja), ja).toBeUndefined();
+  });
+});
+
+describe("the note of a figures-only page (JCE-479)", () => {
+  const financials = [{ periodEnd: "2025-03-31", fiscalYear: "2025年3月期" }] as Parameters<typeof figuresOnlyNoteText>[0]["financials"];
+  it("is read in English with its dates, with or without a delisting date", () => {
+    expect(labelEn(figuresOnlyNoteText({ financials }, "2025-09-29"))).toBe("A formerly listed company (delisted on Sep 29, 2025). This page carries financial figures only, from the annual securities report for the FY ended Mar 2025.");
+    expect(labelEn(figuresOnlyNoteText({ financials }))).toMatch(/^A formerly listed company\. /);
   });
 });
