@@ -1158,6 +1158,12 @@ let pipeline = evaluation.isSvg
 ? sharp(buffer, { density: evaluation.density })
 : sharp(buffer, { page: 0 });
 if (evaluation.crop) pipeline = pipeline.extract(evaluation.crop);
+// White letters that run to the edge of their navy plate merge with the white frame, so the plate gets a margin.
+if (evaluation.bgMode === "navy") {
+const meta = await sharp(await pipeline.png().toBuffer()).metadata();
+const pad = Math.round(Math.min(meta.width, meta.height) * 0.16);
+pipeline = sharp(await pipeline.png().toBuffer()).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } });
+}
 const { data, info } = await pipeline
 .flatten({ background: evaluation.bgMode === "navy" ? NAVY : "#ffffff" })
 .resize(OUT_MAX_W, OUT_MAX_H, { fit: "inside", withoutEnlargement: !evaluation.isSvg })
