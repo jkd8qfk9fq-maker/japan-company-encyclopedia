@@ -8,13 +8,15 @@ import { useRef, useState } from "react";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { T } from "@/components/i18n/t";
 import { F } from "@/components/i18n/figure";
+import { figureEn } from "@/lib/figure-en";
 import { trackEvent } from "@/lib/analytics/runtime";
 import { ONE_QUESTION_BANDS, type CompanyOneQuestion as Question } from "@/lib/company-one-question";
 import { formatYen } from "@/lib/utils/format";
 
-export function CompanyOneQuestion({ question, hasPrediction = false }: { question: Question; hasPrediction?: boolean }) {
+export function CompanyOneQuestion({ question, labelsEn, hasPrediction = false }: { question: Question; /** The filing's line names in English, looked up on the server so the dictionary stays out of the bundle. */ labelsEn: { revenue: string; netIncome: string }; hasPrediction?: boolean }) {
   const [selected, setSelected] = useState<number | null>(null);
   const counted = useRef(false);
+  const formulaEn = `${labelsEn.netIncome} ÷ ${labelsEn.revenue}`;
   const answered = selected !== null;
   const percent = `${question.percent.toFixed(1).replace("-", "−")}%`;
 
@@ -37,8 +39,8 @@ export function CompanyOneQuestion({ question, hasPrediction = false }: { questi
           <F s={formatYen(question.netIncome)} />でした（有価証券報告書の印字値）。純利益率（{question.formula}、計算値）は、どの区分でしょう？
         </span>
         <span data-l="en">
-          In {question.fiscalYear}, {question.revenueLabel} was <F s={formatYen(question.revenue)} /> and {question.netIncomeLabel} was{" "}
-          <F s={formatYen(question.netIncome)} /> (as printed in the securities report). Which band is the net margin ({question.formula}, computed) in?
+          In {figureEn(question.fiscalYear)}, {labelsEn.revenue} was <F s={formatYen(question.revenue)} /> and {labelsEn.netIncome} was{" "}
+          <F s={formatYen(question.netIncome)} /> (as printed in the securities report). Which band is the net margin ({formulaEn}, computed) in?
         </span>
       </p>
       <div role="group" aria-label="純利益率の区分" className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -78,8 +80,8 @@ export function CompanyOneQuestion({ question, hasPrediction = false }: { questi
               区分は割合の区分であって、会社の優劣の判定ではありません。
             </span>
             <span data-l="en">
-              {selected === question.correctBand ? "Correct. " : "The answer is the band marked above. "}Computed: {question.formula} = {percent} (
-              {question.fiscalYear}). The bands divide a ratio; they are not a judgment of the company.
+              {selected === question.correctBand ? "Correct. " : "The answer is the band marked above. "}Computed: {formulaEn} = {percent} (
+              {figureEn(question.fiscalYear)}). The bands divide a ratio; they are not a judgment of the company.
             </span>
           </p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">

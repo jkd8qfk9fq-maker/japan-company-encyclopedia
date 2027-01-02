@@ -122,10 +122,16 @@ function words(s: string): string | undefined {
 
 const seen = new Map<string, string | undefined>();
 /** The English of a printed label, or undefined when any part of it is not known. */
+/** The one fixed note of a page that carries figures only (figuresOnlyNoteText, JCE-211). */
+function delistedNoteEn(ja: string): string | undefined {
+  const m = /^かつて上場していた企業です(?:（(\d+年\d+月\d+日)に上場廃止）)?。このページは財務数値のみを掲載しています。数値は(\d+年\d+月期)の有価証券報告書に基づきます。$/.exec(ja);
+  return m ? `A formerly listed company${m[1] ? ` (delisted on ${figureEn(m[1])})` : ""}. This page carries financial figures only, from the annual securities report for the ${figureEn(m[2])}.` : undefined;
+}
+
 export function labelEn(ja: string): string | undefined {
   if (Object.hasOwn(UI_DICTIONARY_EN, ja)) return UI_DICTIONARY_EN[ja];
   if (!seen.has(ja)) {
-    const en = figureEn(ja) !== ja ? figureEn(ja) : words(fold(ja));
+    const en = figureEn(ja) !== ja ? figureEn(ja) : (delistedNoteEn(ja) ?? words(fold(ja)));
     seen.set(ja, en === ja ? undefined : en);
   }
   return seen.get(ja);

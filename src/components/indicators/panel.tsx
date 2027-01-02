@@ -3,7 +3,7 @@
 // A Client Component: the figures answer to the pointer, and are drawn at the width they are shown at (JCE-394, JCE-442).
 
 import { useEffect, useRef, useState } from "react";
-import type { useEnglish } from "@/hooks/use-english";
+import { useEnglish } from "@/hooks/use-english";
 import type { Cycle } from "@/lib/business-cycles";
 import { isDifference, shiftMonths, unpack, type Frequency, type Line, type Packed, type Point, type Series, type Transform } from "@/lib/series-math";
 
@@ -46,6 +46,7 @@ export function Panel({ points, dates, hover, onHover, name, unit, bounds, perio
   points: Point[]; dates: string[]; hover: string | null; onHover: (d: string | null) => void; name: string; unit: string; bounds?: [number, number]; period: (d: string) => string; zero?: boolean; cycles?: Cycle[]; height?: number;
 }) {
   const H = height;
+  const { t } = useEnglish();
   const frame = useRef<HTMLElement>(null);
   // Drawn at the width it is shown at, so the axis text keeps its size on a phone.
   const [W, setWidth] = useState(720);
@@ -85,7 +86,7 @@ export function Panel({ points, dates, hover, onHover, name, unit, bounds, perio
         {ticks.map((v, i) => (
           <g key={i}>
             <line x1={LEFT} x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x={LEFT - 6} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{Math.abs(v) >= 10_000 ? `${(v / 10_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}万` : v.toLocaleString("ja-JP", { maximumFractionDigits: range < 10 ? 1 : 0 })}</text>
+            <text x={LEFT - 6} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{Math.abs(v) >= 10_000 ? t(`${(v / 10_000).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}万`, v.toLocaleString("en-US", { notation: "compact", maximumSignificantDigits: 3 })) : v.toLocaleString("ja-JP", { maximumFractionDigits: range < 10 ? 1 : 0 })}</text>
           </g>
         ))}
         {low < 0 && high > 0 && <line x1={LEFT} x2={W - 8} y1={y(0)} y2={y(0)} stroke="var(--muted-foreground)" strokeWidth="1" />}
