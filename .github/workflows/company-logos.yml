@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: ""
+      harvest:
+        description: "Also collect candidates in a browser for the companies still without a logo"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,3 +65,20 @@ jobs:
             logo-fetch-record.jsonl
           if-no-files-found: warn
           retention-days: 7
+      # What the fetcher could not settle: candidates and a header view for a person to choose from. Registers nothing.
+      - name: Collect candidates for shard ${{ matrix.shard }}/4
+        if: ${{ inputs.harvest }}
+        env:
+          PLAYWRIGHT_MODULE: playwright-core
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.56.1
+          node scripts/pipeline/company-logos.mjs --skip-registered --exclude-file scripts/pipeline/company-logos-blocked.txt --emit-targets targets.json
+          node scripts/pipeline/company-logos-harvest.mjs targets.json harvest ${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && inputs.harvest }}
+        with:
+          name: company-logos-harvest-${{ matrix.shard }}
+          path: harvest
+          if-no-files-found: warn
+          retention-days: 14

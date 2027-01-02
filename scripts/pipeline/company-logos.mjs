@@ -159,6 +159,10 @@ if (id && !id.startsWith("#")) EXCLUDE.add(id);
 }
 const SHARD = opt("shard")? opt("shard").split("/").map(Number): null;
 const RECORD_PATH = opt("record");
+// { "<id>": { kind, url, file? } }: one image per company, chosen by eye from its
+// official site (company-logos-harvest.mjs). The choice settles whose mark it
+// is; the image gates below still decide whether it can be shown.
+const PICKS = opt("picks")? JSON.parse(readFileSync(opt("picks"), "utf8")): null;
 const CONCURRENCY = Math.min(2, Math.max(1, Number(opt("concurrency", "2"))));
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo"}).format(new Date());
 
@@ -1361,7 +1365,9 @@ tried.push({ kind: "manifest", url: cand.url, result: reason });
 continue;
 }
 let img;
-if (cand.kind === "inline-svg") {
+if (cand.file) {
+img = { buffer: readFileSync(cand.file), contentType: "" };
+} else if (cand.kind === "inline-svg") {
 img = { buffer: Buffer.from(cand.svg, "utf8"), contentType: "image/svg+xml" };
 } else try {
 img = await fetchBuffer(cand.url, MAX_IMAGE_BYTES); // 403/429 throws: stop company
@@ -1535,6 +1541,10 @@ async function processCompany(id) {
 const site = websites[id];
 const names = companyNames(id);
 const tried = [];
+if (PICKS) {
+const ok = await runQueue(id, [{ ...PICKS[id], altTier: 2, logoHit: true, inRootLink: true, via: "picked-by-eye" }], tried, new Set());
+return ok ?? { id, status: "fail", reason: "pick-rejected", tried };
+}
 const first = await trySite(id, site.url, names, tried, { nameCheck: site.nameCheck, primary: site.primary });
 if (first.status === "ok") return first;
 // Alternate official address from the extra-website candidates: only
@@ -1558,7 +1568,7 @@ return { id, status: "fail", reason: first.failReason, tried };
 }
 
 // ---------- main ----------
-const ids = selectIds();
+const ids = PICKS? Object.keys(PICKS).filter((id) => releasedIds.has(id)): selectIds();
 let todo = ids.filter((id) => {
 if (FORCE) return true;
 if (SKIP_REGISTERED) return !logosData.logos[id];
