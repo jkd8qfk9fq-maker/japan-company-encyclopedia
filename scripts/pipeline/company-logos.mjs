@@ -101,6 +101,8 @@
 */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync} from "node:fs";
 import { dirname, join} from "node:path";
+import tls from "node:tls";
+import { X509Certificate } from "node:crypto";
 import { companyNameConfirmed, PRIMARY_WEBSITE_SOURCES, sameSiteDomain } from "./official-site.mjs";
 import { fileURLToPath} from "node:url";
 
@@ -285,6 +287,39 @@ this.reason = reason;
 }
 }
 
+// Some official sites send their own certificate without the intermediate that
+// signed it. Browsers fetch the missing one from the address printed in the
+// certificate (AIA); Node does not and refuses the site. The same is done here:
+// the intermediate is added to the candidates for a chain, never trusted by
+// itself, so the site is still verified up to a root Node already trusts.
+const intermediateTried = new Set();
+async function addMissingIntermediate(url) {
+const { hostname, port } = new URL(url);
+if (intermediateTried.has(hostname) || !tls.setDefaultCACertificates) return false;
+intermediateTried.add(hostname);
+// Unverified on purpose: only the certificate is read, and no request is sent.
+const leaf = await new Promise((resolve) => {
+const socket = tls.connect({ host: hostname, port: Number(port) || 443, servername: hostname, rejectUnauthorized: false, timeout: TIMEOUT_MS }, () => {
+resolve(socket.getPeerX509Certificate?.() ?? null);
+socket.destroy();
+});
+socket.on("error", () => resolve(null));
+socket.on("timeout", () => { socket.destroy(); resolve(null); });
+});
+const issuerUrl = /CA Issuers - URI:(http\S+)/.exec(leaf?.infoAccess ?? "")?.[1];
+if (!issuerUrl) return false;
+try {
+const res = await fetch(issuerUrl, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+if (!res.ok) return false;
+const issuer = new X509Certificate(Buffer.from(await res.arrayBuffer()));
+if (!leaf.checkIssued(issuer)) return false;
+tls.setDefaultCACertificates([...tls.getCACertificates("default"), issuer.toString()]);
+return true;
+} catch {
+return false;
+}
+}
+
 async function fetchBuffer(url, maxBytes, allowPartial = false, timeoutMs = TIMEOUT_MS) {
 let res;
 try {
@@ -294,6 +329,9 @@ redirect: "follow",
 signal: AbortSignal.timeout(timeoutMs),
 });
 } catch (e) {
+if (/^UNABLE_TO_(VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT)/.test(e?.cause?.code ?? "") && (await addMissingIntermediate(url))) {
+return fetchBuffer(url, maxBytes, allowPartial, timeoutMs);
+}
 const reason =
 e?.name === "TimeoutError" || e?.cause?.code === "UND_ERR_CONNECT_TIMEOUT"
 ? "timeout"

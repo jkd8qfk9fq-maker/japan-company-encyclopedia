@@ -6,12 +6,15 @@ name: company-logos
 # concurrency 2 per shard, 403/429 stops that company (never retried, see
 # scripts/pipeline/company-logos-blocked.txt), quality gates unchanged.
 # Results are returned as artifacts; nothing is committed by this workflow.
-#
-# The code under test lives on feature/company-logo until JCE-320 merges.
-# After the merge, change the checkout ref below to main.
 
 on:
   workflow_dispatch:
+    inputs:
+      ids:
+        description: "Only these company ids, comma-separated (blank = every released company without a logo)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -30,21 +33,22 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: feature/company-logo
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Fetch logo shard ${{ matrix.shard }}/4
-        run: >
-          node scripts/pipeline/company-logos.mjs
-          --skip-registered
-          --exclude-file scripts/pipeline/company-logos-blocked.txt
-          --shard ${{ matrix.shard }}/4
-          --concurrency 2
-          --record logo-fetch-record.jsonl
+        env:
+          IDS: ${{ inputs.ids }}
+        run: |
+          [[ "$IDS" =~ ^[a-z0-9,-]*$ ]] || { echo "::error::ids must be company ids"; exit 1; }
+          node scripts/pipeline/company-logos.mjs ${IDS:+--only "$IDS"} \
+            --skip-registered \
+            --exclude-file scripts/pipeline/company-logos-blocked.txt \
+            --shard ${{ matrix.shard }}/4 \
+            --concurrency 2 \
+            --record logo-fetch-record.jsonl
       - name: Upload shard result
         if: always()
         uses: actions/upload-artifact@v4
