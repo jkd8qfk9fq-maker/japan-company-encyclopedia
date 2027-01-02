@@ -14,6 +14,7 @@ pyftsubset NotoSansJP-Bold.ttf --text-file=chars.txt --output-file=noto-sans-jp-
 ```
 
 `chars.txt` = printable ASCII, ひらがな U+3041–3096, カタカナ U+30A1–30FC, every industry name in
-`src/lib/industry-labels.ts`, and every Japanese string in `src/lib/rankings.ts`, plus `0-9 % . , × ・ （ ） ／ ： 、 。 「 」`.
+`src/lib/industry-labels.ts`, every Japanese string in `src/lib/rankings.ts`, everything `companyShareText`
+(`src/lib/company-share-image.ts`, JCE-476, added 2027-01-02) returns for the companies listed there, plus `0-9 % . , × ・ （ ） ／ ： 、 。 「 」`.
 `tests/rankings.test.ts` fails when a string an image draws has a character this file lacks: re-run the two commands
 with the new characters added.
