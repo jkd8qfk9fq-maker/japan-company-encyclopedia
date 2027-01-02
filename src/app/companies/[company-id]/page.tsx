@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyView } from "@/components/company/company-view";
 import { RecordView } from "@/components/company/record-view";
+import { companyShareImages } from "@/lib/company-share-image";
 import { isFiguresOnlyReleased } from "@/lib/release";
 import { companyIdentifierRepository, companyRepository, revisionRepository } from "@/lib/repositories";
 import { toPlainText } from "@/lib/rich-text";
@@ -33,6 +34,7 @@ export async function generateMetadata({ params }: PageProps<"/companies/[compan
   if (!company) return {};
   const description = company.description ? toPlainText(company.description) : metaFallback(company);
   const path = `/companies/${company.id}`;
+  const shareImages = companyShareImages(company);
   return {
     title: `${company.name}とは？`,
     description,
@@ -41,13 +43,17 @@ export async function generateMetadata({ params }: PageProps<"/companies/[compan
     ...(isFiguresOnlyReleased(company) ? { robots: { index: false, follow: true } } : {}),
     alternates: { canonical: path },
     openGraph: {
-      images: OG_IMAGES,
+      images: shareImages ?? OG_IMAGES,
       title: `${company.name}とは？｜${SITE_NAME}`,
       description,
       url: path,
       type: "article",
     },
-    twitter: { card: "summary", title: `${company.name}とは？｜${SITE_NAME}`, description },
+    twitter: {
+      title: `${company.name}とは？｜${SITE_NAME}`,
+      description,
+      ...(shareImages ? { card: "summary_large_image", images: shareImages } : { card: "summary" }),
+    },
   };
 }
 

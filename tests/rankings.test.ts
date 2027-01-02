@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { companyShareText, SHARE_IMAGE_COMPANIES, SHARE_IMAGE_TAGLINE } from "@/lib/company-share-image";
 import { companyRepository } from "@/lib/repositories";
 import { buildIndustryFigures, type IndustryFigures, type IndustryFiguresData } from "@/lib/industry-figures";
 import { INDUSTRY_LABELS } from "@/lib/industry-labels";
@@ -88,9 +89,17 @@ function cmapCodePoints(buf: Buffer): Set<number> {
 }
 
 describe("share-image font", () => {
-  it("has every character the share images draw (re-subset per src/assets/fonts/og/SOURCES.md if not)", () => {
+  it("has every character the share images draw (re-subset per src/assets/fonts/og/SOURCES.md if not)", async () => {
     const covered = cmapCodePoints(readFileSync("src/assets/fonts/og/noto-sans-jp-bold-subset.ttf"));
-    const text = [...SHARE_IMAGE_TEXT, ...Object.values(INDUSTRY_LABELS).map((l) => l.name)].join("");
+    const companies = (await companyRepository.list()).filter((c) => SHARE_IMAGE_COMPANIES.includes(c.id)).map(companyShareText);
+    // Every listed company must be published and have a summary, or its page would point at an image that is not there.
+    expect(companies.filter(Boolean)).toHaveLength(SHARE_IMAGE_COMPANIES.length);
+    const text = [
+      ...SHARE_IMAGE_TEXT,
+      ...Object.values(INDUSTRY_LABELS).map((l) => l.name),
+      SHARE_IMAGE_TAGLINE,
+      ...companies.flatMap((c) => (c ? [c.name, c.summary, ...c.businesses, c.source] : [])),
+    ].join("");
     const missing = [...new Set(text)].filter((ch) => !covered.has(ch.codePointAt(0)!));
     expect(missing).toEqual([]);
   });
