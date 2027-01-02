@@ -38,6 +38,13 @@ import pymupdf
 ROOT = Path(__file__).resolve().parents[2]
 COMPANIES = ROOT / "src/data/companies"
 CACHE = ROOT / ".cache/websites.jsonl"
+
+# Addresses a filing prints that no longer lead to the company, seen by opening them. No link while the filing still
+# prints the same address; a later filing with a new one is used as usual.
+LAPSED = {
+    # 2027-01-02: 「金融サービス比較室A」, a loan comparison site with no relation to the company.
+    "souken-ace": "https://www.souken-a.jp/",
+}
 OUT = ROOT / "src/data/websites.json"
 EDINET_PDF = re.compile(r"^https://disclosure2dl\.edinet-fsa\.go\.jp/searchdocument/pdf/(S1[0-9A-Z]{6})\.pdf$")
 # Where the 公告掲載方法 field ends: the next field of the same table, or a note.
@@ -164,6 +171,8 @@ def main() -> None:
             reasons["読めない: " + r["error"][:40]] += 1
         elif not r.get("url"):
             reasons["アドレスの記載なし（新聞公告など）"] += 1
+        elif LAPSED.get(r["id"]) == r["url"]:
+            reasons["アドレスが別の者のサイトになっている"] += 1
         elif urlsplit(r["url"]).hostname in shared:
             reasons["複数社が同じアドレス（公告の代行・親会社）"] += 1
         else:

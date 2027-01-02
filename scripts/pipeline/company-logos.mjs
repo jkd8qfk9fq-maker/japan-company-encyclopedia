@@ -94,13 +94,18 @@
 *
 * GitHub Actions mode (--skip-registered): a registry entry alone counts as
 * acquired, because logo.webp files are gitignored and absent in CI.
-* --exclude-file lists company ids never to retry (403/429 answers).
+* Companies in company-logos-unavailable.json (403/429 answers, no logo on the
+* site, ...) are left out the same way; company-logos-queue.mjs explains it.
+* --exclude-file lists further company ids to leave out.
 * --shard i/n takes every n-th target starting at i (matrix split).
 * --dry-run prints the target count and exits before any network access.
 * Re-runnable: companies that already have a logo are skipped unless --force.
 */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync} from "node:fs";
 import { dirname, join} from "node:path";
+import tls from "node:tls";
+import { X509Certificate } from "node:crypto";
+import { queue } from "./company-logos-queue.mjs";
 import { companyNameConfirmed, PRIMARY_WEBSITE_SOURCES, sameSiteDomain } from "./official-site.mjs";
 import { fileURLToPath} from "node:url";
 
@@ -157,6 +162,12 @@ if (id && !id.startsWith("#")) EXCLUDE.add(id);
 }
 const SHARD = opt("shard")? opt("shard").split("/").map(Number): null;
 const RECORD_PATH = opt("record");
+// { "<id>": [{ kind, url, file?, backdrop?, gate? }] }: images in order of preference, chosen by eye from its
+// official site (company-logos-harvest.mjs). The choice settles whose mark it
+// is; the image gates below still decide whether it can be shown. backdrop "navy"
+// is for a mark partly white, whose letters would vanish on the white frame; gate
+// "header" judges a wordmark published as an icon or og image as a wordmark.
+const PICKS = opt("picks")? JSON.parse(readFileSync(opt("picks"), "utf8")): null;
 const CONCURRENCY = Math.min(2, Math.max(1, Number(opt("concurrency", "2"))));
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo"}).format(new Date());
 
@@ -285,6 +296,39 @@ this.reason = reason;
 }
 }
 
+// Some official sites send their own certificate without the intermediate that
+// signed it. Browsers fetch the missing one from the address printed in the
+// certificate (AIA); Node does not and refuses the site. The same is done here:
+// the intermediate is added to the candidates for a chain, never trusted by
+// itself, so the site is still verified up to a root Node already trusts.
+const intermediateTried = new Set();
+async function addMissingIntermediate(url) {
+const { hostname, port } = new URL(url);
+if (intermediateTried.has(hostname) || !tls.setDefaultCACertificates) return false;
+intermediateTried.add(hostname);
+// Unverified on purpose: only the certificate is read, and no request is sent.
+const leaf = await new Promise((resolve) => {
+const socket = tls.connect({ host: hostname, port: Number(port) || 443, servername: hostname, rejectUnauthorized: false, timeout: TIMEOUT_MS }, () => {
+resolve(socket.getPeerX509Certificate?.() ?? null);
+socket.destroy();
+});
+socket.on("error", () => resolve(null));
+socket.on("timeout", () => { socket.destroy(); resolve(null); });
+});
+const issuerUrl = /CA Issuers - URI:(http\S+)/.exec(leaf?.infoAccess ?? "")?.[1];
+if (!issuerUrl) return false;
+try {
+const res = await fetch(issuerUrl, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+if (!res.ok) return false;
+const issuer = new X509Certificate(Buffer.from(await res.arrayBuffer()));
+if (!leaf.checkIssued(issuer)) return false;
+tls.setDefaultCACertificates([...tls.getCACertificates("default"), issuer.toString()]);
+return true;
+} catch {
+return false;
+}
+}
+
 async function fetchBuffer(url, maxBytes, allowPartial = false, timeoutMs = TIMEOUT_MS) {
 let res;
 try {
@@ -294,6 +338,9 @@ redirect: "follow",
 signal: AbortSignal.timeout(timeoutMs),
 });
 } catch (e) {
+if (/^UNABLE_TO_(VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT)/.test(e?.cause?.code ?? "") && (await addMissingIntermediate(url))) {
+return fetchBuffer(url, maxBytes, allowPartial, timeoutMs);
+}
 const reason =
 e?.name === "TimeoutError" || e?.cause?.code === "UND_ERR_CONNECT_TIMEOUT"
 ? "timeout"
@@ -845,7 +892,9 @@ meta = await sharp(buffer).metadata();
 } catch {
 return { ok: false, reason: "invalid-image"};
 }
-if (!["png", "jpeg", "webp", "gif", "svg", "avif", "tiff"].includes(meta.format)) {
+// sharp names an AVIF file by its container, "heif".
+const avif = meta.format === "heif" && meta.compression === "av1";
+if (!avif && !["png", "jpeg", "webp", "gif", "svg", "avif", "tiff"].includes(meta.format)) {
 return { ok: false, reason: `format-${meta.format?? "unknown"}`};
 }
 const isSvg = meta.format === "svg";
@@ -904,7 +953,12 @@ if (!bgEntry || entry.count > bgEntry.count) { bgKey = key; bgEntry = entry; }
 }
 const bgShare = bgEntry ? bgEntry.count / borderCount : 0;
 let bg = null;
-if (bgShare >= 0.9) {
+// A mark cropped to its own edges leaves no transparent border, but the image
+// still has a transparent background, which no photograph or banner has.
+let clear = 0;
+for (let i = 3; i < data.length; i += ch) if (data[i] < 128) clear++;
+if (bgShare < 0.9 && clear / (rw * rh) >= 0.25) bg = { type: "transparent", share: clear / (rw * rh) };
+else if (bgShare >= 0.9) {
 if (bgKey === "transparent") bg = { type: "transparent", share: bgShare };
 else {
 const r = bgEntry.r / bgEntry.count;
@@ -1104,6 +1158,12 @@ let pipeline = evaluation.isSvg
 ? sharp(buffer, { density: evaluation.density })
 : sharp(buffer, { page: 0 });
 if (evaluation.crop) pipeline = pipeline.extract(evaluation.crop);
+// White letters that run to the edge of their navy plate merge with the white frame, so the plate gets a margin.
+if (evaluation.bgMode === "navy") {
+const meta = await sharp(await pipeline.png().toBuffer()).metadata();
+const pad = Math.round(Math.min(meta.width, meta.height) * 0.16);
+pipeline = sharp(await pipeline.png().toBuffer()).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } });
+}
 const { data, info } = await pipeline
 .flatten({ background: evaluation.bgMode === "navy" ? NAVY : "#ffffff" })
 .resize(OUT_MAX_W, OUT_MAX_H, { fit: "inside", withoutEnlargement: !evaluation.isSvg })
@@ -1323,7 +1383,9 @@ tried.push({ kind: "manifest", url: cand.url, result: reason });
 continue;
 }
 let img;
-if (cand.kind === "inline-svg") {
+if (cand.file) {
+img = { buffer: readFileSync(cand.file), contentType: "" };
+} else if (cand.kind === "inline-svg") {
 img = { buffer: Buffer.from(cand.svg, "utf8"), contentType: "image/svg+xml" };
 } else try {
 img = await fetchBuffer(cand.url, MAX_IMAGE_BYTES); // 403/429 throws: stop company
@@ -1346,11 +1408,12 @@ if (looksHtml || (/text\/html/i.test(img.contentType) && !looksSvg)) {
 tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: "html-not-image" });
 continue;
 }
-const evaluation = await evaluateImage(img.buffer, cand.kind, cand);
+const evaluation = await evaluateImage(img.buffer, cand.gate ?? cand.kind, cand);
 if (!evaluation.ok) {
 tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: evaluation.reason });
 continue;
 }
+if (cand.backdrop === "navy") evaluation.bgMode = "navy";
 const out = await writeLogo(id, img.buffer, evaluation);
 return {
 id,
@@ -1497,6 +1560,11 @@ async function processCompany(id) {
 const site = websites[id];
 const names = companyNames(id);
 const tried = [];
+if (!site && !PICKS) return { id, status: "fail", reason: "no-official-address", tried };
+if (PICKS) {
+const ok = await runQueue(id, PICKS[id].map((pick) => ({ ...pick, altTier: 2, logoHit: true, inRootLink: true, via: "picked-by-eye" })), tried, new Set());
+return ok ?? { id, status: "fail", reason: "pick-rejected", tried };
+}
 const first = await trySite(id, site.url, names, tried, { nameCheck: site.nameCheck, primary: site.primary });
 if (first.status === "ok") return first;
 // Alternate official address from the extra-website candidates: only
@@ -1520,12 +1588,18 @@ return { id, status: "fail", reason: first.failReason, tried };
 }
 
 // ---------- main ----------
-const ids = selectIds();
+const ids = PICKS? Object.keys(PICKS).filter((id) => releasedIds.has(id)): selectIds();
+// Waiting = released, without a logo, and not in the register of companies whose logo cannot be had (and why).
+const waiting = SKIP_REGISTERED && !TARGETS? new Set(queue().waiting): null;
 let todo = ids.filter((id) => {
 if (FORCE) return true;
+if (PICKS) return !logosData.logos[id];
+if (waiting) return waiting.has(id);
 if (SKIP_REGISTERED) return !logosData.logos[id];
 return!(logosData.logos[id] && existsSync(join(ROOT, "public/companies", id, "logo.webp")));
 });
+// Waiting without any recorded address: nothing to visit, said in the record rather than left out in silence.
+if (waiting &&!ONLY) todo.push(...[...waiting].filter((id) =>!websites[id]));
 if (SHARD) {
 const [shardIndex, shardCount] = SHARD;
 todo = todo.filter((_, i) => i % shardCount === shardIndex);
@@ -1543,7 +1617,7 @@ process.exit(0);
 // dispatched ref. No network access.
 const EMIT_TARGETS = opt("emit-targets");
 if (EMIT_TARGETS) {
-const targets = todo.map((id) => ({
+const targets = todo.filter((id) => websites[id]).map((id) => ({
 id,
 url: websites[id].url,
 altUrl: websites[id].altUrl,
