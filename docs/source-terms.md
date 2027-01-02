@@ -12,8 +12,8 @@ API 関連資料 <https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure
 |---|---|---|
 | 適用範囲 | 「検索、閲覧、ダウンロード、EDINET API」等の機能（II 冒頭）。EDINET タクソノミ等は適用外（I 1.4）。**コードリストへの言及は無い** | — |
 | 利用の条件 | コンテンツは**公共データ利用規約（第1.0版）**<https://www.digital.go.jp/resources/open_data/public_data_license_v1.0>（PDL 1.0）の条件で利用できる（I 冒頭） | 下の「PDL 1.0 の表示」 |
-| 出典の記載 | 必須。例:「出典：EDINET閲覧（提出）サイト（当該ページのURL）、PDL1.0（規約原文ページのURL）」（I 1.1 ア）。提供元名・該当ページのURL・PDL1.0 の名称と原文のURLが要る | 各項目の「出典を見る」が、有報の個別のURLを示す。サイト全体の表示は**未実装** |
-| 編集・加工 | 加工したことと**その主体**の記載が必須。例:「EDINET閲覧（提出）サイト（当該ページのURL）をもとに○○株式会社作成」。国が作成した未加工のものに見える形での公表・利用は禁止（I 1.1 イ） | **未実装**（運営者名の確定待ち） |
+| 出典の記載 | 必須。例:「出典：EDINET閲覧（提出）サイト（当該ページのURL）、PDL1.0（規約原文ページのURL）」（I 1.1 ア）。提供元名・該当ページのURL・PDL1.0 の名称と原文のURLが要る | 各項目の「出典を見る」が、有報の個別のURLを示す。サイト全体の表示は「このサービスについて」にある（`src/app/about/page.tsx`） |
+| 編集・加工 | 加工したことと**その主体**の記載が必須。例:「EDINET閲覧（提出）サイト（当該ページのURL）をもとに○○株式会社作成」。国が作成した未加工のものに見える形での公表・利用は禁止（I 1.1 イ） | 「このサービスについて」に、編集・加工したことと主体を書いている |
 | 機械的な取得 | ウェブサイトからのスクレイピング等は**禁止**。例外は「API機能を利用する場合」と「API機能で取得できないコンテンツを取得する場合」（II 2.2） | 書類と日次索引は **API**（キー）で取得。コードリストは下記 |
 | アクセスの量 | 負荷に応じた制限がある（II 2.1 イ）。短時間の大量アクセス等は禁止、該当または**おそれ**があれば予告なく API を停止される（III 3.2）。具体的な回数の上限は**記載なし** | API は 1 要求あたり 150ms 以上あける（`edinet.mjs`）。更新検知は 1 日 1 回。確定前の日の再取得は 1 分間隔で最大 10 回 |
 | 免責・変更 | API は予告なく停止・性能低下しうる。損害は賠償されない（III 3.1・3.3）。仕様と規約は予告なく変えられる（II 2.1） | 半年に 1 度、この表を規約と照らし直す |
@@ -82,7 +82,7 @@ API 関連資料 <https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure
 | **未確認** | shinetsu.co.jp、mitsubishicorp.com、nissan-global.com、advantest.com、tel.co.jp、sony.com、global.toyota、global.honda（および honda の IR 資料を置く第三者のホスティング data.swcms.net）、nintendo.co.jp、daikin.co.jp、fanuc.co.jp、komatsu.jp、honda.co.jp、itochu.co.jp、yamato-hd.co.jp |
 | 方針 | 各サイトの規約を、公開前に運営者が確認する（リンクと事実の記述が許される範囲か）。確認できないサイトの資料は、EDINET の有報で代えられるなら代える |
 
-## 4. 経済指標の提供元（確認 2027-01-01）
+## 4. 経済指標の提供元（確認 2027-01-01、追加の確認 2027-01-02）
 
 系列ごとの提供元と区分は `src/data/indicators/catalog.json`。ここは規約の文言を読んだ記録。
 
@@ -92,9 +92,10 @@ API 関連資料 <https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure
 | 内閣府 <https://www.cao.go.jp/notice/rule.html> | 公共データ利用規約（第1.0版） | 同上 |
 | 日本銀行 API <https://www.stat-search.boj.or.jp/info/api_notice.pdf> | APIを使うサービスを公開したら**調査統計局へ知らせる**。決められたクレジット文を表示する。短時間の高頻度アクセスは禁止 | クレジット文を各指標のページに表示。取得は1秒に1回まで。**連絡は運営者が行う（未）** |
 | 日本銀行 サイト <https://www.stat-search.boj.or.jp/info/notice.html> | 出所を明記すれば転載できる。ただし**商用目的の転載・複製は、あらかじめ情報サービス局へ相談** | このサイトは有料プランと広告があるので、相談の対象になりうる。**運営者が相談する（未）**。返事があるまで、日銀の系列は新しく足さない。経済指標は無料のページだけに置く（運営者の決定、JCE-464）。広告があるので、相談は引き続き要る |
-| FRED <https://fred.stlouisfed.org/legal/> | 区分は系列ごと。「Public Domain: Citation requested」は許可なしで使える。「Copyrighted: Citation required」は出典とFREDの表示が条件。「Pre-approval required」は許可が要る。**第三者のデータを商用で再配布するには、提供者の許可が要る** | 30系列のうち21が1つ目、9が2つ目、3つ目は無い。2つ目の9系列（OECD 4、Eurostat 2、セントルイス連銀 2、内閣府 1）は、商用の再配布に当たるかを原典の規約で確かめる（未） |
-| 経済産業省 | **未確認**。この環境からの閲覧を断られたので、読みに行かない | 鉱工業指数1系列。運営者がブラウザで確かめる |
-| OECD | **未確認**。規約のページが自動の閲覧を断る（403） | FRED経由の4系列 |
+| FRED <https://fred.stlouisfed.org/legal/> | 区分は系列ごと。「Public Domain: Citation requested」は許可なしで使える。「Copyrighted: Citation required」は出典とFREDの表示が条件。「Pre-approval required」は許可が要る。**第三者のデータを商用で再配布するには、提供者の許可が要る** | 30系列のうち21が1つ目、9が2つ目、3つ目は無い。2つ目の9系列（OECD 4、Eurostat 2、セントルイス連銀 2、内閣府 1）は原典の規約を下の行に記録した。セントルイス連銀の2系列（T10Y2Y・T10YIE）は、FREDの規約が、出典を示せば掲載・公表に使えるとしている。内閣府の1系列は公共データ利用規約 |
+| 経済産業省 <https://www.meti.go.jp/main/rules.html> | 公共データ利用規約（第1.0版）に準拠。出典と加工の記載が要る。**検索結果に出た抜粋で確認**（サイトは自動の閲覧を断るので、本文は読んでいない） | 鉱工業指数と稼働率指数は、e-Stat に置かれた同省のファイルから読む（JCE-478）。e-Stat の規約の範囲 |
+| Eurostat <https://ec.europa.eu/eurostat/web/main/help/copyright-notice> | 出典を示せば商用でも再利用できる。加工したときは、そのことと、Eurostat が結果に責任を負わないことを書く | FRED経由の2系列のページに出典と免責を表示 |
+| OECD <https://www.oecd.org/en/about/terms-conditions.html> | データは商用を含むどの目的でも、抽出・複製・翻案・配布できる（第三者の権利があるものを除く）。2024年7月以降の内容は原則 CC BY 4.0。**検索結果に出た抜粋で確認**（ページは自動の閲覧を断る） | FRED経由の4系列。出典を表示 |
 
 ## 5. 確認の記録
 
@@ -102,3 +103,4 @@ API 関連資料 <https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure
 |---|---|
 | 2026-10-17 | EDINET 利用規約を確認。コードリストの取得方針を決定（`--file` が既定、定期実行なし、解釈が確定するまで保留）。PDL 表示を未実装として記録。各社サイト 16 ドメインを未確認として記録 |
 | 2027-01-01 | 経済指標の提供元を確認（JCE-462）。日本銀行への連絡・相談と、OECD・Eurostat・経済産業省の確認が残る |
+| 2027-01-02 | Eurostat・FRED の規約を読み、経済産業省・OECD は検索結果の抜粋で確認。EDINET の表示が実装済みであることを反映（JCE-478）。残りは日本銀行への連絡・相談と、各社サイト |

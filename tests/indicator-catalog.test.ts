@@ -145,3 +145,19 @@ print(json.dumps([read(rows()),read(rows(head="総世帯_支出金額[円]")),re
     expect(read).toEqual([[["2025-11-01", 300000], ["2025-12-01", 310000], ["2026-01-01", 320000]], null, null]);
   });
 });
+
+describe("the capacity utilization files (JCE-478)", () => {
+  const load = `sys.path.insert(0,"scripts/indicators")\ns=importlib.util.spec_from_file_location("f","scripts/indicators/fetch-indicators-primary.py");f=importlib.util.module_from_spec(s);s.loader.exec_module(f)\n`;
+
+  it("reads the unadjusted operating ratio of all manufacturing by month, never a quarter or a year", () => {
+    const read = python(`${load}def rows(kinds=("季節調整済指数","原指数")):
+    head=[["","製造工業","製造工業","鉄鋼業"],["","M","M","S"],["","稼働率","稼働率","稼働率"],["","O","O","O"],["",*kinds,"原指数"],["","A","B","B"],["時間軸コード","指数値","指数値","指数値"],["time_code","Index","Index","Index"]]
+    body=[["2025000000","***",1,1],[None,None,None,None],["2025000709",9,2,2],*[[f"202500{m:02d}{m:02d}",100,m,50] for m in range(1,13)],["2026000101",100,13.5,50]]
+    return [(i+1,r) for i,r in enumerate(head+body)]
+def read(r):
+    try: return sorted(f.capacity_month_values(r).items())
+    except SystemExit: return None
+ok=read(rows());print(json.dumps([len(ok),ok[0],ok[-1],read(rows(("原指数","原指数"))),read(rows()[:12])]))`);
+    expect(read).toEqual([13, ["2025-01-01", 1], ["2026-01-01", 13.5], null, null]);
+  });
+});

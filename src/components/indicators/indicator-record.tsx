@@ -39,6 +39,10 @@ export function IndicatorRecord({ id, latest }: { id: string; latest: string | u
         // The bank asks services that use its API to print this sentence as it stands.
         <p className="mt-3 text-xs leading-5 text-muted-foreground"><T m={{ ja: "このサービスは、日本銀行時系列統計データ検索サイトのAPI機能を使用しています。サービスの内容は日本銀行によって保証されたものではありません。", en: "This service uses the API of the Bank of Japan Time-Series Data Search. Its contents are not guaranteed by the Bank of Japan." }} /></p>
       )}
+      {id.startsWith("eurozone-") && (
+        // Eurostat asks whoever adapts its data to say so, and that it is not answerable for the result (JCE-478).
+        <p className="mt-3 text-xs leading-5 text-muted-foreground"><T m={{ ja: "データの出典はEurostatです。グラフと前年比などの計算はこのサイトが行ったもので、Eurostatはその結果に責任を負いません。", en: "Source of the data: Eurostat. The charts and the calculations such as year-on-year change are this site’s own; Eurostat is not responsible for them." }} /></p>
+      )}
       {entry.rights === "copyrighted-citation-required" && (
         <p className="mt-3 text-xs leading-5 text-muted-foreground"><T m={{ ja: "この系列は、公表機関が著作権を持つデータです。FREDの「出典の表示が必要」の区分に従い、公表機関とFREDを出典として示しています。", en: "This series is copyrighted by its publisher. It is shown under FRED’s “Copyrighted: Citation required” class, citing the publisher and FRED." }} /></p>
       )}

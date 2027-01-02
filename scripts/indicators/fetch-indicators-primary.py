@@ -10,7 +10,8 @@ distribution — never from a secondary aggregator:
   japan-cgpi                    日本銀行 企業物価指数 (時系列統計データ検索 API)
   boj-tankan-di                 日本銀行 短観 業況判断DI (same API)
   japan-current-account         財務省・日本銀行 国際収支統計 (same API)
-  japan-industrial-production   経済産業省 鉱工業指数 (公式 Excel)
+  japan-industrial-production   経済産業省 鉱工業指数 (e-Stat 長期時系列表)
+  japan-capacity-utilization    経済産業省 稼働率指数 (e-Stat 月次の表)
   japan-job-offers-ratio        厚生労働省 一般職業紹介状況 (e-Stat 長期時系列表)
   japan-real-wages              厚生労働省 毎月勤労統計調査 (e-Stat 長期時系列表)
   japan-cash-earnings           厚生労働省 毎月勤労統計調査 (同上)
@@ -78,15 +79,20 @@ UPDATED_AT = TODAY.isoformat()
 START_YEAR = 2000
 MIN_OBSERVATIONS = 24
 
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+# An automated reader that says it is one (JCE-478).
+UA = "Mozilla/5.0 (compatible; statistics-reader/1.0)"
 
 BOJ_API = "https://www.stat-search.boj.or.jp/api/v1/getDataCode"
 BOJ_SITE = "https://www.stat-search.boj.or.jp/"
 # 長期時系列データ 品目別価格指数（1970年1月〜）: the bureau itself links the earlier bases to 2020=100 (JCE-442).
 CPI_LONG_ID = "000032103842"
 CPI_PAGE = "https://www.stat.go.jp/data/cpi/1.html"
-IIP_XLSX = "https://www.meti.go.jp/statistics/tyo/iip/xls/b2020_gsm1j.xlsx"
-IIP_PAGE = "https://www.meti.go.jp/statistics/tyo/iip/index.html"
+# The ministry files its indices of industrial production on e-Stat too: the same workbooks (JCE-478).
+IIP_LISTING = "https://www.e-stat.go.jp/stat-search/files?layout=dataset&page=1&toukei=00550300&tstat=000001022877"
+IIP_TITLE = "業種別／月次／季節調整済指数"
+CAPACITY_TITLE = re.compile(r"製造工業生産能力指数・稼働率指数(\d{4})年(\d{1,2})月分")
+# 2023-04 is the first monthly capacity file on the 2020 base; it reaches back to 2022-02.
+CAPACITY_FIRST_FILE = (2023, 4)
 ESTAT_DOWNLOAD = "https://www.e-stat.go.jp/stat-search/file-download"
 IPPAN_LISTING = "https://www.e-stat.go.jp/stat-search/files?iroha=2&layout=dataset&toukei=00450222"
 HOUSEHOLD_LISTING = "https://www.e-stat.go.jp/stat-search/files?page=1&layout=datalist&toukei=00200561&tstat=000000330001&cycle=0&tclass1=000001228280&tclass2val=0"
@@ -274,8 +280,21 @@ def cpi_observations() -> list[tuple[str, float]]:
 # --------------------------------------------------------------------------
 
 
+def estat_dataset_titles(listing_url: str) -> list[tuple[str, str]]:
+    """[(title without spaces, statInfId)] of an e-Stat dataset listing, newest first."""
+    html = fetch(listing_url).decode("utf-8", errors="replace")
+    links = re.findall(r'href="[^"]*stat_infid=(\d+)[^"]*"[^>]*>(.*?)</a>', html, re.S)
+    return [(re.sub(r"<[^>]+>|\s+", "", text), stat_inf_id) for stat_inf_id, text in links]
+
+
 def iip_observations() -> list[tuple[str, float]]:
-    rows = read_xlsx(fetch(IIP_XLSX), "生産")
+    # The listing also holds the same tables on older bases; the first one is the current base.
+    current = next((i for title, i in estat_dataset_titles(IIP_LISTING) if title == IIP_TITLE), None)
+    if current is None:
+        raise SystemExit(f"IIP listing has no file titled {IIP_TITLE}")
+    rows = read_xlsx(estat_download(current, "0"), "生産")
+    if not any("2020＝100.0" in str(v) and "季節調整済指数" in str(v) for _no, values in rows[:3] for v in values):
+        raise SystemExit("IIP workbook is not the seasonally adjusted index on the 2020 base")
     if not any("時系列コード" in values for _no, values in rows):
         raise SystemExit("IIP workbook layout changed: 時系列コード row not found")
     header = None
@@ -301,6 +320,47 @@ def iip_observations() -> list[tuple[str, float]]:
                 raise SystemExit("IIP series does not start at 2018-01 as expected")
             return observations
     raise SystemExit("IIP workbook layout changed: 鉱工業 row (1000000000) not found")
+
+
+def capacity_month_values(rows: list[tuple[int, list]]) -> dict[str, float]:
+    """{day: 稼働率の原指数} of all manufacturing in one monthly file (the last 15 months)."""
+    by_no = dict(rows)
+    industry, measure, kind, figure = (by_no.get(n, []) for n in (1, 3, 5, 7))
+    cols = [
+        c for c in range(min(map(len, (industry, measure, kind, figure)), default=0))
+        if (industry[c], measure[c], kind[c], figure[c]) == ("製造工業", "稼働率", "原指数", "指数値")
+    ]
+    if len(cols) != 1:
+        raise SystemExit("capacity workbook layout changed: the 製造工業・稼働率・原指数 column is not unique")
+    values = {}
+    for _no, row in rows:
+        # 2026001010 is October 2026; 2026000709 is a quarter and 2026000000 a year.
+        code = re.fullmatch(r"(\d{4})00(\d\d)\2", str(row[0] if row else ""))
+        if code and code.group(2) != "00" and isinstance(row[cols[0]], (int, float)):
+            values[f"{code.group(1)}-{code.group(2)}-01"] = row[cols[0]]
+    if len(values) < 12:
+        raise SystemExit("capacity workbook layout changed: fewer than 12 monthly rows")
+    return values
+
+
+def capacity_observations() -> list[tuple[str, float]]:
+    """Each month as the publisher last printed it. One file holds 15 months, so the earlier ones are kept from the
+    committed snapshot; without one, every file since the 2020 base began is read."""
+    path = OUT_DIR / "japan-capacity-utilization.json"
+    kept = {o["date"]: o["value"] for o in json.loads(path.read_text(encoding="utf-8"))["observations"]} if path.exists() else {}
+    files: dict[tuple[int, int], str] = {}
+    for page in range(1, 2 if kept else 9):
+        found = [(CAPACITY_TITLE.fullmatch(title), i) for title, i in estat_dataset_titles(IIP_LISTING.replace("page=1", f"page={page}"))]
+        months = {(int(m.group(1)), int(m.group(2))): i for m, i in found if m}
+        files.update({k: v for k, v in months.items() if k not in files})
+        if CAPACITY_FIRST_FILE in files:
+            break
+    if not files or (not kept and CAPACITY_FIRST_FILE not in files):
+        raise SystemExit("IIP listing does not hold the monthly capacity files")
+    wanted = sorted(k for k in files if k >= CAPACITY_FIRST_FILE)
+    for key in wanted[-1:] if kept else wanted:
+        kept.update(capacity_month_values(read_xlsx(estat_download(files[key], "0"), "時系列")))
+    return sorted(kept.items())
 
 
 # --------------------------------------------------------------------------
@@ -688,11 +748,24 @@ def japan_industrial_production() -> None:
         {
             "id": "japan-industrial-production",
             "name": "鉱工業生産指数（日本）",
-            "source": {"name": "経済産業省 鉱工業指数", "url": IIP_PAGE},
+            "source": {"name": "経済産業省 鉱工業指数", "url": IIP_LISTING},
             "unit": "指数（2020年=100・季節調整済）",
             "frequency": "monthly",
         },
         iip_observations(),
+    )
+
+
+def japan_capacity_utilization() -> None:
+    write_snapshot(
+        {
+            "id": "japan-capacity-utilization",
+            "name": "製造工業 稼働率指数（日本）",
+            "source": {"name": "経済産業省 製造工業生産能力指数・稼働率指数", "url": IIP_LISTING},
+            "unit": "指数（2020年=100・原指数）",
+            "frequency": "monthly",
+        },
+        capacity_observations(),
     )
 
 
@@ -937,7 +1010,7 @@ def boj_series(row: tuple):
     return series
 
 
-SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_job_offers_ratio, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES), *map(estat_series, ESTAT_SERIES), *map(cabinet_series, CABINET_SERIES)]
+SERIES = [japan_cpi, japan_cgpi, japan_industrial_production, japan_capacity_utilization, japan_job_offers_ratio, japan_exports, japan_current_account, boj_tankan_di, *map(boj_series, BOJ_SERIES), *map(estat_series, ESTAT_SERIES), *map(cabinet_series, CABINET_SERIES)]
 
 
 def main() -> int:
