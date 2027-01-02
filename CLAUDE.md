@@ -50,6 +50,8 @@ variables, and never reference them in the application. Decision recorded in
    each with its formula on the page and no judgment word. PER, PBR and anything else that needs a share price stay out. 平均年間給与・平均勤続年数 (提出会社) are shown as printed, and so
    are 1株当たり配当額・発行済株式総数 (提出会社, `shareFacts`, operator decision 2026-11-18, JCE-066) — still never a share
    price, market value or yield: no source this site may republish provides prices (J-Quants is private use only).
+   The report's 事業価値の試算 (operator specification, JCE-472) computes the value of the business from assumptions **the reader** types: always
+   labelled 試算, discount and terminal growth rates start blank, nothing per share and nothing beside a market price.
    配当性向 (提出会社) is shown as the filing prints it, beside the dividends, never computed (operator specification 2027-01-01, JCE-469).
    One exception (operator's task list 2026-12-24, JCE-342): the 最高株価・最低株価 the 有価証券報告書 itself prints for each
    fiscal year, as printed, apart from the results in the 「市場」 section — never a current or daily price, never an input to a ratio.
