@@ -162,9 +162,11 @@ if (id && !id.startsWith("#")) EXCLUDE.add(id);
 }
 const SHARD = opt("shard")? opt("shard").split("/").map(Number): null;
 const RECORD_PATH = opt("record");
-// { "<id>": { kind, url, file? } }: one image per company, chosen by eye from its
+// { "<id>": [{ kind, url, file?, backdrop?, gate? }] }: images in order of preference, chosen by eye from its
 // official site (company-logos-harvest.mjs). The choice settles whose mark it
-// is; the image gates below still decide whether it can be shown.
+// is; the image gates below still decide whether it can be shown. backdrop "navy"
+// is for a mark partly white, whose letters would vanish on the white frame; gate
+// "header" judges a wordmark published as an icon or og image as a wordmark.
 const PICKS = opt("picks")? JSON.parse(readFileSync(opt("picks"), "utf8")): null;
 const CONCURRENCY = Math.min(2, Math.max(1, Number(opt("concurrency", "2"))));
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo"}).format(new Date());
@@ -890,7 +892,9 @@ meta = await sharp(buffer).metadata();
 } catch {
 return { ok: false, reason: "invalid-image"};
 }
-if (!["png", "jpeg", "webp", "gif", "svg", "avif", "tiff"].includes(meta.format)) {
+// sharp names an AVIF file by its container, "heif".
+const avif = meta.format === "heif" && meta.compression === "av1";
+if (!avif && !["png", "jpeg", "webp", "gif", "svg", "avif", "tiff"].includes(meta.format)) {
 return { ok: false, reason: `format-${meta.format?? "unknown"}`};
 }
 const isSvg = meta.format === "svg";
@@ -949,7 +953,12 @@ if (!bgEntry || entry.count > bgEntry.count) { bgKey = key; bgEntry = entry; }
 }
 const bgShare = bgEntry ? bgEntry.count / borderCount : 0;
 let bg = null;
-if (bgShare >= 0.9) {
+// A mark cropped to its own edges leaves no transparent border, but the image
+// still has a transparent background, which no photograph or banner has.
+let clear = 0;
+for (let i = 3; i < data.length; i += ch) if (data[i] < 128) clear++;
+if (bgShare < 0.9 && clear / (rw * rh) >= 0.25) bg = { type: "transparent", share: clear / (rw * rh) };
+else if (bgShare >= 0.9) {
 if (bgKey === "transparent") bg = { type: "transparent", share: bgShare };
 else {
 const r = bgEntry.r / bgEntry.count;
@@ -1393,11 +1402,12 @@ if (looksHtml || (/text\/html/i.test(img.contentType) && !looksSvg)) {
 tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: "html-not-image" });
 continue;
 }
-const evaluation = await evaluateImage(img.buffer, cand.kind, cand);
+const evaluation = await evaluateImage(img.buffer, cand.gate ?? cand.kind, cand);
 if (!evaluation.ok) {
 tried.push({ kind: cand.kind, url: cand.url, via: cand.via, result: evaluation.reason });
 continue;
 }
+if (cand.backdrop === "navy") evaluation.bgMode = "navy";
 const out = await writeLogo(id, img.buffer, evaluation);
 return {
 id,
@@ -1546,7 +1556,7 @@ const names = companyNames(id);
 const tried = [];
 if (!site && !PICKS) return { id, status: "fail", reason: "no-official-address", tried };
 if (PICKS) {
-const ok = await runQueue(id, [{ ...PICKS[id], altTier: 2, logoHit: true, inRootLink: true, via: "picked-by-eye" }], tried, new Set());
+const ok = await runQueue(id, PICKS[id].map((pick) => ({ ...pick, altTier: 2, logoHit: true, inRootLink: true, via: "picked-by-eye" })), tried, new Set());
 return ok ?? { id, status: "fail", reason: "pick-rejected", tried };
 }
 const first = await trySite(id, site.url, names, tried, { nameCheck: site.nameCheck, primary: site.primary });
