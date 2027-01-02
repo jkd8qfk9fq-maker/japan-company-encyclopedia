@@ -94,7 +94,9 @@
 *
 * GitHub Actions mode (--skip-registered): a registry entry alone counts as
 * acquired, because logo.webp files are gitignored and absent in CI.
-* --exclude-file lists company ids never to retry (403/429 answers).
+* Companies in company-logos-unavailable.json (403/429 answers, no logo on the
+* site, ...) are left out the same way; company-logos-queue.mjs explains it.
+* --exclude-file lists further company ids to leave out.
 * --shard i/n takes every n-th target starting at i (matrix split).
 * --dry-run prints the target count and exits before any network access.
 * Re-runnable: companies that already have a logo are skipped unless --force.
@@ -103,6 +105,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join} from "node:path";
 import tls from "node:tls";
 import { X509Certificate } from "node:crypto";
+import { queue } from "./company-logos-queue.mjs";
 import { companyNameConfirmed, PRIMARY_WEBSITE_SOURCES, sameSiteDomain } from "./official-site.mjs";
 import { fileURLToPath} from "node:url";
 
@@ -1541,6 +1544,7 @@ async function processCompany(id) {
 const site = websites[id];
 const names = companyNames(id);
 const tried = [];
+if (!site && !PICKS) return { id, status: "fail", reason: "no-official-address", tried };
 if (PICKS) {
 const ok = await runQueue(id, [{ ...PICKS[id], altTier: 2, logoHit: true, inRootLink: true, via: "picked-by-eye" }], tried, new Set());
 return ok ?? { id, status: "fail", reason: "pick-rejected", tried };
@@ -1569,11 +1573,17 @@ return { id, status: "fail", reason: first.failReason, tried };
 
 // ---------- main ----------
 const ids = PICKS? Object.keys(PICKS).filter((id) => releasedIds.has(id)): selectIds();
+// Waiting = released, without a logo, and not in the register of companies whose logo cannot be had (and why).
+const waiting = SKIP_REGISTERED && !TARGETS? new Set(queue().waiting): null;
 let todo = ids.filter((id) => {
 if (FORCE) return true;
+if (PICKS) return !logosData.logos[id];
+if (waiting) return waiting.has(id);
 if (SKIP_REGISTERED) return !logosData.logos[id];
 return!(logosData.logos[id] && existsSync(join(ROOT, "public/companies", id, "logo.webp")));
 });
+// Waiting without any recorded address: nothing to visit, said in the record rather than left out in silence.
+if (waiting &&!ONLY) todo.push(...[...waiting].filter((id) =>!websites[id]));
 if (SHARD) {
 const [shardIndex, shardCount] = SHARD;
 todo = todo.filter((_, i) => i % shardCount === shardIndex);
@@ -1591,7 +1601,7 @@ process.exit(0);
 // dispatched ref. No network access.
 const EMIT_TARGETS = opt("emit-targets");
 if (EMIT_TARGETS) {
-const targets = todo.map((id) => ({
+const targets = todo.filter((id) => websites[id]).map((id) => ({
 id,
 url: websites[id].url,
 altUrl: websites[id].altUrl,
