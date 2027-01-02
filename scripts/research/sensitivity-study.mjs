@@ -30,6 +30,8 @@ const series = Object.fromEntries(IDS.map((id) => {
 
 function yearAverage(s, month) {
   let [y, m] = month.split("-").map(Number);
+  // A quarter that runs past the closing month is not in the year.
+  if (s.needed === 4 && m % 3 !== 0) return null;
   const values = [];
   for (let i = 0; i < 12; i++) {
     const v = s.at.get(`${y}-${String(m).padStart(2, "0")}`);

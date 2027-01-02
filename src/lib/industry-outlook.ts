@@ -113,7 +113,7 @@ export function outlook(years: YearValue[], x: Regressor[], trusted = true): Out
 }
 
 /** Two-sided 95% points of Student's t, by degrees of freedom from 3. */
-const T95 = [3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086];
+export const T95 = [3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086];
 
 export type Relation = Fit & { /** 95% interval of the slope. */ low: number; high: number };
 export function relation(x: number[], y: number[]): Relation | null {

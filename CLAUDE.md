@@ -57,6 +57,9 @@ variables, and never reference them in the application. Decision recorded in
    One exception to "never estimated" (operator instruction 2026-12-28, JCE-449): the 産業の見通し page may show an estimate of an
    **industry's** median growth, labelled 見積もり（計算値）, always beside how far the same method missed in past years, computed
    by `src/lib/industry-outlook.ts` at build time and never stored — never of one company, never a share price, never a judgment.
+   Of one company, only its **past** relation between revenue growth and an indicator may be shown (operator specification, JCE-470):
+   labelled 推定値 with its interval and years, only when it passes the four tests of `src/lib/sensitivity.ts`, otherwise
+   「推定しない」 and why; never a forecast, never called a cause.
    The analysis layer's 「この会社の今」 sentences are not prose: code builds them from fixed templates and the decomposition
    rows shown beside them, with no judgment word (JCE-110, `src/lib/meaning-layer.ts`).
 5. **Users never edit content.** They can report errors. Corrections go through admin and leave a
