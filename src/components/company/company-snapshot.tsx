@@ -241,8 +241,9 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
   if (!hasChart && !shares && ties.length === 0) return null;
   const scope = scopeLabel(company.financials);
 
+  // grid-cols-1 is minmax(0, 1fr): without it the phone column grows to the longest business name instead of truncating it.
   return (
-    <div className="mt-3 grid gap-2.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       {hasChart && (
         <a href="#financials" className="block rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40">
           <p className="seal-mark text-[0.8125rem] font-semibold"><T m={{ ja: `業績の推移（${scope.ja}）`, en: `Performance trends (${scope.en})` }} /></p>
@@ -252,7 +253,7 @@ export function CompanySnapshot({ company, related }: { company: Company; relate
         </a>
       )}
       {(shares || ties.length > 0) && (
-        <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-1">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-1">
           {shares && (
             <a href="#business" className="block rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/40">
               <p className="seal-mark text-[0.8125rem] font-semibold"><T m={{ ja: "事業の構成", en: "Business breakdown" }} /></p>
