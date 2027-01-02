@@ -1,16 +1,14 @@
 name: company-logos
 
 # Fetch the logo of every released company that has none (JCE-320, JCE-475), from official sites only.
-# Weekly, so companies registered or released since the last run do not pile up; also by hand.
+# Started every Wednesday (JST) by the `lanes` job of refresh-financials.yml, the repository's one schedule,
+# so companies registered or released since the last run do not pile up; also by hand.
 # The fetcher enforces the manners: two companies at a time per shard, its own User-Agent, and a 403/429 ends that
 # company for good (scripts/pipeline/company-logos-unavailable.json). The image gates are the script's own.
 # The result is a pull request that is never merged by itself: about one automatic choice in twenty is another
 # company's mark or a button, so a person looks at company-logos-review.html (run artifact) before merging.
 
 on:
-  schedule:
-    # Wednesday 06:20 JST, after the week's registrations and the Tuesday crawl of official sites.
-    - cron: "20 21 * * 2"
   workflow_dispatch:
     inputs:
       harvest:
@@ -129,26 +127,7 @@ jobs:
           node scripts/pipeline/pack-company-logos.mjs
           node scripts/expand-company-logos.mjs
           npx vitest run tests/company-logo.test.ts tests/company-logos-queue.test.ts
-          outside=$(git status --porcelain | grep -vE ' (src/data/company-logos\.json|src/data/company-logo-images-[0-9]+\.json|scripts/pipeline/company-logos-unavailable\.json|company-logos-review\.html)$' || true)
-          if [ -n "$outside" ]; then echo "::error::changes outside the allowed data: $outside"; exit 1; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: company-logos-review
-          path: company-logos-review.html
-          retention-days: 90
-      - name: Open a pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.ref_name }}
-        run: |
-          git add src/data/company-logos.json src/data/company-logo-images-*.json scripts/pipeline/company-logos-unavailable.json
-          if git diff --cached --quiet; then exit 0; fi
-          branch="auto/company-logos-${{ github.run_id }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -q -m "企業ロゴを追加（公式サイトから、JCE-475）"
-          git push origin "HEAD:refs/heads/${branch}"
+          mv company-logos-review.html "$RUNNER_TEMP"/
           {
             echo "ロゴのなかった会社を公式サイトで確かめた結果です。**自動ではマージされません。**"
             echo
@@ -158,4 +137,14 @@ jobs:
             node scripts/pipeline/company-logos-queue.mjs
             echo '```'
           } > "$RUNNER_TEMP/body.md"
-          gh pr create --base "$BASE" --head "$branch" --title "企業ロゴを追加（確認待ち）" --body-file "$RUNNER_TEMP/body.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: company-logos-review
+          path: ${{ runner.temp }}/company-logos-review.html
+          retention-days: 90
+      # "0" always: a person looks at every new logo, whatever AUTO_MERGE_FINANCIALS says for figures.
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO_MERGE: "0"
+        run: bash scripts/pipeline/propose-data.sh company-logos "企業ロゴを追加（確認待ち、JCE-475）" "$RUNNER_TEMP/body.md" 'src/data/company-logos\.json|src/data/company-logo-images-[0-9]+\.json|scripts/pipeline/company-logos-unavailable\.json'
